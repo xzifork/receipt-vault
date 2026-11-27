@@ -31,7 +31,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③b → �
   - If the database fails to open, the app shows a "do not uninstall; install the newest build or report the problem" screen instead of crashing
   - CI APKs carry `versionCode` = `github.run_number` and `versionName` = `"<semantic>-run<N>-<sha7>"` (the semantic part only changes on real releases); local builds default to `versionCode` 1
 
-- [ ] **③ Detail / notes / delete** — plan mode ([plans/step-3-detail-notes-delete.md](plans/step-3-detail-notes-delete.md))
+- [x] **③ Detail / notes / delete** (PR #4) — plan mode ([plans/step-3-detail-notes-delete.md](plans/step-3-detail-notes-delete.md))
   - Tapping a list item opens the detail screen; pages can be swiped and zoomed
   - Notes can be added and edited; the note is visible in the list after going back
   - Delete asks for confirmation; afterwards the receipt disappears from the list and its image files are deleted (verified by a test that the files no longer exist)
