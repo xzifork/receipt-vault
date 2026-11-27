@@ -27,6 +27,7 @@ If something outside this scope seems useful, ask the owner first. Do not add it
 5. **Extracted values and manual corrections are stored separately** (e.g. `extracted_total` and `manual_total`). **Manual values win** when displaying. Re-running OCR only overwrites extracted values, never manual ones.
 6. **Deleting a receipt also deletes its image files** (and any derived files such as thumbnails).
 7. No cloud backup: `allowBackup=false`, and `data_extraction_rules.xml` excludes all data. Backups only go through the in-app ZIP export.
+8. **Database upgrades never lose data.** Never use `fallbackToDestructiveMigration` (or any other "wipe on upgrade" shortcut). Room `exportSchema = true` with schema JSON files committed under `app/schemas/`. Every schema version bump ships an explicit `Migration` plus a migration test (Room `MigrationTestHelper`, run under Robolectric) proving that existing rows survive the upgrade with correct values.
 
 ## Architecture
 
@@ -80,6 +81,11 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 ## Workflow
 
 - One PR per roadmap step. Never push or force-push to `main`. Rewriting history on your own feature branch is fine.
+- Branch naming: `<prefix>/<step-id>-<slug>`. The owner has explicitly allowed pushing to branches named this way.
+  - `feat/` for roadmap feature steps (e.g. `feat/2-scan-save`)
+  - `chore/` for tooling, CI, signing and docs steps (e.g. `chore/1b-release-signing`, `chore/3a-maestro-e2e`)
+  - `fix/` for problems found after a PR has been merged (e.g. `fix/scan-crash-on-cancel`)
+  - Problems found while the owner is verifying an open PR are fixed on that PR's branch, not on a new `fix/` branch.
 - PRs are merged with squash merge.
 - Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives only `git diff main` and this CLAUDE.md, with no explanation of the implementation. Fix what it finds; list unresolved or disputed issues in the PR description.
 - After pushing, confirm GitHub Actions is green (if red, fix it until green).
@@ -90,7 +96,8 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 
 - The main session acts as coordinator and does not write feature code directly. For each step, spawn a subagent to implement it (give it this CLAUDE.md and the step goal), then a separate review subagent as described in Workflow.
 - After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, squash-merge, update progress here, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
-- Steps ④, ⑤ and ⑥ start in plan mode: present the plan and wait for the owner's approval before implementing.
+- Steps ②, ④, ⑤ and ⑥ start in plan mode: present the plan and wait for the owner's approval before implementing. (Step ② is included because it defines the database schema that every later step builds on.)
+- This file was worked out together with the owner. When you see a way to improve it, propose the change to the owner with your reasoning. Never edit or deviate from these rules without the owner's approval; until approved, follow the current rules exactly.
 
 ## Cloud development environment notes
 
@@ -114,6 +121,10 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - compileSdk is 37.2 because Compose 1.13 requires at least 37.1.
 - The release-style signing key (①b) is done right after the skeleton, before any real data exists, because changing keys forces an uninstall that deletes all receipts.
 - CI runs on pull requests, pushes to `main` and manual dispatch (not on every feature-branch push) to avoid duplicate runs.
+- PRs are squash-merged: one commit per roadmap step on `main`, intermediate commits stay visible in the PR.
+- Branches use `feat/`, `chore/`, `fix/` prefixes with the step id (owner decision).
+- Database migrations are a hard constraint (no destructive migration) because losing data is the main risk of this app (owner decision).
+- Step ② starts in plan mode because it fixes the database schema (owner decision).
 - Gradle build cache is disabled (`org.gradle.caching` unset) so screenshot PNGs are always regenerated rather than restored from cache without their files; configuration cache is enabled.
 
 ## Roadmap and acceptance criteria
@@ -128,7 +139,7 @@ Each step is one PR.
   - A fixed signing key is stored in GitHub Secrets and used by CI, so new APKs update the installed app without uninstalling (uninstalling deletes all receipts)
   - Switching keys forces exactly one uninstall; that is why it happens before any real receipts exist
   - After this step the committed debug keystore is no longer used for CI APKs
-- [ ] **② Scan + save**
+- [ ] **② Scan + save** — starts in plan mode
   - Tapping scan opens the ML Kit document scanner with multi-page support; afterwards the receipt appears in the home list
   - Images are stored in `filesDir` and do not show up in the gallery; capture time is recorded
   - After killing and reopening the app the receipt is still there (Room persistence)
