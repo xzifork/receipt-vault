@@ -39,6 +39,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLog
 
 /**
  * Every failure leaves no row and no half-saved receipt. Committed images are deleted only when a query proves
@@ -237,14 +238,36 @@ class ReceiptRepositoryFailureTest {
 
     @Test
     fun revokedReadGrant_securityException_savesNothing_andCleansStaging() = runTest {
-        // openInputStream throws SecurityException when the picker's read grant has ended (risk R6).
-        val uris = listOf(
-            registerContentUri(context, "revoked/0", jpegBytes()),
-            registerContentUri(context, "revoked/1", ByteArray(0)) { throw SecurityException("grant revoked") },
+        // The picker's read grant can end (risk R6) before the photo is opened or while it is being read.
+        val good = jpegBytes()
+        val cases = listOf(
+            "open" to registerContentUri(context, "revoked/open", ByteArray(0)) { throw SecurityException("grant revoked") },
+            "read" to registerContentUri(context, "revoked/read", ByteArray(0)) { RevokedWhileReading(good) },
         )
-        val error = assertSaveFails(repository(), uris, ReceiptSource.IMPORT)
-        assertTrue("$error", error is SecurityException)
-        assertNothingSaved()
+        for ((name, revoked) in cases) {
+            ShadowLog.reset()
+            val uris = listOf(registerContentUri(context, "revoked/good-$name", good), revoked)
+
+            val error = assertSaveFails(repository(), uris, ReceiptSource.IMPORT)
+
+            assertTrue("$name: $error", error is SecurityException)
+            assertNothingSaved()
+            // Logged distinctly from other read failures, so a device log shows this case clearly.
+            assertTrue(
+                name,
+                ShadowLog.getLogsForTag("ReceiptRepository").any { it.msg.startsWith("Read permission for the picked photo is gone") },
+            )
+        }
+    }
+
+    /** Returns the first bytes of [bytes], then fails like a read whose permission was revoked meanwhile. */
+    private class RevokedWhileReading(private val bytes: ByteArray) : InputStream() {
+        private var position = 0
+
+        override fun read(): Int {
+            if (position >= 16) throw SecurityException("grant revoked while reading")
+            return bytes[position++].toInt() and 0xFF
+        }
     }
 
     @Test

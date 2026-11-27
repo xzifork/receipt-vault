@@ -25,9 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -76,7 +74,7 @@ class ReceiptRepositoryConcurrencyTest {
     private fun latch() = CountDownLatch(1).also { latches += it }
 
     private fun repository(
-        afterPrepare: (File) -> Unit = {},
+        beforeStorageLock: (File) -> Unit = {},
         afterCommit: (File) -> Unit = {},
     ) = ReceiptRepository(
         dao = database.receiptDao(),
@@ -84,7 +82,7 @@ class ReceiptRepositoryConcurrencyTest {
         contentResolver = context.contentResolver,
         clock = Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC),
         isDatabaseFailed = failed::get,
-        afterPrepareForTest = afterPrepare,
+        beforeStorageLockForTest = beforeStorageLock,
         afterCommitForTest = afterCommit,
     )
 
@@ -179,18 +177,22 @@ class ReceiptRepositoryConcurrencyTest {
     @Test
     fun aSaveCancelledWhileWaitingForTheStorageLock_cleansItsStaging_andCommitsNothing() {
         // One repository (one storage lock). Save A holds the lock: its commit blocks right after its move into
-        // receipts/. Save B prepares fully, then has to wait for the lock.
+        // receipts/. Save B prepares fully and stops right before waiting for the lock until the test has cancelled
+        // it, so the cancellation is observed exactly at the wait for the lock (its next and only suspension point,
+        // while A still holds the lock).
         val holdingLock = latch()
         val releaseLock = latch()
-        val prepared = latch()
-        val prepares = AtomicInteger()
+        val reachedLock = latch()
+        val cancelled = latch()
+        val seamCalls = AtomicInteger()
         val commits = AtomicInteger()
-        var preparedDir: File? = null
+        var waiterStagingDir: File? = null
         val repo = repository(
-            afterPrepare = { dir ->
-                if (prepares.incrementAndGet() == 2) {
-                    preparedDir = dir
-                    prepared.countDown()
+            beforeStorageLock = { dir ->
+                if (seamCalls.incrementAndGet() == 2) {
+                    waiterStagingDir = dir
+                    reachedLock.countDown()
+                    check(cancelled.await(20, TimeUnit.SECONDS)) { "The test never cancelled the second save" }
                 }
             },
             afterCommit = {
@@ -205,23 +207,28 @@ class ReceiptRepositoryConcurrencyTest {
         }
         await(holdingLock, "the first save holds the storage lock")
 
-        val waiter = scope.launch {
+        val waiter = scope.async {
             repo.createReceipt(listOf(registerContentUri(context, "waiter", jpegBytes())), ReceiptSource.IMPORT)
         }
-        await(prepared, "the second save is prepared")
-        val waiterStaging = checkNotNull(preparedDir)
+        await(reachedLock, "the second save is prepared and about to wait for the lock")
+        val waiterStaging = checkNotNull(waiterStagingDir)
         assertEquals("B's page is staged", 1, filesBelow(waiterStaging).size)
-        // Give B time to reach the lock and suspend there.
-        Thread.sleep(200)
-        assertFalse(waiter.isCompleted)
 
-        runBlocking { withTimeout(10_000) { waiter.cancelAndJoin() } }
+        waiter.cancel()
+        cancelled.countDown()
+        runBlocking { withTimeout(10_000) { waiter.join() } }
 
-        // B's staging is gone at once, before A even releases the lock.
+        assertTrue(waiter.isCancelled)
+        // B's staging is gone at once, while A still holds the lock (A's commit has not finished).
         assertFalse(waiterStaging.exists())
         assertTrue(stagingDirs().isEmpty())
+        assertFalse(holder.isCompleted)
+        assertEquals(1, commits.get())
+
         releaseLock.countDown()
         val holderUuid = runBlocking { withTimeout(10_000) { holder.await() } }
+        // B never reached the commit: only A's directory and row exist.
+        assertEquals(1, commits.get())
         assertEquals(listOf(holderUuid), receiptDirs())
         assertEquals(
             listOf(holderUuid),

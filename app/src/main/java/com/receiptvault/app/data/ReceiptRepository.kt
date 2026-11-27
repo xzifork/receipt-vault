@@ -52,8 +52,11 @@ class ReceiptRepository(
      * only so tests can accept HEIC, whose headers Robolectric cannot read.
      */
     private val hasReadableImageHeader: (File) -> Boolean = ::hasImageBounds,
-    /** Test seam: runs at the end of the prepare phase, without the storage lock, before waiting for it. */
-    private val afterPrepareForTest: (stagingDir: File) -> Unit = {},
+    /**
+     * Test seam: runs once the prepare phase is complete, immediately before waiting for the storage lock (the wait
+     * is the next and only suspension point), without the lock.
+     */
+    private val beforeStorageLockForTest: (stagingDir: File) -> Unit = {},
     /** Test seam: runs after the move into receipts/ and before the pre-insert re-check. */
     private val afterCommitForTest: (receiptDir: File) -> Unit = {},
     /** Test seam: runs after the delete marker is written, before the status re-check that precedes the row delete. */
@@ -109,7 +112,7 @@ class ReceiptRepository(
         val uuid = files.newReceiptUuid()
         try {
             val prepared = prepare(uuid, sources, source, now, zone)
-            afterPrepareForTest(files.stagingDir(uuid))
+            beforeStorageLockForTest(files.stagingDir(uuid))
             storageMutex.withLock {
                 // Once files start moving, finish the save even if the caller is cancelled.
                 withContext(NonCancellable) { commitLocked(prepared) }
@@ -404,19 +407,20 @@ class ReceiptRepository(
 
     /** Copies [uri] as it is (streamed, nothing decoded or peeked) into [target], then syncs it to storage. */
     private fun copyAndSync(uri: Uri, target: File) {
-        val input = try {
-            contentResolver.openInputStream(uri)
+        try {
+            val input = contentResolver.openInputStream(uri) ?: throw IOException("Could not open $uri")
+            input.use { stream ->
+                FileOutputStream(target).use { out ->
+                    stream.copyTo(out)
+                    out.flush()
+                    out.fd.sync()
+                }
+            }
         } catch (e: SecurityException) {
-            // A picked photo's read grant ends with MainActivity's task (docs/plans/step-3a-gallery-import.md, R6).
+            // A picked photo's read grant ends with MainActivity's task (docs/plans/step-3a-gallery-import.md, R6);
+            // it can end while the photo is opened or while it is being read.
             Log.w(TAG, "Read permission for the picked photo is gone: $uri", e)
             throw e
-        } ?: throw IOException("Could not open $uri")
-        input.use { stream ->
-            FileOutputStream(target).use { out ->
-                stream.copyTo(out)
-                out.flush()
-                out.fd.sync()
-            }
         }
     }
 
