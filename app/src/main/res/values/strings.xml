@@ -6,6 +6,7 @@
     <string name="home_title">Receipts</string>
     <string name="home_empty">No receipts yet</string>
     <string name="home_scan">Scan</string>
+    <string name="home_import">Import</string>
     <string name="home_saving">Saving receipt</string>
     <plurals name="receipt_page_count">
         <item quantity="one">%d page</item>
@@ -20,6 +21,32 @@
     <!-- Scan and save errors -->
     <string name="scan_unavailable">Document scanner is not available. It needs an up-to-date Google Play services.</string>
     <string name="save_failed">Could not save the receipt</string>
+
+    <!-- Gallery import: the question when several photos were picked -->
+    <plurals name="import_choice_title">
+        <item quantity="one">Import %d image</item>
+        <item quantity="other">Import %d images</item>
+    </plurals>
+    <plurals name="import_choice_message">
+        <item quantity="one">Make one receipt with %d page, or one receipt per image?</item>
+        <item quantity="other">Make one receipt with %d pages, or one receipt per image?</item>
+    </plurals>
+    <string name="import_choice_combine">Combine into one receipt</string>
+    <plurals name="import_choice_separately">
+        <item quantity="one">Import as %d receipt</item>
+        <item quantity="other">Import as %d receipts</item>
+    </plurals>
+    <string name="import_choice_cancel">Cancel</string>
+
+    <!-- Gallery import errors -->
+    <string name="import_unsupported">Nothing was imported. Only JPEG, PNG, WebP and HEIC images are supported.</string>
+    <string name="import_failed">Import failed. Nothing was saved.</string>
+    <!-- "Import as N receipts" when some photos failed, for example "Imported 2 of 3 images. …" (quantity: the total). -->
+    <plurals name="import_partial">
+        <item quantity="one">Imported %1$d of %2$d image. The others couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
+        <item quantity="other">Imported %1$d of %2$d images. The others couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
+    </plurals>
+    <string name="import_picker_unavailable">No app is available to choose photos.</string>
 
     <!-- Receipt screen (detail) -->
     <string name="detail_title">Receipt</string>

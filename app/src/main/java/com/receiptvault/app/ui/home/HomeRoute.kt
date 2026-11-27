@@ -10,21 +10,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 
 /**
- * Connects [HomeViewModel] and the document scanner to the stateless [HomeScreen]. The [scanLauncher] is created
- * by the caller with [rememberScanLauncher], wired to the same view model. [onReceiptClick] opens a receipt.
+ * Connects [HomeViewModel], the document scanner and the photo picker to the stateless [HomeScreen]. The
+ * [scanLauncher] and [importLauncher] are created by the caller with [rememberScanLauncher] and
+ * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt.
  *
  * [viewModel] is the activity-scoped instance, passed in explicitly: an instance created here with viewModel()
- * would be scoped to the navigation entry and would never see a scan result delivered to the activity's instance.
+ * would be scoped to the navigation entry and would never see a scan or picker result delivered to the activity's
+ * instance.
  */
 @Composable
-fun HomeRoute(viewModel: HomeViewModel, scanLauncher: ScanLauncher, onReceiptClick: (receiptId: Long) -> Unit) {
+fun HomeRoute(
+    viewModel: HomeViewModel,
+    scanLauncher: ScanLauncher,
+    importLauncher: ImportLauncher,
+    onReceiptClick: (receiptId: Long) -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
-            snackbarHostState.showSnackbar(context.getString(message.text))
+            snackbarHostState.showSnackbar(message.text(context.resources))
         }
     }
 
@@ -40,9 +47,16 @@ fun HomeRoute(viewModel: HomeViewModel, scanLauncher: ScanLauncher, onReceiptCli
         isSaving = state.isSaving,
         showScanHint = state.showScanHint,
         onScanClick = { if (viewModel.onScanClick()) scanLauncher.launch() },
+        onImportClick = { if (viewModel.onImportClick()) importLauncher.launch() },
         onScanHintConfirm = { if (viewModel.onScanHintConfirmed()) scanLauncher.launch() },
         onScanHintDismiss = viewModel::onScanHintDismissed,
         onReceiptClick = onReceiptClick,
+        importChoiceCount = state.importChoiceCount,
+        onCombine = viewModel::onCombineChosen,
+        onImportSeparately = viewModel::onImportSeparatelyChosen,
+        onImportChoiceDismiss = viewModel::onImportChoiceDismissed,
+        scrollToReceiptUuid = state.scrollToReceiptUuid,
+        onScrolledToReceipt = viewModel::onScrolledToReceipt,
         snackbarHostState = snackbarHostState,
     )
 }
