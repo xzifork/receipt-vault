@@ -46,7 +46,65 @@ class ReceiptFilesTest {
             assertTrue(name, ReceiptFiles.isValidPageFileName(name))
             assertTrue(name.endsWith(".jpg"))
         }
-        assertThrows(IllegalArgumentException::class.java) { files.newPageFileName("png") }
+        for (extension in listOf("jpg", "png", "webp", "heic")) {
+            val name = files.newPageFileName(extension)
+            assertTrue(name, ReceiptFiles.isValidPageFileName(name))
+            assertTrue(name.endsWith(".$extension"))
+        }
+        for (extension in listOf("avif", "gif", "jpeg", "JPG", "part", "")) {
+            assertThrows(extension, IllegalArgumentException::class.java) { files.newPageFileName(extension) }
+        }
+    }
+
+    @Test
+    fun knownExtensions_areExactlyTheSupportedFormats() {
+        // An extension is never removed once released (stored files and archives use it).
+        assertEquals(setOf("jpg", "png", "webp", "heic"), ReceiptFiles.KNOWN_EXTENSIONS)
+        assertEquals(ReceiptFiles.KNOWN_EXTENSIONS, ImageFormat.entries.map { it.extension }.toSet())
+        for (extension in listOf("jpg", "png", "webp", "heic")) {
+            val name = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.$extension"
+            assertTrue(name, ReceiptFiles.isValidPageFileName(name))
+            assertEquals(File(files.receiptDir(uuid), name), files.pageFile(uuid, name))
+            assertEquals(File(files.stagingDir(uuid), name), files.stagingPageFile(uuid, name))
+        }
+        for (extension in listOf("avif", "gif", "bmp", "dng", "heif", "jpeg", "part", "tmp")) {
+            val name = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.$extension"
+            assertFalse(name, ReceiptFiles.isValidPageFileName(name))
+            assertThrows(name, IllegalArgumentException::class.java) { files.pageFile(uuid, name) }
+            assertThrows(name, IllegalArgumentException::class.java) { files.stagingPageFile(uuid, name) }
+        }
+    }
+
+    @Test
+    fun partFile_isAcceptedOnlyByTheStagingBuilder() {
+        val pageUuid = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+        val partName = "$pageUuid.part"
+
+        // The staging-only builder gives staging/<uuid>/<page-uuid>.part ...
+        assertEquals(File(files.stagingDir(uuid), partName), files.stagingPartFile(uuid, pageUuid))
+        // ... and validates the page uuid like every other path.
+        for (value in listOf("", "..", "a/b", pageUuid.uppercase(), "$pageUuid.jpg", "1-1-1-1-1")) {
+            assertThrows("stagingPartFile('$value')", IllegalArgumentException::class.java) {
+                files.stagingPartFile(uuid, value)
+            }
+        }
+        // The .part name is never a page name: not in receipts/, not as a staged page.
+        assertFalse(ReceiptFiles.isValidPageFileName(partName))
+        assertThrows(IllegalArgumentException::class.java) { files.pageFile(uuid, partName) }
+        assertThrows(IllegalArgumentException::class.java) { files.stagingPageFile(uuid, partName) }
+    }
+
+    @Test
+    fun renameStagedPart_givesTheFinalNameInStaging() {
+        val pageUuid = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+        val part = files.stagingPartFile(uuid, pageUuid).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2)) }
+
+        val name = files.renameStagedPart(uuid, pageUuid, "webp")
+
+        assertEquals("$pageUuid.webp", name)
+        assertFalse(part.exists())
+        assertArrayEquals(byteArrayOf(1, 2), files.stagingPageFile(uuid, name).readBytes())
+        assertThrows(IllegalArgumentException::class.java) { files.renameStagedPart(uuid, pageUuid, "avif") }
     }
 
     @Test
@@ -87,7 +145,9 @@ class ReceiptFilesTest {
             "page1.jpg",
             "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D.jpg", // uppercase
             "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", // no extension
-            "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.png", // unknown extension in step 2
+            "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.avif", // AVIF is not supported (step 3a)
+            "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.part", // a page being copied, staging only
+            "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.PNG",
             "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.JPG",
             "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.jpg.jpg",
             "../0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.jpg",

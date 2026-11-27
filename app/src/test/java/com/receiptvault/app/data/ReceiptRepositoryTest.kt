@@ -89,6 +89,8 @@ class ReceiptRepositoryTest {
         assertEquals(listOf(0, 1, 2), pageRows.map { it.pageIndex })
         pageRows.forEachIndexed { i, row ->
             assertTrue(row.fileName, ReceiptFiles.isValidPageFileName(row.fileName))
+            // Scans are JPEG, detected from their bytes.
+            assertTrue(row.fileName, row.fileName.endsWith(".jpg"))
             // Identical bytes, in the scanner's page order: the original is stored without re-encoding.
             assertArrayEquals(pages[i], files.pageFile(uuid, row.fileName).readBytes())
         }
@@ -154,17 +156,5 @@ class ReceiptRepositoryTest {
         assertEquals(5, uuids.toSet().size)
         assertEquals(5, repo.observeReceiptList().first().size)
         uuids.forEach { assertEquals(1, filesBelow(files.receiptDir(it)).size) }
-    }
-
-    @Test
-    fun importsSkipTheDecodeCheck() = runTest {
-        // Step 3a chooses the checks for imports by image type (BitmapFactory cannot decode AVIF on Android 11);
-        // the shared save path only requires a non-empty file.
-        val uri = scannerOutputFile(context, "imported.bin", "not a jpeg".toByteArray())
-        val uuid = repository().createReceipt(listOf(uri), ReceiptSource.IMPORT)
-        val receipt = database.findReceiptByUuid(uuid)!!
-        assertEquals(ReceiptSource.IMPORT, receipt.source)
-        // added_at is the moment the receipt entered the app, read from the clock.
-        assertEquals(captureInstant.toEpochMilli(), receipt.addedAt)
     }
 }

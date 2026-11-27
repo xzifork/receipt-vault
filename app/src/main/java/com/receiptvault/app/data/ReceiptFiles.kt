@@ -23,9 +23,11 @@ import java.util.UUID
  * Layout (docs/plans/step-2-scan-save.md, section 3; docs/plans/step-3-detail-notes-delete.md, section 5):
  * ```
  * filesDir/receipts/<receipt-uuid>/<page-file-uuid>.<ext>   committed images (the only place images live)
- * filesDir/staging/<receipt-uuid>/...                       in-progress saves; wiped at app start
+ * filesDir/staging/<receipt-uuid>/<page-file-uuid>.part     a page being copied (staging only, never committed)
+ * filesDir/staging/<receipt-uuid>/<page-file-uuid>.<ext>    a copied page, renamed once its format is known
  * filesDir/pending-deletes/<receipt-uuid>                   empty delete markers: the user confirmed deleting it
  * ```
+ * staging/ is wiped at app start. `<ext>` is one of [KNOWN_EXTENSIONS]; `.part` is never a valid page name.
  * Images are only ever written below filesDir (hard constraint 2). Nothing here sweeps receipts/: an unreferenced
  * receipt directory is left alone, because a sweep would delete every image if the database were ever empty or
  * unreadable ("leak rather than lose"). A receipt directory is only ever deleted by a running delete, by the
@@ -60,9 +62,15 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
     fun newReceiptUuid(): String = UUID.randomUUID().toString()
 
     /** A new random page file name, `<lowercase-uuid>.<extension>`. */
-    fun newPageFileName(extension: String = EXTENSION_JPG): String {
+    fun newPageFileName(extension: String = EXTENSION_JPG): String = pageFileName(newPageUuid(), extension)
+
+    /** A new page identity (random UUID v4, canonical lowercase): the base of its staged and final file names. */
+    fun newPageUuid(): String = UUID.randomUUID().toString()
+
+    /** `<pageUuid>.<extension>`, validated. */
+    fun pageFileName(pageUuid: String, extension: String): String {
         require(extension in KNOWN_EXTENSIONS) { "Unknown image extension: $extension" }
-        return "${UUID.randomUUID()}.$extension"
+        return requirePageFileName("${requireUuid(pageUuid, "page")}.$extension")
     }
 
     /** filesDir/receipts/<uuid>. */
@@ -80,6 +88,27 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
     /** filesDir/staging/<uuid>/<fileName>. */
     fun stagingPageFile(uuid: String, fileName: String): File =
         requireInside(stagingDir(uuid), File(stagingDir(uuid), requirePageFileName(fileName)))
+
+    /**
+     * filesDir/staging/<uuid>/<pageUuid>.part: a page while it is copied, before its format is known. The only
+     * builder that accepts the `.part` name; it is never a valid page name, so it can never reach receipts/.
+     */
+    fun stagingPartFile(uuid: String, pageUuid: String): File =
+        requireInside(stagingDir(uuid), File(stagingDir(uuid), "${requireUuid(pageUuid, "page")}.$PART_EXTENSION"))
+
+    /**
+     * Renames the staged `<pageUuid>.part` to its final name `<pageUuid>.<extension>` (in staging/<uuid>/, before
+     * the commit) and returns the final name. Throws if the rename fails.
+     */
+    fun renameStagedPart(uuid: String, pageUuid: String, extension: String): String {
+        val fileName = pageFileName(pageUuid, extension)
+        Files.move(
+            stagingPartFile(uuid, pageUuid).toPath(),
+            stagingPageFile(uuid, fileName).toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+        return fileName
+    }
 
     /** filesDir/pending-deletes/<uuid>: the delete marker of one receipt. */
     fun deleteMarker(uuid: String): File =
@@ -253,9 +282,18 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
         const val STAGING_DIR = "staging"
         const val PENDING_DELETES_DIR = "pending-deletes"
         const val EXTENSION_JPG = "jpg"
+        const val EXTENSION_PNG = "png"
+        const val EXTENSION_WEBP = "webp"
+        const val EXTENSION_HEIC = "heic"
 
-        /** Extensions a page file may have. Step 3a extends this list for imported formats. */
-        val KNOWN_EXTENSIONS: Set<String> = setOf(EXTENSION_JPG)
+        /** A page being copied into staging; never a valid page name. */
+        private const val PART_EXTENSION = "part"
+
+        /**
+         * Extensions a page file may have (lowercase). An extension is never removed once released, because stored
+         * files and backup archives use it (step 3a).
+         */
+        val KNOWN_EXTENSIONS: Set<String> = setOf(EXTENSION_JPG, EXTENSION_PNG, EXTENSION_WEBP, EXTENSION_HEIC)
 
         /** True if [value] is a canonical lowercase UUID string. */
         fun isCanonicalUuid(value: String): Boolean =
@@ -272,8 +310,10 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
             return isCanonicalUuid(name.substring(0, dot)) && name.substring(dot + 1) in KNOWN_EXTENSIONS
         }
 
-        fun requireReceiptUuid(uuid: String): String {
-            require(isCanonicalUuid(uuid)) { "Not a canonical lowercase receipt UUID: '$uuid'" }
+        fun requireReceiptUuid(uuid: String): String = requireUuid(uuid, "receipt")
+
+        private fun requireUuid(uuid: String, what: String): String {
+            require(isCanonicalUuid(uuid)) { "Not a canonical lowercase $what UUID: '$uuid'" }
             return uuid
         }
 
