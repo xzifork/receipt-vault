@@ -16,6 +16,11 @@ Nothing here is decided. Do not implement any of it; anything outside the produc
 - Deleted receipts go to a trash first and can be restored; the trash is emptied manually or after a retention period. Today delete is immediate and permanent (with a confirmation).
 - Things to settle when it is planned: a schema change (e.g. a `deleted_at` column) with a tested migration; hard constraint 6 (files are deleted when the receipt is finally deleted, not when it moves to the trash); whether step ④'s export includes trashed receipts; how the list, search and OCR treat trashed receipts.
 
+## Batch operations on the list (not decided)
+
+- Long-press a receipt to enter multi-select, then act on the selection: delete (with a confirmation naming the receipt and page counts); later maybe export selected, merge into one receipt, re-run OCR.
+- Owner preference: only after the trash feature exists (see "Trash / undo delete" above). Swipe-to-delete is not wanted while delete is permanent.
+
 ## Very long images (not decided)
 
 - Tiled decoding so very long images (e.g. a long scrolling screenshot of a digital receipt) stay readable when zoomed. Today the viewer decodes at most 4096 px on the long side, so such images are blurry when zoomed (accepted limitation in ③/③a, owner decision).

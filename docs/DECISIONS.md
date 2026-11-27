@@ -91,7 +91,7 @@ One line per decision, with the reason. "(owner decision)" marks decisions the o
 ## Scanner
 
 - The scanner runs in full mode (automatic crop, filters, cleanup of stains and fingers), because it is Google's default and gives the best-looking receipts; the user can still choose the "original" filter inside the scanner (step ②, plan decision D3).
-- Gallery import inside the scanner is off, because gallery import is step ③a with its own design (several images as one receipt) (step ②, plan decision D2).
+- Gallery import inside the scanner is on (owner decision), because it gives auto crop/deskew for existing photos of paper receipts. Such pages are saved like scans, with the save time as `captured_at`. The photo-picker Import from ③a remains for keeping the photo's date, splitting into N receipts and phones without Google Play services (step ③a).
 - There is no page limit per receipt, because long receipts may need several pages (step ②, plan decision D4).
 
 ## Build and signing
