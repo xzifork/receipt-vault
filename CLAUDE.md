@@ -151,7 +151,7 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 
 Each step is one PR.
 
-- [ ] **① Skeleton** (PR #1, awaiting owner verification)
+- [x] **① Skeleton** (PR #1)
   - Project builds; home screen shows the title "Receipts" at the top, "No receipts yet" in the center, and a "Scan" button in the bottom-right that shows a Toast when tapped
   - Follows system dark mode; requests no network permission
   - CI builds, tests and takes screenshots on push/PR, and uploads the APK and screenshots
