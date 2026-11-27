@@ -157,7 +157,7 @@ Each step is one PR.
   - Project builds; home screen shows the title "Receipts" at the top, "No receipts yet" in the center, and a "Scan" button in the bottom-right that shows a Toast when tapped
   - Follows system dark mode; requests no network permission
   - CI builds, tests and takes screenshots on push/PR, and uploads the APK and screenshots
-- [ ] **①b Fixed release-style signing key** (moved before step ② by owner decision, while the app holds no data)
+- [x] **①b Fixed release-style signing key** (PR #2; moved before step ② by owner decision, while the app held no data)
   - A fixed signing key is stored in GitHub Secrets and used by CI, so new APKs update the installed app without uninstalling (uninstalling deletes all receipts)
   - Switching keys forces exactly one uninstall; that is why it happens before any real receipts exist
   - After this step the committed debug keystore is no longer used for CI APKs
