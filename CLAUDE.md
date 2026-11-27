@@ -87,15 +87,16 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
   - `fix/` for problems found after a PR has been merged (e.g. `fix/scan-crash-on-cancel`)
   - Problems found while the owner is verifying an open PR are fixed on that PR's branch, not on a new `fix/` branch.
 - PRs are merged with squash merge.
-- Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives only `git diff main` and this CLAUDE.md, with no explanation of the implementation. Fix what it finds; list unresolved or disputed issues in the PR description.
+- Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives `git diff main` and this CLAUDE.md, with no explanation of the implementation. It may browse the repository read-only for context. Fix what it finds; list unresolved or disputed issues in the PR description.
 - After pushing, confirm GitHub Actions is green (if red, fix it until green).
 - CI artifacts: `ReceiptVault-debug-runN-<sha>.apk` (not zipped, can be downloaded and installed directly on the phone) and `screenshots-runN-<sha>` (zip of screenshots).
-- Keep all progress and decisions in this file, not in conversation memory. Tick roadmap steps when done.
+- Keep all progress and decisions in this file, not in conversation memory.
+- Tick the roadmap step in the step's own PR, as the last commit before merging (`main` is never pushed to directly).
 
 ## Orchestration
 
 - The main session acts as coordinator and does not write feature code directly. For each step, spawn a subagent to implement it (give it this CLAUDE.md and the step goal), then a separate review subagent as described in Workflow.
-- After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, squash-merge, update progress here, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
+- After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, tick the step (see Workflow), wait for CI to be green, squash-merge, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
 - Steps ②, ④, ⑤ and ⑥ start in plan mode: present the plan and wait for the owner's approval before implementing. (Step ② is included because it defines the database schema that every later step builds on.)
 - This file was worked out together with the owner. When you see a way to improve it, propose the change to the owner with your reasoning. Never edit or deviate from these rules without the owner's approval; until approved, follow the current rules exactly.
 
@@ -141,6 +142,8 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 - Branches use `feat/`, `chore/`, `fix/` prefixes with the step id (owner decision).
 - Database migrations are a hard constraint (no destructive migration) because losing data is the main risk of this app (owner decision).
 - Step ② starts in plan mode because it fixes the database schema (owner decision).
+- Roadmap ticks happen inside each step's PR, because `main` is never pushed to directly (owner decision).
+- Review subagents may browse the repository read-only, so they can see code the diff touches (owner decision).
 - Subagents get an explicit model and effort per the table in Orchestration; review and data-safety work never below opus, high (owner decision).
 - Gradle build cache is disabled (`org.gradle.caching` unset) so screenshot PNGs are always regenerated rather than restored from cache without their files; configuration cache is enabled.
 
