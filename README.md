@@ -14,7 +14,7 @@ Every pull request and every merge to `main` is built by GitHub Actions into a d
 2. Open the latest green ✅ **Android CI** run
 3. Scroll down to **Artifacts** and tap `ReceiptVault-debug-runN-xxxxxxx.apk` (the APK itself, not a zip)
 4. Open the downloaded file to install it; the first time, allow the browser to "install unknown apps"
-5. Test builds are signed with a fixed key, so newer builds install over the old one and keep your data. One-time exception: before installing the first build signed with this key (roadmap step ①b), uninstall the old test build once, because it was signed with the old debug key
+5. Test builds are signed with a fixed key, so newer builds install over the old one and keep your data. One-time exception: before installing the first build signed with this key (roadmap step ①b), uninstall the old test build once, because it was signed with the old debug key. After that, if Android ever refuses to install a test build over the existing app, do not uninstall (that deletes all receipts); report it instead
 
 The `screenshots-…` artifact on the same page contains the screenshots produced by the screenshot tests (zip), so you can preview the UI without installing.
 
@@ -25,5 +25,7 @@ The `screenshots-…` artifact on the same page contains the screenshots produce
 ```bash
 ./gradlew assembleDebug testDebugUnitTest
 ```
+
+Local builds are signed with the public debug key and cannot update an app installed from CI, so never uninstall the phone's copy to install a local build.
 
 Development rules, architecture constraints and the roadmap are in [CLAUDE.md](CLAUDE.md).

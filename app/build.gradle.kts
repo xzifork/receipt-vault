@@ -7,7 +7,7 @@ plugins {
 // Fixed signing key for CI APKs (roadmap step 1b).
 // Android only installs an update over an app signed with the same key; a different key forces an
 // uninstall, which deletes all receipts. CI therefore signs every APK with one fixed key that it
-// receives from GitHub Secrets through these four environment variables. The key itself is never
+// receives from GitHub Secrets through these three environment variables. The key itself is never
 // committed. Local builds and tests do not set them and fall back to the committed, public
 // app/debug.keystore. Blank values count as unset, because GitHub Actions expands a missing secret
 // to an empty string; CI then fails its certificate check instead of publishing a debug-signed APK.
@@ -17,11 +17,9 @@ fun signingEnv(name: String): String? =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
 
 val ciKeystoreFile = signingEnv("SIGNING_KEYSTORE_FILE")
-val ciStorePassword = signingEnv("SIGNING_STORE_PASSWORD")
 val ciKeyAlias = signingEnv("SIGNING_KEY_ALIAS")
-val ciKeyPassword = signingEnv("SIGNING_KEY_PASSWORD")
-val useCiSigningKey =
-    ciKeystoreFile != null && ciStorePassword != null && ciKeyAlias != null && ciKeyPassword != null
+val ciPassword = signingEnv("SIGNING_PASSWORD")
+val useCiSigningKey = ciKeystoreFile != null && ciKeyAlias != null && ciPassword != null
 
 android {
     namespace = "com.receiptvault.app"
@@ -53,9 +51,11 @@ android {
             create("ci") {
                 storeFile = file(ciKeystoreFile!!)
                 storeType = "pkcs12"
-                storePassword = ciStorePassword
+                // One password for both: a PKCS12 keystore protects the store and the key with the
+                // same password (keytool ignores a separate key password for PKCS12).
+                storePassword = ciPassword
                 keyAlias = ciKeyAlias
-                keyPassword = ciKeyPassword
+                keyPassword = ciPassword
             }
         }
     }

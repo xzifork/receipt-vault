@@ -57,7 +57,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 | Testing | JUnit 4, Robolectric 4.18.1, Roborazzi 1.79.0 |
 
 - The theme uses fixed brand colors (no dynamic color) and follows the system dark mode by default.
-- Signing: CI APKs (still the debug build type) are signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`), so every new APK installs over the previous one and keeps the data. `app/build.gradle.kts` uses that key only when the `SIGNING_*` environment variables are all set; otherwise it falls back to the committed `app/debug.keystore` (public, debug-only), which is now only for local builds and tests. Do not delete or regenerate it, and never commit any other keystore. The CI step "Verify APK signing certificate" fails unless the APK's certificate SHA-256 matches the public fingerprint in `.github/workflows/android-ci.yml`, so a debug-signed APK is never published. The owner keeps the only backup of the key outside the repo; if it is lost, every future update requires an uninstall, which deletes all receipts.
+- Signing: CI APKs (still the debug build type) are signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`; the PKCS12 store password and key password are the same, so there is one password secret), so every new APK installs over the previous one and keeps the data. `app/build.gradle.kts` uses that key only when the `SIGNING_*` environment variables are all set; otherwise it falls back to the committed `app/debug.keystore` (public, debug-only), which is now only for local builds and tests. Do not delete or regenerate it, and never commit any other keystore. The CI step "Verify APK signing certificate" fails unless the APK's certificate SHA-256 matches the public fingerprint in `.github/workflows/android-ci.yml`, so a debug-signed APK is never published. The owner keeps the only backup of the key outside the repo; if it is lost, every future update requires an uninstall, which deletes all receipts.
 
 ## Language
 
@@ -142,6 +142,7 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 - Branches use `feat/`, `chore/`, `fix/` prefixes with the step id (owner decision).
 - Database migrations are a hard constraint (no destructive migration) because losing data is the main risk of this app (owner decision).
 - Step ② starts in plan mode because it fixes the database schema (owner decision).
+- CI signing uses three secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`); one password because PKCS12 requires store and key passwords to match (owner decision).
 - Roadmap ticks happen inside each step's PR, because `main` is never pushed to directly (owner decision).
 - Review subagents may browse the repository read-only, so they can see code the diff touches (owner decision).
 - Subagents get an explicit model and effort per the table in Orchestration; review and data-safety work never below opus, high (owner decision).

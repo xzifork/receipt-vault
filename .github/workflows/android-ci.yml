@@ -16,7 +16,7 @@ permissions:
 env:
   BUILD_TOOLS: "37.0.0"
   # SHA-256 fingerprint of the fixed CI signing certificate (roadmap step 1b). This is public,
-  # not a secret: it is embedded in every APK. Only the keystore and its passwords are secrets.
+  # not a secret: it is embedded in every APK. Only the keystore, alias and password are secrets.
   EXPECTED_CERT_SHA256: "49:F0:7E:71:6E:D2:01:96:ED:91:A9:66:40:19:3E:64:ED:1A:66:F3:56:19:7E:52:B3:70:80:93:12:5B:69:07"
 
 jobs:
@@ -54,19 +54,35 @@ jobs:
 
       # The fixed signing key comes from GitHub Secrets and is written outside the workspace, so no
       # artifact upload can pick it up; GitHub empties RUNNER_TEMP at the end of the job.
-      # If the secret is missing, nothing is written: the build falls back to the committed debug key
-      # and "Verify APK signing certificate" turns CI red, so no wrongly-signed APK is published.
+      # If the keystore secret is missing, nothing is written: the build falls back to the committed
+      # debug key and "Verify APK signing certificate" turns CI red, so no wrongly-signed APK is
+      # published. If the keystore is set but the alias or password is missing, this step fails and
+      # names the missing secrets. Only secret names are printed, never their values.
       - name: Decode signing keystore
         id: keystore
         shell: bash
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then
+          if [ -z "${SIGNING_KEYSTORE_BASE64:-}" ]; then
             echo "::warning::Secret SIGNING_KEYSTORE_BASE64 is not available; the APK will be signed with the debug key and the signing check will fail"
             exit 0
           fi
+          MISSING=0
+          for NAME in SIGNING_KEY_ALIAS SIGNING_PASSWORD; do
+            if [ -z "${!NAME:-}" ]; then
+              echo "::error::Secret $NAME is not set, but SIGNING_KEYSTORE_BASE64 is; all three signing secrets are required"
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" -ne 0 ]; then
+            exit 1
+          fi
+          # The keystore file must be readable only by the runner user
+          umask 077
           KEYSTORE="$RUNNER_TEMP/release.p12"
           if ! printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE"; then
             echo "::error::Secret SIGNING_KEYSTORE_BASE64 is not valid base64"
@@ -78,9 +94,8 @@ jobs:
         env:
           # Read by app/build.gradle.kts; if any of them is empty the committed debug key is used
           SIGNING_KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: ./gradlew assembleDebug testDebugUnitTest --stacktrace
 
       - name: Verify APK has no INTERNET permission
