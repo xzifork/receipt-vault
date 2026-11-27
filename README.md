@@ -3,8 +3,8 @@
 A fully offline Android receipt vault: scan or import receipt photos and keep the images only on the phone (app-private storage, never in the gallery). Later versions add on-device text recognition, automatic extraction of merchant, date and total, search, and ZIP backups.
 
 - No network access (the app requests no network permission), no account, no cloud sync
-- Requires Android 8.0 (API 26) or later
-- Progress: see the roadmap in [CLAUDE.md](CLAUDE.md)
+- Requires Android 11 (API 30) or later
+- Progress: see the [roadmap](docs/ROADMAP.md)
 
 ## Download and install a test APK
 
@@ -28,4 +28,4 @@ The `screenshots-…` artifact on the same page contains the screenshots produce
 
 Local builds are signed with the public debug key and cannot update an app installed from CI, so never uninstall the phone's copy to install a local build.
 
-Development rules, architecture constraints and the roadmap are in [CLAUDE.md](CLAUDE.md).
+Development rules and architecture constraints are in [CLAUDE.md](CLAUDE.md); the roadmap, decisions, ideas, step plans and cloud environment notes are in [docs/](docs/).

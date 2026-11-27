@@ -3,7 +3,16 @@
   Hard constraint: the app is fully offline and never requests the INTERNET permission.
   ManifestPermissionsTest checks the merged manifest (including permissions added by libraries).
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      The document scanner's dependencies include Google's telemetry transport ("datatransport"), which adds
+      these two permissions. Our app never uses the network, so they are removed from the merged manifest.
+      The scanner itself runs inside Google Play services, a separate app.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <application
         android:name=".ReceiptVaultApp"
@@ -23,6 +32,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          Unregister ML Kit's telemetry upload backend ("cct"), so telemetry events are dropped before they are
+          stored or scheduled. Without it, the transport would schedule upload jobs with a network constraint,
+          which Android rejects for apps targeting API 34+ that lack ACCESS_NETWORK_STATE. Scanning does not
+          depend on telemetry.
+        -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            android:exported="false">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
     </application>
 
 </manifest>

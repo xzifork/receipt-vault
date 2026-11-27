@@ -1,8 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Receipt Vault</string>
+
+    <!-- Home screen -->
     <string name="home_title">Receipts</string>
     <string name="home_empty">No receipts yet</string>
     <string name="home_scan">Scan</string>
-    <string name="home_scan_not_ready">Scanning is not available yet</string>
+    <string name="home_saving">Saving receipt</string>
+    <plurals name="receipt_page_count">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+
+    <!-- One-time hint before the first scan -->
+    <string name="scan_hint_title">Before your first scan</string>
+    <string name="scan_hint_message">The first scan needs an internet connection once, so Google Play services can download the document scanner. Receipt Vault itself never uses the network.</string>
+    <string name="scan_hint_ok">OK</string>
+
+    <!-- Scan and save errors -->
+    <string name="scan_unavailable">Document scanner is not available. It needs an up-to-date Google Play services.</string>
+    <string name="save_failed">Could not save the receipt</string>
+
+    <!-- Database-error screen -->
+    <string name="database_error_title">Receipts could not be opened</string>
+    <string name="database_error_message">Receipt Vault could not open its receipts.</string>
+    <string name="database_error_do_not_uninstall">Do not uninstall the app: uninstalling deletes all receipts.</string>
+    <string name="database_error_next_step">Install the newest build. If that does not help, keep the app installed and report the problem.</string>
 </resources>
