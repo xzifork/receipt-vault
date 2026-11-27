@@ -99,6 +99,22 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - Steps ②, ④, ⑤ and ⑥ start in plan mode: present the plan and wait for the owner's approval before implementing. (Step ② is included because it defines the database schema that every later step builds on.)
 - This file was worked out together with the owner. When you see a way to improve it, propose the change to the owner with your reasoning. Never edit or deviate from these rules without the owner's approval; until approved, follow the current rules exactly.
 
+### Subagent model and effort
+
+When spawning a regular (non-fork) subagent, always pass `model` and `effort` explicitly. Default guide (not a strict rule):
+
+| Task | Model | Effort |
+|---|---|---|
+| Trivial mechanical edits | haiku | low |
+| Routine features and small fixes | sonnet | medium |
+| Tricky logic, build/CI problems | opus | high |
+| Data safety (export/restore, migrations, signing) | opus | xhigh |
+| Review subagents | opus | high |
+
+- You may deviate when the task clearly calls for it; state the choice and a one-line reason in your status update to the owner.
+- If a subagent fails twice on the same task, escalate (stronger model and/or higher effort).
+- Never go below opus, high for review or data-safety work.
+
 ## Cloud development environment notes
 
 - The Android SDK is not in the image; install it to `/opt/android-sdk` (requires access to `dl.google.com`):
@@ -125,6 +141,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - Branches use `feat/`, `chore/`, `fix/` prefixes with the step id (owner decision).
 - Database migrations are a hard constraint (no destructive migration) because losing data is the main risk of this app (owner decision).
 - Step ② starts in plan mode because it fixes the database schema (owner decision).
+- Subagents get an explicit model and effort per the table in Orchestration; review and data-safety work never below opus, high (owner decision).
 - Gradle build cache is disabled (`org.gradle.caching` unset) so screenshot PNGs are always regenerated rather than restored from cache without their files; configuration cache is enabled.
 
 ## Roadmap and acceptance criteria
