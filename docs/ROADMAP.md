@@ -38,7 +38,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③b → �
   - Decided: only whole receipts can be deleted; no single-page delete or page reordering in this step (owner decision).
   - Decided: `updated_at` is not added in ③; it is deferred to the first schema upgrade (expected in ⑤), backfilled from `added_at` (owner decision).
 
-- [ ] **③a Gallery import** — plan mode ([plans/step-3a-gallery-import.md](plans/step-3a-gallery-import.md))
+- [x] **③a Gallery import** (PR #5) — plan mode ([plans/step-3a-gallery-import.md](plans/step-3a-gallery-import.md))
   - One or more images can be imported from the gallery as one receipt (copied into `filesDir`, independent of the originals)
   - Decided: an imported receipt's `captured_at` is the photo's own capture time when available, otherwise the import time; `added_at` is always the import time (owner decision).
   - Decided: one picked image is imported directly; several picked images ask "Combine into one receipt" or "Import as N receipts" (one receipt per image, each all-or-nothing; when some fail, the app says how many were imported) (owner decision).

@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ③a gallery import — plan approved, not started ([docs/plans/step-3a-gallery-import.md](docs/plans/step-3a-gallery-import.md)).
+**Current:** step ③a gallery import done (PR #5). Next: trash / recently deleted (owner approved moving it ahead of ④; to be added to the roadmap and planned in plan mode).
 
 ## Required reading
 
