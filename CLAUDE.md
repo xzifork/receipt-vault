@@ -6,8 +6,6 @@
 
 **Current:** step ③a gallery import — plan approved, not started ([docs/plans/step-3a-gallery-import.md](docs/plans/step-3a-gallery-import.md)).
 
-**Pending owner action:** before doing any other work with the owner, remind them to rename the GitHub repository from `receipt-manager` to `receipt-vault` (Settings → General → Repository name), ideally between sessions because a running session is bound to the old name. Remove this line once it is done.
-
 ## Required reading
 
 | Before you … | Read |
