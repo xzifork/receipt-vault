@@ -57,7 +57,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 | Testing | JUnit 4, Robolectric 4.18.1, Roborazzi 1.79.0 |
 
 - The theme uses fixed brand colors (no dynamic color) and follows the system dark mode by default.
-- Debug signing: `app/debug.keystore` is committed (public, debug-only) so every CI APK has the same signature. Do not delete or regenerate it. It will be superseded by the release-style key (see roadmap step ①b).
+- Signing: CI APKs (still the debug build type) are signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`), so every new APK installs over the previous one and keeps the data. `app/build.gradle.kts` uses that key only when the `SIGNING_*` environment variables are all set; otherwise it falls back to the committed `app/debug.keystore` (public, debug-only), which is now only for local builds and tests. Do not delete or regenerate it, and never commit any other keystore. The CI step "Verify APK signing certificate" fails unless the APK's certificate SHA-256 matches the public fingerprint in `.github/workflows/android-ci.yml`, so a debug-signed APK is never published. The owner keeps the only backup of the key outside the repo; if it is lost, every future update requires an uninstall, which deletes all receipts.
 
 ## Language
 
@@ -134,7 +134,7 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 
 - `main` was created as an empty root commit so PRs have a base; feature work happens on branches.
 - `allowBackup=false` + data extraction rules exclude everything (no cloud backup, see hard constraint 7).
-- A fixed debug keystore is committed so CI APKs can be installed over each other.
+- The committed debug keystore was used for CI APKs during step ①; since step ①b it is only used for local builds and tests.
 - compileSdk is 37.2 because Compose 1.13 requires at least 37.1.
 - The release-style signing key (①b) is done right after the skeleton, before any real data exists, because changing keys forces an uninstall that deletes all receipts.
 - CI runs on pull requests, pushes to `main` and manual dispatch (not on every feature-branch push) to avoid duplicate runs.
@@ -146,6 +146,7 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 - Review subagents may browse the repository read-only, so they can see code the diff touches (owner decision).
 - Subagents get an explicit model and effort per the table in Orchestration; review and data-safety work never below opus, high (owner decision).
 - Gradle build cache is disabled (`org.gradle.caching` unset) so screenshot PNGs are always regenerated rather than restored from cache without their files; configuration cache is enabled.
+- CI APKs are signed with a fixed key from GitHub Secrets instead of the committed debug keystore (①b). They stay debug builds (no extra build types or flavors); only the key changed. CI verifies the certificate fingerprint before uploading the APK, and missing secrets turn CI red instead of publishing a debug-signed APK.
 
 ## Roadmap and acceptance criteria
 

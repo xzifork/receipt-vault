@@ -14,7 +14,7 @@ Every pull request and every merge to `main` is built by GitHub Actions into a d
 2. Open the latest green ✅ **Android CI** run
 3. Scroll down to **Artifacts** and tap `ReceiptVault-debug-runN-xxxxxxx.apk` (the APK itself, not a zip)
 4. Open the downloaded file to install it; the first time, allow the browser to "install unknown apps"
-5. Newer test builds install over the old one and keep your data (all test builds share the same signature). Exception: when the fixed release-style signing key is introduced (roadmap step ①b) the app must be uninstalled once
+5. Test builds are signed with a fixed key, so newer builds install over the old one and keep your data. One-time exception: before installing the first build signed with this key (roadmap step ①b), uninstall the old test build once, because it was signed with the old debug key
 
 The `screenshots-…` artifact on the same page contains the screenshots produced by the screenshot tests (zip), so you can preview the UI without installing.
 
