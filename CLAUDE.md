@@ -62,6 +62,8 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 
 - All repository content (code, comments, docs, commit messages, PR titles and descriptions) must be in English.
 - Every PR description includes a **"Manual test on device"** section listing steps to verify on a real phone.
+- In-app UI text is English too. Every user-visible string lives in `res/values/strings.xml` (never hard-coded) so other languages can be added later as resource translations.
+- Multi-language support is possible future work; do not add translations unless the owner asks.
 
 ## Required checks for every change
 
@@ -87,7 +89,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 ## Orchestration
 
 - The main session acts as coordinator and does not write feature code directly. For each step, spawn a subagent to implement it (give it this CLAUDE.md and the step goal), then a separate review subagent as described in Workflow.
-- After opening a PR, tell the owner the device test steps and stop. When the owner replies "通过" (approved), squash-merge, update progress here, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
+- After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, squash-merge, update progress here, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
 - Steps ④, ⑤ and ⑥ start in plan mode: present the plan and wait for the owner's approval before implementing.
 
 ## Cloud development environment notes
@@ -119,7 +121,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 Each step is one PR.
 
 - [ ] **① Skeleton** (PR #1, awaiting owner verification)
-  - Project builds; home screen shows the title "Receipts" at the top, "还没有收据" in the center, and a "扫描" (scan) button in the bottom-right that shows a Toast when tapped
+  - Project builds; home screen shows the title "Receipts" at the top, "No receipts yet" in the center, and a "Scan" button in the bottom-right that shows a Toast when tapped
   - Follows system dark mode; requests no network permission
   - CI builds, tests and takes screenshots on push/PR, and uploads the APK and screenshots
 - [ ] **①b Fixed release-style signing key** (moved before step ② by owner decision, while the app holds no data)
