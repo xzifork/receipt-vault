@@ -15,6 +15,7 @@ import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
 import com.receiptvault.app.testutil.scannerOutputFile
 import java.io.File
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -113,6 +114,38 @@ class HomeViewModelTest {
         assertEquals(files.pageFile(newerUuid, newerFirstPage.fileName), rows[0].thumbnail)
         assertEquals(files.receiptDir(olderUuid), rows[1].thumbnail!!.parentFile)
         assertTrue(rows.all { it.thumbnail!!.isFile })
+    }
+
+    @Test
+    fun thumbnailPathThatThrowsIoException_showsNoThumbnail_andDoesNotFailTheDatabase() {
+        runBlocking { repository().createReceipt(listOf(page("io.jpg")), "scan") }
+        val throwingFiles = object : ReceiptFiles(context.filesDir, context.cacheDir) {
+            override fun pageFile(uuid: String, fileName: String): File = throw IOException("canonicalFile failed")
+        }
+        var listLoadFailures = 0
+        val vm = HomeViewModel(repository(), throwingFiles, preferences, saveScope, onListLoadFailed = { listLoadFailures++ })
+
+        val state = vm.awaitState { it.receipts != null || it.loadFailed }
+
+        assertFalse(state.loadFailed)
+        assertEquals(0, listLoadFailures)
+        assertNull(state.receipts!!.single().thumbnail)
+    }
+
+    @Test
+    fun rowsCarryTheNote() {
+        val repo = repository()
+        val withNote = runBlocking { repo.createReceipt(listOf(page("with.jpg")), "scan") }
+        runBlocking { repo.createReceipt(listOf(page("without.jpg")), "scan") }
+        runBlocking { repo.updateNote(database.findReceiptByUuid(withNote)!!.id, "  Lunch\nwith the team ") }
+        val vm = viewModel(repo)
+
+        val rows = vm.awaitState { state -> state.receipts?.any { it.note != null } == true }.receipts!!
+
+        assertEquals(2, rows.size)
+        val withNoteId = database.findReceiptByUuid(withNote)!!.id
+        assertEquals("Lunch\nwith the team", rows.single { it.id == withNoteId }.note)
+        assertNull(rows.single { it.id != withNoteId }.note)
     }
 
     @Test

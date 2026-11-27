@@ -1,8 +1,5 @@
 package com.receiptvault.app.ui.home
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
@@ -19,6 +16,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
@@ -131,6 +129,32 @@ class HomeScreenScreenshotTest {
         capture("home_list_dark")
     }
 
+    /** A long note cut off with an ellipsis, a short one, and a row without a note. */
+    private val receiptsWithNotes = listOf(
+        ReceiptRow(
+            3,
+            Instant.parse("2026-11-27T22:41:00Z").toEpochMilli(),
+            1,
+            File("receipt-a.jpg"),
+            note = "Team lunch after the quarterly planning meeting, paid with the shared card",
+        ),
+        ReceiptRow(2, Instant.parse("2026-11-26T17:05:00Z").toEpochMilli(), 3, File("receipt-b.jpg")),
+        ReceiptRow(1, Instant.parse("2026-11-19T03:12:00Z").toEpochMilli(), 2, File("receipt-c.jpg"), note = "Warranty\nuntil 2028"),
+    )
+
+    @Test
+    fun home_list_notes_light() {
+        home(receiptsWithNotes)
+        capture("home_list_notes_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_list_notes_dark() {
+        home(receiptsWithNotes)
+        capture("home_list_notes_dark")
+    }
+
     @Test
     fun home_saving_light() {
         home(sampleReceipts, isSaving = true)
@@ -168,21 +192,5 @@ class HomeScreenScreenshotTest {
     fun database_error_dark() {
         setScreen { DatabaseErrorScreen() }
         capture("database_error_dark")
-    }
-
-    /** A white paper receipt with grey text lines, standing in for a scanned page. */
-    private fun fakeReceiptBitmap(): Bitmap {
-        val bitmap = Bitmap.createBitmap(240, 320, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(android.graphics.Color.rgb(250, 249, 245))
-        val paint = Paint().apply { color = android.graphics.Color.rgb(120, 120, 120) }
-        canvas.drawRect(70f, 24f, 170f, 40f, paint)
-        var y = 70f
-        while (y < 290f) {
-            canvas.drawRect(24f, y, 140f, y + 8f, paint)
-            canvas.drawRect(180f, y, 216f, y + 8f, paint)
-            y += 22f
-        }
-        return bitmap
     }
 }

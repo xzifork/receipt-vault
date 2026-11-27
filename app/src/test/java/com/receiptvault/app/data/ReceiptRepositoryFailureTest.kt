@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.testutil.DelegatingReceiptDao
 import com.receiptvault.app.testutil.filesBelow
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
@@ -13,7 +14,6 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -162,12 +162,10 @@ class ReceiptRepositoryFailureTest {
 
     /** Delegates to the real DAO, but fails inserts and/or the uuid query on demand. */
     private class FakeDao(
-        private val real: ReceiptDao,
+        real: ReceiptDao,
         private val insert: InsertBehavior,
         private val countFails: Boolean = false,
-    ) : ReceiptDao() {
-        override fun observeReceiptList(): Flow<List<ReceiptListItem>> = real.observeReceiptList()
-
+    ) : DelegatingReceiptDao(real) {
         override suspend fun insertReceiptWithPages(receipt: ReceiptEntity, pageFileNames: List<String>): Long {
             if (insert == InsertBehavior.WRITE_THEN_FAIL) real.insertReceiptWithPages(receipt, pageFileNames)
             throw SQLiteException("forced insert failure")
@@ -175,9 +173,5 @@ class ReceiptRepositoryFailureTest {
 
         override suspend fun countByUuid(uuid: String): Int =
             if (countFails) throw SQLiteException("forced query failure") else real.countByUuid(uuid)
-
-        override suspend fun insertReceipt(receipt: ReceiptEntity): Long = error("unused")
-
-        override suspend fun insertPages(pages: List<ReceiptPageEntity>) = error("unused")
     }
 }

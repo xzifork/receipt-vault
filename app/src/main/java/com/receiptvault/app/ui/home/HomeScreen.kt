@@ -3,7 +3,9 @@ package com.receiptvault.app.ui.home
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +41,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -50,6 +53,7 @@ object HomeTestTags {
     const val EMPTY = "home_empty"
     const val LIST = "home_list"
     const val RECEIPT_ROW = "home_receipt_row"
+    const val RECEIPT_NOTE = "home_receipt_note"
     const val SAVING = "home_saving"
     const val SCAN_HINT = "home_scan_hint"
     const val SCAN_HINT_OK = "home_scan_hint_ok"
@@ -59,7 +63,7 @@ object HomeTestTags {
 private val ListBottomPaddingForFab = 88.dp
 
 /**
- * Home screen: the receipt list, newest capture first.
+ * Home screen: the receipt list, newest capture first. Tapping a row opens the receipt.
  * Stateless composable; all events are passed to the caller through callbacks.
  *
  * @param receipts the rows to show, or null while they are loading (nothing is shown then).
@@ -74,6 +78,7 @@ fun HomeScreen(
     onScanHintConfirm: () -> Unit,
     onScanHintDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onReceiptClick: (receiptId: Long) -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
@@ -116,7 +121,7 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                else -> ReceiptList(receipts)
+                else -> ReceiptList(receipts, onReceiptClick)
             }
             if (isSaving) {
                 val savingDescription = stringResource(R.string.home_saving)
@@ -136,7 +141,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun ReceiptList(receipts: List<ReceiptRow>) {
+private fun ReceiptList(receipts: List<ReceiptRow>, onReceiptClick: (Long) -> Unit) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -144,14 +149,14 @@ private fun ReceiptList(receipts: List<ReceiptRow>) {
         contentPadding = PaddingValues(bottom = ListBottomPaddingForFab),
     ) {
         items(receipts, key = { it.id }) { receipt ->
-            ReceiptListRow(receipt)
+            ReceiptListRow(receipt, onClick = { onReceiptClick(receipt.id) })
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
 
 @Composable
-private fun ReceiptListRow(receipt: ReceiptRow) {
+private fun ReceiptListRow(receipt: ReceiptRow, onClick: () -> Unit) {
     val context = LocalContext.current
     // The phone's own date and time format (including its 12/24-hour setting), in the current time zone.
     val capturedAt = DateUtils.formatDateTime(
@@ -161,15 +166,33 @@ private fun ReceiptListRow(receipt: ReceiptRow) {
             DateUtils.FORMAT_SHOW_TIME,
     )
     ListItem(
-        modifier = Modifier.testTag(HomeTestTags.RECEIPT_ROW),
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .testTag(HomeTestTags.RECEIPT_ROW),
         leadingContent = { ReceiptThumbnail(receipt) },
         supportingContent = {
-            Text(pluralStringResource(R.plurals.receipt_page_count, receipt.pageCount, receipt.pageCount))
+            Column {
+                Text(pluralStringResource(R.plurals.receipt_page_count, receipt.pageCount, receipt.pageCount))
+                if (receipt.note != null) {
+                    // One line, cut off with an ellipsis. Line breaks become spaces, so a note's first line is
+                    // never cut short just because a second line follows.
+                    Text(
+                        text = receipt.note.asOneLine(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(HomeTestTags.RECEIPT_NOTE),
+                    )
+                }
+            }
         },
     ) {
         Text(capturedAt)
     }
 }
+
+/** The note's lines joined with single spaces, for a one-line preview. */
+internal fun String.asOneLine(): String =
+    lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
 @Composable
 private fun ReceiptThumbnail(receipt: ReceiptRow) {
@@ -209,7 +232,7 @@ private fun HomeScreenPreview() {
     ReceiptVaultTheme {
         HomeScreen(
             receipts = listOf(
-                ReceiptRow(id = 2, capturedAtMillis = 1_795_000_000_000, pageCount = 1, thumbnail = null),
+                ReceiptRow(id = 2, capturedAtMillis = 1_795_000_000_000, pageCount = 1, thumbnail = null, note = "Note"),
                 ReceiptRow(id = 1, capturedAtMillis = 1_794_900_000_000, pageCount = 3, thumbnail = null),
             ),
             isSaving = true,

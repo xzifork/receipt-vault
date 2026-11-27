@@ -1,5 +1,6 @@
 package com.receiptvault.app.data
 
+import android.app.Application
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
@@ -7,14 +8,23 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
+/**
+ * Paths are built and validated in one place, and every recursive delete walks without following symbolic links.
+ *
+ * Runs with a plain Application: the app's own start-up (which finishes interrupted deletes) must not race the
+ * delete markers these tests create.
+ */
 @RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
 class ReceiptFilesTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -199,5 +209,200 @@ class ReceiptFilesTest {
 
         assertFalse(files.stagingRoot.exists())
         assertTrue(committed.exists())
+    }
+
+    // --- The shared recursive delete (step 3) ---
+
+    private val otherUuid = "7b1e4d2c-9a8f-4e6d-b5c4-3a2b1c0d9e8f"
+
+    /** A receipt directory with two pages and a nested directory, like a future derived-files folder. */
+    private fun receiptDirWithFiles(id: String): File {
+        val page = files.pageFile(id, pageName).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2)) }
+        File(page.parentFile, "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e.jpg").writeBytes(byteArrayOf(3))
+        File(page.parentFile, "nested/deeper").mkdirs()
+        File(page.parentFile, "nested/deeper/x.bin").writeBytes(byteArrayOf(4))
+        return files.receiptDir(id)
+    }
+
+    /** A directory outside filesDir with one file, standing in for data a symlink could point at. */
+    private fun outsideDirWithFile(): Pair<File, File> {
+        val outside = Files.createTempDirectory("outside").toFile()
+        val target = File(outside, "precious.jpg").apply { writeBytes(byteArrayOf(7, 7, 7)) }
+        return outside to target
+    }
+
+    @Test
+    fun deleteReceiptDir_deletesTheWholeDirectory_andNothingElse() {
+        val dir = receiptDirWithFiles(uuid)
+        val other = receiptDirWithFiles(otherUuid)
+        val otherFilesBefore = other.walkTopDown().filter { it.isFile }.associate { it.path to it.readBytes() }
+
+        assertTrue(files.deleteReceiptDir(uuid))
+
+        assertFalse(dir.exists())
+        assertTrue(files.receiptsRoot.isDirectory)
+        otherFilesBefore.forEach { (path, bytes) -> assertArrayEquals(path, bytes, File(path).readBytes()) }
+    }
+
+    @Test
+    fun deleteReceiptDir_missingDirectoryCountsAsGone() {
+        assertFalse(files.receiptDir(uuid).exists())
+        assertTrue(files.deleteReceiptDir(uuid))
+        assertTrue(files.deleteStagingDir(uuid))
+    }
+
+    @Test
+    fun deleteReceiptDir_rejectsInvalidUuidsBeforeTouchingAnything() {
+        val dir = receiptDirWithFiles(uuid)
+        val staged = files.stagingPageFile(uuid, pageName).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+        val invalid = listOf("", "..", ".", "../staging", "$uuid/..", uuid.uppercase(), "a/b", " $uuid")
+        for (value in invalid) {
+            assertThrows("deleteReceiptDir('$value')", IllegalArgumentException::class.java) {
+                files.deleteReceiptDir(value)
+            }
+            assertThrows("deleteStagingDir('$value')", IllegalArgumentException::class.java) {
+                files.deleteStagingDir(value)
+            }
+        }
+        assertTrue(dir.isDirectory)
+        assertEquals(3, dir.walkTopDown().count { it.isFile })
+        assertTrue(staged.isFile)
+        assertTrue(files.receiptsRoot.isDirectory)
+        assertTrue(files.stagingRoot.isDirectory)
+    }
+
+    @Test
+    fun deleteReceiptDir_removesSymlinksInsideAsLinks_andNeverTheirTargets() {
+        val dir = receiptDirWithFiles(uuid)
+        val (outside, target) = outsideDirWithFile()
+        try {
+            val dirLink = File(dir, "link-to-dir")
+            val fileLink = File(dir, "nested/link-to-file")
+            Files.createSymbolicLink(dirLink.toPath(), outside.toPath())
+            Files.createSymbolicLink(fileLink.toPath(), target.toPath())
+
+            assertTrue(files.deleteReceiptDir(uuid))
+
+            assertFalse(dir.exists())
+            assertFalse(Files.exists(dirLink.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            assertTrue("The link's target directory must survive", outside.isDirectory)
+            assertArrayEquals(byteArrayOf(7, 7, 7), target.readBytes())
+        } finally {
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deleteReceiptDir_refusesASymlinkedRoot() {
+        // receipts/<uuid> is a link to another receipt's directory (inside receipts/, so the path itself is valid).
+        val other = receiptDirWithFiles(otherUuid)
+        val link = File(files.receiptsRoot, uuid)
+        Files.createSymbolicLink(link.toPath(), other.toPath())
+        val otherFiles = other.walkTopDown().filter { it.isFile }.map { it.path }.toList()
+
+        assertFalse("A symlinked root must be refused", files.deleteReceiptDir(uuid))
+
+        assertTrue(Files.isSymbolicLink(link.toPath()))
+        otherFiles.forEach { assertTrue(it, File(it).isFile) }
+    }
+
+    @Test
+    fun deleteReceiptDir_refusesASymlinkedRootPointingOutside_beforeTouchingAnything() {
+        val (outside, target) = outsideDirWithFile()
+        val link = File(files.receiptsRoot.apply { mkdirs() }, uuid)
+        Files.createSymbolicLink(link.toPath(), outside.toPath())
+        try {
+            assertThrows(IllegalArgumentException::class.java) { files.deleteReceiptDir(uuid) }
+            assertTrue(Files.isSymbolicLink(link.toPath()))
+            assertArrayEquals(byteArrayOf(7, 7, 7), target.readBytes())
+        } finally {
+            Files.delete(link.toPath())
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun wipeStaging_removesSymlinksAsLinks_andNeverTheirTargets() {
+        files.stagingPageFile(uuid, pageName).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+        val (outside, target) = outsideDirWithFile()
+        try {
+            Files.createSymbolicLink(File(files.stagingDir(uuid), "link-to-dir").toPath(), outside.toPath())
+            Files.createSymbolicLink(File(files.stagingRoot, "link-to-file").toPath(), target.toPath())
+
+            files.wipeStaging()
+
+            assertFalse(Files.exists(files.stagingRoot.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            assertTrue(outside.isDirectory)
+            assertArrayEquals(byteArrayOf(7, 7, 7), target.readBytes())
+        } finally {
+            outside.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deleteStagingDir_removesSymlinksAsLinks_andNeverTheirTargets() {
+        val staged = files.stagingPageFile(uuid, pageName).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+        val otherStaged = files.stagingPageFile(otherUuid, pageName).apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(2))
+        }
+        val (outside, target) = outsideDirWithFile()
+        try {
+            Files.createSymbolicLink(File(staged.parentFile, "link-to-dir").toPath(), outside.toPath())
+
+            assertTrue(files.deleteStagingDir(uuid))
+
+            assertFalse(files.stagingDir(uuid).exists())
+            assertTrue(otherStaged.isFile)
+            assertTrue(outside.isDirectory)
+            assertArrayEquals(byteArrayOf(7, 7, 7), target.readBytes())
+        } finally {
+            outside.deleteRecursively()
+        }
+    }
+
+    // --- Delete markers (step 3) ---
+
+    @Test
+    fun deleteMarkerPathsAreBuiltAndValidatedLikeReceiptPaths() {
+        val root = File(context.filesDir.canonicalFile, "pending-deletes")
+        assertEquals(File(root, uuid), files.deleteMarker(uuid))
+        for (value in listOf("", "..", "../receipts", uuid.uppercase(), "a/b", "$uuid/..", "1-1-1-1-1")) {
+            assertThrows("deleteMarker('$value')", IllegalArgumentException::class.java) { files.deleteMarker(value) }
+            assertThrows(IllegalArgumentException::class.java) { files.writeDeleteMarker(value) }
+            assertThrows(IllegalArgumentException::class.java) { files.removeDeleteMarker(value) }
+        }
+        assertFalse("Nothing may be created for an invalid uuid", root.exists())
+    }
+
+    @Test
+    fun writeAndRemoveDeleteMarker() {
+        files.writeDeleteMarker(uuid)
+        assertTrue(files.deleteMarker(uuid).isFile)
+        assertEquals(0L, files.deleteMarker(uuid).length())
+        // Writing it again (a retry after a failed delete) keeps it.
+        files.writeDeleteMarker(uuid)
+        files.writeDeleteMarker(otherUuid)
+        assertEquals(listOf(uuid, otherUuid).sorted(), files.deleteMarkerNames())
+
+        assertTrue(files.removeDeleteMarker(uuid))
+        assertFalse(files.deleteMarker(uuid).exists())
+        assertTrue("Removing a missing marker is fine", files.removeDeleteMarker(uuid))
+        assertEquals(listOf(otherUuid), files.deleteMarkerNames())
+    }
+
+    @Test
+    fun rejectsADeleteMarkerThatIsASymlinkOutside() {
+        val (outside, target) = outsideDirWithFile()
+        files.pendingDeletesRoot.mkdirs()
+        val link = File(files.pendingDeletesRoot, uuid)
+        Files.createSymbolicLink(link.toPath(), target.toPath())
+        try {
+            assertThrows(IllegalArgumentException::class.java) { files.removeDeleteMarker(uuid) }
+            assertTrue(target.isFile)
+        } finally {
+            Files.delete(link.toPath())
+            outside.deleteRecursively()
+        }
     }
 }

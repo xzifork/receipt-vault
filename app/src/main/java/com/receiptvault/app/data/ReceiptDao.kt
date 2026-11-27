@@ -2,8 +2,10 @@ package com.receiptvault.app.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Relation
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
@@ -20,6 +22,17 @@ data class ReceiptListItem(
     @ColumnInfo(name = "page_count") val pageCount: Int,
 )
 
+/** One receipt with all its pages, read in one transaction. The pages are in no particular order. */
+data class ReceiptWithPages(
+    @Embedded val receipt: ReceiptEntity,
+    @Relation(parentColumn = "id", entityColumn = "receipt_id")
+    val pages: List<ReceiptPageEntity>,
+)
+
+/**
+ * Queries only: adding or changing a query does not change the schema or its identity hash (entities do; see
+ * SchemaIdentityHashTest).
+ */
 @Dao
 abstract class ReceiptDao {
 
@@ -54,6 +67,25 @@ abstract class ReceiptDao {
 
     @Query("SELECT COUNT(*) FROM receipts WHERE uuid = :uuid")
     abstract suspend fun countByUuid(uuid: String): Int
+
+    /**
+     * One receipt and its pages, re-emitted whenever either table changes; null once the row does not exist.
+     * Room reads the receipt and its pages in one transaction, so they are always consistent.
+     */
+    @Transaction
+    @Query("SELECT * FROM receipts WHERE id = :id")
+    abstract fun observeReceiptWithPages(id: Long): Flow<ReceiptWithPages?>
+
+    @Query("SELECT * FROM receipts WHERE id = :id")
+    abstract suspend fun findById(id: Long): ReceiptEntity?
+
+    /** Returns the number of updated rows: 0 when the receipt does not exist. */
+    @Query("UPDATE receipts SET note = :note WHERE id = :id")
+    abstract suspend fun updateNote(id: Long, note: String?): Int
+
+    /** Deletes the receipt; its page rows go with it (ON DELETE CASCADE). Returns the number of deleted rows. */
+    @Query("DELETE FROM receipts WHERE id = :id")
+    abstract suspend fun deleteById(id: Long): Int
 
     @Insert
     protected abstract suspend fun insertReceipt(receipt: ReceiptEntity): Long

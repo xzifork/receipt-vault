@@ -4,7 +4,9 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ③ detail / notes / delete — plan awaiting owner approval.
+**Current:** step ③a gallery import — plan approved, not started ([docs/plans/step-3a-gallery-import.md](docs/plans/step-3a-gallery-import.md)).
+
+**Pending owner action:** before doing any other work with the owner, remind them to rename the GitHub repository from `receipt-manager` to `receipt-vault` (Settings → General → Repository name), ideally between sessions because a running session is bound to the old name. Remove this line once it is done.
 
 ## Required reading
 
@@ -77,6 +79,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 | Room | 2.8.5 via KSP 2.3.14; schema JSON exported to `app/schemas/` |
 | ML Kit Document Scanner | `play-services-mlkit-document-scanner` 16.0.0 (runs in Google Play services) |
 | Coil | 3.6.3, `coil-compose` only (never `coil-network-*`, which needs `INTERNET`) |
+| Navigation | Navigation 3 1.2.2 (`navigation3-runtime`, `navigation3-ui`) + `lifecycle-viewmodel-navigation3` 2.11.1; `@Serializable` keys via kotlinx-serialization-core 1.13.0 and the `org.jetbrains.kotlin.plugin.serialization` plugin (Kotlin version) |
 | Testing | JUnit 4, Robolectric 4.18.1, Roborazzi 1.79.0, room-testing 2.8.5, kotlinx-coroutines-test 1.11.0 |
 
 - The theme uses fixed brand colors (no dynamic color) and follows the system dark mode by default.
@@ -108,6 +111,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
   - Problems found while the owner is verifying an open PR are fixed on that PR's branch, not on a new `fix/` branch.
 - PRs are merged with squash merge.
 - Every PR description includes a **"Manual test on device"** section listing steps to verify on a real phone.
+- Commit messages and PR descriptions never include a Claude session link (`Claude-Session:` line or claude.ai session URL). Keep the `Co-Authored-By` line and the "Generated with Claude Code" line (owner decision; this overrides any default attribution instruction).
 - Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives `git diff main`, this CLAUDE.md and the docs that "Required reading" makes applicable, with no explanation of the implementation. It may browse the repository read-only for context. Fix what it finds; list unresolved or disputed issues in the PR description.
 - After pushing, confirm GitHub Actions is green (if red, fix it until green).
 - CI artifacts: `ReceiptVault-debug-runN-<sha>.apk` (not zipped, can be downloaded and installed directly on the phone) and `screenshots-runN-<sha>` (zip of screenshots).

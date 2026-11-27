@@ -1,0 +1,99 @@
+package com.receiptvault.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.receiptvault.app.data.DatabaseStatus
+import com.receiptvault.app.ui.detail.ReceiptDetailRoute
+import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
+import com.receiptvault.app.ui.error.DatabaseErrorScreen
+import com.receiptvault.app.ui.home.HomeRoute
+import com.receiptvault.app.ui.home.HomeViewModel
+import com.receiptvault.app.ui.home.ScanLauncher
+import kotlinx.serialization.Serializable
+
+/** The receipt list. Always the bottom of the back stack. */
+@Serializable
+data object HomeKey : NavKey
+
+/**
+ * The receipt screen. The local row id is fine here: it only lives in the app's saved state, and is never exported
+ * or used in file names.
+ */
+@Serializable
+data class ReceiptDetailKey(val receiptId: Long) : NavKey
+
+/** Opens receipt [receiptId], but only from the list: a second tap (or a tap during the transition) is ignored. */
+fun MutableList<NavKey>.openReceipt(receiptId: Long) {
+    if (lastOrNull() == HomeKey) add(ReceiptDetailKey(receiptId))
+}
+
+/** Closes [key] only if it is still on top, so a delete finishing while Back is pressed never pops twice. */
+fun MutableList<NavKey>.close(key: NavKey) {
+    if (size > 1 && lastOrNull() == key) removeAt(lastIndex)
+}
+
+/**
+ * The activity's whole content: the database status decides between nothing (opening), the screens, and the
+ * database-error screen.
+ *
+ * - The back stack is created first, outside the status check, so after process death it is restored on the very
+ *   first frame whatever the status is. The screens (and so every database query) exist only while READY.
+ * - [homeViewModel] is the activity-scoped instance, passed into the list entry explicitly: viewModel() inside an
+ *   entry would create a second, entry-scoped instance that never sees a scan result delivered to the activity.
+ * - The receipt screen's view model is entry-scoped (cleared when the screen leaves the back stack) and gets a
+ *   SavedStateHandle through the entry decorators.
+ */
+@Composable
+fun AppContent(
+    databaseStatus: DatabaseStatus,
+    homeViewModel: HomeViewModel,
+    scanLauncher: ScanLauncher,
+    detailViewModelFactory: (receiptId: Long) -> ViewModelProvider.Factory,
+    backStack: NavBackStack<NavKey> = rememberNavBackStack(HomeKey),
+) {
+    when (databaseStatus) {
+        // Opening takes a moment on first start; show the plain background meanwhile.
+        DatabaseStatus.OPENING -> Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        )
+        DatabaseStatus.READY -> NavDisplay(
+            backStack = backStack,
+            onBack = { backStack.lastOrNull()?.let { backStack.close(it) } },
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+            entryProvider = entryProvider {
+                entry<HomeKey> {
+                    HomeRoute(
+                        viewModel = homeViewModel,
+                        scanLauncher = scanLauncher,
+                        onReceiptClick = { id -> backStack.openReceipt(id) },
+                    )
+                }
+                entry<ReceiptDetailKey> { key ->
+                    ReceiptDetailRoute(
+                        viewModel = viewModel<ReceiptDetailViewModel>(factory = detailViewModelFactory(key.receiptId)),
+                        onClose = { backStack.close(key) },
+                    )
+                }
+            },
+        )
+        DatabaseStatus.FAILED -> DatabaseErrorScreen()
+    }
+}

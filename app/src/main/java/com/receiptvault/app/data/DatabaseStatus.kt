@@ -10,10 +10,10 @@ enum class DatabaseStatus {
 
     /**
      * Could not be opened, for example because a newer build left a newer schema version (Room has no downgrade
-     * path), SQLite reported the file as corrupt (while opening or in any later query), or the home list query
-     * failed after the database opened. It then stays FAILED for the rest of the session and nothing is written
-     * to the database. The UI shows the database-error screen. The database file is never deleted, recreated or
-     * modified.
+     * path), SQLite reported the file as corrupt (while opening or in any later query), or the home list query or
+     * the receipt screen's query failed after the database opened. It then stays FAILED for the rest of the session
+     * and nothing is written to the database. The UI shows the database-error screen. The database file is never
+     * deleted, recreated or modified.
      */
     FAILED,
 }

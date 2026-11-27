@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -91,6 +92,54 @@ class HomeScreenTest {
         composeRule.onNodeWithText("1 page").assertIsDisplayed()
         composeRule.onNodeWithText("3 pages").assertIsDisplayed()
         composeRule.onAllNodesWithTag(HomeTestTags.EMPTY).assertCountEquals(0)
+    }
+
+    @Test
+    fun list_showsTheNoteOnlyForRowsThatHaveOne() {
+        setHome(
+            receipts = listOf(
+                ReceiptRow(id = 2, capturedAtMillis = 1_795_771_500_000L, pageCount = 1, thumbnail = null, note = "Lunch"),
+                ReceiptRow(id = 1, capturedAtMillis = 1_795_600_000_000L, pageCount = 3, thumbnail = null),
+            ),
+        )
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_NOTE, useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onNodeWithText("Lunch").assertIsDisplayed()
+    }
+
+    @Test
+    fun aMultiLineNote_isShownOnOneLine() {
+        setHome(
+            receipts = listOf(
+                ReceiptRow(id = 1, capturedAtMillis = 1_795_771_500_000L, pageCount = 1, thumbnail = null, note = "Warranty\n until 2028"),
+            ),
+        )
+        composeRule.onNodeWithTag(HomeTestTags.RECEIPT_NOTE, useUnmergedTree = true).assertTextEquals("Warranty until 2028")
+        assertEquals("a b c", " a \n\n b\r\nc ".asOneLine())
+    }
+
+    @Test
+    fun tappingARow_opensThatReceipt() {
+        val opened = mutableListOf<Long>()
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                HomeScreen(
+                    receipts = listOf(
+                        ReceiptRow(id = 7, capturedAtMillis = 1_795_771_500_000L, pageCount = 1, thumbnail = null),
+                        ReceiptRow(id = 3, capturedAtMillis = 1_795_600_000_000L, pageCount = 2, thumbnail = null),
+                    ),
+                    isSaving = false,
+                    showScanHint = false,
+                    onScanClick = {},
+                    onScanHintConfirm = {},
+                    onScanHintDismiss = {},
+                    onReceiptClick = { opened += it },
+                )
+            }
+        }
+        composeRule.onNodeWithText("2 pages").performClick()
+        composeRule.onNodeWithText("1 page").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(3L, 7L), opened)
     }
 
     @Test

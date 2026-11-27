@@ -9,12 +9,11 @@ import com.receiptvault.app.data.DatabaseFailedException
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
-import com.receiptvault.app.data.ReceiptEntity
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptListItem
-import com.receiptvault.app.data.ReceiptPageEntity
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.testutil.DelegatingReceiptDao
 import com.receiptvault.app.testutil.filesBelow
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
@@ -161,17 +160,8 @@ class HomeListLoadFailureTest {
     private fun walHasContent(): Boolean = File(databaseFile.path + "-wal").let { it.exists() && it.length() > 0 }
 
     /** Delegates to the real DAO, except that the list query fails with an error that is not corruption. */
-    private class FailingListDao(private val real: ReceiptDao) : ReceiptDao() {
+    private class FailingListDao(real: ReceiptDao) : DelegatingReceiptDao(real) {
         override fun observeReceiptList(): Flow<List<ReceiptListItem>> =
             flow { throw SQLiteException("forced list query failure (not corruption)") }
-
-        override suspend fun insertReceiptWithPages(receipt: ReceiptEntity, pageFileNames: List<String>): Long =
-            real.insertReceiptWithPages(receipt, pageFileNames)
-
-        override suspend fun countByUuid(uuid: String): Int = real.countByUuid(uuid)
-
-        override suspend fun insertReceipt(receipt: ReceiptEntity): Long = error("unused")
-
-        override suspend fun insertPages(pages: List<ReceiptPageEntity>) = error("unused")
     }
 }

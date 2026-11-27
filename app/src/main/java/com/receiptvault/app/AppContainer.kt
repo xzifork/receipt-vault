@@ -11,8 +11,10 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +27,8 @@ import kotlinx.coroutines.launch
  *
  * Creating the container wipes filesDir/staging/ synchronously, before any save can start. Nothing else is
  * wiped at startup: not receipts/ and not the scanner's output in cacheDir, which may hold a scan whose result is
- * delivered after a process restart.
+ * delivered after a process restart. Once the database is READY, deletes the user confirmed but that were
+ * interrupted are finished (see [openDatabase]).
  */
 class AppContainer(
     context: Context,
@@ -34,7 +37,7 @@ class AppContainer(
 ) {
     private val appContext: Context = context.applicationContext
 
-    /** Application-scoped work that must outlive screens, such as saving a receipt. */
+    /** Application-scoped work that must outlive screens, such as saving or deleting a receipt or writing a note. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val receiptFiles: ReceiptFiles = ReceiptFiles(appContext.filesDir, appContext.cacheDir).also { it.wipeStaging() }
@@ -64,11 +67,18 @@ class AppContainer(
 
     /**
      * Opens (and, on first start, creates) the database in the background. A failure only sets
-     * [DatabaseStatus.FAILED]; the database file is left exactly as it is. Calling this again does nothing.
+     * [DatabaseStatus.FAILED]; the database file is left exactly as it is.
+     *
+     * Once the status is [DatabaseStatus.READY] (never while OPENING or FAILED), deletes that were interrupted are
+     * finished ([ReceiptRepository.finishPendingDeletes]): only receipts the user confirmed for deletion are
+     * touched; this is not a sweep.
+     *
+     * @return the start-up work (open, then finishing interrupted deletes), or null when it was already started;
+     *   calling this again does nothing.
      */
-    fun openDatabase() {
-        if (!openStarted.compareAndSet(false, true)) return
-        appScope.launch {
+    fun openDatabase(): Job? {
+        if (!openStarted.compareAndSet(false, true)) return null
+        return appScope.launch {
             val opened = try {
                 database.openHelper.writableDatabase
                 true
@@ -77,10 +87,17 @@ class AppContainer(
                 false
             }
             // Only from OPENING: a corruption report during the open has already set FAILED, which must stay.
-            _databaseStatus.compareAndSet(
-                DatabaseStatus.OPENING,
-                if (opened) DatabaseStatus.READY else DatabaseStatus.FAILED,
-            )
+            val ready = opened && _databaseStatus.compareAndSet(DatabaseStatus.OPENING, DatabaseStatus.READY)
+            if (!ready) {
+                _databaseStatus.compareAndSet(DatabaseStatus.OPENING, DatabaseStatus.FAILED)
+                return@launch
+            }
+            try {
+                receiptRepository.finishPendingDeletes()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "Could not finish interrupted deletes; retrying at the next start", e)
+            }
         }
     }
 
@@ -92,8 +109,8 @@ class AppContainer(
 
     /**
      * Sets [DatabaseStatus.FAILED] for the rest of the session (it is never cleared), so the database-error
-     * screen is shown and every save is refused. Called on corruption, and when the home list query fails after
-     * the database opened. The database file is left exactly as it is.
+     * screen is shown and every write is refused. Called on corruption, and when the home list or receipt query
+     * fails after the database opened. The database file is left exactly as it is.
      */
     fun markDatabaseFailed() {
         _databaseStatus.value = DatabaseStatus.FAILED
