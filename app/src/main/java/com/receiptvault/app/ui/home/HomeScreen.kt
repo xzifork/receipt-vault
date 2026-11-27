@@ -26,8 +26,8 @@ object HomeTestTags {
 }
 
 /**
- * 首页：收据列表。骨架阶段只有空状态。
- * 无状态 Composable，所有事件通过回调抛给调用方。
+ * Home screen: the receipt list. The skeleton only has the empty state.
+ * Stateless composable; all events are passed to the caller through callbacks.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -11,14 +11,14 @@ captures/
 .externalNativeBuild/
 .cxx/
 
-# 本机配置
+# Local machine configuration
 local.properties
 
-# 签名文件：只允许提交公开的调试签名 app/debug.keystore
+# Signing keys: only the public debug keystore app/debug.keystore may be committed
 *.jks
 *.keystore
 !app/debug.keystore
 
-# 系统
+# OS files
 .DS_Store
 Thumbs.db

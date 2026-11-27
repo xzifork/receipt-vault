@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  硬性约束：本 App 完全离线，绝不申请 INTERNET 权限。
-  ManifestPermissionsTest 会检查合并后的清单（包括第三方库带进来的权限）。
+  Hard constraint: the app is fully offline and never requests the INTERNET permission.
+  ManifestPermissionsTest checks the merged manifest (including permissions added by libraries).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 

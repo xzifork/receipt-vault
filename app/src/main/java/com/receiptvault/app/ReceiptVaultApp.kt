@@ -3,8 +3,8 @@ package com.receiptvault.app
 import android.app.Application
 
 /**
- * Application 入口。手动依赖注入：所有长生命周期对象都放在 [container] 里，
- * 不使用 Hilt/Dagger。
+ * Application entry point. Manual dependency injection: all long-lived objects
+ * live in [container]; no Hilt/Dagger.
  */
 class ReceiptVaultApp : Application() {
 

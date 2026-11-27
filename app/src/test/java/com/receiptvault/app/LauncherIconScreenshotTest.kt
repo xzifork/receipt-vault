@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
-/** 启动图标预览（前景 + 背景色，按圆形遮罩裁切），用于肉眼检查图标是否画对。 */
+/** Launcher icon preview (foreground + background color, circle mask) for visually checking the icon. */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LauncherIconScreenshotTest {

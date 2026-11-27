@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 只用于 Activity 启动前的窗口背景；界面颜色全部由 Compose 的 ReceiptVaultTheme 决定。 -->
+    <!-- Only used for the window background before the activity draws; all UI colors come from the Compose ReceiptVaultTheme. -->
     <style name="Theme.ReceiptVault" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
     </style>

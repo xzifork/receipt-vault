@@ -1,1 +1,1 @@
-# 提取规则回归测试用的真实 OCR 文本样本放在这里（以后由用户提供）。
+# Real OCR text samples for extraction regression tests go here (provided by the owner over time).

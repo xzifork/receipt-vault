@@ -7,7 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// 固定品牌色（不用 Android 12 动态取色），保证截图测试结果稳定、各机型观感一致。
+// Fixed brand colors (no Android 12 dynamic color) so screenshots are stable and the app looks the same on every device.
 private val LightColors = lightColorScheme(
     primary = Color(0xFF1F6E5C),
     onPrimary = Color(0xFFFFFFFF),
@@ -42,7 +42,7 @@ private val DarkColors = darkColorScheme(
     onSurfaceVariant = Color(0xFFBFC9C4),
 )
 
-/** App 主题：默认跟随系统深色模式。 */
+/** App theme; follows the system dark mode by default. */
 @Composable
 fun ReceiptVaultTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

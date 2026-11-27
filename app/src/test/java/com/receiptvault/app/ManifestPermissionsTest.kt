@@ -10,8 +10,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 守护硬性约束：App 完全离线。
- * Robolectric 读取的是合并后的清单，所以第三方库偷偷带进来的权限也会被发现。
+ * Guards the hard constraint that the app is fully offline.
+ * Robolectric reads the merged manifest, so permissions added by libraries are caught too.
  */
 @RunWith(AndroidJUnit4::class)
 class ManifestPermissionsTest {
@@ -26,7 +26,7 @@ class ManifestPermissionsTest {
     @Test
     fun doesNotRequestInternet() {
         assertFalse(
-            "不允许申请 INTERNET 权限，当前权限：${requestedPermissions()}",
+            "INTERNET permission is not allowed. Requested permissions: ${requestedPermissions()}",
             Manifest.permission.INTERNET in requestedPermissions(),
         )
         assertFalse(Manifest.permission.ACCESS_NETWORK_STATE in requestedPermissions())

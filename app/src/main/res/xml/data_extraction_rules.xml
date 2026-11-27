@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 收据数据只留在本机：不参与云备份，也不参与设备间迁移。备份请用 App 内的 ZIP 导出。 -->
+<!-- Receipt data stays on this device: excluded from cloud backup and device-to-device transfer. Use the in-app ZIP export for backups. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" />

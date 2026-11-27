@@ -13,8 +13,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi 截图测试示范：启动真实的 MainActivity，分别在浅色/深色模式下截图。
- * 截图输出到 app/build/outputs/roborazzi/，CI 会作为 artifact 上传。
+ * Reference Roborazzi screenshot test: launches the real MainActivity and captures it
+ * in light and dark mode. Output goes to app/build/outputs/roborazzi/ and CI uploads it.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

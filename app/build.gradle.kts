@@ -21,8 +21,8 @@ android {
     }
 
     signingConfigs {
-        // 固定的调试签名（提交在仓库里），保证每次 CI 构建的 APK 签名一致，
-        // 手机上可以直接覆盖安装新版本而不用先卸载。仅用于 debug，不是机密。
+        // Fixed debug signing key (committed to the repo) so every CI APK has the same
+        // signature and can be installed over the previous one. Debug only, not a secret.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"

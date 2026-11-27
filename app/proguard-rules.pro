@@ -1,1 +1,1 @@
-# 目前未启用混淆，保留空文件。
+# Minification is not enabled yet; this file is intentionally empty.

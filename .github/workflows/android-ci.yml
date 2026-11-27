@@ -17,7 +17,7 @@ env:
 
 jobs:
   build:
-    name: 构建 + 单元测试 + 截图测试
+    name: Build + unit tests + screenshot tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -34,7 +34,7 @@ jobs:
       - name: Set up Gradle (with cache)
         uses: gradle/actions/setup-gradle@v6
         with:
-          # 个人仓库：所有分支都允许写缓存，否则新分支永远命中不了缓存
+          # Personal repo: let every branch write the cache, otherwise new branches never get cache hits
           cache-read-only: false
 
       - name: Install Android SDK packages
@@ -50,7 +50,7 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump permissions "$APK" | tee permissions.txt
           if grep -E "android.permission.(INTERNET|ACCESS_NETWORK_STATE)" permissions.txt; then
-            echo "::error::APK 申请了网络权限，违反「完全离线」约束"
+            echo "::error::APK requests a network permission, which violates the fully-offline constraint"
             exit 1
           fi
 
@@ -63,7 +63,7 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "short_sha=${SHA:0:7}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload debug APK (不压缩，手机上直接下载安装)
+      - name: Upload debug APK (not zipped, installable directly on the phone)
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.apk.outputs.name }}
@@ -80,7 +80,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Upload test reports (仅失败时)
+      - name: Upload test reports (only on failure)
         if: failure()
         uses: actions/upload-artifact@v7
         with:
