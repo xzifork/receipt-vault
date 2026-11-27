@@ -1,0 +1,98 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TOOLS: "37.0.0"
+
+jobs:
+  build:
+    name: Build + unit tests + screenshot tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Compute short SHA
+        id: sha
+        run: |
+          SHA="${{ github.event.pull_request.head.sha || github.sha }}"
+          echo "short=${SHA:0:7}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (with cache)
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # Personal repo: let every branch write the cache, otherwise new branches never get cache hits
+          cache-read-only: false
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;${BUILD_TOOLS}" > /dev/null
+
+      - name: Build debug APK + unit tests + screenshot tests
+        run: ./gradlew assembleDebug testDebugUnitTest --stacktrace
+
+      - name: Verify APK has no INTERNET permission
+        shell: bash
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump permissions "$APK" | tee permissions.txt
+          grep -q '^package:' permissions.txt || { echo "::error::aapt2 output empty"; exit 1; }
+          if grep -E "android.permission.(INTERNET|ACCESS_NETWORK_STATE)" permissions.txt; then
+            echo "::error::APK requests a network permission, which violates the fully-offline constraint"
+            exit 1
+          fi
+
+      - name: Name the APK
+        id: apk
+        run: |
+          NAME="ReceiptVault-debug-run${{ github.run_number }}-${{ steps.sha.outputs.short }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload debug APK (not zipped, installable directly on the phone)
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.apk.outputs.name }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots-run${{ github.run_number }}-${{ steps.sha.outputs.short }}
+          path: app/build/outputs/roborazzi/*.png
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload test reports (only on failure)
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-run${{ github.run_number }}
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          retention-days: 14

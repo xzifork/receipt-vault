@@ -1,0 +1,24 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local machine configuration
+local.properties
+
+# Signing keys: only the public debug keystore app/debug.keystore may be committed
+*.jks
+*.keystore
+!app/debug.keystore
+
+# OS files
+.DS_Store
+Thumbs.db

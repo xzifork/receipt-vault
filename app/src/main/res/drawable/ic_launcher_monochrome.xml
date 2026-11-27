@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome (themed icon) layer: same receipt geometry as ic_launcher_foreground, as a single opaque path
+     with the three text lines cut out (evenOdd), so the lines stay visible when the system tints the icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M38,30 L70,30 L70,78 L66,74 L62,78 L58,74 L54,78 L50,74 L46,78 L42,74 L38,78 Z M43,39 L65,39 L65,43 L43,43 Z M43,48 L65,48 L65,52 L43,52 Z M43,57 L56,57 L56,61 L43,61 Z" />
+</vector>

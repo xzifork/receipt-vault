@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Receipt Vault</string>
+    <string name="home_title">Receipts</string>
+    <string name="home_empty">No receipts yet</string>
+    <string name="home_scan">Scan</string>
+    <string name="home_scan_not_ready">Scanning is not available yet</string>
+</resources>
