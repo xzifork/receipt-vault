@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteException
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.testutil.DelegatingReceiptDao
 import com.receiptvault.app.testutil.filesBelow
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
@@ -13,7 +14,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -151,10 +151,11 @@ class ReceiptRepositoryDatabaseFailedTest {
     private fun walHasContent(): Boolean = File(databaseFile.path + "-wal").let { it.exists() && it.length() > 0 }
 
     /** Delegates to the real DAO; the insert reports corruption (sets FAILED) and throws without writing. */
-    private class CorruptionOnInsertDao(private val real: ReceiptDao, private val failed: AtomicBoolean) : ReceiptDao() {
+    private class CorruptionOnInsertDao(
+        real: ReceiptDao,
+        private val failed: AtomicBoolean,
+    ) : DelegatingReceiptDao(real) {
         var countCalled = false
-
-        override fun observeReceiptList(): Flow<List<ReceiptListItem>> = real.observeReceiptList()
 
         override suspend fun insertReceiptWithPages(receipt: ReceiptEntity, pageFileNames: List<String>): Long {
             failed.set(true)
@@ -165,9 +166,5 @@ class ReceiptRepositoryDatabaseFailedTest {
             countCalled = true
             return real.countByUuid(uuid)
         }
-
-        override suspend fun insertReceipt(receipt: ReceiptEntity): Long = error("unused")
-
-        override suspend fun insertPages(pages: List<ReceiptPageEntity>) = error("unused")
     }
 }

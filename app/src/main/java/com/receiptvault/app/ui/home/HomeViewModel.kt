@@ -17,6 +17,7 @@ import com.receiptvault.app.data.ReceiptListItem
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,8 @@ data class ReceiptRow(
     val pageCount: Int,
     /** First page's image file, decoded on the fly for the thumbnail; null if there is none. */
     val thumbnail: File?,
+    /** The user's note, or null when there is none. */
+    val note: String? = null,
 )
 
 data class HomeUiState(
@@ -178,11 +181,15 @@ class HomeViewModel(
         id = id,
         capturedAtMillis = capturedAt,
         pageCount = pageCount,
+        note = note,
         thumbnail = thumbnailFileName?.let { name ->
             try {
                 receiptFiles.pageFile(uuid, name)
             } catch (e: IllegalArgumentException) {
                 Log.w(TAG, "Invalid page file name for receipt $id", e)
+                null
+            } catch (e: IOException) {
+                Log.w(TAG, "Could not resolve the thumbnail of receipt $id", e)
                 null
             }
         },

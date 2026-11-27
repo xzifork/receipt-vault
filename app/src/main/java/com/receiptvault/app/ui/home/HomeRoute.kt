@@ -11,10 +11,13 @@ import com.receiptvault.app.ui.error.DatabaseErrorScreen
 
 /**
  * Connects [HomeViewModel] and the document scanner to the stateless [HomeScreen]. The [scanLauncher] is created
- * by the caller with [rememberScanLauncher], wired to the same view model.
+ * by the caller with [rememberScanLauncher], wired to the same view model. [onReceiptClick] opens a receipt.
+ *
+ * [viewModel] is the activity-scoped instance, passed in explicitly: an instance created here with viewModel()
+ * would be scoped to the navigation entry and would never see a scan result delivered to the activity's instance.
  */
 @Composable
-fun HomeRoute(viewModel: HomeViewModel, scanLauncher: ScanLauncher) {
+fun HomeRoute(viewModel: HomeViewModel, scanLauncher: ScanLauncher, onReceiptClick: (receiptId: Long) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -27,8 +30,8 @@ fun HomeRoute(viewModel: HomeViewModel, scanLauncher: ScanLauncher) {
 
     if (state.loadFailed) {
         // The list query failed after the database opened (logged by HomeViewModel under "HomeListLoad"). The view
-        // model has also set the database status to FAILED, so MainActivity switches to the same screen; this
-        // covers the frame in between. An open failure never gets here, MainActivity shows the error screen for it.
+        // model has also set the database status to FAILED, so AppContent switches to the same screen; this
+        // covers the frame in between. An open failure never gets here, AppContent shows the error screen for it.
         DatabaseErrorScreen()
         return
     }
@@ -39,6 +42,7 @@ fun HomeRoute(viewModel: HomeViewModel, scanLauncher: ScanLauncher) {
         onScanClick = { if (viewModel.onScanClick()) scanLauncher.launch() },
         onScanHintConfirm = { if (viewModel.onScanHintConfirmed()) scanLauncher.launch() },
         onScanHintDismiss = viewModel::onScanHintDismissed,
+        onReceiptClick = onReceiptClick,
         snackbarHostState = snackbarHostState,
     )
 }

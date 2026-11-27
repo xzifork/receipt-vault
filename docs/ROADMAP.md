@@ -1,6 +1,6 @@
 # Roadmap and acceptance criteria
 
-Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③b → ④ → ⑤ → ⑥ → ⑦.
+Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③b → ④ → ④b → ⑤ → ⑥ → ⑦.
 
 - **Plan mode**: steps marked "plan mode" start with a written plan in `docs/plans/`; nothing is implemented until the owner approves it (see CLAUDE.md, Orchestration).
 - **Ticking**: a step is ticked (`[x]`) in its own PR, as the last commit before merging (see CLAUDE.md, Workflow).
@@ -31,14 +31,14 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③b → �
   - If the database fails to open, the app shows a "do not uninstall; install the newest build or report the problem" screen instead of crashing
   - CI APKs carry `versionCode` = `github.run_number` and `versionName` = `"<semantic>-run<N>-<sha7>"` (the semantic part only changes on real releases); local builds default to `versionCode` 1
 
-- [ ] **③ Detail / notes / delete** — plan mode (delete is irreversible; draft plan covers ③ and ③a)
+- [ ] **③ Detail / notes / delete** — plan mode ([plans/step-3-detail-notes-delete.md](plans/step-3-detail-notes-delete.md))
   - Tapping a list item opens the detail screen; pages can be swiped and zoomed
   - Notes can be added and edited; the note is visible in the list after going back
   - Delete asks for confirmation; afterwards the receipt disappears from the list and its image files are deleted (verified by a test that the files no longer exist)
   - Decided: only whole receipts can be deleted; no single-page delete or page reordering in this step (owner decision).
-  - Input: when note editing lands, propose to the owner whether to add `updated_at` (backfill = `added_at`); coordinator recommendation: defer to the first schema upgrade.
+  - Decided: `updated_at` is not added in ③; it is deferred to the first schema upgrade (expected in ⑤), backfilled from `added_at` (owner decision).
 
-- [ ] **③a Gallery import** — plan mode (covered by the ③ plan)
+- [ ] **③a Gallery import** — plan mode ([plans/step-3a-gallery-import.md](plans/step-3a-gallery-import.md))
   - One or more images can be imported from the gallery as one receipt (copied into `filesDir`, independent of the originals)
   - Decided: an imported receipt's `captured_at` is the photo's own capture time when available, otherwise the import time; `added_at` is always the import time (owner decision).
   - Input: the save path from ② (`ReceiptRepository.createReceipt(uris, source)`) names every page `.jpg` and only decode-checks scans; import must choose each page's extension from its image type and add it to `ReceiptFiles.KNOWN_EXTENSIONS`.
@@ -60,6 +60,12 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③b → �
     - Input: the phone test must never require uninstalling.
     - Input: export only Room data (Google's datatransport library creates its own database).
     - Input: format: documented, versioned, plain JSON + original images, `uuid` identity, ISO-8601 timestamps with offsets, extracted and manual values kept separate, so future desktop viewers can read it (see `docs/IDEAS.md`).
+    - Input (from ③): `filesDir/pending-deletes/` is app-internal and never exported, and a receipt with a delete marker but no row is not exported. If restore re-creates a uuid that still has a marker, the start-up rule "row exists → remove the marker only" keeps the restored receipt; the plan must state this. Restore's file-and-row work takes `storageMutex`.
+
+- [ ] **④b UI polish** — plan mode
+  - All V0 screens get one consistent visual design (colors, typography, spacing, list layout, empty states, detail layout)
+  - Design options are shown to the owner as mockups before implementation
+  - No new features; light and dark screenshots updated for every screen
 
 - [ ] **⑤ Background OCR + line reconstruction** — plan mode
   - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode
@@ -67,6 +73,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③b → �
   - The detail screen shows the recognized text; an OCR failure shows a status and offers "re-run OCR"
   - Notes for later:
     - Decided: use the bundled `com.google.mlkit:text-recognition` (Latin) only for now (English receipts first). Keep modules from blocking multi-language support later, but add no language parameters now. It depends on `play-services-mlkit-text-recognition` (a thin API layer), so verify the APK content (bundled model present) rather than artifact names.
+    - Decided: the first schema upgrade adds `updated_at` (backfilled from `added_at`), deferred from ③ (owner decision).
     - Input: WorkManager adds `ACCESS_NETWORK_STATE`: remove it, and put no network constraints on OCR work.
     - Input: make the recognized text copyable so the owner can provide samples for ⑥.
     - Decided: overlapping pages of one long receipt can duplicate text lines; OCR and line reconstruction must tolerate this.

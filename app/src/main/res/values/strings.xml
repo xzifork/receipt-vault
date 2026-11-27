@@ -21,6 +21,36 @@
     <string name="scan_unavailable">Document scanner is not available. It needs an up-to-date Google Play services.</string>
     <string name="save_failed">Could not save the receipt</string>
 
+    <!-- Receipt screen (detail) -->
+    <string name="detail_title">Receipt</string>
+    <string name="detail_back">Back</string>
+    <string name="detail_delete">Delete receipt</string>
+    <!-- Which page is shown, for example "Page 2 of 3"; hidden for one-page receipts. -->
+    <string name="detail_page_label">Page %1$d of %2$d</string>
+    <!-- The receipt's capture time, for example "Scanned Nov 27, 2026, 2:03 PM" (in the phone's date format). -->
+    <string name="detail_scanned_at">Scanned %1$s</string>
+    <string name="detail_page_unavailable">This page can\'t be shown</string>
+    <string name="detail_add_note">Add note</string>
+    <string name="detail_edit_note">Edit note</string>
+    <string name="detail_delete_failed">Could not delete the receipt</string>
+
+    <!-- Note dialog -->
+    <string name="note_dialog_title">Note</string>
+    <string name="note_dialog_save">Save</string>
+    <string name="note_dialog_cancel">Cancel</string>
+    <string name="note_save_failed">Could not save the note</string>
+
+    <!-- Delete question -->
+    <string name="delete_dialog_title">Delete receipt?</string>
+    <plurals name="delete_dialog_message">
+        <item quantity="one">This receipt and its page will be removed from this phone. This cannot be undone.</item>
+        <item quantity="other">This receipt and its %d pages will be removed from this phone. This cannot be undone.</item>
+    </plurals>
+    <!-- Variant for a receipt without stored pages (should not happen). -->
+    <string name="delete_dialog_message_no_pages">This receipt will be removed from this phone. This cannot be undone.</string>
+    <string name="delete_dialog_confirm">Delete</string>
+    <string name="delete_dialog_cancel">Cancel</string>
+
     <!-- Database-error screen -->
     <string name="database_error_title">Receipts could not be opened</string>
     <string name="database_error_message">Receipt Vault could not open its receipts.</string>

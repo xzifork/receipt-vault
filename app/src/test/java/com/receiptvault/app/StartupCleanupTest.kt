@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,9 +13,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * App start wipes only filesDir/staging/. It must never sweep receipts/ (a sweep would delete every image if the
- * database were ever empty or unreadable) and never wipe the scanner's output in cacheDir (a scan result can be
- * delivered after a process restart).
+ * App start wipes only filesDir/staging/ (with the walk that never follows symbolic links). It must never sweep
+ * receipts/ (a sweep would delete every image if the database were ever empty or unreadable) and never wipe the
+ * scanner's output in cacheDir (a scan result can be delivered after a process restart).
  */
 @RunWith(AndroidJUnit4::class)
 class StartupCleanupTest {
@@ -38,11 +40,20 @@ class StartupCleanupTest {
             writeBytes(byteArrayOf(7, 8, 9))
         }
 
+        // A symbolic link in staging pointing at data elsewhere: the wipe removes the link, never its target.
+        val outside = File(context.filesDir, "elsewhere/keep.jpg").apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(10, 11))
+        }
+        Files.createSymbolicLink(File(context.filesDir, "staging/link-to-dir").toPath(), outside.parentFile!!.toPath())
+        Files.createSymbolicLink(File(context.filesDir, "staging/x/link-to-file").toPath(), outside.toPath())
+
         // The wipe is synchronous: it is done when the constructor returns, before any save can start.
         AppContainer(context, databaseName = "startup_cleanup_test.db")
 
         assertFalse(leftoverStaging.exists())
-        assertFalse(File(context.filesDir, "staging").exists())
+        assertFalse(Files.exists(File(context.filesDir, "staging").toPath(), LinkOption.NOFOLLOW_LINKS))
+        assertArrayEquals("A link's target must survive the wipe", byteArrayOf(10, 11), outside.readBytes())
         assertTrue("An unreferenced receipt directory must not be deleted", orphanReceipt.exists())
         assertArrayEquals(byteArrayOf(4, 5, 6), orphanReceipt.readBytes())
         assertTrue("The scanner's cache output must not be wiped at startup", scannerOutput.exists())

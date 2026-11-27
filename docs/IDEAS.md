@@ -11,6 +11,14 @@ Nothing here is decided. Do not implement any of it; anything outside the produc
 
 - Stitch overlapping parts of a long receipt into one image. Today a long receipt photographed in several overlapping parts is stored as several pages, with no de-duplication.
 
+## Very long images (not decided)
+
+- Tiled decoding so very long images (e.g. a long scrolling screenshot of a digital receipt) stay readable when zoomed. Today the viewer decodes at most 4096 px on the long side, so such images are blurry when zoomed (accepted limitation in ③/③a, owner decision).
+
+## Flexible grouping on import (not decided)
+
+- Choosing which of several picked images form which receipt. Today: one image is imported directly; several images are either combined into one receipt or imported as one receipt each.
+
 ## Desktop access (owner; not decided)
 
 Ways to view receipts on a computer:
