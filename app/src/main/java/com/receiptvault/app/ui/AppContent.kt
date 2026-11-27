@@ -21,6 +21,7 @@ import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 import com.receiptvault.app.ui.home.HomeRoute
 import com.receiptvault.app.ui.home.HomeViewModel
+import com.receiptvault.app.ui.home.ImportLauncher
 import com.receiptvault.app.ui.home.ScanLauncher
 import kotlinx.serialization.Serializable
 
@@ -52,7 +53,8 @@ fun MutableList<NavKey>.close(key: NavKey) {
  * - The back stack is created first, outside the status check, so after process death it is restored on the very
  *   first frame whatever the status is. The screens (and so every database query) exist only while READY.
  * - [homeViewModel] is the activity-scoped instance, passed into the list entry explicitly: viewModel() inside an
- *   entry would create a second, entry-scoped instance that never sees a scan result delivered to the activity.
+ *   entry would create a second, entry-scoped instance that never sees a scan or picker result delivered to the
+ *   activity.
  * - The receipt screen's view model is entry-scoped (cleared when the screen leaves the back stack) and gets a
  *   SavedStateHandle through the entry decorators.
  */
@@ -61,6 +63,7 @@ fun AppContent(
     databaseStatus: DatabaseStatus,
     homeViewModel: HomeViewModel,
     scanLauncher: ScanLauncher,
+    importLauncher: ImportLauncher,
     detailViewModelFactory: (receiptId: Long) -> ViewModelProvider.Factory,
     backStack: NavBackStack<NavKey> = rememberNavBackStack(HomeKey),
 ) {
@@ -83,6 +86,7 @@ fun AppContent(
                     HomeRoute(
                         viewModel = homeViewModel,
                         scanLauncher = scanLauncher,
+                        importLauncher = importLauncher,
                         onReceiptClick = { id -> backStack.openReceipt(id) },
                     )
                 }

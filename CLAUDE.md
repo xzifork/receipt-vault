@@ -4,9 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ③a gallery import — plan approved, not started ([docs/plans/step-3a-gallery-import.md](docs/plans/step-3a-gallery-import.md)).
-
-**Pending owner action:** before doing any other work with the owner, remind them to rename the GitHub repository from `receipt-manager` to `receipt-vault` (Settings → General → Repository name), ideally between sessions because a running session is bound to the old name. Remove this line once it is done.
+**Current:** step ③a gallery import done (PR #5). Next: trash / recently deleted (owner approved moving it ahead of ④; to be added to the roadmap and planned in plan mode).
 
 ## Required reading
 

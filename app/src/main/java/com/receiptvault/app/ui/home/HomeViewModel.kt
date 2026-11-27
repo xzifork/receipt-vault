@@ -1,5 +1,6 @@
 package com.receiptvault.app.ui.home
 
+import android.content.res.Resources
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
@@ -12,10 +13,12 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.receiptvault.app.AppContainer
 import com.receiptvault.app.R
 import com.receiptvault.app.data.AppPreferences
+import com.receiptvault.app.data.DatabaseFailedException
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptListItem
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.data.UnsupportedImageException
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -40,6 +43,8 @@ import kotlinx.coroutines.launch
 @Immutable
 data class ReceiptRow(
     val id: Long,
+    /** The receipt's permanent identity, so the list can scroll to a newly saved receipt. */
+    val uuid: String,
     val capturedAtMillis: Long,
     val pageCount: Int,
     /** First page's image file, decoded on the fly for the thumbnail; null if there is none. */
@@ -55,12 +60,39 @@ data class HomeUiState(
     val showScanHint: Boolean = false,
     /** The list could not be read from the database. */
     val loadFailed: Boolean = false,
+    /** Several photos were picked: the "Combine / Import as N" question is shown for this many; null: no question. */
+    val importChoiceCount: Int? = null,
+    /** A newly saved receipt the list scrolls to once its row is there; null: nothing to scroll to. */
+    val scrollToReceiptUuid: String? = null,
 )
 
 /** One-shot messages, shown as a snackbar. */
-enum class HomeMessage(@param:StringRes val text: Int) {
-    SCANNER_UNAVAILABLE(R.string.scan_unavailable),
-    SAVE_FAILED(R.string.save_failed),
+sealed interface HomeMessage {
+    /** A message with fixed text. */
+    sealed class Fixed(@param:StringRes val text: Int) : HomeMessage
+
+    data object ScannerUnavailable : Fixed(R.string.scan_unavailable)
+
+    /** A scan could not be saved. */
+    data object SaveFailed : Fixed(R.string.save_failed)
+
+    /** One photo or "Combine": a photo is not JPEG, PNG, WebP or HEIC (detected from its bytes); nothing imported. */
+    data object ImportUnsupported : Fixed(R.string.import_unsupported)
+
+    /** One photo or "Combine": any other failure (unreadable, revoked read grant, unreadable header, storage full). */
+    data object ImportFailed : Fixed(R.string.import_failed)
+
+    /** No app can show a photo picker. */
+    data object PickerUnavailable : Fixed(R.string.import_picker_unavailable)
+
+    /** "Import as N receipts": only [imported] of [total] photos became receipts. */
+    data class ImportedSome(val imported: Int, val total: Int) : HomeMessage
+}
+
+/** The text of [message] as the snackbar shows it. */
+fun HomeMessage.text(resources: Resources): String = when (this) {
+    is HomeMessage.Fixed -> resources.getString(text)
+    is HomeMessage.ImportedSome -> resources.getQuantityString(R.plurals.import_partial, total, imported, total)
 }
 
 /**
@@ -83,8 +115,22 @@ class HomeViewModel(
     private val scanHintVisible = MutableStateFlow(false)
     private val messageChannel = Channel<HomeMessage>(Channel.BUFFERED)
 
+    /**
+     * Several picked photos (in tap order) waiting for the "Combine / Import as N" answer. Kept in memory only:
+     * the picker's read grant cannot be relied on after process death, so a selection is never kept across it
+     * (docs/plans/step-3a-gallery-import.md, section 3, risk R6). Survives rotation (this view model is
+     * activity-scoped).
+     */
+    private val pendingImport = MutableStateFlow<List<Uri>?>(null)
+
+    /** The receipt the list scrolls to next; cleared only by [onScrolledToReceipt] or replaced by a newer save. */
+    private val scrollTarget = MutableStateFlow<String?>(null)
+
     /** True from a Scan tap that starts the scanner until its result (or failure) arrives. */
     private var scannerLaunchInProgress = false
+
+    /** True from an Import tap that opens the picker until its result (or a launch failure) arrives. */
+    private var pickerLaunchInProgress = false
 
     /** One-shot messages for the UI; each is delivered once. */
     val messages: Flow<HomeMessage> = messageChannel.receiveAsFlow()
@@ -107,12 +153,14 @@ class HomeViewModel(
         }
 
     val uiState: StateFlow<HomeUiState> =
-        combine(receipts, savesInProgress, scanHintVisible) { list, saves, hint ->
+        combine(receipts, savesInProgress, scanHintVisible, pendingImport, scrollTarget) { list, saves, hint, pending, scroll ->
             HomeUiState(
                 receipts = (list as? ListState.Loaded)?.rows,
                 isSaving = saves > 0,
                 showScanHint = hint,
                 loadFailed = list is ListState.Failed,
+                importChoiceCount = pending?.size,
+                scrollToReceiptUuid = scroll,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HomeUiState())
 
@@ -147,7 +195,7 @@ class HomeViewModel(
 
     fun onScannerUnavailable() {
         scannerLaunchInProgress = false
-        messageChannel.trySend(HomeMessage.SCANNER_UNAVAILABLE)
+        messageChannel.trySend(HomeMessage.ScannerUnavailable)
     }
 
     /**
@@ -162,23 +210,140 @@ class HomeViewModel(
             Log.w(TAG, "Scan result arrived while the database is FAILED; not saving it")
             return
         }
+        saveOneReceipt(pageUris, ReceiptSource.SCAN)
+    }
+
+    /**
+     * Import tapped. Returns true when the caller should open the photo picker now. Taps are ignored while the
+     * picker launch is in progress or the picker is open.
+     */
+    fun onImportClick(): Boolean {
+        if (pickerLaunchInProgress) return false
+        pickerLaunchInProgress = true
+        return true
+    }
+
+    /** The picker could not be opened (no app can show one): a message, and Import works again. */
+    fun onPickerUnavailable() {
+        pickerLaunchInProgress = false
+        messageChannel.trySend(HomeMessage.PickerUnavailable)
+    }
+
+    /**
+     * The picker returned [uris] in tap order. None (cancel): nothing happens. One: imported right away. Several:
+     * the "Combine / Import as N" question is shown. While the database status is FAILED nothing is imported.
+     */
+    fun onImagesPicked(uris: List<Uri>) {
+        pickerLaunchInProgress = false
+        val selection = importSelection(uris)
+        if (selection == ImportSelection.Nothing) return
+        if (repository.isDatabaseFailed()) {
+            Log.w(TAG, "Picked photos arrived while the database is FAILED; not importing them")
+            return
+        }
+        when (selection) {
+            is ImportSelection.ImportDirectly -> saveOneReceipt(listOf(selection.uri), ReceiptSource.IMPORT)
+            is ImportSelection.Ask -> pendingImport.value = selection.uris
+            ImportSelection.Nothing -> Unit
+        }
+    }
+
+    /** "Combine into one receipt": one receipt whose pages are the photos in tap order (all or nothing). */
+    fun onCombineChosen() {
+        val uris = takePendingImport() ?: return
+        saveOneReceipt(uris, ReceiptSource.IMPORT)
+    }
+
+    /**
+     * "Import as N receipts": one receipt per photo, one after another in tap order. Each photo succeeds or fails
+     * on its own; when some fail, one message says how many were imported.
+     */
+    fun onImportSeparatelyChosen() {
+        val uris = takePendingImport() ?: return
+        saveSeparately(uris)
+    }
+
+    /** "Cancel" or Back on the question: the selection is dropped and nothing is read. */
+    fun onImportChoiceDismissed() {
+        pendingImport.value = null
+    }
+
+    /** The list scrolled to [uuid]. Clears the target only if it is still [uuid] (a newer save keeps its own). */
+    fun onScrolledToReceipt(uuid: String) {
+        scrollTarget.compareAndSet(uuid, null)
+    }
+
+    private fun takePendingImport(): List<Uri>? {
+        val uris = pendingImport.value ?: return null
+        pendingImport.value = null
+        if (repository.isDatabaseFailed()) {
+            Log.w(TAG, "The database is FAILED; not importing the picked photos")
+            return null
+        }
+        return uris
+    }
+
+    /** One receipt from [uris] (a scan, one photo, or "Combine"), saved in the application scope. */
+    private fun saveOneReceipt(uris: List<Uri>, source: String) {
         savesInProgress.update { it + 1 }
         saveScope.launch {
             try {
-                repository.createReceipt(pageUris, ReceiptSource.SCAN)
+                scrollTarget.value = repository.createReceipt(uris, source)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Could not save the receipt", e)
-                messageChannel.trySend(HomeMessage.SAVE_FAILED)
+                Log.e(TAG, "Could not save the receipt ($source)", e)
+                failureMessage(e, source)?.let { messageChannel.trySend(it) }
             } finally {
                 savesInProgress.update { it - 1 }
             }
         }
     }
 
+    /**
+     * "Import as N receipts": N saves of one photo each, one after another in tap order, with the progress bar on
+     * until the last one finishes. The list scrolls to the first created receipt once, after the last photo.
+     * Once the database is FAILED the remaining photos are not attempted (the error screen replaces everything).
+     */
+    private fun saveSeparately(uris: List<Uri>) {
+        savesInProgress.update { it + 1 }
+        saveScope.launch {
+            try {
+                val created = mutableListOf<String>()
+                for ((index, uri) in uris.withIndex()) {
+                    if (repository.isDatabaseFailed()) {
+                        Log.w(TAG, "The database is FAILED; skipping the remaining ${uris.size - index} photos")
+                        return@launch
+                    }
+                    try {
+                        created += repository.createReceipt(listOf(uri), ReceiptSource.IMPORT)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Could not import photo ${index + 1} of ${uris.size}", e)
+                    }
+                }
+                created.firstOrNull()?.let { scrollTarget.value = it }
+                if (created.size < uris.size && !repository.isDatabaseFailed()) {
+                    messageChannel.trySend(HomeMessage.ImportedSome(imported = created.size, total = uris.size))
+                }
+            } finally {
+                savesInProgress.update { it - 1 }
+            }
+        }
+    }
+
+    /** The message for a failed save of one receipt, or null when the database is FAILED (its screen shows). */
+    private fun failureMessage(e: Exception, source: String): HomeMessage? = when {
+        e is DatabaseFailedException || repository.isDatabaseFailed() -> null
+        source == ReceiptSource.SCAN -> HomeMessage.SaveFailed
+        e is UnsupportedImageException -> HomeMessage.ImportUnsupported
+        else -> HomeMessage.ImportFailed
+    }
+
     private fun ReceiptListItem.toRow(): ReceiptRow = ReceiptRow(
         id = id,
+        uuid = uuid,
         capturedAtMillis = capturedAt,
         pageCount = pageCount,
         note = note,

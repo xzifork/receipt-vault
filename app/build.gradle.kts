@@ -150,6 +150,8 @@ dependencies {
     implementation(libs.mlkit.document.scanner)
     // Only coil-compose: never add coil-network-*, which needs the INTERNET permission.
     implementation(libs.coil.compose)
+    // Reads an imported photo's capture time (EXIF, step 3a); already a runtime dependency of Coil.
+    implementation(libs.androidx.exifinterface)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

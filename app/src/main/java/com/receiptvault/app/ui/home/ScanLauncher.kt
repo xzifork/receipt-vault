@@ -86,13 +86,13 @@ fun rememberScanLauncher(
 
 /**
  * Scanner options (step 2 plan, decisions D2-D4): full mode (auto-crop, filters, cleanup), JPEG pages only,
- * no gallery import inside the scanner (gallery import is step 3a), and no page limit.
+ * gallery import inside the scanner allowed (owner decision, step 3a; imported pages come back as new JPEGs and are saved like scans), and no page limit.
  */
 private fun scannerOptions(): GmsDocumentScannerOptions =
     GmsDocumentScannerOptions.Builder()
         .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
         .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-        .setGalleryImportAllowed(false)
+        .setGalleryImportAllowed(true)
         .build()
 
 private const val TAG = "ScanLauncher"

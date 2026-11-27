@@ -7,16 +7,30 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.testutil.DelegatingReceiptDao
+import com.receiptvault.app.testutil.avifBytes
 import com.receiptvault.app.testutil.filesBelow
+import com.receiptvault.app.testutil.findReceiptByUuid
+import com.receiptvault.app.testutil.gifBytes
 import com.receiptvault.app.testutil.jpegBytes
+import com.receiptvault.app.testutil.jpegWithCorruptExif
+import com.receiptvault.app.testutil.noisyJpegBytes
+import com.receiptvault.app.testutil.pngBytes
+import com.receiptvault.app.testutil.pngSignatureWithGarbage
+import com.receiptvault.app.testutil.pngWithExifChunkLength
+import com.receiptvault.app.testutil.registerContentUri
 import com.receiptvault.app.testutil.scannerOutputFile
+import com.receiptvault.app.testutil.truncatedAfterScanHeader
+import com.receiptvault.app.testutil.webpBytes
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,6 +39,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.shadows.ShadowLog
 
 /**
  * Every failure leaves no row and no half-saved receipt. Committed images are deleted only when a query proves
@@ -55,17 +70,24 @@ class ReceiptRepositoryFailureTest {
         dao = dao,
         files = files,
         contentResolver = context.contentResolver,
-        clock = Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC),
+        clock = Clock.fixed(clockInstant, ZoneOffset.UTC),
         afterCommitForTest = afterCommit,
     )
 
-    private suspend fun assertSaveFails(repo: ReceiptRepository, uris: List<Uri>, source: String = ReceiptSource.SCAN) {
+    private val clockInstant = Instant.parse("2026-11-27T10:00:00Z")
+
+    private suspend fun assertSaveFails(
+        repo: ReceiptRepository,
+        uris: List<Uri>,
+        source: String = ReceiptSource.SCAN,
+    ): Exception {
         try {
             repo.createReceipt(uris, source)
-            fail("Save should have failed")
         } catch (expected: Exception) {
-            // Expected.
+            return expected
         }
+        fail("Save should have failed")
+        error("unreachable")
     }
 
     private suspend fun assertNothingSaved() {
@@ -156,6 +178,132 @@ class ReceiptRepositoryFailureTest {
         assertSaveFails(repository(), listOf(scannerOutputFile(context, "a.jpg", jpegBytes())), "camera")
         assertNothingSaved()
         assertFalse(files.stagingRoot.exists() && files.stagingRoot.list()!!.isNotEmpty())
+    }
+
+    // --- Gallery import (step 3a) ---
+
+    @Test
+    fun unsupportedImageAmongValidOnes_gifAndAvif_throwUnsupportedImage_andSaveNothing() = runTest {
+        for ((name, bytes) in listOf("gif" to gifBytes(), "avif" to avifBytes())) {
+            val uris = listOf(
+                registerContentUri(context, "unsupported/$name/0", jpegBytes()),
+                registerContentUri(context, "unsupported/$name/1", bytes),
+                registerContentUri(context, "unsupported/$name/2", pngBytes()),
+            )
+            val error = assertSaveFails(repository(), uris, ReceiptSource.IMPORT)
+            assertTrue("$name: $error", error is UnsupportedImageException)
+            assertNothingSaved()
+        }
+    }
+
+    @Test
+    fun headerCheck_rejectsValidSignatureWithCorruptHeader() = runTest {
+        // A PNG signature (so the format is supported) whose header no decoder can read: unreadable, not unsupported.
+        val uris = listOf(
+            registerContentUri(context, "corrupt-header/0", jpegBytes()),
+            registerContentUri(context, "corrupt-header/1", pngSignatureWithGarbage()),
+        )
+        val error = assertSaveFails(repository(), uris, ReceiptSource.IMPORT)
+        assertTrue("$error", error is IOException)
+        assertFalse("$error", error is UnsupportedImageException)
+        assertNothingSaved()
+    }
+
+    @Test
+    fun headerCheck_acceptsIntactHeaderWithTruncatedData() = runTest {
+        // Only the header is checked, not the image data: such a page shows "can't be shown" later.
+        val truncated = truncatedAfterScanHeader(noisyJpegBytes())
+        val uuid = repository().createReceipt(
+            listOf(registerContentUri(context, "truncated", truncated)),
+            ReceiptSource.IMPORT,
+        )
+        assertEquals(ReceiptSource.IMPORT, database.findReceiptByUuid(uuid)!!.source)
+        assertEquals(1, filesBelow(files.receiptDir(uuid)).size)
+        assertTrue(filesBelow(files.stagingRoot).isEmpty())
+    }
+
+    @Test
+    fun unreadableUriAmongValidOnes_savesNothing() = runTest {
+        val good = jpegBytes()
+        val uris = listOf(
+            registerContentUri(context, "unreadable/0", good),
+            // Fails after the first bytes, so a partly copied page is in staging when it fails.
+            registerContentUri(context, "unreadable/1", ByteArray(0)) { FailingAfterSomeBytes(good) },
+            registerContentUri(context, "unreadable/2", webpBytes()),
+        )
+        val error = assertSaveFails(repository(), uris, ReceiptSource.IMPORT)
+        assertFalse("$error", error is UnsupportedImageException)
+        assertNothingSaved()
+    }
+
+    @Test
+    fun revokedReadGrant_securityException_savesNothing_andCleansStaging() = runTest {
+        // The picker's read grant can end (risk R6) before the photo is opened or while it is being read.
+        val good = jpegBytes()
+        val cases = listOf(
+            "open" to registerContentUri(context, "revoked/open", ByteArray(0)) { throw SecurityException("grant revoked") },
+            "read" to registerContentUri(context, "revoked/read", ByteArray(0)) { RevokedWhileReading(good) },
+        )
+        for ((name, revoked) in cases) {
+            ShadowLog.reset()
+            val uris = listOf(registerContentUri(context, "revoked/good-$name", good), revoked)
+
+            val error = assertSaveFails(repository(), uris, ReceiptSource.IMPORT)
+
+            assertTrue("$name: $error", error is SecurityException)
+            assertNothingSaved()
+            // Logged distinctly from other read failures, so a device log shows this case clearly.
+            assertTrue(
+                name,
+                ShadowLog.getLogsForTag("ReceiptRepository").any { it.msg.startsWith("Read permission for the picked photo is gone") },
+            )
+        }
+    }
+
+    /** Returns the first bytes of [bytes], then fails like a read whose permission was revoked meanwhile. */
+    private class RevokedWhileReading(private val bytes: ByteArray) : InputStream() {
+        private var position = 0
+
+        override fun read(): Int {
+            if (position >= 16) throw SecurityException("grant revoked while reading")
+            return bytes[position++].toInt() and 0xFF
+        }
+    }
+
+    @Test
+    fun scanThatIsPng_isRejected() = runTest {
+        val error = assertSaveFails(repository(), listOf(scannerOutputFile(context, "scan.png", pngBytes())))
+        assertTrue("$error", error is UnsupportedImageException)
+        assertNothingSaved()
+    }
+
+    @Test
+    fun exifFailuresNeverFailTheImport() = runTest {
+        val cases = listOf(
+            "corrupt EXIF" to jpegWithCorruptExif(),
+            // About 2 GB: ExifInterface allocates a buffer of that size (OutOfMemoryError).
+            "PNG eXIf chunk of about 2 GB" to pngWithExifChunkLength(0x7FFF_FFF0),
+            // Negative: NegativeArraySizeException.
+            "PNG eXIf chunk with a negative length" to pngWithExifChunkLength(-16),
+        )
+        for ((name, bytes) in cases) {
+            val uuid = repository().createReceipt(listOf(registerContentUri(context, "exif-fail/$name", bytes)), ReceiptSource.IMPORT)
+            val receipt = database.findReceiptByUuid(uuid)!!
+            assertEquals(name, clockInstant.toEpochMilli(), receipt.capturedAt)
+            assertEquals(name, receipt.addedAt, receipt.capturedAt)
+            assertArrayEquals(name, bytes, files.receiptDir(uuid).listFiles()!!.single().readBytes())
+        }
+        assertTrue(filesBelow(files.stagingRoot).isEmpty())
+    }
+
+    /** Returns the first bytes of [bytes], then fails like a photo that cannot be read to the end. */
+    private class FailingAfterSomeBytes(private val bytes: ByteArray) : InputStream() {
+        private var position = 0
+
+        override fun read(): Int {
+            if (position >= 16) throw IOException("unreadable test photo")
+            return bytes[position++].toInt() and 0xFF
+        }
     }
 
     private enum class InsertBehavior { FAIL, WRITE_THEN_FAIL }

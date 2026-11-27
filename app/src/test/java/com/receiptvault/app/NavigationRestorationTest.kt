@@ -43,6 +43,7 @@ import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
 import com.receiptvault.app.ui.error.DatabaseErrorTestTags
 import com.receiptvault.app.ui.home.HomeTestTags
 import com.receiptvault.app.ui.home.HomeViewModel
+import com.receiptvault.app.ui.home.ImportLauncher
 import com.receiptvault.app.ui.home.ScanLauncher
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.time.Clock
@@ -150,6 +151,7 @@ class NavigationRestorationTest {
                     databaseStatus = status,
                     homeViewModel = homeViewModel,
                     scanLauncher = ScanLauncher {},
+                    importLauncher = ImportLauncher {},
                     detailViewModelFactory = { id ->
                         ReceiptDetailViewModel.factory(
                             receiptId = id,

@@ -5,22 +5,33 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.R
 import com.receiptvault.app.data.AppPreferences
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
+import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.testutil.avifBytes
 import com.receiptvault.app.testutil.filesBelow
 import com.receiptvault.app.testutil.findReceiptByUuid
+import com.receiptvault.app.testutil.gifBytes
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
+import com.receiptvault.app.testutil.pngBytes
+import com.receiptvault.app.testutil.pngSignatureWithGarbage
+import com.receiptvault.app.testutil.registerContentUri
 import com.receiptvault.app.testutil.scannerOutputFile
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,8 +45,10 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -64,8 +77,12 @@ class HomeViewModelTest {
         saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
+    /** Releases sources that block while they are read. */
+    private val releases = mutableListOf<CountDownLatch>()
+
     @After
     fun tearDown() {
+        releases.forEach { it.countDown() }
         saveGate?.countDown()
         saveScope.cancel()
         database.close()
@@ -181,7 +198,7 @@ class HomeViewModelTest {
         vm.onScanFinished(listOf(missing))
 
         val message = runBlocking { withTimeout(10_000) { vm.messages.first() } }
-        assertEquals(HomeMessage.SAVE_FAILED, message)
+        assertEquals(HomeMessage.SaveFailed, message)
         val state = vm.awaitState { !it.isSaving }
         assertEquals(emptyList<ReceiptRow>(), state.receipts)
         // Delivered once: no second message.
@@ -245,7 +262,7 @@ class HomeViewModelTest {
         assertTrue(vm.onScanClick())
         vm.onScannerUnavailable()
 
-        assertEquals(HomeMessage.SCANNER_UNAVAILABLE, runBlocking { withTimeout(10_000) { vm.messages.first() } })
+        assertEquals(HomeMessage.ScannerUnavailable, runBlocking { withTimeout(10_000) { vm.messages.first() } })
         assertTrue(vm.onScanClick())
     }
 
@@ -285,5 +302,341 @@ class HomeViewModelTest {
         assertFalse(vm.awaitState { it.receipts != null && !it.showScanHint }.showScanHint)
         assertFalse(vm.onScanClick())
         assertTrue(vm.awaitState { it.showScanHint }.showScanHint)
+    }
+
+    // --- Gallery import (step 3a) ---
+
+    private val opens = mutableMapOf<String, AtomicInteger>()
+
+    /** A picked photo: a picker-like content:// URI whose opens are counted in [opens]. */
+    private fun photo(name: String, bytes: ByteArray = jpegBytes(width = 40 + opens.size), stream: (() -> InputStream)? = null): Uri {
+        val counter = AtomicInteger().also { opens[name] = it }
+        return registerContentUri(context, "home-vm/$name", bytes, counter, stream ?: { ByteArrayInputStream(bytes) })
+    }
+
+    /** A picked photo that blocks while it is read until the returned latch is released. */
+    private fun blockedPhoto(name: String, bytes: ByteArray = jpegBytes()): Pair<Uri, CountDownLatch> {
+        val release = CountDownLatch(1).also { releases += it }
+        val uri = photo(name, bytes) {
+            check(release.await(20, TimeUnit.SECONDS))
+            ByteArrayInputStream(bytes)
+        }
+        return uri to release
+    }
+
+    /** A picked photo that cannot be read (for example an offline cloud photo). */
+    private fun unreadablePhoto(name: String): Uri = photo(name, ByteArray(0)) {
+        object : InputStream() {
+            override fun read(): Int = throw IOException("unreadable test photo")
+        }
+    }
+
+    private fun HomeViewModel.awaitMessage(): HomeMessage = runBlocking { withTimeout(10_000) { messages.first() } }
+
+    private fun HomeViewModel.assertNoMessage() =
+        assertNull(runBlocking { withTimeoutOrNull(300) { messages.first() } })
+
+    /** The uuids of all receipts in creation order (oldest row first). */
+    private fun receiptsInCreationOrder(): List<String> =
+        database.openHelper.readableDatabase.query("SELECT uuid FROM receipts ORDER BY id").use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0)) }
+        }
+
+    /** The bytes of each page of receipt [uuid], in page order. */
+    private fun pageBytes(uuid: String): List<ByteArray> =
+        database.pagesOfReceipt(database.findReceiptByUuid(uuid)!!.id).map { files.pageFile(uuid, it.fileName).readBytes() }
+
+    @Test
+    fun onePhoto_isImportedDirectly_withoutAQuestion_andTheListScrollsToIt() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        val bytes = jpegBytes(width = 33)
+
+        assertTrue(vm.onImportClick())
+        vm.onImagesPicked(listOf(photo("single", bytes)))
+
+        val state = vm.awaitState { !it.isSaving && it.receipts?.size == 1 && it.scrollToReceiptUuid != null }
+        assertNull(state.importChoiceCount)
+        val uuid = receiptsInCreationOrder().single()
+        assertEquals(uuid, state.scrollToReceiptUuid)
+        assertEquals(uuid, state.receipts!!.single().uuid)
+        assertEquals(ReceiptSource.IMPORT, database.findReceiptByUuid(uuid)!!.source)
+        assertArrayEquals(bytes, pageBytes(uuid).single())
+        assertEquals(1, opens.getValue("single").get())
+        vm.assertNoMessage()
+    }
+
+    @Test
+    fun severalPhotos_showTheQuestionWithTheCount_andReadNothingYet() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+
+        assertTrue(vm.onImportClick())
+        vm.onImagesPicked(listOf(photo("q0"), photo("q1"), photo("q2")))
+
+        assertEquals(3, vm.awaitState { it.importChoiceCount != null }.importChoiceCount)
+        assertFalse(vm.uiState.value.isSaving)
+        assertEquals(listOf(0, 0, 0), opens.values.map { it.get() })
+        assertTrue(receiptsInCreationOrder().isEmpty())
+        // The picker launch is over: Import works again.
+        assertTrue(vm.onImportClick())
+    }
+
+    @Test
+    fun combine_oneReceiptWithAllPhotosInTapOrder() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        val second = jpegBytes(width = 51)
+        val first = pngBytes(width = 52)
+        // Tapped in this order in the picker: the PNG first, then the JPEG.
+        vm.onImagesPicked(listOf(photo("tap1", first), photo("tap2", second)))
+        vm.awaitState { it.importChoiceCount == 2 }
+
+        vm.onCombineChosen()
+
+        val state = vm.awaitState { !it.isSaving && it.receipts?.size == 1 && it.scrollToReceiptUuid != null }
+        assertNull(state.importChoiceCount)
+        val uuid = receiptsInCreationOrder().single()
+        assertEquals(uuid, state.scrollToReceiptUuid)
+        val pages = pageBytes(uuid)
+        assertEquals(2, pages.size)
+        assertArrayEquals(first, pages[0])
+        assertArrayEquals(second, pages[1])
+        assertEquals(listOf(1, 1), opens.values.map { it.get() })
+        vm.assertNoMessage()
+        // A second answer does nothing: the selection is gone.
+        vm.onCombineChosen()
+        vm.onImportSeparatelyChosen()
+        assertEquals(1, receiptsInCreationOrder().size)
+    }
+
+    @Test
+    fun importSeparately_oneReceiptPerPhoto_oneAfterAnotherInTapOrder() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        val bytes = listOf(jpegBytes(width = 61), pngBytes(width = 62), jpegBytes(width = 63))
+        vm.onImagesPicked(bytes.mapIndexed { i, b -> photo("sep$i", b) })
+        vm.awaitState { it.importChoiceCount == 3 }
+
+        vm.onImportSeparatelyChosen()
+
+        val state = vm.awaitState { !it.isSaving && it.receipts?.size == 3 && it.scrollToReceiptUuid != null }
+        assertNull(state.importChoiceCount)
+        val uuids = receiptsInCreationOrder()
+        assertEquals(3, uuids.size)
+        uuids.forEachIndexed { i, uuid -> assertArrayEquals("receipt $i", bytes[i], pageBytes(uuid).single()) }
+        // The list scrolls to the first created receipt (in tap order).
+        assertEquals(uuids.first(), state.scrollToReceiptUuid)
+        // All succeeded: no message.
+        vm.assertNoMessage()
+    }
+
+    @Test
+    fun importSeparately_someFail_showsHowManyWereImported() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        val good = jpegBytes(width = 71)
+        vm.onImagesPicked(listOf(photo("some-gif", gifBytes()), photo("some-good", good), unreadablePhoto("some-unreadable")))
+        vm.awaitState { it.importChoiceCount == 3 }
+
+        vm.onImportSeparatelyChosen()
+
+        assertEquals(HomeMessage.ImportedSome(imported = 1, total = 3), vm.awaitMessage())
+        val state = vm.awaitState { !it.isSaving && it.receipts?.size == 1 }
+        val uuid = receiptsInCreationOrder().single()
+        assertArrayEquals(good, pageBytes(uuid).single())
+        assertEquals(uuid, state.scrollToReceiptUuid)
+        assertTrue(filesBelow(files.stagingRoot).isEmpty())
+        vm.assertNoMessage()
+    }
+
+    @Test
+    fun importSeparately_allFail_showsZeroOfN() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        vm.onImagesPicked(listOf(photo("all-gif", gifBytes()), unreadablePhoto("all-unreadable")))
+        vm.awaitState { it.importChoiceCount == 2 }
+
+        vm.onImportSeparatelyChosen()
+
+        assertEquals(HomeMessage.ImportedSome(imported = 0, total = 2), vm.awaitMessage())
+        val state = vm.awaitState { !it.isSaving }
+        assertEquals(emptyList<ReceiptRow>(), state.receipts)
+        assertNull(state.scrollToReceiptUuid)
+    }
+
+    @Test
+    fun importedSome_carriesBothCounts_andIsShownWithThePlural() {
+        val message = HomeMessage.ImportedSome(imported = 2, total = 3)
+        assertEquals(2, message.imported)
+        assertEquals(3, message.total)
+        assertEquals(
+            "Imported 2 of 3 images. The others couldn't be read or aren't JPEG, PNG, WebP or HEIC.",
+            message.text(context.resources),
+        )
+        assertEquals(context.getString(R.string.import_failed), HomeMessage.ImportFailed.text(context.resources))
+    }
+
+    @Test
+    fun cancelOnTheQuestion_dropsTheSelection_andReadsNothing() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        vm.onImagesPicked(listOf(photo("cancel0"), photo("cancel1")))
+        vm.awaitState { it.importChoiceCount == 2 }
+
+        vm.onImportChoiceDismissed()
+
+        assertNull(vm.awaitState { it.importChoiceCount == null }.importChoiceCount)
+        vm.onCombineChosen()
+        vm.onImportSeparatelyChosen()
+        assertFalse(vm.uiState.value.isSaving)
+        assertEquals(listOf(0, 0), opens.values.map { it.get() })
+        assertTrue(receiptsInCreationOrder().isEmpty())
+        vm.assertNoMessage()
+    }
+
+    @Test
+    fun isSaving_staysOnForTheWholeBatch_andTheTargetIsSetOnceAfterTheLastPhoto() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        val (blocked, release) = blockedPhoto("batch-blocked")
+        vm.onImagesPicked(listOf(photo("batch-first"), blocked))
+        vm.onImportSeparatelyChosen()
+
+        // The first photo is saved; the second one is still being read.
+        val during = vm.awaitState { it.receipts?.size == 1 }
+        assertTrue(during.isSaving)
+        // The single saves inside a batch do not set the target.
+        assertNull(during.scrollToReceiptUuid)
+
+        release.countDown()
+        val after = vm.awaitState { !it.isSaving && it.receipts?.size == 2 }
+        assertEquals(receiptsInCreationOrder().first(), vm.awaitState { it.scrollToReceiptUuid != null }.scrollToReceiptUuid)
+        assertEquals(2, after.receipts!!.size)
+    }
+
+    @Test
+    fun unsupportedPhoto_singleOrCombine_showsTheFormatMessage() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+
+        vm.onImagesPicked(listOf(photo("unsupported-gif", gifBytes())))
+        assertEquals(HomeMessage.ImportUnsupported, vm.awaitMessage())
+
+        vm.onImagesPicked(listOf(photo("combine-jpeg"), photo("combine-avif", avifBytes())))
+        vm.onCombineChosen()
+        assertEquals(HomeMessage.ImportUnsupported, vm.awaitMessage())
+
+        assertFalse(vm.awaitState { !it.isSaving }.isSaving)
+        assertTrue(receiptsInCreationOrder().isEmpty())
+        assertNull(vm.uiState.value.scrollToReceiptUuid)
+    }
+
+    @Test
+    fun otherFailures_singleOrCombine_includingAFailedHeaderCheck_showTheGenericMessage() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+
+        vm.onImagesPicked(listOf(unreadablePhoto("generic-unreadable")))
+        assertEquals(HomeMessage.ImportFailed, vm.awaitMessage())
+
+        // A PNG signature whose header cannot be read: unreadable, not an unsupported format.
+        vm.onImagesPicked(listOf(photo("generic-jpeg"), photo("generic-bad-header", pngSignatureWithGarbage())))
+        vm.onCombineChosen()
+        assertEquals(HomeMessage.ImportFailed, vm.awaitMessage())
+
+        assertTrue(receiptsInCreationOrder().isEmpty())
+        assertTrue(filesBelow(files.stagingRoot).isEmpty())
+    }
+
+    @Test
+    fun secondImportTapDuringLaunch_isIgnored_untilThePickerReturns() {
+        val vm = viewModel()
+
+        assertTrue(vm.onImportClick())
+        assertFalse(vm.onImportClick())
+        assertFalse(vm.onImportClick())
+
+        // Cancelling the picker: nothing happens and no message is shown, but Import works again.
+        vm.onImagesPicked(emptyList())
+        vm.assertNoMessage()
+        assertNull(vm.uiState.value.importChoiceCount)
+        assertTrue(vm.onImportClick())
+        // Scan and Import have separate guards.
+        preferences.scanHintShown = true
+        assertTrue(vm.onScanClick())
+    }
+
+    @Test
+    fun pickerLaunchFailure_resetsTheGuard_andShowsTheNoAppMessage() {
+        val vm = viewModel()
+
+        assertTrue(vm.onImportClick())
+        vm.onPickerUnavailable()
+
+        assertEquals(HomeMessage.PickerUnavailable, vm.awaitMessage())
+        assertTrue(vm.onImportClick())
+    }
+
+    @Test
+    fun databaseFailed_nothingIsSaved_andTheRestOfABatchIsSkipped() {
+        val failed = AtomicBoolean(false)
+        val vm = viewModel(repository(isDatabaseFailed = failed::get))
+        vm.awaitState { it.receipts != null }
+        // Corruption is reported while the first photo is being read.
+        val firstBytes = jpegBytes()
+        val first = photo("failed-first", firstBytes) {
+            failed.set(true)
+            ByteArrayInputStream(firstBytes)
+        }
+        vm.onImagesPicked(listOf(first, photo("failed-second"), photo("failed-third")))
+        vm.onImportSeparatelyChosen()
+
+        vm.awaitState { !it.isSaving }
+        assertEquals(1, opens.getValue("failed-first").get())
+        assertEquals("The rest of the batch is not attempted", 0, opens.getValue("failed-second").get())
+        assertEquals(0, opens.getValue("failed-third").get())
+        assertTrue(runBlocking { database.receiptDao().observeReceiptList().first() }.isEmpty())
+        assertTrue(filesBelow(files.receiptsRoot).isEmpty())
+        // No message: the database-error screen is showing.
+        vm.assertNoMessage()
+
+        // While FAILED, a picked photo is not read at all.
+        vm.onImagesPicked(listOf(photo("failed-later")))
+        vm.onImagesPicked(listOf(photo("failed-later-0"), photo("failed-later-1")))
+        assertFalse(vm.uiState.value.isSaving)
+        assertNull(vm.uiState.value.importChoiceCount)
+        assertEquals(0, opens.getValue("failed-later").get())
+    }
+
+    @Test
+    fun scrollTarget_isSetBySaves_survivesListUpdates_andIsClearedOnlyByItsOwnCallback() {
+        preferences.scanHintShown = true
+        val repo = repository()
+        val vm = viewModel(repo)
+        vm.awaitState { it.receipts != null }
+
+        vm.onImagesPicked(listOf(photo("target-a")))
+        val a = vm.awaitState { it.scrollToReceiptUuid != null && it.receipts?.size == 1 }.scrollToReceiptUuid!!
+
+        // A list update (another receipt saved elsewhere, and a note change) does not clear it.
+        val other = runBlocking { repo.createReceipt(listOf(page("elsewhere.jpg")), ReceiptSource.SCAN) }
+        runBlocking { repo.updateNote(database.findReceiptByUuid(a)!!.id, "note") }
+        assertEquals(a, vm.awaitState { it.receipts?.size == 2 && it.receipts.orEmpty().any { r -> r.note != null } }.scrollToReceiptUuid)
+        assertFalse(other == a)
+
+        // A newer save (a scan) replaces it.
+        assertTrue(vm.onScanClick())
+        vm.onScanFinished(listOf(page("target-b.jpg")))
+        val b = vm.awaitState { it.receipts?.size == 3 && it.scrollToReceiptUuid != a }.scrollToReceiptUuid
+        assertNotNull(b)
+        assertEquals(receiptsInCreationOrder().last(), b)
+
+        // The callback for an older target leaves the current one unchanged ...
+        vm.onScrolledToReceipt(a)
+        assertEquals(b, vm.awaitState { it.receipts?.size == 3 }.scrollToReceiptUuid)
+        // ... and the callback for the current one clears it.
+        vm.onScrolledToReceipt(b!!)
+        assertNull(vm.awaitState { it.scrollToReceiptUuid == null }.scrollToReceiptUuid)
     }
 }

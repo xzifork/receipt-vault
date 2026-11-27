@@ -4,14 +4,21 @@ import android.content.ContentResolver
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,7 +29,9 @@ import kotlinx.coroutines.withContext
  *
  * Save rule: the database row is written only after every image file is complete and re-checked, so a row never
  * points at missing images. The worst case after a crash is an unreferenced directory, which is left on disk
- * ("leak rather than lose"; docs/plans/step-2-scan-save.md, section 3).
+ * ("leak rather than lose"; docs/plans/step-2-scan-save.md, section 3). A save prepares its files in its own
+ * staging directory without the storage lock, and takes the lock only to commit them
+ * (docs/plans/step-3a-gallery-import.md, section 4.1).
  *
  * Delete rule: the row goes first, then the directory, guarded by a delete marker that lets an interrupted delete
  * be finished at the next start (docs/plans/step-3-detail-notes-delete.md, section 5).
@@ -38,6 +47,16 @@ class ReceiptRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** True once the database status is [DatabaseStatus.FAILED]: nothing may be written for the rest of the session. */
     val isDatabaseFailed: () -> Boolean = { false },
+    /**
+     * The header check every page must pass: this phone can read the image's dimensions from its header. Replaceable
+     * only so tests can accept HEIC, whose headers Robolectric cannot read.
+     */
+    private val hasReadableImageHeader: (File) -> Boolean = ::hasImageBounds,
+    /**
+     * Test seam: runs once the prepare phase is complete, immediately before waiting for the storage lock (the wait
+     * is the next and only suspension point), without the lock.
+     */
+    private val beforeStorageLockForTest: (stagingDir: File) -> Unit = {},
     /** Test seam: runs after the move into receipts/ and before the pre-insert re-check. */
     private val afterCommitForTest: (receiptDir: File) -> Unit = {},
     /** Test seam: runs after the delete marker is written, before the status re-check that precedes the row delete. */
@@ -62,48 +81,45 @@ class ReceiptRepository(
      * Copies [sources] (one per page, in page order) into app-private storage and inserts the receipt.
      * Works for `file://` and `content://` URIs. Throws if anything fails; nothing half-saved is left behind
      * except, in rare cases, an unreferenced directory in receipts/ (never a row without its images).
-     * Throws [DatabaseFailedException] without writing to the database once the status is FAILED.
+     *
+     * Every page must be JPEG, PNG, WebP or HEIC, detected from its own bytes, and a scanned page must be JPEG;
+     * otherwise [UnsupportedImageException]. A page whose header this phone cannot read fails like an unreadable
+     * source (an [IOException], not [UnsupportedImageException]). One failing page fails the whole receipt.
+     * For an import, `captured_at` is the earliest photo time found in the pages' EXIF data, or the import time
+     * (see [PhotoCaptureTime]); `added_at` is always the time of this call. Throws [DatabaseFailedException]
+     * without writing to the database once the status is FAILED.
+     *
+     * Two phases (docs/plans/step-3a-gallery-import.md, section 4.1):
+     * 1. Prepare, without the storage lock: copy, check and read every page into staging/<uuid>/, so a slow or
+     *    stalled source never blocks deletes or other saves. A failure or cancellation here, or while waiting for
+     *    the lock, deletes staging/<uuid>/ and commits nothing.
+     * 2. Commit, under the storage lock and not cancellable: the FAILED check, the move into receipts/, the
+     *    re-check and the insert.
      *
      * @return the new receipt's uuid.
      */
     suspend fun createReceipt(sources: List<Uri>, source: String): String = withContext(ioDispatcher) {
         require(sources.isNotEmpty()) { "A receipt needs at least one page" }
         require(source in ReceiptSource.ALL) { "Unknown source: $source" }
-        storageMutex.withLock {
-            // Once files start moving, finish the save even if the caller is cancelled.
-            withContext(NonCancellable) { saveLocked(sources, source) }
-        }
-    }
-
-    private suspend fun saveLocked(sources: List<Uri>, source: String): String {
-        // 0. Database already FAILED: touch nothing. The scanner's output stays in cacheDir.
+        // 1. Database already FAILED: touch nothing. The scanner's output stays in cacheDir.
         if (isDatabaseFailed()) throw DatabaseFailedException()
 
-        // 1. Identity, file names, and one clock reading: the time the receipt is added to the app, which for a
-        // scan is also its capture time.
-        val uuid = files.newReceiptUuid()
-        val pageFileNames = sources.map { files.newPageFileName(ReceiptFiles.EXTENSION_JPG) }
+        // 2. One clock reading: the time the receipt is added to the app, which for a scan is also its capture time.
+        // The phone's time zone now is also the zone for photo times without an offset.
         val now = clock.instant()
-        val offsetMinutes = clock.zone.rules.getOffset(now).totalSeconds / 60
-
-        // 2.-4. Copy every page into staging/<uuid>, then move the directory into receipts/ atomically.
-        val stagingDir = files.stagingDir(uuid)
+        val zone = clock.zone
+        // 3. A new identity, so concurrent saves never share a staging directory.
+        val uuid = files.newReceiptUuid()
         try {
-            if (!stagingDir.mkdirs()) throw IOException("Could not create $stagingDir")
-            sources.forEachIndexed { index, uri ->
-                val target = files.stagingPageFile(uuid, pageFileNames[index])
-                copyAndSync(uri, target)
-                if (target.length() <= 0L) throw IOException("Page ${index + 1} is empty")
-                // Scans must decode as images. Imports (step 3a) skip this: their checks depend on the image type
-                // (for example, BitmapFactory cannot decode AVIF on Android 11).
-                if (source == ReceiptSource.SCAN && !hasImageBounds(target)) {
-                    throw IOException("Page ${index + 1} is not a readable image")
-                }
+            val prepared = prepare(uuid, sources, source, now, zone)
+            beforeStorageLockForTest(files.stagingDir(uuid))
+            storageMutex.withLock {
+                // Once files start moving, finish the save even if the caller is cancelled.
+                withContext(NonCancellable) { commitLocked(prepared) }
             }
-            ReceiptFiles.syncDirectory(stagingDir)
-            files.commitStaging(uuid)
         } catch (e: Throwable) {
-            // Nothing is committed yet: staging never holds saved data, so it is always safe to delete.
+            // Nothing in staging is ever committed data, so it is always safe to delete; after a successful move
+            // into receipts/ it is already gone. Also reached when cancelled while waiting for the lock.
             try {
                 if (!files.deleteStagingDir(uuid)) Log.w(TAG, "Could not fully delete staging for $uuid")
             } catch (cleanup: Exception) {
@@ -111,11 +127,79 @@ class ReceiptRepository(
             }
             throw e
         }
+    }
 
-        // 5.-6. Re-check the committed files, then insert all rows in one transaction.
+    /** A receipt whose pages are complete in staging/<uuid>/, ready to be committed. */
+    private class PreparedReceipt(
+        val uuid: String,
+        val source: String,
+        val sources: List<Uri>,
+        val pageFileNames: List<String>,
+        val capturedAt: CaptureTime,
+        val addedAt: Instant,
+    )
+
+    /**
+     * Phase 1, without the storage lock: copies every page into staging/<uuid>/, detects its format from the
+     * staged bytes, renames it to its final name, checks its header and, for imports, reads its photo time.
+     */
+    private suspend fun prepare(
+        uuid: String,
+        sources: List<Uri>,
+        source: String,
+        now: Instant,
+        zone: ZoneId,
+    ): PreparedReceipt {
+        val stagingDir = files.stagingDir(uuid)
+        if (!stagingDir.mkdirs()) throw IOException("Could not create $stagingDir")
+        val pageFileNames = mutableListOf<String>()
+        val photoTimes = mutableListOf<CaptureTime?>()
+        sources.forEachIndexed { index, uri ->
+            currentCoroutineContext().ensureActive()
+            val page = index + 1
+            val pageUuid = files.newPageUuid()
+            val part = files.stagingPartFile(uuid, pageUuid)
+            copyAndSync(uri, part)
+            if (part.length() <= 0L) throw IOException("Page $page is empty")
+
+            // The format comes from the staged file's own bytes, never from the source's MIME type.
+            val format = ImageFormats.detect(readHeader(part))
+                ?: throw UnsupportedImageException("Page $page is not JPEG, PNG, WebP or HEIC")
+            if (source == ReceiptSource.SCAN && format != ImageFormat.JPEG) {
+                throw UnsupportedImageException("Scanned page $page is $format, not JPEG")
+            }
+            val fileName = files.renameStagedPart(uuid, pageUuid, format.extension)
+            val staged = files.stagingPageFile(uuid, fileName)
+
+            // A supported signature whose header this phone cannot read is unreadable, not an unsupported format.
+            if (!hasReadableImageHeader(staged)) throw IOException("Page $page has no readable image header")
+
+            if (source == ReceiptSource.IMPORT) photoTimes += readPhotoTime(staged, page, now, zone)
+            pageFileNames += fileName
+        }
+        ReceiptFiles.syncDirectory(stagingDir)
+
+        val capturedAt = if (source == ReceiptSource.IMPORT) {
+            PhotoCaptureTime.forReceipt(photoTimes, now, zone)
+        } else {
+            CaptureTime(now, zone.rules.getOffset(now).totalSeconds / 60)
+        }
+        return PreparedReceipt(uuid, source, sources, pageFileNames, capturedAt, addedAt = now)
+    }
+
+    /** Phase 2, under the storage lock and not cancellable: move into receipts/, re-check, insert. */
+    private suspend fun commitLocked(prepared: PreparedReceipt): String {
+        val uuid = prepared.uuid
+        // 6. FAILED meanwhile: nothing is committed (the caller deletes staging).
+        if (isDatabaseFailed()) throw DatabaseFailedException()
+
+        // 7. Move staging/<uuid> into receipts/ atomically (the caller deletes staging if this fails).
+        files.commitStaging(uuid)
+
+        // 8. Re-check the committed files, then insert all rows in one transaction.
         try {
             afterCommitForTest(files.receiptDir(uuid))
-            pageFileNames.forEach { name ->
+            prepared.pageFileNames.forEach { name ->
                 val file = files.pageFile(uuid, name)
                 if (!file.isFile || file.length() <= 0L) throw IOException("Committed page file missing: $name")
             }
@@ -124,14 +208,15 @@ class ReceiptRepository(
             dao.insertReceiptWithPages(
                 ReceiptEntity(
                     uuid = uuid,
-                    capturedAt = now.toEpochMilli(),
-                    capturedUtcOffsetMin = offsetMinutes,
-                    addedAt = now.toEpochMilli(),
-                    source = source,
+                    capturedAt = prepared.capturedAt.instant.toEpochMilli(),
+                    capturedUtcOffsetMin = prepared.capturedAt.utcOffsetMinutes,
+                    addedAt = prepared.addedAt.toEpochMilli(),
+                    source = prepared.source,
                 ),
-                pageFileNames,
+                prepared.pageFileNames,
             )
         } catch (e: Throwable) {
+            // 9. Leak rather than lose.
             if (isDatabaseFailed()) {
                 // No query may reach a FAILED database, so nothing proves there is no row: keep the files.
                 Log.w(TAG, "Database FAILED during the save of receipt $uuid; keeping its files")
@@ -141,12 +226,14 @@ class ReceiptRepository(
             throw e
         }
 
-        // 7. Only after the commit: best-effort delete of the scanner's temporary files.
-        sources.forEach { uri ->
-            try {
-                files.deleteScannerTempFile(uri)
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not delete scanner temp file $uri", e)
+        // Only after the commit, and only for scans: best-effort delete of the scanner's temporary files.
+        if (prepared.source == ReceiptSource.SCAN) {
+            prepared.sources.forEach { uri ->
+                try {
+                    files.deleteScannerTempFile(uri)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not delete scanner temp file $uri", e)
+                }
             }
         }
         return uuid
@@ -318,25 +405,75 @@ class ReceiptRepository(
         if (!markerRemoved) Log.w(TAG, "The delete marker of receipt $uuid stays until the next start")
     }
 
+    /** Copies [uri] as it is (streamed, nothing decoded or peeked) into [target], then syncs it to storage. */
     private fun copyAndSync(uri: Uri, target: File) {
-        val input = contentResolver.openInputStream(uri) ?: throw IOException("Could not open $uri")
-        input.use { stream ->
-            FileOutputStream(target).use { out ->
-                stream.copyTo(out)
-                out.flush()
-                out.fd.sync()
+        try {
+            val input = contentResolver.openInputStream(uri) ?: throw IOException("Could not open $uri")
+            input.use { stream ->
+                FileOutputStream(target).use { out ->
+                    stream.copyTo(out)
+                    out.flush()
+                    out.fd.sync()
+                }
             }
+        } catch (e: SecurityException) {
+            // A picked photo's read grant ends with MainActivity's task (docs/plans/step-3a-gallery-import.md, R6);
+            // it can end while the photo is opened or while it is being read.
+            Log.w(TAG, "Read permission for the picked photo is gone: $uri", e)
+            throw e
         }
     }
 
-    private fun hasImageBounds(file: File): Boolean {
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, options)
-        return options.outWidth > 0 && options.outHeight > 0
-    }
+    /**
+     * The photo time of one imported page, read from its staged copy (so the source is opened only once), or null.
+     * Never fails the import: corrupt or hostile metadata can make the parser throw anything (for example an
+     * OutOfMemoryError for a huge declared chunk length), and that only means "no photo time" (hard constraint 3).
+     * The file is opened read-only and saveAttributes() is never called, so it cannot change.
+     */
+    private fun readPhotoTime(file: File, page: Int, importTime: Instant, zone: ZoneId): CaptureTime? =
+        try {
+            FileInputStream(file).use { input ->
+                val exif = ExifInterface(input)
+                PhotoCaptureTime.parse(
+                    dateTimeOriginal = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
+                    offsetTimeOriginal = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),
+                    zone = zone,
+                    importTime = importTime,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not read the photo time of page $page; using the import time", e)
+            null
+        }
 
     companion object {
         private const val TAG = "ReceiptRepository"
+
+        /**
+         * The default header check: BitmapFactory reads the image's dimensions from its header (no pixel data is
+         * decoded, so it is cheap even for large photos). It proves that this phone recognizes the format and can
+         * read the header, not that the whole image decodes.
+         */
+        fun hasImageBounds(file: File): Boolean {
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, options)
+            return options.outWidth > 0 && options.outHeight > 0
+        }
+
+        /** Up to [ImageFormats.HEADER_BYTES] bytes from the start of [file] (fewer if the file is shorter). */
+        private fun readHeader(file: File): ByteArray =
+            RandomAccessFile(file, "r").use { raf ->
+                val buffer = ByteArray(ImageFormats.HEADER_BYTES)
+                var filled = 0
+                while (filled < buffer.size) {
+                    val read = raf.read(buffer, filled, buffer.size - filled)
+                    if (read < 0) break
+                    filled += read
+                }
+                buffer.copyOf(filled)
+            }
 
         /** A note as stored: trimmed, and NULL when blank. */
         fun normalizeNote(text: String): String? = text.trim().ifEmpty { null }
@@ -345,3 +482,9 @@ class ReceiptRepository(
 
 /** A write was refused because the database status is [DatabaseStatus.FAILED]; nothing was written to it. */
 class DatabaseFailedException : IllegalStateException("The database is unusable (FAILED); nothing was written")
+
+/**
+ * A page is not one of the supported formats (JPEG, PNG, WebP, HEIC; a scanned page must be JPEG), detected from
+ * its own bytes. Nothing of the receipt was saved.
+ */
+class UnsupportedImageException(message: String) : IOException(message)

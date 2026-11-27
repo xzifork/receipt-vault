@@ -65,9 +65,9 @@ class HomeScreenScreenshotTest {
     }
 
     private val sampleReceipts = listOf(
-        ReceiptRow(3, Instant.parse("2026-11-27T22:41:00Z").toEpochMilli(), 1, File("receipt-a.jpg")),
-        ReceiptRow(2, Instant.parse("2026-11-26T17:05:00Z").toEpochMilli(), 3, File("receipt-b.jpg")),
-        ReceiptRow(1, Instant.parse("2026-11-19T03:12:00Z").toEpochMilli(), 2, File("receipt-c.jpg")),
+        ReceiptRow(3, "uuid-3", Instant.parse("2026-11-27T22:41:00Z").toEpochMilli(), 1, File("receipt-a.jpg")),
+        ReceiptRow(2, "uuid-2", Instant.parse("2026-11-26T17:05:00Z").toEpochMilli(), 3, File("receipt-b.jpg")),
+        ReceiptRow(1, "uuid-1", Instant.parse("2026-11-19T03:12:00Z").toEpochMilli(), 2, File("receipt-c.jpg")),
     )
 
     @OptIn(ExperimentalCoilApi::class)
@@ -84,17 +84,23 @@ class HomeScreenScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    private fun home(receipts: List<ReceiptRow>, isSaving: Boolean = false, showScanHint: Boolean = false) =
-        setScreen {
-            HomeScreen(
-                receipts = receipts,
-                isSaving = isSaving,
-                showScanHint = showScanHint,
-                onScanClick = {},
-                onScanHintConfirm = {},
-                onScanHintDismiss = {},
-            )
-        }
+    private fun home(
+        receipts: List<ReceiptRow>,
+        isSaving: Boolean = false,
+        showScanHint: Boolean = false,
+        importChoiceCount: Int? = null,
+    ) = setScreen {
+        HomeScreen(
+            receipts = receipts,
+            isSaving = isSaving,
+            showScanHint = showScanHint,
+            onScanClick = {},
+            onImportClick = {},
+            onScanHintConfirm = {},
+            onScanHintDismiss = {},
+            importChoiceCount = importChoiceCount,
+        )
+    }
 
     private fun capture(name: String) =
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -133,13 +139,14 @@ class HomeScreenScreenshotTest {
     private val receiptsWithNotes = listOf(
         ReceiptRow(
             3,
+            "uuid-3",
             Instant.parse("2026-11-27T22:41:00Z").toEpochMilli(),
             1,
             File("receipt-a.jpg"),
             note = "Team lunch after the quarterly planning meeting, paid with the shared card",
         ),
-        ReceiptRow(2, Instant.parse("2026-11-26T17:05:00Z").toEpochMilli(), 3, File("receipt-b.jpg")),
-        ReceiptRow(1, Instant.parse("2026-11-19T03:12:00Z").toEpochMilli(), 2, File("receipt-c.jpg"), note = "Warranty\nuntil 2028"),
+        ReceiptRow(2, "uuid-2", Instant.parse("2026-11-26T17:05:00Z").toEpochMilli(), 3, File("receipt-b.jpg")),
+        ReceiptRow(1, "uuid-1", Instant.parse("2026-11-19T03:12:00Z").toEpochMilli(), 2, File("receipt-c.jpg"), note = "Warranty\nuntil 2028"),
     )
 
     @Test
@@ -179,6 +186,20 @@ class HomeScreenScreenshotTest {
     fun home_scan_hint_dark() {
         home(emptyList(), showScanHint = true)
         captureScreen("home_scan_hint_dark")
+    }
+
+    /** The "Combine / Import as N" question for 3 picked images (step 3a). */
+    @Test
+    fun home_import_choice_light() {
+        home(sampleReceipts, importChoiceCount = 3)
+        captureScreen("home_import_choice_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_import_choice_dark() {
+        home(sampleReceipts, importChoiceCount = 3)
+        captureScreen("home_import_choice_dark")
     }
 
     @Test
