@@ -61,6 +61,7 @@ object ReceiptDetailTestTags {
     const val DELETE = "detail_delete"
     const val PAGER = "detail_pager"
     const val PAGE_LABEL = "detail_page_label"
+    const val TIME_LINE = "detail_time_line"
     const val PAGE_UNAVAILABLE = "detail_page_unavailable"
     const val NOTE = "detail_note"
     const val EDIT_NOTE = "detail_edit_note"
@@ -85,8 +86,9 @@ data class NoteDialogState(
 )
 
 /**
- * The receipt screen: the pages (swipe between them, pinch or double-tap to zoom), the capture time, the note, and
- * a delete button that asks first. Stateless; all events go to the caller.
+ * The receipt screen: the pages (swipe between them, pinch or double-tap to zoom), the receipt's time lines ("Scanned
+ * …", or "Photo taken …" and "Imported …"), the note, and a delete button that asks first. Stateless; all events go
+ * to the caller.
  *
  * @param initialPage the page shown first (the current page is saveable, so it survives rotation and process
  *   death); used by screenshots.
@@ -212,21 +214,30 @@ private fun ReceiptDetails(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    // The phone's own date and time format, in the current time zone, as in the list.
-    val capturedAt = DateUtils.formatDateTime(
-        context,
-        receipt.capturedAtMillis,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
-            DateUtils.FORMAT_SHOW_TIME,
-    )
     Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.detail_scanned_at, capturedAt),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                receipt.timeLines.forEach { line ->
+                    // The phone's own date and time format, in the current time zone, as in the list.
+                    val time = DateUtils.formatDateTime(
+                        context,
+                        line.millis,
+                        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
+                            DateUtils.FORMAT_SHOW_TIME,
+                    )
+                    val label = when (line.kind) {
+                        TimeLine.Kind.SCANNED -> R.string.detail_scanned_at
+                        TimeLine.Kind.PHOTO_TAKEN -> R.string.detail_photo_taken_at
+                        TimeLine.Kind.IMPORTED -> R.string.detail_imported_at
+                    }
+                    Text(
+                        text = stringResource(label, time),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag(ReceiptDetailTestTags.TIME_LINE),
+                    )
+                }
+            }
             if (receipt.pages.size > 1) {
                 Spacer(Modifier.width(12.dp))
                 Text(
@@ -367,7 +378,10 @@ private fun ReceiptDetailScreenPreview() {
         ReceiptDetailScreen(
             receipt = ReceiptDetail(
                 id = 1,
-                capturedAtMillis = 1_795_000_000_000,
+                source = "import",
+                capturedAtMillis = 1_794_000_000_000,
+                addedAtMillis = 1_795_000_000_000,
+                timeLines = receiptTimeLines("import", 1_794_000_000_000, 1_795_000_000_000),
                 note = "Lunch with the team",
                 pages = listOf(DetailPage("0", null), DetailPage("1", null)),
                 storedPageCount = 2,

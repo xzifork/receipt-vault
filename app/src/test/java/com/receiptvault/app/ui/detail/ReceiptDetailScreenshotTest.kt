@@ -16,6 +16,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
@@ -67,7 +68,10 @@ class ReceiptDetailScreenshotTest {
 
     private val singlePage = ReceiptDetail(
         id = 1,
+        source = ReceiptSource.SCAN,
         capturedAtMillis = capturedAt,
+        addedAtMillis = capturedAt,
+        timeLines = receiptTimeLines(ReceiptSource.SCAN, capturedAt, capturedAt),
         note = null,
         pages = listOf(DetailPage("0", File("page-a.jpg"))),
         storedPageCount = 1,
@@ -75,7 +79,10 @@ class ReceiptDetailScreenshotTest {
 
     private val multiPageWithNote = ReceiptDetail(
         id = 2,
+        source = ReceiptSource.SCAN,
         capturedAtMillis = capturedAt,
+        addedAtMillis = capturedAt,
+        timeLines = receiptTimeLines(ReceiptSource.SCAN, capturedAt, capturedAt),
         note = "Team lunch after the quarterly planning meeting. Paid with the shared card; the receipt is needed " +
             "for the expense report at the end of the month, together with the parking ticket and the taxi " +
             "receipt from the same day. Ask the office manager whether the tip counts as well.",
@@ -85,10 +92,29 @@ class ReceiptDetailScreenshotTest {
 
     private val pageUnavailable = ReceiptDetail(
         id = 3,
+        source = ReceiptSource.SCAN,
         capturedAtMillis = capturedAt,
+        addedAtMillis = capturedAt,
+        timeLines = receiptTimeLines(ReceiptSource.SCAN, capturedAt, capturedAt),
         note = "Warranty until 2028",
         pages = listOf(DetailPage("0", null), DetailPage("1", File("page-b.jpg"))),
         storedPageCount = 2,
+    )
+
+    /** An imported photo with its own capture time: both time lines, a portrait page (step 3a). */
+    private val imported = ReceiptDetail(
+        id = 4,
+        source = ReceiptSource.IMPORT,
+        capturedAtMillis = Instant.parse("2026-11-04T02:22:00Z").toEpochMilli(),
+        addedAtMillis = capturedAt,
+        timeLines = receiptTimeLines(
+            ReceiptSource.IMPORT,
+            Instant.parse("2026-11-04T02:22:00Z").toEpochMilli(),
+            capturedAt,
+        ),
+        note = null,
+        pages = listOf(DetailPage("0", File("page-a.jpg"))),
+        storedPageCount = 1,
     )
 
     @OptIn(ExperimentalCoilApi::class)
@@ -178,6 +204,19 @@ class ReceiptDetailScreenshotTest {
     fun detail_page_unavailable_dark() {
         detail(pageUnavailable)
         capture("detail_page_unavailable_dark")
+    }
+
+    @Test
+    fun detail_imported_light() {
+        detail(imported)
+        capture("detail_imported_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_imported_dark() {
+        detail(imported)
+        capture("detail_imported_dark")
     }
 
     @Test

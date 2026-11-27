@@ -56,6 +56,10 @@
     <string name="detail_page_label">Page %1$d of %2$d</string>
     <!-- The receipt's capture time, for example "Scanned Nov 27, 2026, 2:03 PM" (in the phone's date format). -->
     <string name="detail_scanned_at">Scanned %1$s</string>
+    <!-- An imported photo's own capture time, for example "Photo taken Nov 3, 2026, 6:22 PM". -->
+    <string name="detail_photo_taken_at">Photo taken %1$s</string>
+    <!-- When a photo was imported into the app, for example "Imported Nov 27, 2026, 2:03 PM". -->
+    <string name="detail_imported_at">Imported %1$s</string>
     <string name="detail_page_unavailable">This page can\'t be shown</string>
     <string name="detail_add_note">Add note</string>
     <string name="detail_edit_note">Edit note</string>

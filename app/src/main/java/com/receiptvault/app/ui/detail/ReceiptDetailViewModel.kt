@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.receiptvault.app.AppContainer
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
+import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.ReceiptWithPages
 import java.io.File
 import java.io.IOException
@@ -39,11 +40,47 @@ data class DetailPage(
     val file: File?,
 )
 
+/** One time line under the receipt's page, for example "Photo taken 3 Nov 2026, 18:22". */
+@Immutable
+data class TimeLine(val kind: Kind, val millis: Long) {
+    enum class Kind {
+        /** "Scanned <captured_at>". */
+        SCANNED,
+
+        /** "Photo taken <captured_at>": an imported photo's own capture time. */
+        PHOTO_TAKEN,
+
+        /** "Imported <added_at>". */
+        IMPORTED,
+    }
+}
+
+/**
+ * The time lines a receipt shows. The only place that decides them (the screen never compares timestamps):
+ * - a scan: "Scanned <captured_at>";
+ * - an import whose `captured_at != added_at`: "Photo taken <captured_at>" and "Imported <added_at>";
+ * - an import whose `captured_at == added_at`: only "Imported <added_at>", because that means no photo time was
+ *   found (the import time was used).
+ */
+fun receiptTimeLines(source: String, capturedAtMillis: Long, addedAtMillis: Long): List<TimeLine> = when {
+    source != ReceiptSource.IMPORT -> listOf(TimeLine(TimeLine.Kind.SCANNED, capturedAtMillis))
+    capturedAtMillis != addedAtMillis -> listOf(
+        TimeLine(TimeLine.Kind.PHOTO_TAKEN, capturedAtMillis),
+        TimeLine(TimeLine.Kind.IMPORTED, addedAtMillis),
+    )
+    else -> listOf(TimeLine(TimeLine.Kind.IMPORTED, addedAtMillis))
+}
+
 /** A receipt, ready to display. */
 @Immutable
 data class ReceiptDetail(
     val id: Long,
+    /** One of the [ReceiptSource] constants. */
+    val source: String,
     val capturedAtMillis: Long,
+    val addedAtMillis: Long,
+    /** What the screen shows under the page, from [receiptTimeLines]. */
+    val timeLines: List<TimeLine>,
     val note: String?,
     /** The pages in page order; never empty (one placeholder page when the receipt has no stored pages). */
     val pages: List<DetailPage>,
@@ -248,7 +285,10 @@ class ReceiptDetailViewModel(
         }
         return ReceiptDetail(
             id = receipt.id,
+            source = receipt.source,
             capturedAtMillis = receipt.capturedAt,
+            addedAtMillis = receipt.addedAt,
+            timeLines = receiptTimeLines(receipt.source, receipt.capturedAt, receipt.addedAt),
             note = receipt.note,
             pages = shown,
             storedPageCount = stored.size,

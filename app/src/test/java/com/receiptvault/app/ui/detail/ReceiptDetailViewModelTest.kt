@@ -127,6 +127,50 @@ class ReceiptDetailViewModelTest {
 
     private fun insertRaw(sql: String) = database.openHelper.writableDatabase.execSQL(sql)
 
+    // --- Time lines (step 3a) ---
+
+    @Test
+    fun timeLines_scanShowsScanned_importShowsPhotoTakenAndImported_orOnlyImported() {
+        val photoTaken = 1_794_000_000_000L
+        val imported = 1_795_000_000_000L
+        insertRaw(
+            "INSERT INTO receipts (id, uuid, captured_at, captured_utc_offset_min, added_at, source) VALUES " +
+                "(21, '21212121-2121-4121-8121-212121212121', $imported, 60, $imported, 'scan'), " +
+                "(22, '22222222-2222-4222-8222-222222222222', $photoTaken, 540, $imported, 'import'), " +
+                "(23, '23232323-2323-4323-8323-232323232323', $imported, 60, $imported, 'import')",
+        )
+
+        val scan = viewModel(21).awaitLoaded()
+        assertEquals(listOf(TimeLine(TimeLine.Kind.SCANNED, imported)), scan.timeLines)
+        assertEquals(ReceiptSource.SCAN, scan.source)
+
+        // captured_at != added_at: the photo's own time was found.
+        val withPhotoTime = viewModel(22).awaitLoaded()
+        assertEquals(
+            listOf(TimeLine(TimeLine.Kind.PHOTO_TAKEN, photoTaken), TimeLine(TimeLine.Kind.IMPORTED, imported)),
+            withPhotoTime.timeLines,
+        )
+        assertEquals(ReceiptSource.IMPORT, withPhotoTime.source)
+        assertEquals(photoTaken, withPhotoTime.capturedAtMillis)
+        assertEquals(imported, withPhotoTime.addedAtMillis)
+
+        // captured_at == added_at: no photo time was found, so only the import time is shown.
+        val withoutPhotoTime = viewModel(23).awaitLoaded()
+        assertEquals(listOf(TimeLine(TimeLine.Kind.IMPORTED, imported)), withoutPhotoTime.timeLines)
+    }
+
+    @Test
+    fun receiptTimeLines_isTheOneRule() {
+        assertEquals(listOf(TimeLine(TimeLine.Kind.SCANNED, 5)), receiptTimeLines(ReceiptSource.SCAN, 5, 5))
+        // A scan always shows "Scanned", even if the two times ever differed.
+        assertEquals(listOf(TimeLine(TimeLine.Kind.SCANNED, 5)), receiptTimeLines(ReceiptSource.SCAN, 5, 9))
+        assertEquals(
+            listOf(TimeLine(TimeLine.Kind.PHOTO_TAKEN, 5), TimeLine(TimeLine.Kind.IMPORTED, 9)),
+            receiptTimeLines(ReceiptSource.IMPORT, 5, 9),
+        )
+        assertEquals(listOf(TimeLine(TimeLine.Kind.IMPORTED, 9)), receiptTimeLines(ReceiptSource.IMPORT, 9, 9))
+    }
+
     // --- Loading ---
 
     @Test

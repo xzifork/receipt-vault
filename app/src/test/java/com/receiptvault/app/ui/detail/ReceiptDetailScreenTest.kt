@@ -1,11 +1,13 @@
 package com.receiptvault.app.ui.detail
 
 import android.os.SystemClock
+import android.text.format.DateUtils
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
+import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -43,9 +46,19 @@ class ReceiptDetailScreenTest {
 
     private fun string(id: Int) = composeRule.activity.getString(id)
 
-    private fun receipt(pages: Int = 3, note: String? = null, files: List<File?>? = null) = ReceiptDetail(
+    private fun receipt(
+        pages: Int = 3,
+        note: String? = null,
+        files: List<File?>? = null,
+        source: String = ReceiptSource.SCAN,
+        capturedAtMillis: Long = 1_795_771_500_000L,
+        addedAtMillis: Long = capturedAtMillis,
+    ) = ReceiptDetail(
         id = 1,
-        capturedAtMillis = 1_795_771_500_000L,
+        source = source,
+        capturedAtMillis = capturedAtMillis,
+        addedAtMillis = addedAtMillis,
+        timeLines = receiptTimeLines(source, capturedAtMillis, addedAtMillis),
         note = note,
         pages = (0 until pages).map { DetailPage(key = "$it", file = files?.get(it)) },
         storedPageCount = pages,
@@ -276,5 +289,49 @@ class ReceiptDetailScreenTest {
             hasTestTag(ReceiptDetailTestTags.PAGE_UNAVAILABLE),
             timeoutMillis = 10_000,
         )
+    }
+
+    // --- Time lines (step 3a) ---
+
+    private val photoTakenAt = 1_794_000_000_000L
+    private val importedAt = 1_795_771_500_000L
+
+    private fun formatted(millis: Long) = DateUtils.formatDateTime(
+        composeRule.activity,
+        millis,
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
+            DateUtils.FORMAT_SHOW_TIME,
+    )
+
+    private fun timeLineTexts(): List<String> =
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.TIME_LINE, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .map { node -> node.config[SemanticsProperties.Text].joinToString("") { it.text } }
+
+    @Test
+    fun importWithAPhotoTime_showsPhotoTakenAndImported() {
+        setScreen(receipt(pages = 1, source = ReceiptSource.IMPORT, capturedAtMillis = photoTakenAt, addedAtMillis = importedAt))
+        assertEquals(
+            listOf(
+                composeRule.activity.getString(R.string.detail_photo_taken_at, formatted(photoTakenAt)),
+                composeRule.activity.getString(R.string.detail_imported_at, formatted(importedAt)),
+            ),
+            timeLineTexts(),
+        )
+        composeRule.onNodeWithText("Photo taken ${formatted(photoTakenAt)}").assertIsDisplayed()
+        composeRule.onNodeWithText("Imported ${formatted(importedAt)}").assertIsDisplayed()
+    }
+
+    @Test
+    fun importWithoutAPhotoTime_showsOnlyImported() {
+        setScreen(receipt(pages = 1, source = ReceiptSource.IMPORT, capturedAtMillis = importedAt, addedAtMillis = importedAt))
+        assertEquals(listOf("Imported ${formatted(importedAt)}"), timeLineTexts())
+    }
+
+    @Test
+    fun scan_showsScanned() {
+        setScreen(receipt(pages = 2, source = ReceiptSource.SCAN, capturedAtMillis = importedAt))
+        assertEquals(listOf("Scanned ${formatted(importedAt)}"), timeLineTexts())
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("Page 1 of 2")
     }
 }
