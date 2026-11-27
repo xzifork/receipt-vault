@@ -53,13 +53,14 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - A receipt's image files are deleted when it leaves the trash permanently, not when it enters it (hard constraint 6), verified by a test that the files no longer exist
   - Receipts in the trash are not shown in the receipt list
   - The first schema upgrade (v1 → v2): a column recording when a receipt was moved to the trash, plus the deferred `updated_at`, with an explicit `Migration`, a migration test, and the copy of the database files to `filesDir/db-backups/` before Room upgrades them (hard constraint 8); installing the new build over the previous one keeps every receipt with all its values
-  - Notes:
+  - Notes for later:
     - Decided: ③c comes right after ③a, before ④ (owner decision), because for a vault an irreversible accidental delete is the worst flaw; it brings the first schema upgrade (with the db-backups machinery) forward; ④'s archive format can include the trash from the start; and batch operations (see `docs/IDEAS.md`) wait for it.
     - Decided: trashed receipts are deleted permanently and automatically 30 days after they were moved to the trash, plus manual "Delete permanently" and "Empty trash" (owner decision).
+    - Decided: moving a receipt to the trash asks for confirmation first (the question says it can be restored from the trash for 30 days); there is no Undo, and after confirming a short "Moved to trash" message is shown (owner decision).
     - Input (moved from `docs/IDEAS.md`): the plan settles the schema change (e.g. a `deleted_at` column) with a tested migration; hard constraint 6 (files are deleted when the receipt is finally deleted, not when it moves to the trash); whether ④'s export includes trashed receipts; how the list, search and OCR treat trashed receipts.
 
 - [ ] **④ ZIP export / restore (SAF)** — plan mode
-  - "Export" in settings saves one ZIP (data JSON + all images) through the system file picker
+  - "Export" in the home list's ⋮ menu (next to "Trash") saves one ZIP (data JSON + all images) through the system file picker
   - "Restore" fully restores data and images from a chosen ZIP; restoring twice does not create duplicates
   - A corrupt or foreign ZIP shows a friendly message and does not damage existing data
   - Notes for later:
@@ -75,7 +76,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input: a backup reminder, for example "Last backup 12 days ago, 5 new receipts since"; its state is stored in preferences, not in Room.
     - Input: restore shows a result summary: how many receipts were added and how many were already present, and that merging by `uuid` also brings back receipts deleted after the backup was made.
     - Input: large archives: progress is shown; the export or restore continues in the background and with the screen off; ZIP64; the written archive is verified; the screen shows how much storage the app uses.
-    - Input: how trashed receipts are exported and restored is settled in ③c's plan and confirmed here.
+    - Decided: backups include receipts in the trash (owner decision). How they are exported and restored is proposed in ③c's plan (section 7) and confirmed here.
     - Decided (from ③a): for an imported receipt, `captured_at == added_at` means "no photo time was found"; export/restore must preserve both values exactly, so this stays true after a restore.
     - Input (from ③): `filesDir/pending-deletes/` is app-internal and never exported, and a receipt with a delete marker but no row is not exported. If restore re-creates a uuid that still has a marker, the start-up rule "row exists → remove the marker only" keeps the restored receipt; the plan must state this. Restore's file-and-row work takes `storageMutex`.
 
