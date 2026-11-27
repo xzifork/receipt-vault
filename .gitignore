@@ -17,6 +17,8 @@ local.properties
 # Signing keys: only the public debug keystore app/debug.keystore may be committed
 *.jks
 *.keystore
+*.p12
+*.pfx
 !app/debug.keystore
 
 # OS files
