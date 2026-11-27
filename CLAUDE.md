@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ② scan + save — approved, in implementation ([docs/plans/step-2-scan-save.md](docs/plans/step-2-scan-save.md)).
+**Current:** step ③ detail / notes / delete — plan awaiting owner approval.
 
 ## Required reading
 

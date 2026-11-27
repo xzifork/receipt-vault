@@ -20,7 +20,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③b → �
 
 ## Next
 
-- [ ] **② Scan + save** — plan mode ([plans/step-2-scan-save.md](plans/step-2-scan-save.md))
+- [x] **② Scan + save** (PR #3) — plan mode ([plans/step-2-scan-save.md](plans/step-2-scan-save.md))
   - Tapping scan opens the ML Kit document scanner with multi-page support; afterwards the receipt appears in the home list
   - Images are stored in `filesDir` and do not show up in the gallery; the capture time and the time the receipt was added are recorded
   - After killing and reopening the app the receipt is still there (Room persistence)
