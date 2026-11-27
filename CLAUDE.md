@@ -56,7 +56,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 | Testing | JUnit 4, Robolectric 4.18.1, Roborazzi 1.79.0 |
 
 - The theme uses fixed brand colors (no dynamic color) and follows the system dark mode by default.
-- Debug signing: `app/debug.keystore` is committed (public, debug-only) so every CI APK has the same signature. Do not delete or regenerate it. It will be superseded by the release-style key (see roadmap step ③b).
+- Debug signing: `app/debug.keystore` is committed (public, debug-only) so every CI APK has the same signature. Do not delete or regenerate it. It will be superseded by the release-style key (see roadmap step ①b).
 
 ## Language
 
@@ -71,7 +71,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 
 - Business logic: JUnit + Robolectric tests.
 - UI: Roborazzi screenshot tests (`roborazzi.test.record=true` is set in `gradle.properties`, so the command above also writes screenshots to `app/build/outputs/roborazzi/`). **Open every generated screenshot with the Read tool** and confirm there is no broken layout, overlap, clipping, or unreadable dark-mode content. Every new screen needs at least a light and a dark screenshot.
-- Extraction rules (step ⑥) must have regression tests based on real OCR text samples stored in `app/src/test/resources/receipts/` (the owner will provide them over time). All samples must keep passing after any rule change.
+- Extraction rules (step ⑥) must have regression tests based on real OCR text samples stored in `app/src/test/resources/receipts/` (the owner will provide them over time). Samples are `*.txt` files; any sample loader must filter on that extension so other files in the directory (e.g. `.gitkeep`) are ignored. All samples must keep passing after any rule change.
 - Reference tests: `HomeScreenScreenshotTest` (screenshots), `HomeScreenTest` (interaction), `ManifestPermissionsTest` (permission guard).
 - Compose tests use `androidx.compose.ui.test.junit4.v2.createAndroidComposeRule` (the old one is deprecated).
 
@@ -110,6 +110,8 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - `allowBackup=false` + data extraction rules exclude everything (no cloud backup, see hard constraint 7).
 - A fixed debug keystore is committed so CI APKs can be installed over each other.
 - compileSdk is 37.2 because Compose 1.13 requires at least 37.1.
+- The release-style signing key (①b) is done right after the skeleton, before any real data exists, because changing keys forces an uninstall that deletes all receipts.
+- CI runs on pull requests, pushes to `main` and manual dispatch (not on every feature-branch push) to avoid duplicate runs.
 - Gradle build cache is disabled (`org.gradle.caching` unset) so screenshot PNGs are always regenerated rather than restored from cache without their files; configuration cache is enabled.
 
 ## Roadmap and acceptance criteria
@@ -120,6 +122,10 @@ Each step is one PR.
   - Project builds; home screen shows the title "Receipts" at the top, "还没有收据" in the center, and a "扫描" (scan) button in the bottom-right that shows a Toast when tapped
   - Follows system dark mode; requests no network permission
   - CI builds, tests and takes screenshots on push/PR, and uploads the APK and screenshots
+- [ ] **①b Fixed release-style signing key** (moved before step ② by owner decision, while the app holds no data)
+  - A fixed signing key is stored in GitHub Secrets and used by CI, so new APKs update the installed app without uninstalling (uninstalling deletes all receipts)
+  - Switching keys forces exactly one uninstall; that is why it happens before any real receipts exist
+  - After this step the committed debug keystore is no longer used for CI APKs
 - [ ] **② Scan + save**
   - Tapping scan opens the ML Kit document scanner with multi-page support; afterwards the receipt appears in the home list
   - Images are stored in `filesDir` and do not show up in the gallery; capture time is recorded
@@ -134,9 +140,6 @@ Each step is one PR.
   - Maestro tests bypass the document scanner by injecting test images
   - Cover import → save → list → detail → delete
   - Run on an emulator in GitHub Actions
-- [ ] **③b Fixed release-style signing key**
-  - A fixed signing key is stored in GitHub Secrets and used by CI, so new APKs update the installed app without uninstalling (uninstalling deletes all receipts)
-  - Must be done before step ④
 - [ ] **④ ZIP export / restore (SAF)** — starts in plan mode
   - "Export" in settings saves one ZIP (data JSON + all images) through the system file picker
   - "Restore" fully restores data and images from a chosen ZIP; restoring twice does not create duplicates

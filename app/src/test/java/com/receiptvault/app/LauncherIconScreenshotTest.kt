@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -16,7 +18,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
-/** Launcher icon preview (foreground + background color, circle mask) for visually checking the icon. */
+/**
+ * Launcher icon previews for visually checking the icons: the regular adaptive icon (foreground + background
+ * color, circle mask) and the monochrome themed-icon layer (tinted dark on a light circle, as the system does).
+ */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LauncherIconScreenshotTest {
@@ -31,6 +36,24 @@ class LauncherIconScreenshotTest {
                     .background(colorResource(R.color.ic_launcher_background)),
             ) {
                 Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null)
+            }
+        }
+    }
+
+    @Test
+    fun launcher_icon_monochrome() {
+        captureRoboImage("build/outputs/roborazzi/launcher_icon_monochrome.png") {
+            Box(
+                Modifier
+                    .size(108.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+            ) {
+                Image(
+                    painterResource(R.drawable.ic_launcher_monochrome),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(Color(0xFF1B2022)),
+                )
             }
         }
     }

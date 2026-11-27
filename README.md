@@ -8,13 +8,13 @@ A fully offline Android receipt vault: scan or import receipt photos and keep th
 
 ## Download and install a test APK
 
-Every push is built by GitHub Actions into a debug APK:
+Every pull request and every merge to `main` is built by GitHub Actions into a debug APK:
 
 1. On your phone, sign in to GitHub in the browser and open this repository's **Actions** tab
 2. Open the latest green ✅ **Android CI** run
 3. Scroll down to **Artifacts** and tap `ReceiptVault-debug-runN-xxxxxxx.apk` (the APK itself, not a zip)
 4. Open the downloaded file to install it; the first time, allow the browser to "install unknown apps"
-5. Newer test builds install over the old one and keep your data (all test builds share the same debug signature)
+5. Newer test builds install over the old one and keep your data (all test builds share the same signature). Exception: when the fixed release-style signing key is introduced (roadmap step ①b) the app must be uninstalled once
 
 The `screenshots-…` artifact on the same page contains the screenshots produced by the screenshot tests (zip), so you can preview the UI without installing.
 

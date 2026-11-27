@@ -47,7 +47,8 @@ fun HomeScreen(
                 icon = {
                     Icon(
                         painter = painterResource(R.drawable.ic_scan),
-                        contentDescription = stringResource(R.string.home_scan_content_description),
+                        // The FAB's visible text already labels it; a description here would make TalkBack read it twice.
+                        contentDescription = null,
                     )
                 },
                 text = { Text(stringResource(R.string.home_scan)) },

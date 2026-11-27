@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.MainActivity
+import com.receiptvault.app.R
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -21,8 +22,8 @@ class HomeScreenTest {
 
     @Test
     fun showsTitleAndEmptyState() {
-        composeRule.onNodeWithText("Receipts").assertIsDisplayed()
-        composeRule.onNodeWithText("还没有收据").assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.home_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.home_empty)).assertIsDisplayed()
         composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).assertIsDisplayed()
     }
 
@@ -30,6 +31,6 @@ class HomeScreenTest {
     fun clickingScanFab_showsToast() {
         composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).performClick()
         composeRule.waitForIdle()
-        assertEquals("扫描功能还在开发中", ShadowToast.getTextOfLatestToast())
+        assertEquals(composeRule.activity.getString(R.string.home_scan_not_ready), ShadowToast.getTextOfLatestToast())
     }
 }
