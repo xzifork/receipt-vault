@@ -1,0 +1,50 @@
+package com.receiptvault.app.data
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Pins Room's identity hash of every released schema version. A released version's shape is frozen (CLAUDE.md,
+ * hard constraint 8): changing an entity without a new database version regenerates that version's JSON with a
+ * different hash, and this test fails.
+ *
+ * When a new schema version is added, pin its hash here in the same PR, together with its Migration and
+ * migration test.
+ */
+class SchemaIdentityHashTest {
+
+    private val pinnedIdentityHashes = mapOf(
+        1 to "dfe86b19d08ac0097f4527aa44e92018",
+    )
+
+    // Unit tests run with the module directory (app/) as the working directory.
+    private val schemaDir = File("schemas/com.receiptvault.app.data.ReceiptDatabase")
+
+    @Test
+    fun everyExportedSchemaVersionKeepsItsPinnedIdentityHash() {
+        val exported = schemaDir.listFiles { file -> file.name.endsWith(".json") }.orEmpty()
+            .associate { it.nameWithoutExtension.toInt() to identityHash(it) }
+        assertTrue("No exported schemas found in ${schemaDir.absolutePath}", exported.isNotEmpty())
+
+        assertEquals(
+            "Every exported schema version must be pinned here, and every pinned version must still be exported",
+            pinnedIdentityHashes.keys,
+            exported.keys,
+        )
+        for ((version, pinned) in pinnedIdentityHashes) {
+            assertEquals(
+                "Schema version $version changed. Released versions are frozen: bump the database version and " +
+                    "add a Migration plus a migration test instead.",
+                pinned,
+                exported[version],
+            )
+        }
+    }
+
+    private fun identityHash(schemaJson: File): String {
+        val match = Regex("\"identityHash\"\\s*:\\s*\"([0-9a-f]+)\"").find(schemaJson.readText())
+        return checkNotNull(match) { "No identityHash in $schemaJson" }.groupValues[1]
+    }
+}

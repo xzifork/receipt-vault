@@ -1,0 +1,19 @@
+package com.receiptvault.app.data
+
+/** Result of opening the database at app start. */
+enum class DatabaseStatus {
+    /** Still opening; the UI shows an empty background. */
+    OPENING,
+
+    /** Open and validated; the home screen may read it. */
+    READY,
+
+    /**
+     * Could not be opened, for example because a newer build left a newer schema version (Room has no downgrade
+     * path), SQLite reported the file as corrupt (while opening or in any later query), or the home list query
+     * failed after the database opened. It then stays FAILED for the rest of the session and nothing is written
+     * to the database. The UI shows the database-error screen. The database file is never deleted, recreated or
+     * modified.
+     */
+    FAILED,
+}

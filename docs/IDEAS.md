@@ -1,0 +1,22 @@
+# Ideas and TODO
+
+Nothing here is decided. Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` and, if it becomes work, in `docs/ROADMAP.md`.
+
+## Multi-language support (owner)
+
+- Receipts in languages other than English: OCR models, extraction rules and search (including CJK search, moved here from step ⑦). More languages than CJK may be needed later.
+- Chinese is the first additional language to implement when multi-language work starts.
+
+## Stitching long receipts (not decided)
+
+- Stitch overlapping parts of a long receipt into one image. Today a long receipt photographed in several overlapping parts is stored as several pages, with no de-duplication.
+
+## Desktop access (owner; not decided)
+
+Ways to view receipts on a computer:
+
+1. A static web viewer for exported archives (relies on step ④'s documented archive format).
+2. Automatic export to a synced folder.
+3. A self-hosted Docker server paired with the phone via QR code, LAN by default.
+
+Option 3 needs network access, which would require relaxing hard constraint 1 at that time.

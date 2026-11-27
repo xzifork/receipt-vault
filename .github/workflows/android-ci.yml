@@ -96,7 +96,24 @@ jobs:
           SIGNING_KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          # App version (roadmap step 2), read by app/build.gradle.kts: versionCode = run number, so every APK
+          # installs as an update; versionName = "<semantic>-run<N>-<sha7>", shown in the phone's app info
+          VERSION_RUN_NUMBER: ${{ github.run_number }}
+          VERSION_COMMIT_SHA: ${{ steps.sha.outputs.short }}
         run: ./gradlew assembleDebug testDebugUnitTest --stacktrace
+
+      # The build regenerates the Room schema JSON in app/schemas/. A difference means an entity changed without
+      # the regenerated schema being committed (released schema versions are frozen, CLAUDE.md hard constraint 8).
+      - name: Verify committed Room schemas are up to date
+        shell: bash
+        run: |
+          set -euo pipefail
+          UNTRACKED=$(git ls-files --others --exclude-standard -- app/schemas)
+          if ! git diff --exit-code -- app/schemas || [ -n "$UNTRACKED" ]; then
+            [ -z "$UNTRACKED" ] || echo "Untracked: $UNTRACKED"
+            echo "::error::app/schemas differs from the committed schemas; commit the regenerated schema JSON"
+            exit 1
+          fi
 
       - name: Verify APK has no INTERNET permission
         shell: bash
@@ -106,6 +123,21 @@ jobs:
           grep -q '^package:' permissions.txt || { echo "::error::aapt2 output empty"; exit 1; }
           if grep -E "android.permission.(INTERNET|ACCESS_NETWORK_STATE)" permissions.txt; then
             echo "::error::APK requests a network permission, which violates the fully-offline constraint"
+            exit 1
+          fi
+
+      # A CI APK with versionCode 1 could not be installed over a newer one, so check the version reached the APK.
+      - name: Verify APK version
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$APK" > badging.txt
+          head -n 1 badging.txt
+          RUN="${{ github.run_number }}"
+          SHA="${{ steps.sha.outputs.short }}"
+          if ! grep -qE "versionCode='${RUN}' versionName='[0-9]+\.[0-9]+\.[0-9]+-run${RUN}-${SHA}'" badging.txt; then
+            echo "::error::APK version is not versionCode ${RUN} / versionName <semantic>-run${RUN}-${SHA}"
             exit 1
           fi
 

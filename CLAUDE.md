@@ -1,8 +1,22 @@
-# CLAUDE.md — Receipt Vault long-term rules
+# CLAUDE.md — Receipt Vault standing rules
 
-> Read this whole file at the start of every session.
+> Read this whole file at the start of every session, then whatever "Required reading" below makes applicable.
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
+
+**Current:** step ② scan + save — approved, in implementation ([docs/plans/step-2-scan-save.md](docs/plans/step-2-scan-save.md)).
+
+## Required reading
+
+| Before you … | Read |
+|---|---|
+| plan, implement or review any roadmap step | [docs/ROADMAP.md](docs/ROADMAP.md) (that step's criteria and notes) and that step's plan in [docs/plans/](docs/plans/) if one exists |
+| change an existing design, or make or propose a decision of that kind (schema, file layout, scope, signing, workflow, tooling) | [docs/DECISIONS.md](docs/DECISIONS.md) |
+| plan steps ④–⑦, or discuss or propose new features | [docs/IDEAS.md](docs/IDEAS.md) |
+| build or run tests locally in a cloud session | [docs/DEV-ENV.md](docs/DEV-ENV.md) |
+
+- Review subagents follow the same reading rules: a reviewer reads every doc the author of the diff had to read. When spawning one, the coordinator names the docs that apply.
+- Where things are recorded: progress in `docs/ROADMAP.md` plus the status line above; decisions in `docs/DECISIONS.md` (one line each, with the reason; owner decisions marked "(owner decision)"); undecided ideas in `docs/IDEAS.md`; step plans in `docs/plans/step-<id>-<slug>.md`.
 
 ## Project in one sentence
 
@@ -18,16 +32,22 @@ If something outside this scope seems useful, ask the owner first. Do not add it
 
 ## Hard constraints (any violation is a bug)
 
-1. **Fully offline**: never request `INTERNET` (nor `ACCESS_NETWORK_STATE`). After adding any library, confirm the merged manifest contains no network permission.
+1. **Fully offline**: our app never requests `INTERNET` (nor `ACCESS_NETWORK_STATE`). "Fully offline" means our app has no network access; Google Play services, which runs the Document Scanner (it only exists as a Play services library), is a separate app.
+   - After adding any library, confirm the merged manifest contains no network permission. If a library adds one, remove it with `tools:node="remove"` and verify the feature still works.
    - Guards: `ManifestPermissionsTest` (Robolectric reads the merged manifest) + CI checks the final APK with `aapt2 dump permissions`.
-   - ML Kit must use the **bundled model** artifacts (e.g. `com.google.mlkit:text-recognition`, not the dynamically downloaded `play-services-mlkit-*`). Document Scanner only exists as a Play services library: when adding it, confirm it does not add network permissions to our manifest; if it does, remove them with `tools:node="remove"` and verify the feature still works.
-2. **Images live only in `filesDir`**. Never write to MediaStore, the gallery, or external storage.
+   - For ML Kit text recognition, declare only the bundled `com.google.mlkit:text-recognition*` artifacts.
+2. **Images live only in `filesDir`**. Never write to MediaStore, the gallery, or external storage. The only exception is the ZIP export the user starts, which writes the archive through SAF to the location the user picks.
 3. **Save the original image first, recognize later**: OCR or extraction failures must never prevent a receipt from being saved. A failure only records a status and can be retried.
 4. **Capture time (`captured_at`) and transaction date (`transaction_date`) are separate fields.** The list is sorted by transaction date, falling back to capture time when there is no transaction date.
 5. **Extracted values and manual corrections are stored separately** (e.g. `extracted_total` and `manual_total`). **Manual values win** when displaying. Re-running OCR only overwrites extracted values, never manual ones.
 6. **Deleting a receipt also deletes its image files** (and any derived files such as thumbnails).
-7. No cloud backup: `allowBackup=false`, and `data_extraction_rules.xml` excludes all data. Backups only go through the in-app ZIP export.
-8. **Database upgrades never lose data.** Never use `fallbackToDestructiveMigration` (or any other "wipe on upgrade" shortcut). Room `exportSchema = true` with schema JSON files committed under `app/schemas/`. Every schema version bump ships an explicit `Migration` plus a migration test (Room `MigrationTestHelper`, run under Robolectric) proving that existing rows survive the upgrade with correct values.
+7. No cloud backup: `allowBackup=false`, and `data_extraction_rules.xml` excludes all data. Off-device backups only go through the in-app ZIP export.
+8. **Database upgrades never lose data.**
+   - Never use `fallbackToDestructiveMigration` (or any other "wipe on upgrade" shortcut). Room `exportSchema = true` with schema JSON files committed under `app/schemas/`.
+   - Every schema version bump ships an explicit `Migration` plus a migration test (Room `MigrationTestHelper`, run under Robolectric) proving that existing rows survive the upgrade with correct values.
+   - Once a schema version has been installed on the owner's phone, its shape is frozen: any change needs a new version plus a `Migration` (unless the owner confirms the phone holds only test data). A released version's Room identity hash never changes (`SchemaIdentityHashTest` pins it).
+   - Migrations use only `ADD COLUMN` or a table rebuild (create new table, copy, drop old, rename); never `RENAME COLUMN` or `DROP COLUMN` (Android 11 ships SQLite 3.28: `RENAME COLUMN` exists but stays disallowed for simplicity; `DROP COLUMN` needs SQLite 3.35, i.e. Android 14).
+   - Before Room upgrades the database, the database files are copied to `filesDir/db-backups/`. This must exist before the first schema version bump.
 
 ## Architecture
 
@@ -41,7 +61,7 @@ Compose UI → ViewModel → Repository → Room / files
 - Keep it simple: no interface layers, use-case layers or extra modules "for later".
 - Directory conventions: `ui/<feature>/` for screens and ViewModels, `data/` for Room and repositories, `ocr/` and `extract/` for recognition and extraction logic (prefer pure Kotlin functions so they can be tested with plain JUnit).
 
-## Tech stack and versions
+## Key facts
 
 All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha/beta/rc). Current:
 
@@ -52,19 +72,19 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 | Kotlin / Compose compiler plugin | 2.4.20 |
 | Compose BOM | 2026.11.01 (Material 3) |
 | compileSdk | 37.2 (`release(37) { minorApiLevel = 2 }`; Compose 1.13 requires ≥ 37.1) |
-| targetSdk / minSdk | 37 / 26 |
+| targetSdk / minSdk | 37 / 30 (Android 11) |
 | JDK | 21 (Java/Kotlin bytecode target 17) |
-| Testing | JUnit 4, Robolectric 4.18.1, Roborazzi 1.79.0 |
+| Room | 2.8.5 via KSP 2.3.14; schema JSON exported to `app/schemas/` |
+| ML Kit Document Scanner | `play-services-mlkit-document-scanner` 16.0.0 (runs in Google Play services) |
+| Coil | 3.6.3, `coil-compose` only (never `coil-network-*`, which needs `INTERNET`) |
+| Testing | JUnit 4, Robolectric 4.18.1, Roborazzi 1.79.0, room-testing 2.8.5, kotlinx-coroutines-test 1.11.0 |
 
 - The theme uses fixed brand colors (no dynamic color) and follows the system dark mode by default.
-- Signing: CI APKs (still the debug build type) are signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`; the PKCS12 store password and key password are the same, so there is one password secret), so every new APK installs over the previous one and keeps the data. `app/build.gradle.kts` uses that key only when the `SIGNING_*` environment variables are all set; otherwise it falls back to the committed `app/debug.keystore` (public, debug-only), which is now only for local builds and tests. Do not delete or regenerate it, and never commit any other keystore. The CI step "Verify APK signing certificate" fails unless the APK's certificate SHA-256 matches the public fingerprint in `.github/workflows/android-ci.yml`, so a debug-signed APK is never published. The owner keeps the only backup of the key outside the repo; if it is lost, every future update requires an uninstall, which deletes all receipts.
-
-## Language
-
-- All repository content (code, comments, docs, commit messages, PR titles and descriptions) must be in English.
-- Every PR description includes a **"Manual test on device"** section listing steps to verify on a real phone.
-- In-app UI text is English too. Every user-visible string lives in `res/values/strings.xml` (never hard-coded) so other languages can be added later as resource translations.
-- Multi-language support is possible future work; do not add translations unless the owner asks.
+- **Signing**: CI APKs (still the debug build type) are signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`; the PKCS12 store password and key password are the same, so there is one password secret), so every new APK installs over the previous one and keeps the data.
+  - `app/build.gradle.kts` uses that key only when the `SIGNING_*` environment variables are all set; otherwise it falls back to the committed `app/debug.keystore` (public, debug-only), which is only for local builds and tests. Do not delete or regenerate it, and never commit any other keystore.
+  - The CI step "Verify APK signing certificate" fails unless the APK's certificate SHA-256 matches the public fingerprint in `.github/workflows/android-ci.yml`, so a debug-signed APK is never published.
+  - The owner keeps the only backup of the key outside the repo; if it is lost, every future update requires an uninstall, which deletes all receipts.
+- **Language**: all repository content (code, comments, docs, commit messages, PR titles and descriptions) is in English. In-app UI text is English too; every user-visible string lives in `res/values/strings.xml` (never hard-coded) so other languages can be added later as resource translations. Do not add translations unless the owner asks.
 
 ## Required checks for every change
 
@@ -83,21 +103,25 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - One PR per roadmap step. Never push or force-push to `main`. Rewriting history on your own feature branch is fine.
 - Branch naming: `<prefix>/<step-id>-<slug>`. The owner has explicitly allowed pushing to branches named this way.
   - `feat/` for roadmap feature steps (e.g. `feat/2-scan-save`)
-  - `chore/` for tooling, CI, signing and docs steps (e.g. `chore/1b-release-signing`, `chore/3a-maestro-e2e`)
+  - `chore/` for tooling, CI, signing and docs steps (e.g. `chore/1b-release-signing`, `chore/3b-maestro-e2e`)
   - `fix/` for problems found after a PR has been merged (e.g. `fix/scan-crash-on-cancel`)
   - Problems found while the owner is verifying an open PR are fixed on that PR's branch, not on a new `fix/` branch.
 - PRs are merged with squash merge.
-- Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives `git diff main` and this CLAUDE.md, with no explanation of the implementation. It may browse the repository read-only for context. Fix what it finds; list unresolved or disputed issues in the PR description.
+- Every PR description includes a **"Manual test on device"** section listing steps to verify on a real phone.
+- Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives `git diff main`, this CLAUDE.md and the docs that "Required reading" makes applicable, with no explanation of the implementation. It may browse the repository read-only for context. Fix what it finds; list unresolved or disputed issues in the PR description.
 - After pushing, confirm GitHub Actions is green (if red, fix it until green).
 - CI artifacts: `ReceiptVault-debug-runN-<sha>.apk` (not zipped, can be downloaded and installed directly on the phone) and `screenshots-runN-<sha>` (zip of screenshots).
-- Keep all progress and decisions in this file, not in conversation memory.
-- Tick the roadmap step in the step's own PR, as the last commit before merging (`main` is never pushed to directly).
+- Keep all progress and decisions in the repository docs (see "Required reading"), not in conversation memory.
+- Never record the owner's personal details (where they live, which receipts they have, etc.) anywhere in the repository: code, docs, commit messages or PR text.
+- If content that must not be in the repository gets committed, rewrite the branch history (amend or rebuild) instead of adding a fix commit on top. Never rewrite `main`.
+- As the last commit of a step's PR before merging: tick the step in `docs/ROADMAP.md` and update the status line at the top of this file (`main` is never pushed to directly).
 
 ## Orchestration
 
-- The main session acts as coordinator and does not write feature code directly. For each step, spawn a subagent to implement it (give it this CLAUDE.md and the step goal), then a separate review subagent as described in Workflow.
+- The main session acts as coordinator and does not write feature code directly. For each step, spawn a subagent to implement it (give it this CLAUDE.md, the step goal and the docs that apply), then a separate review subagent as described in Workflow.
 - After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, tick the step (see Workflow), wait for CI to be green, squash-merge, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
-- Steps ②, ④, ⑤ and ⑥ start in plan mode: present the plan and wait for the owner's approval before implementing. (Step ② is included because it defines the database schema that every later step builds on.)
+- Steps marked "plan mode" in `docs/ROADMAP.md` start in plan mode: write the plan to `docs/plans/`, present it and wait for the owner's approval before implementing.
+- The roadmap is a plan, not a KPI: when a step turns out unreasonable, propose a roadmap change to the owner; change it only with approval.
 - This file was worked out together with the owner. When you see a way to improve it, propose the change to the owner with your reasoning. Never edit or deviate from these rules without the owner's approval; until approved, follow the current rules exactly.
 
 ### Subagent model and effort
@@ -115,79 +139,4 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 - You may deviate when the task clearly calls for it; state the choice and a one-line reason in your status update to the owner.
 - If a subagent fails twice on the same task, escalate (stronger model and/or higher effort).
 - Never go below opus, high for review or data-safety work.
-
-## Cloud development environment notes
-
-- The Android SDK is not in the image; install it to `/opt/android-sdk` (requires access to `dl.google.com`):
-  ```bash
-  export ANDROID_HOME=/opt/android-sdk
-  mkdir -p $ANDROID_HOME/cmdline-tools && cd /tmp
-  curl -sSLo clt.zip https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip
-  unzip -qo clt.zip -d $ANDROID_HOME/cmdline-tools && mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
-  $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
-  echo "sdk.dir=/opt/android-sdk" > local.properties   # run from the repository root
-  ```
-- Maven Central is occasionally rate-limited by the proxy (HTTP 429). Retry with `--max-workers=2`.
-- If the SDK cannot be installed, rely on GitHub Actions results and confirm CI is green.
-
-## Decisions log
-
-- `main` was created as an empty root commit so PRs have a base; feature work happens on branches.
-- `allowBackup=false` + data extraction rules exclude everything (no cloud backup, see hard constraint 7).
-- The committed debug keystore was used for CI APKs during step ①; since step ①b it is only used for local builds and tests.
-- compileSdk is 37.2 because Compose 1.13 requires at least 37.1.
-- The release-style signing key (①b) is done right after the skeleton, before any real data exists, because changing keys forces an uninstall that deletes all receipts.
-- CI runs on pull requests, pushes to `main` and manual dispatch (not on every feature-branch push) to avoid duplicate runs.
-- PRs are squash-merged: one commit per roadmap step on `main`, intermediate commits stay visible in the PR.
-- Branches use `feat/`, `chore/`, `fix/` prefixes with the step id (owner decision).
-- Database migrations are a hard constraint (no destructive migration) because losing data is the main risk of this app (owner decision).
-- Step ② starts in plan mode because it fixes the database schema (owner decision).
-- CI signing uses three secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`); one password because PKCS12 requires store and key passwords to match (owner decision).
-- Roadmap ticks happen inside each step's PR, because `main` is never pushed to directly (owner decision).
-- Review subagents may browse the repository read-only, so they can see code the diff touches (owner decision).
-- Subagents get an explicit model and effort per the table in Orchestration; review and data-safety work never below opus, high (owner decision).
-- Gradle build cache is disabled (`org.gradle.caching` unset) so screenshot PNGs are always regenerated rather than restored from cache without their files; configuration cache is enabled.
-- CI APKs are signed with a fixed key from GitHub Secrets instead of the committed debug keystore (①b). They stay debug builds (no extra build types or flavors); only the key changed. CI verifies the certificate fingerprint before uploading the APK, and missing secrets turn CI red instead of publishing a debug-signed APK.
-
-## Roadmap and acceptance criteria
-
-Each step is one PR.
-
-- [x] **① Skeleton** (PR #1)
-  - Project builds; home screen shows the title "Receipts" at the top, "No receipts yet" in the center, and a "Scan" button in the bottom-right that shows a Toast when tapped
-  - Follows system dark mode; requests no network permission
-  - CI builds, tests and takes screenshots on push/PR, and uploads the APK and screenshots
-- [x] **①b Fixed release-style signing key** (PR #2; moved before step ② by owner decision, while the app held no data)
-  - A fixed signing key is stored in GitHub Secrets and used by CI, so new APKs update the installed app without uninstalling (uninstalling deletes all receipts)
-  - Switching keys forces exactly one uninstall; that is why it happens before any real receipts exist
-  - After this step the committed debug keystore is no longer used for CI APKs
-- [ ] **② Scan + save** — starts in plan mode
-  - Tapping scan opens the ML Kit document scanner with multi-page support; afterwards the receipt appears in the home list
-  - Images are stored in `filesDir` and do not show up in the gallery; capture time is recorded
-  - After killing and reopening the app the receipt is still there (Room persistence)
-  - Cancelling the scan does not create an empty receipt
-- [ ] **③ Detail / delete / notes / gallery import**
-  - Tapping a list item opens the detail screen; pages can be swiped and zoomed
-  - Notes can be added and edited; the note is visible in the list after going back
-  - Delete asks for confirmation; afterwards the receipt disappears from the list and its image files are deleted (verified by a test that the files no longer exist)
-  - One or more images can be imported from the gallery as one receipt (copied into `filesDir`, independent of the originals)
-- [ ] **③a Maestro E2E tests**
-  - Maestro tests bypass the document scanner by injecting test images
-  - Cover import → save → list → detail → delete
-  - Run on an emulator in GitHub Actions
-- [ ] **④ ZIP export / restore (SAF)** — starts in plan mode
-  - "Export" in settings saves one ZIP (data JSON + all images) through the system file picker
-  - "Restore" fully restores data and images from a chosen ZIP; restoring twice does not create duplicates
-  - A corrupt or foreign ZIP shows a friendly message and does not damage existing data
-- [ ] **⑤ Background OCR + line reconstruction** — starts in plan mode
-  - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode
-  - Text blocks are rebuilt into lines by coordinates (text on the left and amount on the right end up on the same line)
-  - The detail screen shows the recognized text; an OCR failure shows a status and offers "re-run OCR"
-- [ ] **⑥ Merchant / date / total extraction** — starts in plan mode
-  - Rules extract merchant, transaction date and total, shown in the list and detail screen
-  - Values can be corrected manually; manual values win and re-running OCR never overwrites them
-  - The list is sorted by transaction date
-  - All real OCR sample regression tests (`app/src/test/resources/receipts/`) pass
-- [ ] **⑦ FTS full-text search**
-  - A search box on the home screen searches OCR text, merchant and notes; results update instantly
-  - Search works for CJK text as well as Latin text
+- Fable (`fable`, model `claude-fable-5-2`) is not a default. Use it when the same task has failed twice and opus at the highest effort is not enough, and optionally for reviewing data-safety plans; state the reason in the status update to the owner.
