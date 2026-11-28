@@ -105,6 +105,26 @@ class PendingDeletesTest {
     }
 
     @Test
+    fun markerOfATrashedReceiptWhoseRowExists_removesOnlyTheMarker_andKeepsItInTheTrashWithItsFiles() = runTest {
+        // For example a permanent delete that stopped before its row delete, or a receipt restored and moved to the
+        // trash again before it.
+        val uuid = savedReceiptUuid()
+        val id = database.findReceiptByUuid(uuid)!!.id
+        assertTrue(repository().moveToTrash(id))
+        val deletedAt = database.findReceiptByUuid(uuid)!!.deletedAt
+        val pageFile = files.receiptDir(uuid).listFiles()!!.single()
+        val bytes = pageFile.readBytes()
+        files.writeDeleteMarker(uuid)
+
+        repository().finishPendingDeletes()
+
+        assertFalse(hasMarker(uuid))
+        assertEquals(deletedAt, database.findReceiptByUuid(uuid)!!.deletedAt)
+        assertEquals(listOf(id), repository().observeTrash().first().map { it.id })
+        assertArrayEquals(bytes, pageFile.readBytes())
+    }
+
+    @Test
     fun markerWithoutARow_deletesTheDirectoryAndTheMarker() = runTest {
         val dir = rowlessReceiptDir(rowlessUuid)
         files.writeDeleteMarker(rowlessUuid)

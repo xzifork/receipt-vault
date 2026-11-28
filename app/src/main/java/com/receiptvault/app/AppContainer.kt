@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
  *
  * Creating the container wipes filesDir/staging/ synchronously, before any save can start. Nothing else is
  * wiped at startup: not receipts/ and not the scanner's output in cacheDir, which may hold a scan whose result is
- * delivered after a process restart. Once the database is READY, deletes the user confirmed but that were
- * interrupted are finished (see [openDatabase]).
+ * delivered after a process restart. Once the database is READY, deletes that were confirmed but interrupted are
+ * finished and the trash's 30-day rule is applied (see [openDatabase]).
  *
  * @param buildDatabase builds the database with the container's hooks; replaceable only so tests can use test
  *   migrations or a failing safety copy.
@@ -105,12 +105,14 @@ class AppContainer(
      * [DatabaseStatus.FAILED] (or [DatabaseStatus.BACKUP_FAILED]); the database file is left exactly as it is.
      *
      * Once the status is [DatabaseStatus.READY] (never while OPENING or after a failure), deletes that were
-     * interrupted are finished ([ReceiptRepository.finishPendingDeletes]): only receipts the user confirmed for
-     * deletion are touched; this is not a sweep. In a start whose open required a safety copy, nothing is deleted
-     * automatically: the copies hold no image files, so a migration that went wrong must be seen before any file
-     * goes (section 5.1). That runs at the next start.
+     * interrupted are finished ([ReceiptRepository.finishPendingDeletes]; only receipts whose delete was confirmed
+     * are touched; this is not a sweep), and then receipts that have been in the trash for 30 days are deleted
+     * permanently ([ReceiptRepository.purgeExpiredTrash]). In a start whose open required a safety copy, neither
+     * runs: the copies hold no image files, so a migration that went wrong must be seen before any file goes
+     * (docs/plans/step-3c-trash.md, section 5.1). Both run at the next start.
      *
-     * @return the start-up work, or null when it was already started; calling this again does nothing.
+     * @return the start-up work (open, finishing interrupted deletes, purge), or null when it was already started;
+     *   calling this again does nothing.
      */
     fun openDatabase(): Job? {
         if (!openStarted.compareAndSet(false, true)) return null
@@ -138,6 +140,12 @@ class AppContainer(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e(TAG, "Could not finish interrupted deletes; retrying at the next start", e)
+            }
+            try {
+                receiptRepository.purgeExpiredTrash()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.e(TAG, "The trash purge stopped; the rest is purged at a later start", e)
             }
         }
     }

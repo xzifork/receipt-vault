@@ -343,8 +343,12 @@ class ReceiptDetailViewModelTest {
         val (id, uuid) = saveReceipt()
         val failWrites = AtomicBoolean(true)
         val dao = object : DelegatingReceiptDao(database.receiptDao()) {
-            override suspend fun updateNote(id: Long, note: String?): Int =
-                if (failWrites.get()) throw SQLiteException("forced note write failure") else real.updateNote(id, note)
+            override suspend fun updateNote(id: Long, note: String?, updatedAt: Long): Int =
+                if (failWrites.get()) {
+                    throw SQLiteException("forced note write failure")
+                } else {
+                    real.updateNote(id, note, updatedAt)
+                }
         }
         val vm = viewModel(id, repository(dao))
         vm.awaitLoaded()
@@ -392,10 +396,10 @@ class ReceiptDetailViewModelTest {
         val gate = CountDownLatch(1)
         val writes = AtomicInteger(0)
         val dao = object : DelegatingReceiptDao(database.receiptDao()) {
-            override suspend fun updateNote(id: Long, note: String?): Int {
+            override suspend fun updateNote(id: Long, note: String?, updatedAt: Long): Int {
                 writes.incrementAndGet()
                 gate.await(10, TimeUnit.SECONDS)
-                return real.updateNote(id, note)
+                return real.updateNote(id, note, updatedAt)
             }
         }
         val vm = viewModel(id, repository(dao))
@@ -486,7 +490,8 @@ class ReceiptDetailViewModelTest {
     fun delete_failure_showsAMessage_andKeepsTheReceipt() {
         val (id, uuid) = saveReceipt(pages = 2)
         val dao = object : DelegatingReceiptDao(database.receiptDao()) {
-            override suspend fun deleteById(id: Long): Int = throw SQLiteException("forced delete failure")
+            override suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int =
+                throw SQLiteException("forced delete failure")
         }
         val vm = viewModel(id, repository(dao))
         vm.awaitLoaded()

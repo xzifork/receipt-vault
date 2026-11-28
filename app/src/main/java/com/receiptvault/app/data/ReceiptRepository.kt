@@ -33,11 +33,16 @@ import kotlinx.coroutines.withContext
  * staging directory without the storage lock, and takes the lock only to commit them
  * (docs/plans/step-3a-gallery-import.md, section 4.1).
  *
+ * Trash rule (docs/plans/step-3c-trash.md, section 4): a receipt in the trash is an ordinary receipt with `deleted_at`
+ * set. Moving into or out of the trash changes that one column, never a file. Only a permanent delete removes files,
+ * and only of a receipt that is still in the trash exactly as the caller saw it.
+ *
  * Delete rule: the row goes first, then the directory, guarded by a delete marker that lets an interrupted delete
  * be finished at the next start (docs/plans/step-3-detail-notes-delete.md, section 5).
  *
- * Once [isDatabaseFailed] reports [DatabaseStatus.FAILED] (open failure, corruption or a failed query), nothing
- * reaches the database: not even a cleanup query, and files are kept ("leak rather than lose"; plan decision D9).
+ * Once [isDatabaseFailed] reports [DatabaseStatus.FAILED] or [DatabaseStatus.BACKUP_FAILED] (open failure, failed
+ * safety copy, corruption or a failed query), nothing reaches the database: not even a cleanup query, and files are
+ * kept ("leak rather than lose"; plan decision D9).
  */
 class ReceiptRepository(
     private val dao: ReceiptDao,
@@ -45,7 +50,10 @@ class ReceiptRepository(
     private val contentResolver: ContentResolver,
     private val clock: Clock,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    /** True once the database status is [DatabaseStatus.FAILED]: nothing may be written for the rest of the session. */
+    /**
+     * True once the database status is [DatabaseStatus.FAILED] or [DatabaseStatus.BACKUP_FAILED]: nothing may be
+     * written for the rest of the session.
+     */
     val isDatabaseFailed: () -> Boolean = { false },
     /**
      * The header check every page must pass: this phone can read the image's dimensions from its header. Replaceable
@@ -63,18 +71,27 @@ class ReceiptRepository(
     private val beforeRowDeleteForTest: () -> Unit = {},
     /** Test seam: runs after the row delete and before the status re-check that precedes the directory delete. */
     private val afterRowDeleteForTest: () -> Unit = {},
+    /** Test seam: runs between the purge's candidate query and its first delete. */
+    private val afterPurgeCandidatesForTest: (List<TrashedRef>) -> Unit = {},
     /** Deletes filesDir/receipts/<uuid>; replaceable only so tests can make the directory delete fail. */
     private val deleteReceiptDir: (uuid: String) -> Boolean = files::deleteReceiptDir,
 ) {
     /**
-     * Serializes the operations that touch both files and rows (saves, deletes, finishing interrupted deletes), so
-     * they never interleave their file steps. Note writes touch one column and no files, and do not take it.
+     * Serializes the operations that touch both files and rows (saves, permanent deletes, finishing interrupted
+     * deletes), so they never interleave their file steps. Note writes, moves to the trash and restores touch one
+     * column and no files, and do not take it.
      */
     private val storageMutex = Mutex()
 
     fun observeReceiptList(): Flow<List<ReceiptListItem>> = dao.observeReceiptList()
 
-    /** One receipt with its pages (in no particular order), or null once the row does not exist. */
+    /** The trash, most recently moved to the trash first. */
+    fun observeTrash(): Flow<List<TrashListItem>> = dao.observeTrash()
+
+    /**
+     * One receipt with its pages (in no particular order), or null once the row does not exist. The row says whether
+     * it is in the trash (`deleted_at`).
+     */
     fun observeReceipt(id: Long): Flow<ReceiptWithPages?> = dao.observeReceiptWithPages(id)
 
     /**
@@ -262,80 +279,192 @@ class ReceiptRepository(
 
     /**
      * Sets the note of receipt [id]: [text] is trimmed, and blank text is stored as NULL (no note). No length limit.
+     * Also sets `updated_at` to now: a note save is a change to the receipt's own content. A note cannot change in the
+     * trash.
      *
-     * Does not take the storage mutex: it writes one column of one row and no files, and Room serializes database
-     * writes, so a note write never waits behind a long save. Throws [DatabaseFailedException] without writing
-     * once the status is FAILED.
+     * Does not take the storage mutex: it writes one row and no files, and Room serializes database writes, so a note
+     * write never waits behind a long save. Throws [DatabaseFailedException] without writing once the database is
+     * failed.
      *
-     * @return the number of updated rows: 1, or 0 when the receipt no longer exists (deleted meanwhile).
+     * @return the number of updated rows: 1, or 0 when the receipt no longer exists or is in the trash.
      */
     suspend fun updateNote(id: Long, text: String): Int = withContext(ioDispatcher) {
         if (isDatabaseFailed()) throw DatabaseFailedException()
-        dao.updateNote(id, normalizeNote(text))
+        dao.updateNote(id, normalizeNote(text), clock.instant().toEpochMilli())
     }
 
     /**
-     * Deletes receipt [id]: its row and page rows, then its directory with every image file (hard constraint 6).
-     * Deleting a receipt that does not exist does nothing, so a double tap is harmless.
+     * Moves receipt [id] to the trash: one conditional update of `deleted_at` (never earlier than the latest time the
+     * table already records, so a clock that is behind cannot shorten the 30 days). Its rows and files stay exactly
+     * where they are. Without the storage mutex, like a note write. Throws [DatabaseFailedException] without writing
+     * once the database is failed.
      *
-     * Order (docs/plans/step-3-detail-notes-delete.md, section 5): marker, status re-check, row, status re-check,
-     * directory, marker. The row goes first, so a row never points at deleted images; the marker records that the
-     * user confirmed the delete, so [finishPendingDeletes] can finish it after a crash. Throws when the receipt
-     * could not be deleted; the receipt then stays as it was, except when the row delete failed with an unknown
-     * outcome, which [finishPendingDeletes] resolves by querying. Once the row is gone, a failure to delete the
-     * files does not throw: the marker stays and the files are retried at the next start.
+     * @return true when the receipt moved; false when it was already in the trash or is gone (not an error).
      */
-    suspend fun deleteReceipt(id: Long): Unit = withContext(ioDispatcher) {
-        storageMutex.withLock { deleteLocked(id) }
+    suspend fun moveToTrash(id: Long): Boolean = withContext(ioDispatcher) {
+        if (isDatabaseFailed()) throw DatabaseFailedException()
+        dao.moveToTrash(id, clock.instant().toEpochMilli()) == 1
     }
 
-    private suspend fun deleteLocked(id: Long) {
-        // 1. Database FAILED: touch nothing.
+    /** The outcome of [restoreFromTrash]. */
+    enum class RestoreResult {
+        /** The receipt left the trash. */
+        RESTORED,
+
+        /** It was already out of the trash (restored meanwhile); shown like a success. */
+        ALREADY_RESTORED,
+
+        /** It no longer exists: it was deleted permanently meanwhile. */
+        GONE,
+    }
+
+    /**
+     * Takes receipt [id] out of the trash: one conditional update that clears `deleted_at`; `updated_at` does not
+     * change. Without the storage mutex: its safety against a permanent delete comes from that delete's
+     * compare-and-delete. Throws [DatabaseFailedException] without writing once the database is failed; a failing
+     * query throws.
+     */
+    suspend fun restoreFromTrash(id: Long): RestoreResult = withContext(ioDispatcher) {
         if (isDatabaseFailed()) throw DatabaseFailedException()
-        // 2. No row: nothing to delete. A failing query throws; nothing is touched.
-        val receipt = dao.findById(id) ?: return
+        if (dao.restoreFromTrash(id) == 1) return@withContext RestoreResult.RESTORED
+        val row = dao.findById(id) ?: return@withContext RestoreResult.GONE
+        // Restored, then moved to the trash again, between the update and the query: report a failure, so the user
+        // sees it is still in the trash and can try again.
+        check(row.deletedAt == null) { "Receipt $id changed while it was restored" }
+        RestoreResult.ALREADY_RESTORED
+    }
+
+    /** The outcome of [deletePermanently]: how many targets were deleted, skipped (changed or gone) or failed. */
+    data class PermanentDeleteResult(val deleted: Int, val skipped: Int, val failed: Int)
+
+    private enum class Outcome { DELETED, SKIPPED }
+
+    /**
+     * Deletes [targets] permanently: rows, page rows and every image file (hard constraint 6), each target on its own
+     * under the storage mutex (so a long batch blocks a save's commit for at most one receipt). A target is deleted
+     * only if it is still in the trash with exactly the `deleted_at` the caller saw; a receipt restored meanwhile
+     * (or restored and moved to the trash again) is skipped with its files untouched, and so is one already gone.
+     *
+     * Per target (docs/plans/step-3c-trash.md, section 4.3): status check, lookup and comparison, path validation,
+     * marker, status re-check, compare-and-delete of the row, status re-check, directory, marker. Throws
+     * [DatabaseFailedException] (stopping the batch) once the database is failed. Any other failure of one target is
+     * counted, and the next target is still tried; such a receipt stays in the trash, or its marker lets the next
+     * start finish it ([finishPendingDeletes]).
+     */
+    suspend fun deletePermanently(targets: List<TrashedRef>): PermanentDeleteResult = withContext(ioDispatcher) {
+        var deleted = 0
+        var skipped = 0
+        var failed = 0
+        for (target in targets) {
+            val outcome = try {
+                storageMutex.withLock { deletePermanentlyLocked(target) }
+            } catch (e: DatabaseFailedException) {
+                throw e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not delete receipt ${target.id} permanently", e)
+                null
+            }
+            when (outcome) {
+                Outcome.DELETED -> deleted++
+                Outcome.SKIPPED -> skipped++
+                null -> failed++
+            }
+        }
+        PermanentDeleteResult(deleted, skipped, failed)
+    }
+
+    private suspend fun deletePermanentlyLocked(target: TrashedRef): Outcome {
+        // 1. Database failed: touch nothing.
+        if (isDatabaseFailed()) throw DatabaseFailedException()
+        // 2. Gone (already deleted), or no longer in the trash exactly as the caller saw it: skip. A failing query
+        // throws; nothing is touched.
+        val receipt = dao.findById(target.id) ?: return Outcome.SKIPPED
+        if (receipt.deletedAt != target.deletedAt) return Outcome.SKIPPED
         val uuid = receipt.uuid
         // 3. Validate the directory path before deleting anything; an invalid uuid or path throws here.
         files.receiptDir(uuid)
 
         // From the marker on, finish even if the caller is cancelled.
-        withContext(NonCancellable) {
-            // 4. The marker: the user confirmed this delete.
+        return withContext(NonCancellable) {
+            // 4. The marker: this delete was decided.
             files.writeDeleteMarker(uuid)
 
-            // 5. FAILED now: nothing is deleted. The marker stays; the next start that reaches READY sees the row
+            // 5. Failed now: nothing is deleted. The marker stays; the next start that reaches READY sees the row
             // and removes it.
             beforeRowDeleteForTest()
             if (isDatabaseFailed()) throw DatabaseFailedException()
 
-            // 6. The row (page rows go with it through ON DELETE CASCADE). If this throws, the outcome is unknown:
-            // the marker stays and finishPendingDeletes decides at the next start by querying.
-            if (dao.deleteById(id) != 1) {
-                // The row vanished after step 2. Only a successful query proves it is gone.
-                val remaining = dao.countByUuid(uuid)
-                if (remaining != 0) throw IllegalStateException("Receipt $uuid still exists after its delete")
+            // 6. The row, only if it is still in the trash with the same deleted_at (page rows go with it). If this
+            // throws, the outcome is unknown: the marker stays and finishPendingDeletes decides by querying.
+            if (dao.deleteIfTrashedAt(target.id, target.deletedAt) != 1) {
+                // Only a successful query proves the row is gone. Otherwise the receipt changed after step 2
+                // (restored, or restored and moved to the trash again): its files stay untouched.
+                if (dao.countByUuid(uuid) != 0) {
+                    Log.i(TAG, "Receipt ${target.id} changed before its permanent delete; skipping it")
+                    if (!files.removeDeleteMarker(uuid)) {
+                        Log.w(TAG, "The delete marker of receipt $uuid stays until the next start")
+                    }
+                    return@withContext Outcome.SKIPPED
+                }
             }
             afterRowDeleteForTest()
 
-            // 7. FAILED now: the row is gone, but the files and the marker are kept; the next start that reaches
+            // 7. Failed now: the row is gone, but the files and the marker are kept; the next start that reaches
             // READY deletes both.
             if (isDatabaseFailed()) {
-                Log.w(TAG, "Database FAILED after deleting the row of receipt $uuid; its files are deleted later")
-                return@withContext
+                Log.w(TAG, "Database failed after deleting the row of receipt $uuid; its files are deleted later")
+                return@withContext Outcome.DELETED
             }
 
             // 8.-9. The directory (missing counts as gone), then the marker.
             finishFilesOfDeletedReceipt(uuid)
+            Outcome.DELETED
         }
     }
 
     /**
+     * The 30-day rule (owner decision; docs/plans/step-3c-trash.md, section 5): deletes permanently every receipt that
+     * has been in the trash for at least [TrashRetention.PERIOD], read once from the clock. Each candidate goes
+     * through [deletePermanently], so one restored after the candidates were read is never deleted. Called once per
+     * start, after READY and after [finishPendingDeletes], and never in a start that needed a safety copy. A receipt
+     * outside the trash is never a candidate. A failing query or a failed database stops it; the next start tries
+     * again.
+     */
+    suspend fun purgeExpiredTrash(): PermanentDeleteResult = withContext(ioDispatcher) {
+        if (isDatabaseFailed()) throw DatabaseFailedException()
+        val cutoff = TrashRetention.cutoff(clock.instant().toEpochMilli())
+        val candidates = dao.findTrashedUpTo(cutoff)
+        afterPurgeCandidatesForTest(candidates)
+        val result = if (candidates.isEmpty()) PermanentDeleteResult(0, 0, 0) else deletePermanently(candidates)
+        Log.i(
+            TAG,
+            "Trash purge: ${result.deleted} deleted, ${result.skipped} skipped, ${result.failed} failed",
+        )
+        result
+    }
+
+    /**
+     * TEMPORARY until the trash screens replace step 3's delete (the next commit of step 3c): moves receipt [id] to the
+     * trash and deletes it permanently at once, so the receipt screen's delete keeps working.
+     */
+    suspend fun deleteReceipt(id: Long): Unit = withContext(ioDispatcher) {
+        moveToTrash(id)
+        val deletedAt = dao.findById(id)?.deletedAt ?: return@withContext
+        val result = deletePermanently(listOf(TrashedRef(id, deletedAt)))
+        check(result.failed == 0) { "Could not delete receipt $id" }
+    }
+
+    /**
      * Finishes deletes that were interrupted (crash, failure or FAILED status), one delete marker at a time. Called
-     * once the database status is READY, never while it is OPENING or FAILED. Not a sweep: it only touches receipts
+     * once the database status is READY, never while it is OPENING or failed, and never in a start that needed a
+     * safety copy. Not a sweep: it only touches receipts
      * the user confirmed for deletion, and deletes files only right after a successful query proved the row is
      * gone. A receipt directory without a marker is never touched.
      *
-     * - Row exists (the delete never reached the row): only the marker is removed; the receipt stays intact.
+     * - Row exists (the delete never reached the row, or the receipt was restored before it did): only the marker is
+     *   removed; the receipt stays intact where it is (in the list or in the trash).
      * - No row: the directory is deleted, then the marker.
      * - Status FAILED, or the query fails: stop and keep every remaining marker and directory.
      * - A marker name that is not a canonical uuid: logged and left alone.
@@ -482,7 +611,10 @@ class ReceiptRepository(
     }
 }
 
-/** A write was refused because the database status is [DatabaseStatus.FAILED]; nothing was written to it. */
+/**
+ * A write was refused because the database status is [DatabaseStatus.FAILED] or [DatabaseStatus.BACKUP_FAILED];
+ * nothing was written to it.
+ */
 class DatabaseFailedException : IllegalStateException("The database is unusable (FAILED); nothing was written")
 
 /**

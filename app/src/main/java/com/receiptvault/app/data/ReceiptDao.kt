@@ -22,6 +22,28 @@ data class ReceiptListItem(
     @ColumnInfo(name = "page_count") val pageCount: Int,
 )
 
+/** One row of the trash: the list's columns plus when the receipt was moved to the trash. */
+data class TrashListItem(
+    @ColumnInfo(name = "id") val id: Long,
+    @ColumnInfo(name = "uuid") val uuid: String,
+    @ColumnInfo(name = "captured_at") val capturedAt: Long,
+    @ColumnInfo(name = "captured_utc_offset_min") val capturedUtcOffsetMin: Int,
+    @ColumnInfo(name = "source") val source: String,
+    @ColumnInfo(name = "note") val note: String?,
+    @ColumnInfo(name = "thumbnail_file_name") val thumbnailFileName: String?,
+    @ColumnInfo(name = "page_count") val pageCount: Int,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
+)
+
+/**
+ * A receipt as someone saw it in the trash: its id and the `deleted_at` it had then. A permanent delete acts only if
+ * the receipt is still in the trash with exactly this `deleted_at` (docs/plans/step-3c-trash.md, section 4.3).
+ */
+data class TrashedRef(
+    @ColumnInfo(name = "id") val id: Long,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
+)
+
 /** One receipt with all its pages, read in one transaction. The pages are in no particular order. */
 data class ReceiptWithPages(
     @Embedded val receipt: ReceiptEntity,
@@ -37,8 +59,9 @@ data class ReceiptWithPages(
 abstract class ReceiptDao {
 
     /**
-     * The home list in one query (no loading of every page): newest capture first, with the row id as a
-     * deterministic tie-break. Step 6 changes the order to "transaction date, falling back to capture date".
+     * The home list in one query (no loading of every page): every receipt that is not in the trash, newest capture
+     * first, with the row id as a deterministic tie-break. Step 6 changes the order to "transaction date, falling back
+     * to capture date".
      */
     @Query(
         """
@@ -47,10 +70,33 @@ abstract class ReceiptDao {
                 ORDER BY p.page_index LIMIT 1) AS thumbnail_file_name,
             (SELECT COUNT(*) FROM receipt_pages p WHERE p.receipt_id = r.id) AS page_count
         FROM receipts r
+        WHERE r.deleted_at IS NULL
         ORDER BY r.captured_at DESC, r.id DESC
         """,
     )
     abstract fun observeReceiptList(): Flow<List<ReceiptListItem>>
+
+    /** The trash: the list's columns plus `deleted_at`, most recently moved to the trash first. */
+    @Query(
+        """
+        SELECT r.id, r.uuid, r.captured_at, r.captured_utc_offset_min, r.source, r.note,
+            (SELECT p.file_name FROM receipt_pages p WHERE p.receipt_id = r.id
+                ORDER BY p.page_index LIMIT 1) AS thumbnail_file_name,
+            (SELECT COUNT(*) FROM receipt_pages p WHERE p.receipt_id = r.id) AS page_count,
+            r.deleted_at
+        FROM receipts r
+        WHERE r.deleted_at IS NOT NULL
+        ORDER BY r.deleted_at DESC, r.id DESC
+        """,
+    )
+    abstract fun observeTrash(): Flow<List<TrashListItem>>
+
+    /** Receipts in the trash whose `deleted_at` is at or before [cutoff] (the 30-day purge's candidates). */
+    @Query(
+        "SELECT id, deleted_at FROM receipts WHERE deleted_at IS NOT NULL AND deleted_at <= :cutoff " +
+            "ORDER BY deleted_at, id",
+    )
+    abstract suspend fun findTrashedUpTo(cutoff: Long): List<TrashedRef>
 
     /** Inserts the receipt and all its pages (in [pageFileNames] order) in one transaction; returns the row id. */
     @Transaction
@@ -79,13 +125,39 @@ abstract class ReceiptDao {
     @Query("SELECT * FROM receipts WHERE id = :id")
     abstract suspend fun findById(id: Long): ReceiptEntity?
 
-    /** Returns the number of updated rows: 0 when the receipt does not exist. */
-    @Query("UPDATE receipts SET note = :note WHERE id = :id")
-    abstract suspend fun updateNote(id: Long, note: String?): Int
+    /**
+     * Sets the note and `updated_at`. A note cannot change in the trash. Returns the number of updated rows: 0 when
+     * the receipt does not exist or is in the trash.
+     */
+    @Query("UPDATE receipts SET note = :note, updated_at = :updatedAt WHERE id = :id AND deleted_at IS NULL")
+    abstract suspend fun updateNote(id: Long, note: String?, updatedAt: Long): Int
 
-    /** Deletes the receipt; its page rows go with it (ON DELETE CASCADE). Returns the number of deleted rows. */
-    @Query("DELETE FROM receipts WHERE id = :id")
-    abstract suspend fun deleteById(id: Long): Int
+    /**
+     * Moves the receipt to the trash at [now], but never earlier than the latest time the table already records (the
+     * newest `added_at`, `updated_at` or `deleted_at` of any receipt), in the same statement: a clock that is behind
+     * must not shorten the 30 days (docs/plans/step-3c-trash.md, section 5.3). Returns 1, or 0 when the receipt is
+     * already in the trash or gone.
+     */
+    @Query(
+        """
+        UPDATE receipts SET deleted_at = MAX(:now, IFNULL(
+            (SELECT MAX(MAX(added_at, updated_at, IFNULL(deleted_at, 0))) FROM receipts), 0))
+        WHERE id = :id AND deleted_at IS NULL
+        """,
+    )
+    abstract suspend fun moveToTrash(id: Long, now: Long): Int
+
+    /** Takes the receipt out of the trash. Returns 1, or 0 when it is not in the trash (or gone). */
+    @Query("UPDATE receipts SET deleted_at = NULL WHERE id = :id AND deleted_at IS NOT NULL")
+    abstract suspend fun restoreFromTrash(id: Long): Int
+
+    /**
+     * Deletes the receipt (its page rows go with it through ON DELETE CASCADE), but only if it is still in the trash
+     * with exactly [deletedAt], checked in the same statement. There is no other way to delete a receipt row: no query
+     * can delete a receipt that is not in the trash. Returns the number of deleted rows.
+     */
+    @Query("DELETE FROM receipts WHERE id = :id AND deleted_at = :deletedAt")
+    abstract suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int
 
     @Insert
     protected abstract suspend fun insertReceipt(receipt: ReceiptEntity): Long
