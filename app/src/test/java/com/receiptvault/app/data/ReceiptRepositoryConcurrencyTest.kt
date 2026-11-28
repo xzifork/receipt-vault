@@ -140,7 +140,9 @@ class ReceiptRepositoryConcurrencyTest {
         runBlocking {
             withTimeout(10_000) {
                 // Both need the storage lock; neither waits for the stalled copy.
-                repo.deleteReceipt(existingId)
+                repo.moveToTrash(existingId)
+                val deletedAt = database.findReceiptByUuid(existing)!!.deletedAt!!
+                repo.deletePermanently(listOf(TrashedRef(existingId, deletedAt)))
                 repo.createReceipt(listOf(registerContentUri(context, "fast", jpegBytes())), ReceiptSource.IMPORT)
             }
         }

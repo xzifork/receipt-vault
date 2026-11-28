@@ -12,6 +12,7 @@ import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
 import com.receiptvault.app.ui.home.HomeViewModel
 import com.receiptvault.app.ui.home.rememberImportLauncher
 import com.receiptvault.app.ui.home.rememberScanLauncher
+import com.receiptvault.app.ui.trash.TrashViewModel
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,7 +41,10 @@ class MainActivity : ComponentActivity() {
                     homeViewModel = homeViewModel,
                     scanLauncher = scanLauncher,
                     importLauncher = importLauncher,
-                    detailViewModelFactory = { receiptId -> ReceiptDetailViewModel.factory(container, receiptId) },
+                    detailViewModelFactory = { receiptId, mode ->
+                        ReceiptDetailViewModel.factory(container, receiptId, mode)
+                    },
+                    trashViewModelFactory = { TrashViewModel.factory(container) },
                     backupFailure = container.backupFailure,
                     onCloseApp = ::closeApp,
                 )

@@ -13,15 +13,16 @@ import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.ReceiptWithPages
+import com.receiptvault.app.data.TrashedRef
 import com.receiptvault.app.testutil.DelegatingReceiptDao
+import com.receiptvault.app.testutil.MutableClock
 import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
 import java.io.File
 import java.io.IOException
-import java.time.Clock
+import java.time.Duration
 import java.time.Instant
-import java.time.ZoneOffset
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,8 +52,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The receipt screen's logic: loading states (the screen closes only on Room's "no such row"), the note dialog
- * (the draft survives a failed write), and delete.
+ * The receipt screen's logic in both modes: what Room's answer means (the screen closes only on what Room reports),
+ * the note dialog (the draft survives a failed write), moving to the trash, restoring and deleting permanently
+ * (docs/plans/step-3c-trash.md, section 6.3).
  *
  * Runs with a plain Application, so the app's own start-up cannot race the delete markers deletes create.
  */
@@ -83,12 +85,14 @@ class ReceiptDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private val clock = MutableClock(Instant.parse("2026-11-27T10:00:00Z"))
+
     private fun repository(dao: ReceiptDao = database.receiptDao(), failed: () -> Boolean = { false }) =
         ReceiptRepository(
             dao = dao,
             files = files,
             contentResolver = context.contentResolver,
-            clock = Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC),
+            clock = clock,
             isDatabaseFailed = failed,
         )
 
@@ -96,10 +100,13 @@ class ReceiptDetailViewModelTest {
         id: Long,
         repository: ReceiptRepository = repository(),
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
+        mode: DetailMode = DetailMode.ACTIVE,
     ) = ReceiptDetailViewModel(
         receiptId = id,
+        mode = mode,
         repository = repository,
         receiptFiles = files,
+        clock = clock,
         savedStateHandle = savedStateHandle,
         writeScope = writeScope,
         onLoadFailed = { loadFailures.incrementAndGet() },
@@ -181,8 +188,10 @@ class ReceiptDetailViewModelTest {
         }
         val vm = ReceiptDetailViewModel(
             receiptId = id,
+            mode = DetailMode.ACTIVE,
             repository = repository(),
             receiptFiles = throwingFiles,
+            clock = clock,
             savedStateHandle = SavedStateHandle(),
             writeScope = writeScope,
             onLoadFailed = { loadFailures.incrementAndGet() },
@@ -262,15 +271,53 @@ class ReceiptDetailViewModelTest {
         assertEquals(3, runBlocking { database.receiptDao().observeReceiptWithPages(3).first()!!.pages.size })
     }
 
+    // --- What Room's answer means, per mode (the table in section 6.3) ---
+
+    private val gone = DetailContent.Closed(CloseReason.GONE)
+    private val movedToTrash = DetailContent.Closed(CloseReason.MOVED_TO_TRASH)
+    private val restored = DetailContent.Closed(CloseReason.RESTORED)
+
     @Test
-    fun rowThatDoesNotExist_isNotFound() {
-        val vm = viewModel(404)
-        assertEquals(DetailContent.NotFound, vm.awaitContent { it != DetailContent.Loading })
+    fun noRow_closesAsGone_inBothModes() {
+        assertEquals(gone, viewModel(404).awaitContent { it != DetailContent.Loading })
+        assertEquals(gone, viewModel(404, mode = DetailMode.TRASHED).awaitContent { it != DetailContent.Loading })
         assertEquals(0, loadFailures.get())
     }
 
     @Test
-    fun failingQuery_marksTheDatabaseFailed_andStaysLoading_neverNotFound() {
+    fun aReceiptOutsideTheTrash_isLoadedFromTheList_andClosesAsRestoredFromTheTrash() {
+        val (id, _) = saveReceipt()
+        val active = viewModel(id).awaitContent { it != DetailContent.Loading }
+        assertTrue(active is DetailContent.Loaded)
+        assertNull((active as DetailContent.Loaded).trash)
+
+        assertEquals(restored, viewModel(id, mode = DetailMode.TRASHED).awaitContent { it != DetailContent.Loading })
+    }
+
+    @Test
+    fun aReceiptInTheTrash_closesAsMovedToTrashFromTheList_andIsLoadedWithItsTrashInfoFromTheTrash() {
+        val (id, uuid) = saveReceipt()
+        runBlocking { repository().moveToTrash(id) }
+        val deletedAt = database.findReceiptByUuid(uuid)!!.deletedAt!!
+        clock.advance(Duration.ofDays(18))
+
+        assertEquals(movedToTrash, viewModel(id).awaitContent { it != DetailContent.Loading })
+
+        val trashed = viewModel(id, mode = DetailMode.TRASHED).awaitContent { it != DetailContent.Loading }
+        assertEquals(TrashedReceiptInfo(movedAtMillis = deletedAt, daysLeft = 12), (trashed as DetailContent.Loaded).trash)
+    }
+
+    @Test
+    fun aReceiptMovedToTheTrashWhileShownFromTheList_closesAsMovedToTrash() {
+        val (id, _) = saveReceipt()
+        val vm = viewModel(id)
+        vm.awaitLoaded()
+        runBlocking { repository().moveToTrash(id) }
+        assertEquals(movedToTrash, vm.awaitContent { it is DetailContent.Closed })
+    }
+
+    @Test
+    fun failingQuery_marksTheDatabaseFailed_andStaysLoading_neverClosed() {
         val (id, _) = saveReceipt()
         val dao = object : DelegatingReceiptDao(database.receiptDao()) {
             override fun observeReceiptWithPages(id: Long): Flow<ReceiptWithPages?> =
@@ -422,19 +469,20 @@ class ReceiptDetailViewModelTest {
     }
 
     @Test
-    fun noteSave_afterTheReceiptWasDeleted_closesTheDialog_andTheScreenCloses() {
+    fun noteSave_afterTheReceiptWasMovedToTheTrash_closesTheDialog_andTheScreenCloses() {
         val (id, _) = saveReceipt()
         val vm = viewModel(id)
         vm.awaitLoaded()
         vm.onEditNoteClick()
         vm.onNoteDraftChange("Too late")
-        runBlocking { repository().deleteReceipt(id) }
+        runBlocking { repository().moveToTrash(id) }
 
         vm.onNoteSave()
 
+        // The note save updates 0 rows in the trash: the dialog closes, and Room's report closes the screen.
         awaitTrue("the dialog closes") { !vm.isNoteDialogOpen }
         assertFalse(vm.noteSaveFailed)
-        assertEquals(DetailContent.NotFound, vm.awaitContent { it == DetailContent.NotFound })
+        assertEquals(movedToTrash, vm.awaitContent { it is DetailContent.Closed })
     }
 
     @Test
@@ -444,68 +492,213 @@ class ReceiptDetailViewModelTest {
             mapOf(
                 ReceiptDetailViewModel.KEY_NOTE_DIALOG_OPEN to true,
                 ReceiptDetailViewModel.KEY_NOTE_DRAFT to "Typed before process death",
-                ReceiptDetailViewModel.KEY_DELETE_DIALOG_OPEN to true,
+                ReceiptDetailViewModel.KEY_MOVE_TO_TRASH_DIALOG_OPEN to true,
+                ReceiptDetailViewModel.KEY_DELETE_PERMANENTLY_DIALOG_OPEN to true,
             ),
         )
         val vm = viewModel(id, savedStateHandle = handle)
 
         assertTrue(vm.isNoteDialogOpen)
         assertEquals("Typed before process death", vm.noteDraft)
-        assertTrue(vm.isDeleteDialogOpen)
+        assertTrue(vm.isMoveToTrashDialogOpen)
+        assertTrue(vm.isDeletePermanentlyDialogOpen)
         assertFalse(vm.isNoteSaving)
         assertFalse(vm.noteSaveFailed)
     }
 
-    // --- Delete ---
+    // --- Move to trash (opened from the list) ---
 
     @Test
-    fun delete_asksFirst_thenDeletesTheReceiptAndItsFiles_andTheScreenCloses() {
+    fun moveToTrash_asksFirst_cancelWritesNothing_thenMovesIt_andTheScreenClosesAsMovedToTrash() {
         val (id, uuid) = saveReceipt(pages = 2)
         val dir = files.receiptDir(uuid)
         val handle = SavedStateHandle()
         val vm = viewModel(id, savedStateHandle = handle)
         vm.awaitLoaded()
 
-        vm.onDeleteClick()
-        assertTrue(vm.isDeleteDialogOpen)
-        assertEquals(true, handle.get<Boolean>(ReceiptDetailViewModel.KEY_DELETE_DIALOG_OPEN))
-        vm.onDeleteDismiss()
-        assertFalse(vm.isDeleteDialogOpen)
-        assertEquals(false, handle.get<Boolean>(ReceiptDetailViewModel.KEY_DELETE_DIALOG_OPEN))
-        assertTrue(dir.isDirectory)
+        vm.onMoveToTrashClick()
+        assertTrue(vm.isMoveToTrashDialogOpen)
+        assertEquals(true, handle.get<Boolean>(ReceiptDetailViewModel.KEY_MOVE_TO_TRASH_DIALOG_OPEN))
+        vm.onMoveToTrashDismiss()
+        assertFalse(vm.isMoveToTrashDialogOpen)
+        assertEquals(false, handle.get<Boolean>(ReceiptDetailViewModel.KEY_MOVE_TO_TRASH_DIALOG_OPEN))
+        assertNull(database.findReceiptByUuid(uuid)!!.deletedAt)
 
-        vm.onDeleteClick()
-        vm.onDeleteConfirm()
-        assertFalse(vm.isDeleteDialogOpen)
+        vm.onMoveToTrashClick()
+        vm.onMoveToTrashConfirm()
+        assertFalse(vm.isMoveToTrashDialogOpen)
+        assertTrue("The button is disabled while the move runs", vm.isWriting)
 
-        assertEquals(DetailContent.NotFound, vm.awaitContent { it == DetailContent.NotFound })
-        assertNull(database.findReceiptByUuid(uuid))
-        assertFalse(dir.exists())
-        assertFalse(vm.deleteFailed)
+        assertEquals(movedToTrash, vm.awaitContent { it is DetailContent.Closed })
+        assertEquals(clock.millis(), database.findReceiptByUuid(uuid)!!.deletedAt)
+        assertTrue("Moving to the trash deletes no file", dir.isDirectory)
+        assertNull(vm.writeFailure)
         // The button stays disabled while the screen closes.
-        assertTrue(vm.isDeleting)
+        assertTrue(vm.isWriting)
     }
 
     @Test
-    fun delete_failure_showsAMessage_andKeepsTheReceipt() {
-        val (id, uuid) = saveReceipt(pages = 2)
+    fun moveToTrash_failure_showsAMessage_andKeepsTheReceipt() {
+        val (id, uuid) = saveReceipt()
         val dao = object : DelegatingReceiptDao(database.receiptDao()) {
-            override suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int =
-                throw SQLiteException("forced delete failure")
+            override suspend fun moveToTrash(id: Long, now: Long): Int = throw SQLiteException("forced failure")
         }
         val vm = viewModel(id, repository(dao))
         vm.awaitLoaded()
 
-        vm.onDeleteClick()
-        vm.onDeleteConfirm()
+        vm.onMoveToTrashClick()
+        vm.onMoveToTrashConfirm()
 
-        awaitTrue("the delete fails") { vm.deleteFailed }
-        assertFalse(vm.isDeleting)
+        awaitTrue("the move fails") { vm.writeFailure == WriteFailure.MOVE_TO_TRASH }
+        assertFalse(vm.isWriting)
         assertTrue(vm.content.value is DetailContent.Loaded)
+        assertNull(database.findReceiptByUuid(uuid)!!.deletedAt)
+
+        vm.onWriteFailureShown()
+        assertNull(vm.writeFailure)
+    }
+
+    @Test
+    fun theTrashedModeActions_doNothingFromTheList() {
+        val (id, uuid) = saveReceipt()
+        val vm = viewModel(id)
+        vm.awaitLoaded()
+
+        vm.onRestoreClick()
+        vm.onDeletePermanentlyClick()
+        vm.onDeletePermanentlyConfirm()
+
+        assertFalse(vm.isWriting)
+        assertFalse(vm.isDeletePermanentlyDialogOpen)
+        assertTrue(database.findReceiptByUuid(uuid) != null)
+    }
+
+    // --- Restore and delete permanently (opened from the trash) ---
+
+    private fun savedInTrash(pages: Int = 1): Pair<Long, String> = saveReceipt(pages).also { (id, _) ->
+        runBlocking { repository().moveToTrash(id) }
+    }
+
+    @Test
+    fun restore_takesItOutOfTheTrash_andTheScreenClosesAsRestored() {
+        val (id, uuid) = savedInTrash()
+        val vm = viewModel(id, mode = DetailMode.TRASHED)
+        vm.awaitLoaded()
+
+        vm.onRestoreClick()
+
+        assertEquals(restored, vm.awaitContent { it is DetailContent.Closed })
+        assertNull(database.findReceiptByUuid(uuid)!!.deletedAt)
+        assertNull(vm.writeFailure)
+    }
+
+    @Test
+    fun restore_failure_showsAMessage() {
+        val (id, _) = savedInTrash()
+        val dao = object : DelegatingReceiptDao(database.receiptDao()) {
+            override suspend fun restoreFromTrash(id: Long): Int = throw SQLiteException("forced failure")
+        }
+        val vm = viewModel(id, repository(dao), mode = DetailMode.TRASHED)
+        vm.awaitLoaded()
+
+        vm.onRestoreClick()
+
+        awaitTrue("the restore fails") { vm.writeFailure == WriteFailure.RESTORE }
+        assertFalse(vm.isWriting)
+        assertTrue(vm.content.value is DetailContent.Loaded)
+    }
+
+    @Test
+    fun deletePermanently_asksFirst_passesTheShownDeletedAt_andTheScreenClosesAsGone() {
+        val (id, uuid) = savedInTrash(pages = 2)
+        val shown = database.findReceiptByUuid(uuid)!!.deletedAt!!
+        val dir = files.receiptDir(uuid)
+        val passed = mutableListOf<TrashedRef>()
+        val dao = object : DelegatingReceiptDao(database.receiptDao()) {
+            override suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int {
+                passed += TrashedRef(id, deletedAt)
+                return super.deleteIfTrashedAt(id, deletedAt)
+            }
+        }
+        val handle = SavedStateHandle()
+        val vm = viewModel(id, repository(dao), handle, DetailMode.TRASHED)
+        vm.awaitLoaded()
+
+        vm.onDeletePermanentlyClick()
+        assertTrue(vm.isDeletePermanentlyDialogOpen)
+        assertEquals(true, handle.get<Boolean>(ReceiptDetailViewModel.KEY_DELETE_PERMANENTLY_DIALOG_OPEN))
+        vm.onDeletePermanentlyDismiss()
+        assertEquals(false, handle.get<Boolean>(ReceiptDetailViewModel.KEY_DELETE_PERMANENTLY_DIALOG_OPEN))
+        assertTrue(dir.isDirectory)
+
+        vm.onDeletePermanentlyClick()
+        vm.onDeletePermanentlyConfirm()
+        assertFalse(vm.isDeletePermanentlyDialogOpen)
+
+        assertEquals(gone, vm.awaitContent { it is DetailContent.Closed })
+        assertEquals(listOf(TrashedRef(id, shown)), passed)
+        assertNull(database.findReceiptByUuid(uuid))
+        // Room reports the row gone (closing the screen) before the directory delete that follows it finishes.
+        awaitTrue("the receipt's files are deleted") { !dir.exists() }
+        assertNull(vm.writeFailure)
+    }
+
+    @Test
+    fun deletePermanently_failure_showsAMessage_andKeepsTheReceiptInTheTrash() {
+        val (id, uuid) = savedInTrash()
+        val dao = object : DelegatingReceiptDao(database.receiptDao()) {
+            override suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int =
+                throw SQLiteException("forced delete failure")
+        }
+        val vm = viewModel(id, repository(dao), mode = DetailMode.TRASHED)
+        vm.awaitLoaded()
+
+        vm.onDeletePermanentlyClick()
+        vm.onDeletePermanentlyConfirm()
+
+        awaitTrue("the delete fails") { vm.writeFailure == WriteFailure.DELETE_PERMANENTLY }
+        assertFalse(vm.isWriting)
+        assertTrue(vm.content.value is DetailContent.Loaded)
+        assertTrue(database.findReceiptByUuid(uuid)!!.deletedAt != null)
+        assertTrue(files.receiptDir(uuid).isDirectory)
+    }
+
+    @Test
+    fun deletePermanently_ofAReceiptRestoredMeanwhile_isSkipped_andTheScreenClosesAsRestored() {
+        val (id, uuid) = savedInTrash()
+        val restoring = repository()
+        val dao = object : DelegatingReceiptDao(database.receiptDao()) {
+            override suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int {
+                // Restored from elsewhere between the check and the row delete.
+                restoring.restoreFromTrash(id)
+                return super.deleteIfTrashedAt(id, deletedAt)
+            }
+        }
+        val vm = viewModel(id, repository(dao), mode = DetailMode.TRASHED)
+        vm.awaitLoaded()
+
+        vm.onDeletePermanentlyClick()
+        vm.onDeletePermanentlyConfirm()
+
+        assertEquals(restored, vm.awaitContent { it is DetailContent.Closed })
         assertTrue(database.findReceiptByUuid(uuid) != null)
         assertTrue(files.receiptDir(uuid).isDirectory)
+        awaitTrue("the buttons work again") { !vm.isWriting }
+        assertNull(vm.writeFailure)
+    }
 
-        vm.onDeleteFailedShown()
-        assertFalse(vm.deleteFailed)
+    @Test
+    fun inTheTrash_theNoteCannotBeEdited_andMoveToTrashDoesNothing() {
+        val (id, _) = savedInTrash()
+        val vm = viewModel(id, mode = DetailMode.TRASHED)
+        vm.awaitLoaded()
+
+        vm.onEditNoteClick()
+        vm.onMoveToTrashClick()
+        vm.onMoveToTrashConfirm()
+
+        assertFalse(vm.isNoteDialogOpen)
+        assertFalse(vm.isMoveToTrashDialogOpen)
+        assertFalse(vm.isWriting)
     }
 }

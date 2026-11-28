@@ -365,7 +365,8 @@ class DatabaseBackupStartTest {
                     homeViewModel = homeViewModel,
                     scanLauncher = ScanLauncher {},
                     importLauncher = ImportLauncher {},
-                    detailViewModelFactory = { error("No screen may open") },
+                    detailViewModelFactory = { _, _ -> error("No screen may open") },
+                    trashViewModelFactory = { error("No screen may open") },
                     backupFailure = app.backupFailure,
                     onCloseApp = {},
                 )

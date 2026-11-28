@@ -18,9 +18,11 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -69,25 +71,33 @@ class ReceiptDetailScreenTest {
 
     private fun setScreen(
         receipt: ReceiptDetail = receipt(),
-        isDeleting: Boolean = false,
-        showDeleteDialog: Boolean = false,
+        isWriting: Boolean = false,
+        showMoveToTrashDialog: Boolean = false,
         noteDialog: NoteDialogState? = null,
+        trash: TrashedReceiptInfo? = null,
+        showDeletePermanentlyDialog: Boolean = false,
     ) {
         composeRule.setContent {
             ReceiptVaultTheme {
                 ReceiptDetailScreen(
                     receipt = receipt,
-                    isDeleting = isDeleting,
-                    showDeleteDialog = showDeleteDialog,
+                    isWriting = isWriting,
+                    showMoveToTrashDialog = showMoveToTrashDialog,
                     noteDialog = noteDialog,
                     onBack = { calls += "back" },
-                    onDeleteClick = { calls += "delete" },
-                    onDeleteConfirm = { calls += "deleteConfirm" },
-                    onDeleteDismiss = { calls += "deleteDismiss" },
+                    onMoveToTrashClick = { calls += "moveToTrash" },
+                    onMoveToTrashConfirm = { calls += "moveToTrashConfirm" },
+                    onMoveToTrashDismiss = { calls += "moveToTrashDismiss" },
                     onEditNoteClick = { calls += "editNote" },
                     onNoteTextChange = { calls += "text:$it" },
                     onNoteSave = { calls += "save" },
                     onNoteCancel = { calls += "cancel" },
+                    trash = trash,
+                    showDeletePermanentlyDialog = showDeletePermanentlyDialog,
+                    onRestoreClick = { calls += "restore" },
+                    onDeletePermanentlyClick = { calls += "deletePermanently" },
+                    onDeletePermanentlyConfirm = { calls += "deletePermanentlyConfirm" },
+                    onDeletePermanentlyDismiss = { calls += "deletePermanentlyDismiss" },
                 )
             }
         }
@@ -129,25 +139,26 @@ class ReceiptDetailScreenTest {
     }
 
     @Test
-    fun deleteButton_isDisabledWhileDeleting() {
-        setScreen(isDeleting = true)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE).assertIsNotEnabled()
+    fun moveToTrashButton_isLabelledMoveToTrash_andDisabledWhileWriting() {
+        setScreen(isWriting = true)
+        composeRule.onNodeWithContentDescription(string(R.string.detail_move_to_trash)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsNotEnabled()
     }
 
     @Test
-    fun deleteDialog_asksFirst_cancelDoesNothing_deleteConfirms() {
+    fun moveToTrashQuestion_asksFirst_cancelDoesNothing_moveToTrashConfirms() {
         var showDialog by mutableStateOf(false)
         composeRule.setContent {
             ReceiptVaultTheme {
                 ReceiptDetailScreen(
                     receipt = receipt(pages = 3),
-                    isDeleting = false,
-                    showDeleteDialog = showDialog,
+                    isWriting = false,
+                    showMoveToTrashDialog = showDialog,
                     noteDialog = null,
                     onBack = {},
-                    onDeleteClick = { calls += "delete"; showDialog = true },
-                    onDeleteConfirm = { calls += "deleteConfirm"; showDialog = false },
-                    onDeleteDismiss = { calls += "deleteDismiss"; showDialog = false },
+                    onMoveToTrashClick = { calls += "moveToTrash"; showDialog = true },
+                    onMoveToTrashConfirm = { calls += "moveToTrashConfirm"; showDialog = false },
+                    onMoveToTrashDismiss = { calls += "moveToTrashDismiss"; showDialog = false },
                     onEditNoteClick = {},
                     onNoteTextChange = {},
                     onNoteSave = {},
@@ -155,35 +166,130 @@ class ReceiptDetailScreenTest {
                 )
             }
         }
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE).assertIsEnabled().performClick()
-        composeRule.onNodeWithText(string(R.string.delete_dialog_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsEnabled().performClick()
+        composeRule.onNodeWithText(string(R.string.move_to_trash_dialog_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "You can restore this receipt from the trash for 30 days. After that it is deleted permanently.",
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_CANCEL).performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG).assertCountEquals(0)
+        assertEquals(listOf("moveToTrash", "moveToTrashDismiss"), calls)
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_CONFIRM)
+            .assertTextEquals(string(R.string.move_to_trash_dialog_confirm))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("moveToTrash", "moveToTrashDismiss", "moveToTrash", "moveToTrashConfirm"), calls)
+    }
+
+    @Test
+    fun activeMode_hasNoTrashBannerRestoreOrDeletePermanently() {
+        setScreen(receipt(note = "Lunch"))
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.TRASH_BANNER).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVED_TO_TRASH_LINE).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.RESTORE).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsDisplayed()
+    }
+
+    // --- Trashed mode (opened from the trash) ---
+
+    private val movedAt = 1_795_800_000_000L
+
+    @Test
+    fun trashedMode_showsTheBannerTheMovedLineAndTheNoteReadOnly_withoutTheTrashCan() {
+        setScreen(receipt(note = "Lunch with the team"), trash = TrashedReceiptInfo(movedAt, daysLeft = 12))
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.TRASH_BANNER, useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("In the trash · Deleted permanently in 12 days").assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVED_TO_TRASH_LINE)
+            .assertTextEquals("Moved to trash ${formatted(movedAt)}")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE).assertTextEquals("Lunch with the team")
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertCountEquals(0)
+        composeRule.onNodeWithText(string(R.string.detail_title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun trashedMode_bannerSaysOneDay_orSoon() {
+        var trash by mutableStateOf(TrashedReceiptInfo(movedAt, daysLeft = 1))
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                ReceiptDetailScreen(
+                    receipt = receipt(), isWriting = false, showMoveToTrashDialog = false, noteDialog = null,
+                    onBack = {}, onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
+                    onEditNoteClick = {}, onNoteTextChange = {}, onNoteSave = {}, onNoteCancel = {}, trash = trash,
+                )
+            }
+        }
+        composeRule.onNodeWithText("In the trash · Deleted permanently in 1 day").assertIsDisplayed()
+        trash = TrashedReceiptInfo(movedAt, daysLeft = 0)
+        composeRule.onNodeWithText(string(R.string.trashed_banner_soon)).assertIsDisplayed()
+    }
+
+    @Test
+    fun trashedMode_restoreAndDeletePermanently_callBack() {
+        setScreen(trash = TrashedReceiptInfo(movedAt, daysLeft = 30))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("restore", "deletePermanently"), calls)
+    }
+
+    @Test
+    fun trashedMode_buttonsAreDisabledWhileWriting() {
+        setScreen(trash = TrashedReceiptInfo(movedAt, daysLeft = 30), isWriting = true)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).assertIsNotEnabled()
+    }
+
+    @Test
+    fun deletePermanentlyQuestion_namesThePages_cancelAndConfirmCallBack() {
+        setScreen(receipt(pages = 3), trash = TrashedReceiptInfo(movedAt, 30), showDeletePermanentlyDialog = true)
+        composeRule.onNodeWithText(string(R.string.delete_permanently_dialog_title)).assertIsDisplayed()
         composeRule.onNodeWithText(
             "This receipt and its 3 pages will be removed from this phone. This cannot be undone.",
         ).assertIsDisplayed()
 
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_CANCEL).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_CANCEL).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_CONFIRM)
+            .assertTextEquals(string(R.string.delete_dialog_confirm))
+            .performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.DELETE_DIALOG).assertCountEquals(0)
-        assertEquals(listOf("delete", "deleteDismiss"), calls)
-
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE).performClick()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_CONFIRM).performClick()
-        composeRule.waitForIdle()
-        assertEquals(listOf("delete", "deleteDismiss", "delete", "deleteConfirm"), calls)
+        assertEquals(listOf("deletePermanentlyDismiss", "deletePermanentlyConfirm"), calls)
     }
 
     @Test
-    fun deleteDialog_onePage_andNoPages() {
-        setScreen(receipt(pages = 1), showDeleteDialog = true)
+    fun deletePermanentlyQuestion_onePage_andNoPages() {
+        setScreen(receipt(pages = 1), trash = TrashedReceiptInfo(movedAt, 30), showDeletePermanentlyDialog = true)
         composeRule.onNodeWithText(
             "This receipt and its page will be removed from this phone. This cannot be undone.",
         ).assertIsDisplayed()
     }
 
     @Test
-    fun deleteDialog_receiptWithoutStoredPages_usesTheVariantWithoutACount() {
-        setScreen(receipt(pages = 1).copy(storedPageCount = 0), showDeleteDialog = true)
+    fun deletePermanentlyQuestion_receiptWithoutStoredPages_usesTheVariantWithoutACount() {
+        setScreen(
+            receipt(pages = 1).copy(storedPageCount = 0),
+            trash = TrashedReceiptInfo(movedAt, 30),
+            showDeletePermanentlyDialog = true,
+        )
         composeRule.onNodeWithText(string(R.string.delete_dialog_message_no_pages)).assertIsDisplayed()
+    }
+
+    @Test
+    fun trashedMode_neverShowsTheNoteOrMoveToTrashDialogs() {
+        setScreen(
+            trash = TrashedReceiptInfo(movedAt, 30),
+            showMoveToTrashDialog = true,
+            noteDialog = NoteDialogState("Typed", isSaving = false, showError = false),
+        )
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertCountEquals(0)
     }
 
     @Test
@@ -194,13 +300,13 @@ class ReceiptDetailScreenTest {
             ReceiptVaultTheme {
                 ReceiptDetailScreen(
                     receipt = receipt(),
-                    isDeleting = false,
-                    showDeleteDialog = false,
+                    isWriting = false,
+                    showMoveToTrashDialog = false,
                     noteDialog = if (open) NoteDialogState(text, isSaving = false, showError = false) else null,
                     onBack = {},
-                    onDeleteClick = {},
-                    onDeleteConfirm = {},
-                    onDeleteDismiss = {},
+                    onMoveToTrashClick = {},
+                    onMoveToTrashConfirm = {},
+                    onMoveToTrashDismiss = {},
                     onEditNoteClick = { open = true },
                     onNoteTextChange = { text = it },
                     onNoteSave = { calls += "save:$text"; open = false },
@@ -236,11 +342,11 @@ class ReceiptDetailScreenTest {
     }
 
     @Test
-    fun aTapOutsideTheDeleteQuestion_dismissesIt() {
+    fun aTapOutsideTheMoveToTrashQuestion_dismissesIt() {
         // Control for the next test: the same injected tap does reach the dialog's outside-tap handling.
-        setScreen(showDeleteDialog = true)
+        setScreen(showMoveToTrashDialog = true)
         tapOutsideTheDialog()
-        assertEquals(listOf("deleteDismiss"), calls)
+        assertEquals(listOf("moveToTrashDismiss"), calls)
     }
 
     @Test

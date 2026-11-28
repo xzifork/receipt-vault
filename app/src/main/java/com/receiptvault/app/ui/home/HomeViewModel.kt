@@ -85,6 +85,12 @@ sealed interface HomeMessage {
     /** No app can show a photo picker. */
     data object PickerUnavailable : Fixed(R.string.import_picker_unavailable)
 
+    /**
+     * A receipt was moved to the trash (Room reported it there, so the receipt screen closed). No action button: there
+     * is no Undo, the trash is the way back (owner decision, docs/plans/step-3c-trash.md, Q1).
+     */
+    data object MovedToTrash : Fixed(R.string.moved_to_trash)
+
     /** "Import as N receipts": only [imported] of [total] photos became receipts. */
     data class ImportedSome(val imported: Int, val total: Int) : HomeMessage
 }
@@ -266,6 +272,11 @@ class HomeViewModel(
     /** "Cancel" or Back on the question: the selection is dropped and nothing is read. */
     fun onImportChoiceDismissed() {
         pendingImport.value = null
+    }
+
+    /** The receipt screen closed because its receipt is now in the trash: "Moved to trash", once. */
+    fun onMovedToTrash() {
+        messageChannel.trySend(HomeMessage.MovedToTrash)
     }
 
     /** The list scrolled to [uuid]. Clears the target only if it is still [uuid] (a newer save keeps its own). */

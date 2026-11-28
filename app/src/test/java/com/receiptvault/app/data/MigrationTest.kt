@@ -157,6 +157,7 @@ class MigrationTest {
         assertEquals(listOf(1, 0, 3), list.map { it.pageCount })
         assertEquals("a3333333-3333-4333-8333-333333333333.jpg", list.single { it.id == 2L }.thumbnailFileName)
         assertEquals(v1Receipts, database.allReceipts())
+        assertEquals("No receipt is in the trash", emptyList<TrashListItem>(), runBlocking { dao.observeTrash().first() })
         assertTrue("No copy is needed for a file already at version 2", !backupsRoot.exists())
 
         // A receipt inserted after the migration gets an id above the highest ever used, not above the highest left.
@@ -310,6 +311,7 @@ class MigrationTest {
         assertEquals(fixturePages, database.allPages())
         val dao = database.receiptDao()
         assertEquals(listOf(6L, 4L, 3L, 1L, 2L), runBlocking { dao.observeReceiptList().first() }.map { it.id })
+        assertEquals(emptyList<TrashListItem>(), runBlocking { dao.observeTrash().first() })
         // The safety copy holds the version-1 bytes.
         assertArrayEquals(fixtureBytes, File(backupsRoot, "0001-v1-to-v2/$fixtureName").readBytes())
         // Ids continue above the highest ever used (7, deleted before the fixture was saved).

@@ -2,6 +2,7 @@ package com.receiptvault.app.ui.home
 
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,7 +22,10 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -192,6 +196,63 @@ class HomeScreenTest {
 
         assertEquals(1, confirmed)
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
+    }
+
+    // --- The ⋮ menu and the trash (step 3c) ---
+
+    @Test
+    fun moreOptions_opensAMenuWithTrash_whichCallsOnTrashClick() {
+        var trashClicks = 0
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                HomeScreen(
+                    receipts = emptyList(),
+                    isSaving = false,
+                    showScanHint = false,
+                    onScanClick = {},
+                    onImportClick = {},
+                    onScanHintConfirm = {},
+                    onScanHintDismiss = {},
+                    onTrashClick = { trashClicks++ },
+                )
+            }
+        }
+        composeRule.onAllNodesWithTag(HomeTestTags.MENU_TRASH).assertCountEquals(0)
+        composeRule.onNodeWithTag(HomeTestTags.MORE)
+            .assertContentDescriptionEquals(string(R.string.home_more_options))
+            .performClick()
+        composeRule.onNodeWithText(string(R.string.home_menu_trash)).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(HomeTestTags.MENU_TRASH).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, trashClicks)
+        composeRule.onAllNodesWithTag(HomeTestTags.MENU_TRASH).assertCountEquals(0)
+    }
+
+    @Test
+    fun theMovedToTrashMessage_hasNoActionButton() {
+        val snackbarHostState = SnackbarHostState()
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                HomeScreen(
+                    receipts = emptyList(),
+                    isSaving = false,
+                    showScanHint = false,
+                    onScanClick = {},
+                    onImportClick = {},
+                    onScanHintConfirm = {},
+                    onScanHintDismiss = {},
+                    snackbarHostState = snackbarHostState,
+                )
+            }
+        }
+        val text = HomeMessage.MovedToTrash.text(composeRule.activity.resources)
+        composeRule.runOnUiThread { MainScope().launch { snackbarHostState.showSnackbar(text) } }
+
+        composeRule.onNodeWithText(string(R.string.moved_to_trash)).assertIsDisplayed()
+        assertNull(snackbarHostState.currentSnackbarData?.visuals?.actionLabel)
+        composeRule.onAllNodesWithText("Undo").assertCountEquals(0)
     }
 
     // --- Gallery import (step 3a) ---

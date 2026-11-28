@@ -133,26 +133,36 @@ class ReceiptDetailScreenshotTest {
 
     private fun detail(
         receipt: ReceiptDetail,
-        showDeleteDialog: Boolean = false,
+        showMoveToTrashDialog: Boolean = false,
         noteDialog: NoteDialogState? = null,
         initialPage: Int = 0,
+        trash: TrashedReceiptInfo? = null,
+        showDeletePermanentlyDialog: Boolean = false,
     ) = setScreen {
         ReceiptDetailScreen(
             receipt = receipt,
-            isDeleting = false,
-            showDeleteDialog = showDeleteDialog,
+            isWriting = false,
+            showMoveToTrashDialog = showMoveToTrashDialog,
             noteDialog = noteDialog,
             onBack = {},
-            onDeleteClick = {},
-            onDeleteConfirm = {},
-            onDeleteDismiss = {},
+            onMoveToTrashClick = {},
+            onMoveToTrashConfirm = {},
+            onMoveToTrashDismiss = {},
             onEditNoteClick = {},
             onNoteTextChange = {},
             onNoteSave = {},
             onNoteCancel = {},
+            trash = trash,
+            showDeletePermanentlyDialog = showDeletePermanentlyDialog,
             initialPage = initialPage,
         )
     }
+
+    /** Moved to the trash on 27 Nov 2026 at 14:03 (Los Angeles time), 12 days left. */
+    private val inTrash = TrashedReceiptInfo(
+        movedAtMillis = Instant.parse("2026-11-27T22:03:00Z").toEpochMilli(),
+        daysLeft = 12,
+    )
 
     private fun capture(name: String) =
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -220,16 +230,43 @@ class ReceiptDetailScreenshotTest {
     }
 
     @Test
-    fun detail_delete_dialog_light() {
-        detail(multiPageWithNote, showDeleteDialog = true)
-        captureScreen("detail_delete_dialog_light")
+    fun detail_move_to_trash_dialog_light() {
+        detail(multiPageWithNote, showMoveToTrashDialog = true)
+        captureScreen("detail_move_to_trash_dialog_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
-    fun detail_delete_dialog_dark() {
-        detail(multiPageWithNote, showDeleteDialog = true)
-        captureScreen("detail_delete_dialog_dark")
+    fun detail_move_to_trash_dialog_dark() {
+        detail(multiPageWithNote, showMoveToTrashDialog = true)
+        captureScreen("detail_move_to_trash_dialog_dark")
+    }
+
+    /** A receipt opened from the trash: banner, "Moved to trash" line, read-only note, Restore and Delete permanently. */
+    @Test
+    fun detail_trashed_light() {
+        detail(multiPageWithNote, trash = inTrash)
+        capture("detail_trashed_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_trashed_dark() {
+        detail(multiPageWithNote, trash = inTrash)
+        capture("detail_trashed_dark")
+    }
+
+    @Test
+    fun detail_delete_permanently_dialog_light() {
+        detail(multiPageWithNote, trash = inTrash, showDeletePermanentlyDialog = true)
+        captureScreen("detail_delete_permanently_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_delete_permanently_dialog_dark() {
+        detail(multiPageWithNote, trash = inTrash, showDeletePermanentlyDialog = true)
+        captureScreen("detail_delete_permanently_dialog_dark")
     }
 
     @Test

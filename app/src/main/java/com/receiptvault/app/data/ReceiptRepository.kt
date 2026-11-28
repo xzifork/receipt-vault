@@ -446,17 +446,6 @@ class ReceiptRepository(
     }
 
     /**
-     * TEMPORARY until the trash screens replace step 3's delete (the next commit of step 3c): moves receipt [id] to the
-     * trash and deletes it permanently at once, so the receipt screen's delete keeps working.
-     */
-    suspend fun deleteReceipt(id: Long): Unit = withContext(ioDispatcher) {
-        moveToTrash(id)
-        val deletedAt = dao.findById(id)?.deletedAt ?: return@withContext
-        val result = deletePermanently(listOf(TrashedRef(id, deletedAt)))
-        check(result.failed == 0) { "Could not delete receipt $id" }
-    }
-
-    /**
      * Finishes deletes that were interrupted (crash, failure or FAILED status), one delete marker at a time. Called
      * once the database status is READY, never while it is OPENING or failed, and never in a start that needed a
      * safety copy. Not a sweep: it only touches receipts
