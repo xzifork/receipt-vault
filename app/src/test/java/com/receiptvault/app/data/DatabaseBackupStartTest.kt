@@ -251,23 +251,39 @@ class DatabaseBackupStartTest {
     // --- Retention when a start fails the same way every time ---
 
     @Test
-    fun aMigrationFailingOnFourStarts_keepsAtMostThreeCopies_andNeverTouchesAnotherLabel() {
+    fun aMigrationFailingOnFourStarts_keepsTheNewestThreeCopiesOfItsLabel_andNeverTouchesAnotherLabel() {
         installV1Fixture(context, name)
         val other = File(backupsRoot, "0001-unknown-to-v2").apply { mkdirs() }
         File(other, name).writeBytes(byteArrayOf(7, 7))
 
-        repeat(4) {
+        repeat(4) { start ->
+            // Between failing starts the file changes (for example a fix build's own writes, or a checkpoint), so
+            // every start makes a new copy of the same label and pruning has to choose.
+            if (start > 0) {
+                withRawDatabase(databaseFile) { db ->
+                    db.execSQL(
+                        "INSERT INTO receipts (uuid, captured_at, captured_utc_offset_min, added_at, source) " +
+                            "VALUES ('d000000$start-0000-4000-8000-000000000000', 1795767000000, 0, 1795767000000, 'scan')",
+                    )
+                }
+            }
             val app = container(migrations = arrayOf(failingMigration))
             assertEquals(DatabaseStatus.FAILED, app.start())
             app.stop()
         }
 
+        // 0002 (5 receipts) was pruned; the newest three of the label remain, the other label is untouched.
+        assertEquals(listOf("0001-unknown-to-v2", "0003-v1-to-v2", "0004-v1-to-v2", "0005-v1-to-v2"), entries())
         assertArrayEquals(byteArrayOf(7, 7), File(other, name).readBytes())
-        val sameLabel = entries().filter { it.endsWith("-v1-to-v2") }
-        assertTrue("At most 3 copies of one label: $sameLabel", sameLabel.size in 1..3)
-        sameLabel.forEach { assertEquals(5L, receiptCount(File(backupsRoot, "$it/$name"))) }
+        assertEquals(
+            listOf(6L, 7L, 8L),
+            listOf("0003", "0004", "0005").map { receiptCount(File(backupsRoot, "$it-v1-to-v2/$name")) },
+        )
+        listOf("0003", "0004", "0005").forEach {
+            assertEquals(1, readOnlyUserVersion(File(backupsRoot, "$it-v1-to-v2/$name")))
+        }
         assertEquals(1, readOnlyUserVersion(databaseFile))
-        assertEquals(5L, receiptCount(databaseFile))
+        assertEquals(8L, receiptCount(databaseFile))
     }
 
     @Test

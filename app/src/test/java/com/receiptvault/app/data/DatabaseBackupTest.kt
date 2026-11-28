@@ -57,7 +57,8 @@ class DatabaseBackupTest {
         copyFile: (File, File) -> Unit = DatabaseBackup::copyAndSync,
         sha256: (File) -> String = DatabaseBackup::sha256Hex,
         usableSpace: (File) -> Long = { it.usableSpace },
-    ) = DatabaseBackup(databaseFile, backupsRoot, targetVersion, readInfo, copyFile, sha256, usableSpace)
+        syncDirectory: (File) -> Unit = FileTrees::syncDirectoryOrThrow,
+    ) = DatabaseBackup(databaseFile, backupsRoot, targetVersion, readInfo, copyFile, sha256, usableSpace, syncDirectory)
 
     private fun entries(): List<String> = backupsRoot.list().orEmpty().sorted()
 
@@ -330,6 +331,47 @@ class DatabaseBackupTest {
         val failure = assertFails(DatabaseBackupFailure.Reason.NO_SPACE, backup(usableSpace = { needed - 1234 }))
 
         assertEquals(1234L, failure.missingBytes)
+        assertFailedCleanly(before)
+    }
+
+    /** A directory sync that fails for [failing] (chosen when the sync happens) and works for every other directory. */
+    private fun failingSyncOf(failing: () -> File): (File) -> Unit = { dir ->
+        if (dir.canonicalPath == failing().canonicalPath) throw IOException("forced sync failure of $dir")
+        FileTrees.syncDirectoryOrThrow(dir)
+    }
+
+    @Test
+    fun aFailedSyncOfTheCopysDirectory_isCopyIo_andLeavesNoCompleteCopy() {
+        installV1Fixture(context, name)
+        val before = databaseFileState(databaseFile)
+        val partial = File(backupsRoot, "0001-v1-to-v2.partial")
+
+        assertFails(DatabaseBackupFailure.Reason.COPY_IO, backup(syncDirectory = failingSyncOf { partial }))
+
+        assertFailedCleanly(before)
+    }
+
+    @Test
+    fun aFailedSyncAfterTheRename_isCopyIo_andRemovesTheRenamedCopy() {
+        installV1Fixture(context, name)
+        val before = databaseFileState(databaseFile)
+        backupsRoot.mkdirs()
+
+        assertFails(DatabaseBackupFailure.Reason.COPY_IO, backup(syncDirectory = failingSyncOf { backupsRoot }))
+
+        assertFailedCleanly(before)
+        // The next start (without the failure) makes the copy again.
+        assertTrue(backup().runPreOpenCheck())
+        assertEquals(listOf("0001-v1-to-v2"), entries())
+    }
+
+    @Test
+    fun aFailedSyncOfTheParentWhenDbBackupsIsCreated_isCopyIo() {
+        installV1Fixture(context, name)
+        val before = databaseFileState(databaseFile)
+
+        assertFails(DatabaseBackupFailure.Reason.COPY_IO, backup(syncDirectory = failingSyncOf { context.filesDir }))
+
         assertFailedCleanly(before)
     }
 

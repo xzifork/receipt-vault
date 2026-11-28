@@ -74,6 +74,23 @@ object FileTrees {
         }
     }
 
+    /**
+     * Flushes a directory's entries to storage (fsync on the directory), and throws the [IOException] when that fails.
+     * For steps whose durability must be confirmed before going on (the database's safety copy).
+     *
+     * An [UnsupportedOperationException] (a platform whose file system cannot fsync a directory at all) is only
+     * logged: on such a platform every call would fail the same way, so treating it as an error would block every
+     * start for good, while the files themselves are still fsynced. App-private storage on a phone (ext4 or f2fs
+     * below /data) supports directory fsync, so this case is not expected there.
+     */
+    fun syncDirectoryOrThrow(dir: File) {
+        try {
+            FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        } catch (e: UnsupportedOperationException) {
+            Log.w(TAG, "This platform cannot sync directory $dir; continuing without it", e)
+        }
+    }
+
     /** Flushes a directory's entries to storage (fsync on the directory). Best-effort; logs on failure. */
     fun syncDirectory(dir: File) {
         try {

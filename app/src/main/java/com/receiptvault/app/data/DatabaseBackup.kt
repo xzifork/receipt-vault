@@ -85,6 +85,8 @@ class DatabaseBackup(
     private val copyFile: (from: File, to: File) -> Unit = ::copyAndSync,
     private val sha256: (File) -> String = ::sha256Hex,
     private val usableSpace: (File) -> Long = { it.usableSpace },
+    /** Syncs a directory and throws when that fails (the copy's own steps); replaceable only for tests. */
+    private val syncDirectory: (File) -> Unit = FileTrees::syncDirectoryOrThrow,
 ) {
 
     /**
@@ -118,7 +120,7 @@ class DatabaseBackup(
     private fun makeCopy(label: String, sourceInfo: DatabaseInfo?) {
         if (!backupsRoot.isDirectory) {
             if (!backupsRoot.mkdirs() && !backupsRoot.isDirectory) throw IOException("Could not create $backupsRoot")
-            backupsRoot.parentFile?.let { FileTrees.syncDirectory(it) }
+            backupsRoot.parentFile?.let { syncDirectory(it) }
         }
         val entries = listEntries()
         // 1. The number, taken before anything is deleted, so a number is never reused.
@@ -152,17 +154,23 @@ class DatabaseBackup(
         val name = String.format(Locale.ROOT, "%04d-%s", number, label)
         val partial = File(backupsRoot, "$name$PARTIAL_SUFFIX")
         val complete = File(backupsRoot, name)
+        var renamed = false
         try {
             if (!partial.mkdir()) throw IOException("Could not create $partial")
             sources.forEach { source -> copyFile(source, File(partial, source.name)) }
-            FileTrees.syncDirectory(partial)
+            // Each sync must succeed: the open continues only once the copy is known to be on storage, and an
+            // unsynced rename could leave a verified copy as ".partial" after a power cut, which a later start
+            // deletes as a leftover.
+            syncDirectory(partial)
             verify(partial, sources, hashes, sourceInfo)
             Files.move(partial.toPath(), complete.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            FileTrees.syncDirectory(backupsRoot)
+            renamed = true
+            syncDirectory(backupsRoot)
         } catch (e: Throwable) {
-            // Best effort: an incomplete copy is also deleted at the next start (step 2).
+            // Best effort: nothing from the failed attempt is left as a complete copy (an incomplete one is also
+            // deleted at the next start, step 2). This attempt's own directory never held anything else.
             try {
-                FileTrees.deleteTree(partial)
+                FileTrees.deleteTree(if (renamed) complete else partial)
             } catch (cleanup: Exception) {
                 e.addSuppressed(cleanup)
             }
