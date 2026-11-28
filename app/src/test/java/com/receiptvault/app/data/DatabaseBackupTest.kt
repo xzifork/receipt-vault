@@ -9,6 +9,7 @@ import com.receiptvault.app.testutil.DatabaseFileState
 import com.receiptvault.app.testutil.assertDatabaseUnchanged
 import com.receiptvault.app.testutil.databaseFileState
 import com.receiptvault.app.testutil.installV1Fixture
+import com.receiptvault.app.testutil.installV1FixtureWithWalOnlyReceipt
 import com.receiptvault.app.testutil.readOnlyLong
 import com.receiptvault.app.testutil.readOnlyUserVersion
 import com.receiptvault.app.testutil.withRawDatabase
@@ -143,23 +144,7 @@ class DatabaseBackupTest {
     @Test
     fun latestRowsOnlyInTheWriteAheadLog_areInTheCopy() {
         // As a killed process leaves it: committed rows in the WAL, never checkpointed into the main file.
-        val source = installV1Fixture(context, "wal_source.db")
-        val sourceDb = SQLiteDatabase.openDatabase(
-            source.path,
-            null,
-            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING,
-        )
-        try {
-            sourceDb.rawQuery("PRAGMA wal_autocheckpoint = 0", null).use { it.moveToFirst() }
-            sourceDb.execSQL(
-                "INSERT INTO receipts (uuid, captured_at, captured_utc_offset_min, added_at, source, note) " +
-                    "VALUES ('0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b', 1795800000000, 60, 1795800000000, 'scan', 'WAL only')",
-            )
-            source.copyTo(databaseFile, overwrite = true)
-            File(source.path + "-wal").copyTo(File(databaseFile.path + "-wal"), overwrite = true)
-        } finally {
-            sourceDb.close()
-        }
+        installV1FixtureWithWalOnlyReceipt(context, name)
         assertTrue("The test needs WAL content", File(databaseFile.path + "-wal").length() > 0)
         val before = databaseFileState(databaseFile)
 

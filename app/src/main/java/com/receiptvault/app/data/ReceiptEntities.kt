@@ -7,7 +7,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * One receipt (schema version 1, see docs/plans/step-2-scan-save.md, section 2).
+ * One receipt (schema version 1, see docs/plans/step-2-scan-save.md, section 2; version 2 added [updatedAt] and
+ * [deletedAt], docs/plans/step-3c-trash.md, section 2).
  *
  * Once a schema version is installed on the owner's phone its shape is frozen: any change to these classes
  * needs a new database version, a Migration and a migration test (CLAUDE.md, hard constraint 8).
@@ -47,6 +48,22 @@ data class ReceiptEntity(
     /** User note; a blank note is stored as NULL. Editable from step 3. */
     @ColumnInfo(name = "note")
     val note: String? = null,
+    /**
+     * Epoch milliseconds (UTC) of the last change the user made to the receipt's own content: [addedAt] when it is
+     * saved, then the time of every note save (from step 6 also every manual correction). Moving to the trash and
+     * restoring do not change it. Rows from schema version 1 were backfilled with [addedAt]. No Kotlin default, so
+     * every caller sets it; the column default exists only because SQLite's `ADD COLUMN … NOT NULL` needs one, and
+     * keeps a fresh table and a migrated one identical.
+     */
+    @ColumnInfo(name = "updated_at", defaultValue = "0")
+    val updatedAt: Long,
+    /**
+     * Epoch milliseconds (UTC) when the receipt was moved to the trash (never earlier than the latest time the table
+     * already recorded); null means it is not in the trash. It is deleted permanently once this is at least 30 days
+     * in the past ([TrashRetention]).
+     */
+    @ColumnInfo(name = "deleted_at")
+    val deletedAt: Long? = null,
 )
 
 /** One page (one scanner page or one imported image) of a receipt. */

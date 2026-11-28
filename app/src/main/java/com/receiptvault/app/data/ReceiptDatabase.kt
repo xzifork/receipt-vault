@@ -54,13 +54,26 @@ abstract class ReceiptDatabase : RoomDatabase() {
         const val FILE_NAME = "receipt_vault.db"
 
         /** The current schema version; also the version the pre-open check compares with. */
-        const val VERSION = 1
+        const val VERSION = 2
+
+        /**
+         * Version 1 → 2 (step 3c): `updated_at`, backfilled from `added_at`, and the nullable `deleted_at` (the trash).
+         * Only ADD COLUMN (hard constraint 8). Room runs it inside the open's transaction and then validates the whole
+         * schema in the same transaction, so any failure rolls back to the untouched version-1 file.
+         */
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE receipts ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE receipts SET updated_at = added_at")
+                db.execSQL("ALTER TABLE receipts ADD COLUMN deleted_at INTEGER")
+            }
+        }
 
         /**
          * Every migration, in order. Each one ships with a MigrationTestHelper test; the database files are copied
          * to filesDir/db-backups/ before Room runs them (hard constraint 8).
          */
-        val MIGRATIONS: Array<Migration> = emptyArray()
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
 
         /**
          * Builds the database object; nothing is opened until first use. The first open in this process (whoever

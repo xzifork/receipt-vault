@@ -212,6 +212,8 @@ class ReceiptRepository(
                     capturedUtcOffsetMin = prepared.capturedAt.utcOffsetMinutes,
                     addedAt = prepared.addedAt.toEpochMilli(),
                     source = prepared.source,
+                    updatedAt = prepared.addedAt.toEpochMilli(),
+                    deletedAt = null,
                 ),
                 prepared.pageFileNames,
             )

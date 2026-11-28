@@ -1,0 +1,327 @@
+package com.receiptvault.app.data
+
+import android.app.Application
+import android.content.Context
+import androidx.room.migration.Migration
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.receiptvault.app.testutil.V1_IDENTITY_HASH
+import com.receiptvault.app.testutil.allPages
+import com.receiptvault.app.testutil.allReceipts
+import com.receiptvault.app.testutil.installV1Fixture
+import com.receiptvault.app.testutil.pagesOfReceipt
+import com.receiptvault.app.testutil.readOnlyColumns
+import com.receiptvault.app.testutil.readOnlyRows
+import com.receiptvault.app.testutil.readOnlyString
+import com.receiptvault.app.testutil.readOnlyUserVersion
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * Database upgrades never lose data (CLAUDE.md, hard constraint 8): every migration keeps every row with every value,
+ * the result matches the exported schema, and a failing migration leaves the old file untouched (with its safety
+ * copy beside it). Version 1 → 2 is step 3c (docs/plans/step-3c-trash.md, sections 2 and 10).
+ *
+ * Every later schema change adds its migration here, and its migration test asserts that `deleted_at` is unchanged
+ * for every row, NULL included.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class)
+class MigrationTest {
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val name = "migration_test.db"
+    private val databaseFile: File get() = context.getDatabasePath(name)
+    private val backupsRoot: File get() = File(context.filesDir, DatabaseBackup.BACKUPS_DIR)
+
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), ReceiptDatabase::class.java)
+
+    @Before
+    fun setUp() {
+        backupsRoot.deleteRecursively()
+    }
+
+    // --- Version 1 from 1.json, with realistic rows ---
+
+    /**
+     * Version-1 rows as they would be stored (the two version-2 columns hold the values the migration must give them).
+     * Id 3 never existed (a gap); id 5 was the highest id and is deleted, so only sqlite_sequence remembers it.
+     */
+    private val v1Receipts = listOf(
+        // A scan without a note (NULL).
+        ReceiptEntity(1, "11111111-aaaa-4aaa-8aaa-111111111111", 1795767000000, 60, 1795767000000, "scan", null, 1795767000000),
+        // An import whose photo time (UTC-5) differs from its import time, with a multi-line, non-ASCII note.
+        ReceiptEntity(
+            2, "22222222-bbbb-4bbb-8bbb-222222222222", 1793661725000, -300, 1795180500137, "import",
+            "Lunch\nwith the team — Café Ünal, 2× ☕\n", 1795180500137,
+        ),
+        // A receipt without pages.
+        ReceiptEntity(4, "44444444-dddd-4ddd-8ddd-444444444444", 1795000000000, 330, 1795000000000, "scan", "No pages", 1795000000000),
+    )
+
+    /** Receipt 2's three pages were inserted out of order. */
+    private val v1Pages = listOf(
+        ReceiptPageEntity(1, 1, 0, "a1111111-1111-4111-8111-111111111111.jpg"),
+        ReceiptPageEntity(2, 2, 2, "a2222222-2222-4222-8222-222222222222.png"),
+        ReceiptPageEntity(3, 2, 0, "a3333333-3333-4333-8333-333333333333.jpg"),
+        ReceiptPageEntity(4, 2, 1, "a4444444-4444-4444-8444-444444444444.heic"),
+    )
+
+    private fun insertV1(db: SupportSQLiteDatabase, receipt: ReceiptEntity) = db.execSQL(
+        "INSERT INTO receipts (id, uuid, captured_at, captured_utc_offset_min, added_at, source, note) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        arrayOf<Any?>(
+            receipt.id, receipt.uuid, receipt.capturedAt, receipt.capturedUtcOffsetMin, receipt.addedAt,
+            receipt.source, receipt.note,
+        ),
+    )
+
+    private fun insertPage(db: SupportSQLiteDatabase, page: ReceiptPageEntity) = db.execSQL(
+        "INSERT INTO receipt_pages (id, receipt_id, page_index, file_name) VALUES (?, ?, ?, ?)",
+        arrayOf<Any?>(page.id, page.receiptId, page.pageIndex, page.fileName),
+    )
+
+    /** A version-1 file built from 1.json, holding [v1Receipts] and [v1Pages], closed. */
+    private fun createVersion1() {
+        helper.createDatabase(name, 1).apply {
+            v1Receipts.forEach { insertV1(this, it) }
+            v1Pages.forEach { insertPage(this, it) }
+            // The highest id ever used, then deleted (with its page).
+            insertV1(this, ReceiptEntity(5, "55555555-eeee-4eee-8eee-555555555555", 1796000000000, 0, 1796000000000, "scan", null, 0))
+            insertPage(this, ReceiptPageEntity(5, 5, 0, "a5555555-5555-4555-8555-555555555555.jpg"))
+            execSQL("DELETE FROM receipt_pages WHERE receipt_id = 5")
+            execSQL("DELETE FROM receipts WHERE id = 5")
+            close()
+        }
+    }
+
+    private fun SupportSQLiteDatabase.receiptRows(): List<ReceiptEntity> =
+        query(
+            "SELECT id, uuid, captured_at, captured_utc_offset_min, added_at, source, note, updated_at, deleted_at " +
+                "FROM receipts ORDER BY id",
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        ReceiptEntity(
+                            c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3), c.getLong(4), c.getString(5),
+                            if (c.isNull(6)) null else c.getString(6), c.getLong(7), if (c.isNull(8)) null else c.getLong(8),
+                        ),
+                    )
+                }
+            }
+        }
+
+    private fun SupportSQLiteDatabase.pageRows(): List<ReceiptPageEntity> =
+        query("SELECT id, receipt_id, page_index, file_name FROM receipt_pages ORDER BY id").use { c ->
+            buildList { while (c.moveToNext()) add(ReceiptPageEntity(c.getLong(0), c.getLong(1), c.getInt(2), c.getString(3))) }
+        }
+
+    private fun SupportSQLiteDatabase.sequenceOf(table: String): Long =
+        query("SELECT seq FROM sqlite_sequence WHERE name = ?", arrayOf(table)).use { it.moveToFirst(); it.getLong(0) }
+
+    @Test
+    fun version1To2_keepsEveryValue_backfillsUpdatedAt_andLeavesEveryReceiptOutOfTheTrash() {
+        createVersion1()
+
+        // Validates tables, indices, foreign keys and the default value against 2.json.
+        val db = helper.runMigrationsAndValidate(name, 2, true, ReceiptDatabase.MIGRATION_1_2)
+
+        // Every version-1 column unchanged, updated_at == added_at, deleted_at NULL: exactly v1Receipts.
+        assertEquals(v1Receipts, db.receiptRows())
+        v1Receipts.forEach { assertEquals(it.addedAt, it.updatedAt) }
+        assertEquals(v1Pages, db.pageRows())
+        assertEquals("sqlite_sequence still remembers the deleted highest id", 5L, db.sequenceOf("receipts"))
+        db.close()
+
+        // The real database opens the migrated file (Room checks the identity hash) without a safety copy.
+        val database = ReceiptDatabase.build(context, name)
+        helper.closeWhenFinished(database)
+        val dao = database.receiptDao()
+        val list = runBlocking { dao.observeReceiptList().first() }
+        assertEquals(listOf(1L, 4L, 2L), list.map { it.id })
+        assertEquals(listOf(1, 0, 3), list.map { it.pageCount })
+        assertEquals("a3333333-3333-4333-8333-333333333333.jpg", list.single { it.id == 2L }.thumbnailFileName)
+        assertEquals(v1Receipts, database.allReceipts())
+        assertTrue("No copy is needed for a file already at version 2", !backupsRoot.exists())
+
+        // A receipt inserted after the migration gets an id above the highest ever used, not above the highest left.
+        val newId = runBlocking {
+            dao.insertReceiptWithPages(
+                ReceiptEntity(
+                    uuid = "66666666-ffff-4fff-8fff-666666666666", capturedAt = 1, capturedUtcOffsetMin = 0,
+                    addedAt = 1, source = ReceiptSource.SCAN, updatedAt = 1,
+                ),
+                listOf("a6666666-6666-4666-8666-666666666666.jpg"),
+            )
+        }
+        assertEquals(6L, newId)
+
+        // ON DELETE CASCADE still works.
+        database.openHelper.writableDatabase.execSQL("DELETE FROM receipts WHERE id = 2")
+        assertEquals(emptyList<ReceiptPageEntity>(), database.pagesOfReceipt(2))
+    }
+
+    @Test
+    fun everyExportedVersion_migratesToTheCurrentOne() {
+        for (version in 1 until ReceiptDatabase.VERSION) {
+            val chainName = "chain_from_v$version.db"
+            helper.createDatabase(chainName, version).apply {
+                execSQL(
+                    "INSERT INTO receipts (uuid, captured_at, captured_utc_offset_min, added_at, source) " +
+                        "VALUES ('77777777-aaaa-4aaa-8aaa-777777777777', 10, 0, 20, 'scan')",
+                )
+                close()
+            }
+            val db = helper.runMigrationsAndValidate(chainName, ReceiptDatabase.VERSION, true, *ReceiptDatabase.MIGRATIONS)
+            val row = db.receiptRows().single()
+            assertEquals(20L, row.addedAt)
+            assertEquals(20L, row.updatedAt)
+            assertEquals(null, row.deletedAt)
+            db.close()
+        }
+    }
+
+    @Test
+    fun version1Json_stillValidatesOnItsOwn() {
+        helper.createDatabase("v1_only.db", 1).close()
+        helper.runMigrationsAndValidate("v1_only.db", 1, true).close()
+    }
+
+    // --- A failing migration leaves version 1 untouched, with its safety copy ---
+
+    private val v1Columns =
+        listOf("id", "uuid", "captured_at", "captured_utc_offset_min", "added_at", "source", "note")
+
+    private fun v1RowsOf(file: File): List<List<Any?>> = readOnlyRows(
+        file,
+        "SELECT id, uuid, captured_at, captured_utc_offset_min, added_at, source, note FROM receipts ORDER BY id",
+    )
+
+    private val expectedV1Rows = v1Receipts.map {
+        listOf<Any?>(it.id, it.uuid, it.capturedAt, it.capturedUtcOffsetMin.toLong(), it.addedAt, it.source, it.note)
+    }
+
+    private fun assertStillVersion1WithACompleteCopy() {
+        assertEquals(1, readOnlyUserVersion(databaseFile))
+        assertEquals(v1Columns, readOnlyColumns(databaseFile, "receipts"))
+        assertEquals(expectedV1Rows, v1RowsOf(databaseFile))
+        assertEquals(4L, readOnlyRows(databaseFile, "SELECT COUNT(*) FROM receipt_pages").single().single())
+        val copy = File(backupsRoot, "0001-v1-to-v2/$name")
+        assertTrue("The complete copy exists", copy.isFile)
+        assertEquals(1, readOnlyUserVersion(copy))
+        assertEquals(expectedV1Rows, v1RowsOf(copy))
+    }
+
+    @Test
+    fun aMigrationThatThrows_failsTheOpen_andLeavesVersion1WithItsRows() {
+        createVersion1()
+        val throwing = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE receipts ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
+                throw IllegalStateException("forced migration failure")
+            }
+        }
+        val database = ReceiptDatabase.build(context, name, migrations = arrayOf(throwing))
+
+        assertThrows(Exception::class.java) { database.openHelper.writableDatabase }
+        database.close()
+
+        assertStillVersion1WithACompleteCopy()
+    }
+
+    @Test
+    fun aMigrationThatFailsRoomsValidation_isRolledBack_andLeavesVersion1WithItsRows() {
+        createVersion1()
+        val incomplete = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE receipts ADD COLUMN deleted_at INTEGER")
+            }
+        }
+        val database = ReceiptDatabase.build(context, name, migrations = arrayOf(incomplete))
+
+        assertThrows(IllegalStateException::class.java) { database.openHelper.writableDatabase }
+        database.close()
+
+        // The ADD COLUMN was rolled back together with everything else.
+        assertStillVersion1WithACompleteCopy()
+    }
+
+    // --- A real version-1 file made by the version-1 code ---
+
+    /** The rows of app/src/test/resources/databases/v1-from-main.db, plus the values version 2 must give them. */
+    private val fixtureReceipts = listOf(
+        ReceiptEntity(
+            1, "497e89be-a9cf-4fc3-8272-a19756cc6305", 1795162500000L, 60, 1795162500000L, "scan",
+            "Team lunch\nCafé Ünal — 2× espresso\n\nReceipt №17", 1795162500000L,
+        ),
+        ReceiptEntity(2, "aee27b81-78f3-40f1-804f-b5fa390b3103", 1793661725000L, -300, 1795180500137L, "import", null, 1795180500137L),
+        ReceiptEntity(3, "424c6064-48b7-40c6-8ab3-309da62f9fb8", 1795274100274L, 60, 1795274100274L, "scan", null, 1795274100274L),
+        ReceiptEntity(
+            4, "f3400f35-9343-4f85-9a72-b4bf4911509d", 1795284900411L, 60, 1795284900411L, "import",
+            "Warranty until 2028", 1795284900411L,
+        ),
+        ReceiptEntity(6, "c7413f99-2e7a-4cf3-87a6-3f464c10585b", 1795461300685L, 60, 1795461300685L, "scan", "Parking", 1795461300685L),
+    )
+
+    private val fixturePages = listOf(
+        ReceiptPageEntity(1, 1, 0, "f7e51807-add9-48f5-93b3-5f46921df183.jpg"),
+        ReceiptPageEntity(2, 2, 0, "48bf6245-646c-4b64-bd7b-fdd486a63bbf.jpg"),
+        ReceiptPageEntity(3, 2, 1, "98d7405e-e9b0-4366-b52a-2e70cbe341f8.png"),
+        ReceiptPageEntity(4, 3, 0, "10e504c5-d46b-4d90-8f96-7b0b715b2172.jpg"),
+        ReceiptPageEntity(5, 3, 1, "bf29655c-2aa0-4d9b-89d3-ffda267316f9.jpg"),
+        ReceiptPageEntity(6, 3, 2, "ae24ca83-6039-43fa-88af-740777b06a05.jpg"),
+        ReceiptPageEntity(7, 4, 0, "b85330f7-57f8-4be5-9c5d-16b48169d1c1.png"),
+        ReceiptPageEntity(9, 6, 0, "5f44ddc2-0fc7-4a2e-bada-0ad5bd979766.jpg"),
+        ReceiptPageEntity(10, 6, 1, "1a47a35c-bb83-44d3-97d0-fcedcf36cdb0.jpg"),
+    )
+
+    @Test
+    fun theVersion1FileFromMain_isUpgradedWithEveryValue_afterItsSafetyCopy() {
+        val fixtureName = "fixture_upgrade.db"
+        val file = installV1Fixture(context, fixtureName)
+        // It really is the released version 1: its version and the identity hash Room wrote for it.
+        assertEquals(1, readOnlyUserVersion(file))
+        assertEquals(
+            V1_IDENTITY_HASH,
+            readOnlyString(file, "SELECT identity_hash FROM room_master_table WHERE id = 42"),
+        )
+        val fixtureBytes = file.readBytes()
+
+        val database = ReceiptDatabase.build(context, fixtureName)
+        helper.closeWhenFinished(database)
+        assertEquals(2, database.openHelper.writableDatabase.version)
+
+        assertEquals(fixtureReceipts, database.allReceipts())
+        assertEquals(fixturePages, database.allPages())
+        val dao = database.receiptDao()
+        assertEquals(listOf(6L, 4L, 3L, 1L, 2L), runBlocking { dao.observeReceiptList().first() }.map { it.id })
+        // The safety copy holds the version-1 bytes.
+        assertArrayEquals(fixtureBytes, File(backupsRoot, "0001-v1-to-v2/$fixtureName").readBytes())
+        // Ids continue above the highest ever used (7, deleted before the fixture was saved).
+        val newId = runBlocking {
+            dao.insertReceiptWithPages(
+                ReceiptEntity(
+                    uuid = "88888888-aaaa-4aaa-8aaa-888888888888", capturedAt = 1, capturedUtcOffsetMin = 0,
+                    addedAt = 1, source = ReceiptSource.SCAN, updatedAt = 1,
+                ),
+                listOf("a8888888-8888-4888-8888-888888888888.jpg"),
+            )
+        }
+        assertEquals(8L, newId)
+    }
+}
