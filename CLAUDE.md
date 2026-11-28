@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ③c trash — plan approved, in progress ([docs/plans/step-3c-trash.md](docs/plans/step-3c-trash.md)).
+**Current:** step ③c trash done (PR #6). Next: step ④ ZIP export / restore (plan mode).
 
 ## Required reading
 

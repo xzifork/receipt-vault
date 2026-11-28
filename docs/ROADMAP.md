@@ -47,7 +47,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Decided: supported formats are JPEG, PNG, WebP and HEIC/HEIF; AVIF and everything else is rejected with a message naming the supported formats (owner decision).
   - Decided (resolves the input from ②): each page's extension comes from its own bytes (`jpg`, `png`, `webp`, `heic` in `ReceiptFiles.KNOWN_EXTENSIONS`; an extension is never removed once released), and every page, scanned or imported, passes the same header check.
 
-- [ ] **③c Trash** — plan mode ([plans/step-3c-trash.md](plans/step-3c-trash.md))
+- [x] **③c Trash** (PR #6) — plan mode ([plans/step-3c-trash.md](plans/step-3c-trash.md))
   - Deleting a receipt moves it to a trash instead of deleting it at once; from the trash it can be restored with all its pages, its note and its dates
   - Receipts in the trash are deleted permanently and automatically 30 days after they were moved there; the trash also offers "Delete permanently" for one receipt and "Empty trash", each after a confirmation
   - A receipt's image files are deleted when it leaves the trash permanently, not when it enters it (hard constraint 6), verified by a test that the files no longer exist
