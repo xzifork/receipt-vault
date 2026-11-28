@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -58,7 +60,7 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 object ReceiptDetailTestTags {
     const val SCREEN = "detail_screen"
     const val BACK = "detail_back"
-    const val DELETE = "detail_delete"
+    const val MOVE_TO_TRASH = "detail_move_to_trash"
     const val PAGER = "detail_pager"
     const val PAGE_LABEL = "detail_page_label"
     const val TIME_LINE = "detail_time_line"
@@ -70,9 +72,16 @@ object ReceiptDetailTestTags {
     const val NOTE_SAVE = "detail_note_save"
     const val NOTE_CANCEL = "detail_note_cancel"
     const val NOTE_ERROR = "detail_note_error"
-    const val DELETE_DIALOG = "detail_delete_dialog"
-    const val DELETE_CONFIRM = "detail_delete_confirm"
-    const val DELETE_CANCEL = "detail_delete_cancel"
+    const val MOVE_TO_TRASH_DIALOG = "detail_move_to_trash_dialog"
+    const val MOVE_TO_TRASH_CONFIRM = "detail_move_to_trash_confirm"
+    const val MOVE_TO_TRASH_CANCEL = "detail_move_to_trash_cancel"
+    const val TRASH_BANNER = "detail_trash_banner"
+    const val MOVED_TO_TRASH_LINE = "detail_moved_to_trash_line"
+    const val RESTORE = "detail_restore"
+    const val DELETE_PERMANENTLY = "detail_delete_permanently"
+    const val DELETE_PERMANENTLY_DIALOG = "detail_delete_permanently_dialog"
+    const val DELETE_PERMANENTLY_CONFIRM = "detail_delete_permanently_confirm"
+    const val DELETE_PERMANENTLY_CANCEL = "detail_delete_permanently_cancel"
 }
 
 /** The note dialog's state, or no dialog at all (null). */
@@ -87,9 +96,15 @@ data class NoteDialogState(
 
 /**
  * The receipt screen: the pages (swipe between them, pinch or double-tap to zoom), the receipt's time lines ("Scanned
- * …", or "Photo taken …" and "Imported …"), the note, and a delete button that asks first. Stateless; all events go
- * to the caller.
+ * …", or "Photo taken …" and "Imported …"), and the note. Stateless; all events go to the caller.
  *
+ * Two modes (docs/plans/step-3c-trash.md, section 6.3):
+ * - [trash] null (opened from the list): the note can be edited, and the trash-can button asks before it moves the
+ *   receipt to the trash.
+ * - [trash] set (opened from the trash): a banner with the days left, a "Moved to trash" line, the note read only,
+ *   and "Restore" and "Delete permanently" (which asks first).
+ *
+ * @param isWriting a move, restore or permanent delete is running: their buttons are disabled.
  * @param initialPage the page shown first (the current page is saveable, so it survives rotation and process
  *   death); used by screenshots.
  */
@@ -97,18 +112,24 @@ data class NoteDialogState(
 @Composable
 fun ReceiptDetailScreen(
     receipt: ReceiptDetail,
-    isDeleting: Boolean,
-    showDeleteDialog: Boolean,
+    isWriting: Boolean,
+    showMoveToTrashDialog: Boolean,
     noteDialog: NoteDialogState?,
     onBack: () -> Unit,
-    onDeleteClick: () -> Unit,
-    onDeleteConfirm: () -> Unit,
-    onDeleteDismiss: () -> Unit,
+    onMoveToTrashClick: () -> Unit,
+    onMoveToTrashConfirm: () -> Unit,
+    onMoveToTrashDismiss: () -> Unit,
     onEditNoteClick: () -> Unit,
     onNoteTextChange: (String) -> Unit,
     onNoteSave: () -> Unit,
     onNoteCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    trash: TrashedReceiptInfo? = null,
+    showDeletePermanentlyDialog: Boolean = false,
+    onRestoreClick: () -> Unit = {},
+    onDeletePermanentlyClick: () -> Unit = {},
+    onDeletePermanentlyConfirm: () -> Unit = {},
+    onDeletePermanentlyDismiss: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     initialPage: Int = 0,
 ) {
@@ -126,15 +147,17 @@ fun ReceiptDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = onDeleteClick,
-                        enabled = !isDeleting,
-                        modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_delete),
-                            contentDescription = stringResource(R.string.detail_delete),
-                        )
+                    if (trash == null) {
+                        IconButton(
+                            onClick = onMoveToTrashClick,
+                            enabled = !isWriting,
+                            modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = stringResource(R.string.detail_move_to_trash),
+                            )
+                        }
                     }
                 },
             )
@@ -150,6 +173,7 @@ fun ReceiptDetailScreen(
             // in landscape too.
             val detailsMaxHeight = maxHeight / 2
             Column(Modifier.fillMaxSize()) {
+                if (trash != null) TrashBanner(trash)
                 val pagerState = rememberPagerState(initialPage = initialPage) { receipt.pages.size }
                 var currentPageZoomed by remember { mutableStateOf(false) }
                 HorizontalPager(
@@ -180,7 +204,11 @@ fun ReceiptDetailScreen(
                 ReceiptDetails(
                     receipt = receipt,
                     currentPage = pagerState.currentPage,
+                    trash = trash,
+                    isWriting = isWriting,
                     onEditNoteClick = onEditNoteClick,
+                    onRestoreClick = onRestoreClick,
+                    onDeletePermanentlyClick = onDeletePermanentlyClick,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = detailsMaxHeight)
@@ -189,14 +217,17 @@ fun ReceiptDetailScreen(
             }
         }
     }
-    if (showDeleteDialog) {
-        DeleteDialog(
+    if (showMoveToTrashDialog && trash == null) {
+        MoveToTrashDialog(onConfirm = onMoveToTrashConfirm, onDismiss = onMoveToTrashDismiss)
+    }
+    if (showDeletePermanentlyDialog && trash != null) {
+        DeletePermanentlyDialog(
             storedPageCount = receipt.storedPageCount,
-            onConfirm = onDeleteConfirm,
-            onDismiss = onDeleteDismiss,
+            onConfirm = onDeletePermanentlyConfirm,
+            onDismiss = onDeletePermanentlyDismiss,
         )
     }
-    if (noteDialog != null) {
+    if (noteDialog != null && trash == null) {
         NoteDialog(
             state = noteDialog,
             onTextChange = onNoteTextChange,
@@ -206,35 +237,70 @@ fun ReceiptDetailScreen(
     }
 }
 
+/** "In the trash · Deleted permanently in 12 days", below the top bar of a receipt in the trash. */
+@Composable
+private fun TrashBanner(trash: TrashedReceiptInfo) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(ReceiptDetailTestTags.TRASH_BANNER),
+    ) {
+        Text(
+            text = if (trash.daysLeft > 0) {
+                pluralStringResource(R.plurals.trashed_banner, trash.daysLeft, trash.daysLeft)
+            } else {
+                stringResource(R.string.trashed_banner_soon)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/** A date and time in the phone's own format, in the current time zone, as in the list. */
+@Composable
+private fun formattedDateTime(millis: Long): String = DateUtils.formatDateTime(
+    LocalContext.current,
+    millis,
+    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
+        DateUtils.FORMAT_SHOW_TIME,
+)
+
 @Composable
 private fun ReceiptDetails(
     receipt: ReceiptDetail,
     currentPage: Int,
+    trash: TrashedReceiptInfo?,
+    isWriting: Boolean,
     onEditNoteClick: () -> Unit,
+    onRestoreClick: () -> Unit,
+    onDeletePermanentlyClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 receipt.timeLines.forEach { line ->
-                    // The phone's own date and time format, in the current time zone, as in the list.
-                    val time = DateUtils.formatDateTime(
-                        context,
-                        line.millis,
-                        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
-                            DateUtils.FORMAT_SHOW_TIME,
-                    )
                     val label = when (line.kind) {
                         TimeLine.Kind.SCANNED -> R.string.detail_scanned_at
                         TimeLine.Kind.PHOTO_TAKEN -> R.string.detail_photo_taken_at
                         TimeLine.Kind.IMPORTED -> R.string.detail_imported_at
                     }
                     Text(
-                        text = stringResource(label, time),
+                        text = stringResource(label, formattedDateTime(line.millis)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag(ReceiptDetailTestTags.TIME_LINE),
+                    )
+                }
+                if (trash != null) {
+                    Text(
+                        text = stringResource(R.string.detail_moved_to_trash_at, formattedDateTime(trash.movedAtMillis)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag(ReceiptDetailTestTags.MOVED_TO_TRASH_LINE),
                     )
                 }
             }
@@ -262,28 +328,81 @@ private fun ReceiptDetails(
             )
         }
         Spacer(Modifier.size(12.dp))
-        OutlinedButton(
-            onClick = onEditNoteClick,
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-            modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_NOTE),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_edit),
-                contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.IconSize),
-            )
-            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-            Text(stringResource(if (receipt.note == null) R.string.detail_add_note else R.string.detail_edit_note))
+        if (trash == null) {
+            OutlinedButton(
+                onClick = onEditNoteClick,
+                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_NOTE),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_edit),
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                )
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(stringResource(if (receipt.note == null) R.string.detail_add_note else R.string.detail_edit_note))
+            }
+        } else {
+            // In the trash the note is read only: no "Add note" or "Edit note".
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilledTonalButton(
+                    onClick = onRestoreClick,
+                    enabled = !isWriting,
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    modifier = Modifier.testTag(ReceiptDetailTestTags.RESTORE),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_restore),
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize),
+                    )
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.trash_restore))
+                }
+                TextButton(
+                    onClick = onDeletePermanentlyClick,
+                    enabled = !isWriting,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY),
+                ) {
+                    Text(stringResource(R.string.delete_permanently))
+                }
+            }
         }
     }
 }
 
+/** "Move to trash?": the receipt can be restored from the trash for 30 days (owner decision, no Undo). */
 @Composable
-private fun DeleteDialog(storedPageCount: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun MoveToTrashDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_DIALOG),
-        title = { Text(stringResource(R.string.delete_dialog_title)) },
+        modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG),
+        title = { Text(stringResource(R.string.move_to_trash_dialog_title)) },
+        text = { Text(stringResource(R.string.move_to_trash_dialog_message)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH_CONFIRM)) {
+                Text(stringResource(R.string.move_to_trash_dialog_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH_CANCEL)) {
+                Text(stringResource(R.string.delete_dialog_cancel))
+            }
+        },
+    )
+}
+
+/** "Delete permanently?": the receipt and its pages are removed from the phone; this cannot be undone. */
+@Composable
+private fun DeletePermanentlyDialog(storedPageCount: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_DIALOG),
+        title = { Text(stringResource(R.string.delete_permanently_dialog_title)) },
         text = {
             Text(
                 if (storedPageCount > 0) {
@@ -297,13 +416,16 @@ private fun DeleteDialog(storedPageCount: Int, onConfirm: () -> Unit, onDismiss:
             TextButton(
                 onClick = onConfirm,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_CONFIRM),
+                modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_CONFIRM),
             ) {
                 Text(stringResource(R.string.delete_dialog_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_CANCEL)) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_CANCEL),
+            ) {
                 Text(stringResource(R.string.delete_dialog_cancel))
             }
         },
@@ -386,13 +508,13 @@ private fun ReceiptDetailScreenPreview() {
                 pages = listOf(DetailPage("0", null), DetailPage("1", null)),
                 storedPageCount = 2,
             ),
-            isDeleting = false,
-            showDeleteDialog = false,
+            isWriting = false,
+            showMoveToTrashDialog = false,
             noteDialog = null,
             onBack = {},
-            onDeleteClick = {},
-            onDeleteConfirm = {},
-            onDeleteDismiss = {},
+            onMoveToTrashClick = {},
+            onMoveToTrashConfirm = {},
+            onMoveToTrashDismiss = {},
             onEditNoteClick = {},
             onNoteTextChange = {},
             onNoteSave = {},

@@ -2,6 +2,7 @@ package com.receiptvault.app
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,16 +13,29 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.DatabaseBackup
 import com.receiptvault.app.data.DatabaseStatus
+import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.testutil.installV1Fixture
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
 import com.receiptvault.app.testutil.pngBytes
+import com.receiptvault.app.testutil.readOnlyUserVersion
 import com.receiptvault.app.testutil.registerContentUri
 import com.receiptvault.app.testutil.scannerOutputFile
+import com.receiptvault.app.ui.error.DatabaseBackupFailedTestTags
+import com.receiptvault.app.ui.error.DatabaseErrorTestTags
 import com.receiptvault.app.ui.home.HomeTestTags
+import com.receiptvault.app.ui.home.HomeViewModel
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -32,10 +46,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
- * The real app: database opened at start, home screen, first-scan hint, a saved receipt in the list, and gallery
- * import through the photo picker's activity result.
+ * The real app: database opened at start, home screen, first-scan hint, a saved receipt in the list, gallery import
+ * through the photo picker's activity result, and the backup-failed screen when a required safety copy fails.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
@@ -158,5 +173,110 @@ class MainActivityTest {
         composeRule.onNodeWithTag(HomeTestTags.IMPORT).performClick()
         composeRule.waitUntilExactlyOneExists(hasText(message), timeoutMillis = 10_000)
         assertTrue(runBlocking { container.receiptRepository.observeReceiptList().first() }.isEmpty())
+    }
+
+    // --- A safety copy that cannot be made (step 3c) ---
+
+    /**
+     * An app that finds a version-1 database at start (so the upgrade needs a safety copy) whose copy fails as
+     * [backup] makes it fail, and that records the process-ending call instead of ending the test's process.
+     */
+    abstract class BackupFailingApp : ReceiptVaultApp() {
+        var endProcessCalls = 0
+
+        abstract fun backup(context: Context, name: String): DatabaseBackup
+
+        override fun onCreate() {
+            installV1Fixture(this, ReceiptDatabase.FILE_NAME)
+            super.onCreate()
+        }
+
+        override fun createContainer(): AppContainer = AppContainer(
+            this,
+            buildDatabase = { c, name, hooks -> ReceiptDatabase.build(c, name, hooks, backup = backup(c, name)) },
+        )
+
+        override fun endProcess() {
+            endProcessCalls++
+        }
+    }
+
+    /** 14.2 MB short of the space the copy needs. */
+    class NoSpaceApp : BackupFailingApp() {
+        override fun backup(context: Context, name: String) = DatabaseBackup(
+            context.getDatabasePath(name),
+            File(context.filesDir, DatabaseBackup.BACKUPS_DIR),
+            ReceiptDatabase.VERSION,
+            usableSpace = { context.getDatabasePath(name).length() + DatabaseBackup.HEADROOM_BYTES - 14_200_000 },
+        )
+    }
+
+    /** The copy throws an I/O error. */
+    class CopyFailsApp : BackupFailingApp() {
+        override fun backup(context: Context, name: String) = DatabaseBackup(
+            context.getDatabasePath(name),
+            File(context.filesDir, DatabaseBackup.BACKUPS_DIR),
+            ReceiptDatabase.VERSION,
+            copyFile = { _, _ -> throw IOException("forced copy failure") },
+        )
+    }
+
+    private fun awaitBackupFailedScreen() {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(DatabaseBackupFailedTestTags.SCREEN), timeoutMillis = 10_000)
+        assertEquals(DatabaseStatus.BACKUP_FAILED, container.databaseStatus.value)
+        composeRule.onNodeWithText(string(R.string.database_backup_failed_title)).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(DatabaseErrorTestTags.SCREEN).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
+    }
+
+    @Test
+    @Config(application = NoSpaceApp::class)
+    fun aCopyWithoutEnoughSpace_showsTheBackupFailedScreenWithTheAmount_andSavesNoScanResult() {
+        awaitBackupFailedScreen()
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextEquals(
+            "There is not enough free storage for the copy. Free up at least 15 MB, then close Receipt Vault " +
+                "and open it again.",
+        )
+
+        // A scan result delivered now (to the activity's view model, as the scanner's launcher does) is not saved.
+        val page = scannerOutputFile(composeRule.activity, "late_scan.jpg", jpegBytes())
+        val homeViewModel = ViewModelProvider(composeRule.activity, HomeViewModel.factory(container))[HomeViewModel::class.java]
+        composeRule.runOnUiThread { homeViewModel.onScanFinished(listOf(page)) }
+        composeRule.waitForIdle()
+        assertTrue("The scanner's output is kept", File(page.path!!).isFile)
+        assertTrue(container.receiptFiles.receiptsRoot.list().orEmpty().isEmpty())
+        assertEquals(1, readOnlyUserVersion(composeRule.activity.getDatabasePath(ReceiptDatabase.FILE_NAME)))
+    }
+
+    @Test
+    @Config(application = NoSpaceApp::class)
+    fun onTheBackupFailedScreen_backAlsoFinishesTheTaskAndEndsTheProcess() {
+        awaitBackupFailedScreen()
+        val app = composeRule.activity.application as NoSpaceApp
+
+        Espresso.pressBackUnconditionally()
+        composeRule.waitForIdle()
+
+        assertTrue("The task is finished", composeRule.activity.isFinishing)
+        assertEquals(1, app.endProcessCalls)
+    }
+
+    @Test
+    @Config(application = CopyFailsApp::class)
+    fun aCopyThatFails_showsTheCode_andCloseFinishesTheTaskAndEndsTheProcess() {
+        awaitBackupFailedScreen()
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextEquals(
+            "Close Receipt Vault and open it again. If this keeps happening, keep the app installed and report " +
+                "the problem with this code: copy-io",
+        )
+        val app = composeRule.activity.application as CopyFailsApp
+        assertEquals(0, app.endProcessCalls)
+
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.CLOSE).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("The task is finished", composeRule.activity.isFinishing)
+        assertEquals(1, app.endProcessCalls)
+        assertEquals(1, readOnlyUserVersion(composeRule.activity.getDatabasePath(ReceiptDatabase.FILE_NAME)))
     }
 }

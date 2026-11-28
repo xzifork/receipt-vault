@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.DatabaseBackup
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.ui.error.DatabaseErrorTestTags
@@ -67,11 +68,15 @@ class DatabaseOpenFailureTest {
     private val databaseFile: File
         get() = composeRule.activity.getDatabasePath(ReceiptDatabase.FILE_NAME)
 
+    private val backupsRoot: File
+        get() = File(composeRule.activity.filesDir, DatabaseBackup.BACKUPS_DIR)
+
     @Test
     fun newerSchemaVersion_showsErrorScreen_andLeavesFileUntouched() {
         assertDatabaseErrorScreenShown()
         assertArrayEquals("The database file must not change", originalBytes, databaseFile.readBytes())
         assertFalse("No write-ahead log may be left behind", walHasContent(databaseFile))
+        assertFalse("A newer file needs no safety copy", backupsRoot.exists())
     }
 
     @Test
@@ -83,6 +88,11 @@ class DatabaseOpenFailureTest {
         assertTrue("The database file must still exist", databaseFile.isFile)
         assertArrayEquals("The database file must not change", originalBytes, databaseFile.readBytes())
         assertFalse("No write-ahead log may be left behind", walHasContent(databaseFile))
+        // Its version cannot be read, so a byte copy was made before Room tried to open it.
+        assertArrayEquals(
+            originalBytes,
+            File(backupsRoot, "0001-unknown-to-v2/${ReceiptDatabase.FILE_NAME}").readBytes(),
+        )
     }
 
     @Test
@@ -112,14 +122,15 @@ class DatabaseOpenFailureTest {
     }
 
     companion object {
-        private const val NEWER_VERSION = 2
+        /** One above the current version (2). */
+        private const val NEWER_VERSION = 3
 
         /** The database file's bytes as the app found them at start. */
         private lateinit var originalBytes: ByteArray
 
         fun writeNewerDatabase(context: Context) {
-            val file = writeVersion1Database(context)
-            // ... that a newer build has since upgraded to version 2.
+            val file = writeCurrentDatabase(context)
+            // ... that a newer build has since upgraded to version 3.
             SQLiteDatabase.openDatabase(
                 file.path,
                 null,
@@ -130,13 +141,13 @@ class DatabaseOpenFailureTest {
         }
 
         fun writeCorruptHeaderDatabase(context: Context) {
-            val file = writeVersion1Database(context)
+            val file = writeCurrentDatabase(context)
             overwrite(file, offset = 0, length = SQLITE_HEADER_SIZE)
             originalBytes = file.readBytes()
         }
 
         fun writeCorruptTableDatabase(context: Context) {
-            val file = writeVersion1Database(context)
+            val file = writeCurrentDatabase(context)
             val (rootPage, pageSize) = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
                 .use { db ->
                     val rootPage = db.rawQuery(
@@ -152,8 +163,8 @@ class DatabaseOpenFailureTest {
             originalBytes = file.readBytes()
         }
 
-        /** A real version-1 database with one receipt, as Room creates it (write-ahead logging on), closed. */
-        private fun writeVersion1Database(context: Context): File {
+        /** A real database at the current version with one receipt, as Room creates it (WAL on), closed. */
+        private fun writeCurrentDatabase(context: Context): File {
             ReceiptDatabase.build(context).apply {
                 openHelper.writableDatabase.execSQL(
                     "INSERT INTO receipts (uuid, captured_at, captured_utc_offset_min, added_at, source) " +

@@ -17,8 +17,11 @@ import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.ReceiptWithPages
+import com.receiptvault.app.data.TrashRetention
+import com.receiptvault.app.data.TrashedRef
 import java.io.File
 import java.io.IOException
+import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,25 +91,64 @@ data class ReceiptDetail(
     val storedPageCount: Int,
 )
 
+/** How the receipt screen was opened: from the list, or from the trash (docs/plans/step-3c-trash.md, section 6.3). */
+enum class DetailMode {
+    /** Opened from the list ([com.receiptvault.app.ui.ReceiptDetailKey]): the receipt is expected outside the trash. */
+    ACTIVE,
+
+    /** Opened from the trash ([com.receiptvault.app.ui.TrashedReceiptKey]): the receipt is expected in the trash. */
+    TRASHED,
+}
+
+/** A receipt in the trash: when it was moved there, and how many days are left before it is deleted permanently. */
+@Immutable
+data class TrashedReceiptInfo(
+    /** `deleted_at`: also the value a permanent delete from this screen must still find. */
+    val movedAtMillis: Long,
+    /** From [TrashRetention.daysLeft]; 0 means "deleted permanently soon". */
+    val daysLeft: Int,
+)
+
+/** Why the receipt screen closes on its own. */
+enum class CloseReason {
+    /** The row does not exist (deleted permanently, or a stale id after process death). */
+    GONE,
+
+    /** Opened from the list, but the receipt is in the trash: the list shows "Moved to trash". */
+    MOVED_TO_TRASH,
+
+    /** Opened from the trash, but the receipt is out of it: the trash shows "Receipt restored". */
+    RESTORED,
+}
+
 /** What the receipt screen shows. */
 sealed interface DetailContent {
     /** Before Room's first answer: an empty background. Also kept after a failed query (the error screen shows). */
     data object Loading : DetailContent
 
-    data class Loaded(val receipt: ReceiptDetail) : DetailContent
+    /** The receipt; [trash] is set exactly when the screen was opened from the trash. */
+    data class Loaded(val receipt: ReceiptDetail, val trash: TrashedReceiptInfo? = null) : DetailContent
 
-    /** Room answered that the row does not exist (deleted, or a stale id after process death): the screen closes. */
-    data object NotFound : DetailContent
+    /** Room reported a state this screen does not show: the screen closes (and says why, [reason]). */
+    data class Closed(val reason: CloseReason) : DetailContent
 }
+
+/** A move to the trash, restore or permanent delete that failed; the screen shows a message once. */
+enum class WriteFailure { MOVE_TO_TRASH, RESTORE, DELETE_PERMANENTLY }
 
 /**
  * The receipt screen's logic, scoped to its navigation entry (cleared when the screen leaves the back stack).
  *
- * - The screen closes only when Room reports that the row does not exist ([DetailContent.NotFound]), never on the
- *   initial [DetailContent.Loading] or on a query failure. A failing query calls [onLoadFailed], which sets the
- *   database status to FAILED, so the database-error screen replaces everything.
- * - Note and delete writes run in [writeScope] (application scope), so leaving the screen never cancels them;
- *   their outcome updates this view model's state directly (no one-shot event a rotation could lose).
+ * - [mode] decides what Room's answer means (docs/plans/step-3c-trash.md, section 6.3): opened from the list, a
+ *   receipt in the trash closes the screen ([CloseReason.MOVED_TO_TRASH]); opened from the trash, a receipt out of
+ *   it closes the screen ([CloseReason.RESTORED]); no row closes it in both ([CloseReason.GONE]). Room's answer, not a
+ *   write's result, closes the screen and drives the "Moved to trash" and "Receipt restored" messages, so they also
+ *   hold after the screen was recreated. The screen never closes on the initial [DetailContent.Loading] or on a query
+ *   failure: a failing query calls [onLoadFailed], which sets the database status to FAILED, so the database-error
+ *   screen replaces everything.
+ * - Note writes, moves to the trash, restores and permanent deletes run in [writeScope] (application scope), so
+ *   leaving the screen never cancels them; their outcome updates this view model's state directly (no one-shot event
+ *   a rotation could lose).
  * - Whether a dialog is open, and the typed note draft, are kept in [savedStateHandle], so they survive rotation
  *   and process death. Whether a write is running, and whether it failed, live in memory only (a write cannot
  *   survive process death).
@@ -115,15 +157,17 @@ sealed interface DetailContent {
  */
 class ReceiptDetailViewModel(
     private val receiptId: Long,
+    private val mode: DetailMode,
     private val repository: ReceiptRepository,
     private val receiptFiles: ReceiptFiles,
+    private val clock: Clock,
     private val savedStateHandle: SavedStateHandle,
     private val writeScope: CoroutineScope,
     private val onLoadFailed: () -> Unit,
 ) : ViewModel() {
 
     val content: StateFlow<DetailContent> = repository.observeReceipt(receiptId)
-        .map { row -> if (row == null) DetailContent.NotFound else DetailContent.Loaded(row.toDetail()) }
+        .map { row -> contentFor(row) }
         .flowOn(Dispatchers.IO)
         .catch { e ->
             Log.e(LOAD_TAG, "Receipt query failed after the database opened; showing the database-error screen", e)
@@ -135,7 +179,12 @@ class ReceiptDetailViewModel(
     // Snapshot state (not a StateFlow), so the note text field reads and writes its text synchronously.
     private var noteDialogOpenState by mutableStateOf(savedStateHandle.get<Boolean>(KEY_NOTE_DIALOG_OPEN) ?: false)
     private var noteDraftState by mutableStateOf(savedStateHandle.get<String>(KEY_NOTE_DRAFT) ?: "")
-    private var deleteDialogOpenState by mutableStateOf(savedStateHandle.get<Boolean>(KEY_DELETE_DIALOG_OPEN) ?: false)
+    private var moveToTrashDialogOpenState by mutableStateOf(
+        savedStateHandle.get<Boolean>(KEY_MOVE_TO_TRASH_DIALOG_OPEN) ?: false,
+    )
+    private var deletePermanentlyDialogOpenState by mutableStateOf(
+        savedStateHandle.get<Boolean>(KEY_DELETE_PERMANENTLY_DIALOG_OPEN) ?: false,
+    )
 
     /** Whether the note dialog is open. Saved state. */
     var isNoteDialogOpen: Boolean
@@ -153,12 +202,20 @@ class ReceiptDetailViewModel(
             savedStateHandle[KEY_NOTE_DRAFT] = value
         }
 
-    /** Whether the delete question is open. Saved state. */
-    var isDeleteDialogOpen: Boolean
-        get() = deleteDialogOpenState
+    /** Whether the move-to-trash question is open (opened from the list). Saved state. */
+    var isMoveToTrashDialogOpen: Boolean
+        get() = moveToTrashDialogOpenState
         private set(value) {
-            deleteDialogOpenState = value
-            savedStateHandle[KEY_DELETE_DIALOG_OPEN] = value
+            moveToTrashDialogOpenState = value
+            savedStateHandle[KEY_MOVE_TO_TRASH_DIALOG_OPEN] = value
+        }
+
+    /** Whether the delete-permanently question is open (opened from the trash). Saved state. */
+    var isDeletePermanentlyDialogOpen: Boolean
+        get() = deletePermanentlyDialogOpenState
+        private set(value) {
+            deletePermanentlyDialogOpenState = value
+            savedStateHandle[KEY_DELETE_PERMANENTLY_DIALOG_OPEN] = value
         }
 
     /** A note write is running: the dialog's buttons and Back are disabled. */
@@ -169,16 +226,24 @@ class ReceiptDetailViewModel(
     var noteSaveFailed: Boolean by mutableStateOf(false)
         private set
 
-    /** A delete is running (or finished and the screen is about to close): the delete button is disabled. */
-    var isDeleting: Boolean by mutableStateOf(false)
+    /**
+     * A move to the trash, restore or permanent delete is running (or finished and the screen is about to close):
+     * its buttons are disabled.
+     */
+    var isWriting: Boolean by mutableStateOf(false)
         private set
 
-    /** The last delete failed: the screen shows a message once, then calls [onDeleteFailedShown]. */
-    var deleteFailed: Boolean by mutableStateOf(false)
+    /**
+     * The last move, restore or permanent delete failed: the screen shows a message once, then calls
+     * [onWriteFailureShown].
+     */
+    var writeFailure: WriteFailure? by mutableStateOf(null)
         private set
 
     /** "Add note" / "Edit note": opens the dialog with the current note. */
     fun onEditNoteClick() {
+        // A note cannot change in the trash.
+        if (mode != DetailMode.ACTIVE) return
         val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
         if (isNoteDialogOpen) return
         noteDraft = receipt.note.orEmpty()
@@ -203,7 +268,7 @@ class ReceiptDetailViewModel(
     /**
      * Save: stores the draft (trimmed; blank removes the note). The dialog stays open until the write finished:
      * on success it closes; on failure it stays open with the draft and shows an error. If the receipt no longer
-     * exists (0 rows), the dialog closes and the screen closes through [DetailContent.NotFound].
+     * exists or is in the trash (0 rows), the dialog closes and the screen closes through what Room reports.
      */
     fun onNoteSave() {
         if (!isNoteDialogOpen || isNoteSaving) return
@@ -222,36 +287,93 @@ class ReceiptDetailViewModel(
         }
     }
 
-    /** The trash-can button: asks first. */
-    fun onDeleteClick() {
-        if (isDeleting) return
-        isDeleteDialogOpen = true
+    /** The trash-can button (opened from the list): asks first. */
+    fun onMoveToTrashClick() {
+        if (mode != DetailMode.ACTIVE || isWriting) return
+        isMoveToTrashDialogOpen = true
     }
 
-    fun onDeleteDismiss() {
-        isDeleteDialogOpen = false
+    fun onMoveToTrashDismiss() {
+        isMoveToTrashDialogOpen = false
     }
 
     /**
-     * "Delete" in the question: deletes the receipt in the application scope. On success the receipt flow reports
-     * [DetailContent.NotFound] and the screen closes; on failure a message is shown and the receipt stays.
+     * "Move to trash" in the question: moves the receipt in the application scope. On success Room reports it in the
+     * trash and the screen closes through [CloseReason.MOVED_TO_TRASH]; "already in the trash, or gone" closes it the
+     * same way through what Room reports. On failure a message is shown and the receipt stays.
      */
-    fun onDeleteConfirm() {
-        isDeleteDialogOpen = false
-        if (isDeleting) return
-        isDeleting = true
-        deleteFailed = false
-        viewModelScope.launch {
-            val deleted = runInWriteScope("Could not delete the receipt") { repository.deleteReceipt(receiptId) }
-            if (deleted == null) {
-                isDeleting = false
-                deleteFailed = true
-            }
+    fun onMoveToTrashConfirm() {
+        isMoveToTrashDialogOpen = false
+        if (mode != DetailMode.ACTIVE || isWriting) return
+        startWrite(WriteFailure.MOVE_TO_TRASH, "Could not move the receipt to the trash") {
+            repository.moveToTrash(receiptId)
+            true
         }
     }
 
-    fun onDeleteFailedShown() {
-        deleteFailed = false
+    /**
+     * "Restore" (opened from the trash): takes the receipt out of the trash in the application scope. Room then
+     * reports it outside the trash (or gone) and the screen closes. On failure a message is shown.
+     */
+    fun onRestoreClick() {
+        if (mode != DetailMode.TRASHED || isWriting) return
+        startWrite(WriteFailure.RESTORE, "Could not restore the receipt") {
+            repository.restoreFromTrash(receiptId)
+            true
+        }
+    }
+
+    /** "Delete permanently" (opened from the trash): asks first. */
+    fun onDeletePermanentlyClick() {
+        if (mode != DetailMode.TRASHED || isWriting) return
+        isDeletePermanentlyDialogOpen = true
+    }
+
+    fun onDeletePermanentlyDismiss() {
+        isDeletePermanentlyDialogOpen = false
+    }
+
+    /**
+     * "Delete permanently" in the question: deletes the receipt permanently in the application scope, but only if it
+     * is still in the trash with the `deleted_at` this screen shows. On success Room reports no row and the screen
+     * closes; if it was restored meanwhile, the delete is skipped and the screen closes through
+     * [CloseReason.RESTORED]. On failure a message is shown.
+     */
+    fun onDeletePermanentlyConfirm() {
+        isDeletePermanentlyDialogOpen = false
+        if (mode != DetailMode.TRASHED || isWriting) return
+        val shown = ((content.value as? DetailContent.Loaded)?.trash ?: return).movedAtMillis
+        startWrite(WriteFailure.DELETE_PERMANENTLY, "Could not delete the receipt permanently") {
+            val result = repository.deletePermanently(listOf(TrashedRef(receiptId, shown)))
+            check(result.failed == 0) { "The permanent delete of receipt $receiptId failed" }
+            // Deleted: the screen closes through Room. Skipped (restored, or moved to the trash again with a new
+            // time): Room shows what happened, and the buttons work again.
+            result.deleted == 1
+        }
+    }
+
+    fun onWriteFailureShown() {
+        writeFailure = null
+    }
+
+    /**
+     * Runs [write] in the application scope with the buttons disabled. When it returns true the buttons stay disabled
+     * (the screen is about to close through Room); false enables them again; a failure enables them and shows
+     * [failure] once.
+     */
+    private fun startWrite(failure: WriteFailure, logMessage: String, write: suspend () -> Boolean) {
+        isWriting = true
+        writeFailure = null
+        viewModelScope.launch {
+            when (runInWriteScope(logMessage, write)) {
+                true -> Unit
+                false -> isWriting = false
+                null -> {
+                    isWriting = false
+                    writeFailure = failure
+                }
+            }
+        }
     }
 
     /**
@@ -269,6 +391,25 @@ class ReceiptDetailViewModel(
                 null
             }
         }.await()
+
+    /** The one place that decides what Room's answer means for this screen (the table in section 6.3). */
+    private fun contentFor(row: ReceiptWithPages?): DetailContent {
+        if (row == null) return DetailContent.Closed(CloseReason.GONE)
+        val deletedAt = row.receipt.deletedAt
+        return when (mode) {
+            DetailMode.ACTIVE ->
+                if (deletedAt != null) DetailContent.Closed(CloseReason.MOVED_TO_TRASH) else DetailContent.Loaded(row.toDetail())
+            DetailMode.TRASHED ->
+                if (deletedAt == null) {
+                    DetailContent.Closed(CloseReason.RESTORED)
+                } else {
+                    DetailContent.Loaded(
+                        row.toDetail(),
+                        TrashedReceiptInfo(deletedAt, TrashRetention.daysLeft(deletedAt, clock.millis())),
+                    )
+                }
+        }
+    }
 
     private fun ReceiptWithPages.toDetail(): ReceiptDetail {
         // @Relation does not guarantee an order.
@@ -315,12 +456,15 @@ class ReceiptDetailViewModel(
 
         internal const val KEY_NOTE_DIALOG_OPEN = "note_dialog_open"
         internal const val KEY_NOTE_DRAFT = "note_draft"
-        internal const val KEY_DELETE_DIALOG_OPEN = "delete_dialog_open"
+        internal const val KEY_MOVE_TO_TRASH_DIALOG_OPEN = "move_to_trash_dialog_open"
+        internal const val KEY_DELETE_PERMANENTLY_DIALOG_OPEN = "delete_permanently_dialog_open"
 
-        fun factory(container: AppContainer, receiptId: Long): ViewModelProvider.Factory = factory(
+        fun factory(container: AppContainer, receiptId: Long, mode: DetailMode): ViewModelProvider.Factory = factory(
             receiptId = receiptId,
+            mode = mode,
             repository = container.receiptRepository,
             receiptFiles = container.receiptFiles,
+            clock = container.clock,
             writeScope = container.appScope,
             onLoadFailed = container::markDatabaseFailed,
         )
@@ -328,16 +472,20 @@ class ReceiptDetailViewModel(
         /** The SavedStateHandle comes from the navigation entry (its saveable state), so it survives process death. */
         fun factory(
             receiptId: Long,
+            mode: DetailMode,
             repository: ReceiptRepository,
             receiptFiles: ReceiptFiles,
+            clock: Clock,
             writeScope: CoroutineScope,
             onLoadFailed: () -> Unit,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 ReceiptDetailViewModel(
                     receiptId = receiptId,
+                    mode = mode,
                     repository = repository,
                     receiptFiles = receiptFiles,
+                    clock = clock,
                     savedStateHandle = createSavedStateHandle(),
                     writeScope = writeScope,
                     onLoadFailed = onLoadFailed,

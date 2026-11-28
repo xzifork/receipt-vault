@@ -5,11 +5,17 @@ import com.receiptvault.app.data.ReceiptEntity
 import com.receiptvault.app.data.ReceiptListItem
 import com.receiptvault.app.data.ReceiptPageEntity
 import com.receiptvault.app.data.ReceiptWithPages
+import com.receiptvault.app.data.TrashListItem
+import com.receiptvault.app.data.TrashedRef
 import kotlinx.coroutines.flow.Flow
 
 /** A DAO that forwards every call to [real]; tests override single calls to make them fail or misbehave. */
 open class DelegatingReceiptDao(protected val real: ReceiptDao) : ReceiptDao() {
     override fun observeReceiptList(): Flow<List<ReceiptListItem>> = real.observeReceiptList()
+
+    override fun observeTrash(): Flow<List<TrashListItem>> = real.observeTrash()
+
+    override suspend fun findTrashedUpTo(cutoff: Long): List<TrashedRef> = real.findTrashedUpTo(cutoff)
 
     override suspend fun insertReceiptWithPages(receipt: ReceiptEntity, pageFileNames: List<String>): Long =
         real.insertReceiptWithPages(receipt, pageFileNames)
@@ -20,9 +26,14 @@ open class DelegatingReceiptDao(protected val real: ReceiptDao) : ReceiptDao() {
 
     override suspend fun findById(id: Long): ReceiptEntity? = real.findById(id)
 
-    override suspend fun updateNote(id: Long, note: String?): Int = real.updateNote(id, note)
+    override suspend fun updateNote(id: Long, note: String?, updatedAt: Long): Int =
+        real.updateNote(id, note, updatedAt)
 
-    override suspend fun deleteById(id: Long): Int = real.deleteById(id)
+    override suspend fun moveToTrash(id: Long, now: Long): Int = real.moveToTrash(id, now)
+
+    override suspend fun restoreFromTrash(id: Long): Int = real.restoreFromTrash(id)
+
+    override suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int = real.deleteIfTrashedAt(id, deletedAt)
 
     // Only reached through insertReceiptWithPages, which is forwarded as a whole.
     final override suspend fun insertReceipt(receipt: ReceiptEntity): Long = error("unused")

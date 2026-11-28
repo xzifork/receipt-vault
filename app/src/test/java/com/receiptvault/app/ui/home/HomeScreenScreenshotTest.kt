@@ -2,8 +2,10 @@ package com.receiptvault.app.ui.home
 
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -16,6 +18,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.receiptvault.app.R
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
@@ -89,6 +92,8 @@ class HomeScreenScreenshotTest {
         isSaving: Boolean = false,
         showScanHint: Boolean = false,
         importChoiceCount: Int? = null,
+        menuOpen: Boolean = false,
+        snackbarHostState: SnackbarHostState = SnackbarHostState(),
     ) = setScreen {
         HomeScreen(
             receipts = receipts,
@@ -99,6 +104,8 @@ class HomeScreenScreenshotTest {
             onScanHintConfirm = {},
             onScanHintDismiss = {},
             importChoiceCount = importChoiceCount,
+            snackbarHostState = snackbarHostState,
+            initialMenuOpen = menuOpen,
         )
     }
 
@@ -201,6 +208,50 @@ class HomeScreenScreenshotTest {
         home(sampleReceipts, importChoiceCount = 3)
         captureScreen("home_import_choice_dark")
     }
+
+    /** The ⋮ menu with "Trash" (step 3c). */
+    @Test
+    fun home_menu_open_light() {
+        home(sampleReceipts, menuOpen = true)
+        captureScreen("home_menu_open_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_menu_open_dark() {
+        home(sampleReceipts, menuOpen = true)
+        captureScreen("home_menu_open_dark")
+    }
+
+    /** "Moved to trash", without an action button (no Undo), shown as the list shows it after a move. */
+    private fun movedToTrashMessage(name: String) {
+        val snackbarHostState = SnackbarHostState()
+        val text = composeRule.activity.getString(R.string.moved_to_trash)
+        // The clock is paused, so the message is captured after its fade-in and before its 4 seconds are over.
+        composeRule.mainClock.autoAdvance = false
+        setScreen {
+            HomeScreen(
+                receipts = sampleReceipts.drop(1),
+                isSaving = false,
+                showScanHint = false,
+                onScanClick = {},
+                onImportClick = {},
+                onScanHintConfirm = {},
+                onScanHintDismiss = {},
+                snackbarHostState = snackbarHostState,
+            )
+            LaunchedEffect(Unit) { snackbarHostState.showSnackbar(text) }
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        capture(name)
+    }
+
+    @Test
+    fun home_moved_to_trash_message_light() = movedToTrashMessage("home_moved_to_trash_message_light")
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_moved_to_trash_message_dark() = movedToTrashMessage("home_moved_to_trash_message_dark")
 
     @Test
     fun database_error_light() {

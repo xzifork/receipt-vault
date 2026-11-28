@@ -12,7 +12,8 @@ import com.receiptvault.app.ui.error.DatabaseErrorScreen
 /**
  * Connects [HomeViewModel], the document scanner and the photo picker to the stateless [HomeScreen]. The
  * [scanLauncher] and [importLauncher] are created by the caller with [rememberScanLauncher] and
- * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt.
+ * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt; [onTrashClick] opens the
+ * trash.
  *
  * [viewModel] is the activity-scoped instance, passed in explicitly: an instance created here with viewModel()
  * would be scoped to the navigation entry and would never see a scan or picker result delivered to the activity's
@@ -24,6 +25,7 @@ fun HomeRoute(
     scanLauncher: ScanLauncher,
     importLauncher: ImportLauncher,
     onReceiptClick: (receiptId: Long) -> Unit,
+    onTrashClick: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -57,6 +59,7 @@ fun HomeRoute(
         onImportChoiceDismiss = viewModel::onImportChoiceDismissed,
         scrollToReceiptUuid = state.scrollToReceiptUuid,
         onScrolledToReceipt = viewModel::onScrolledToReceipt,
+        onTrashClick = onTrashClick,
         snackbarHostState = snackbarHostState,
     )
 }

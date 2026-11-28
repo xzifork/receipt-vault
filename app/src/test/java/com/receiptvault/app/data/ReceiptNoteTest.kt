@@ -136,8 +136,9 @@ class ReceiptNoteTest {
 
     @Test
     fun deletedReceipt_updatesZeroRows() = runTest {
-        val (id, _) = saveReceipt()
-        repository.deleteReceipt(id)
+        val (id, uuid) = saveReceipt()
+        repository.moveToTrash(id)
+        repository.deletePermanently(listOf(TrashedRef(id, database.findReceiptByUuid(uuid)!!.deletedAt!!)))
 
         assertEquals(0, repository.updateNote(id, "too late"))
         assertTrue(repository.observeReceiptList().first().isEmpty())

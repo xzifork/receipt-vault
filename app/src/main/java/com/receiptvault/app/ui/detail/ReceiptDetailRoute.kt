@@ -16,18 +16,32 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.receiptvault.app.R
 
 /**
- * Connects [ReceiptDetailViewModel] to the stateless [ReceiptDetailScreen].
+ * Connects [ReceiptDetailViewModel] to the stateless [ReceiptDetailScreen], in either mode.
  *
- * [onClose] leaves the screen (back arrow, or the receipt no longer exists). The screen closes on its own only
- * when Room reports that the row does not exist ([DetailContent.NotFound]), never while loading or after a query
- * failure.
+ * [onClose] leaves the screen (back arrow, or Room reports a state this screen does not show). The screen closes on
+ * its own only on what Room successfully reports ([DetailContent.Closed]), never while loading or after a query
+ * failure. Before closing it calls [onMovedToTrash] (opened from the list, the receipt is now in the trash) or
+ * [onRestored] (opened from the trash, the receipt is now out of it) once, so the screen below shows the message.
  */
 @Composable
-fun ReceiptDetailRoute(viewModel: ReceiptDetailViewModel, onClose: () -> Unit) {
+fun ReceiptDetailRoute(
+    viewModel: ReceiptDetailViewModel,
+    onClose: () -> Unit,
+    onMovedToTrash: () -> Unit = {},
+    onRestored: () -> Unit = {},
+) {
     val content by viewModel.content.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnMovedToTrash by rememberUpdatedState(onMovedToTrash)
+    val currentOnRestored by rememberUpdatedState(onRestored)
     LaunchedEffect(content) {
-        if (content is DetailContent.NotFound) currentOnClose()
+        val closed = content as? DetailContent.Closed ?: return@LaunchedEffect
+        when (closed.reason) {
+            CloseReason.MOVED_TO_TRASH -> currentOnMovedToTrash()
+            CloseReason.RESTORED -> currentOnRestored()
+            CloseReason.GONE -> Unit
+        }
+        currentOnClose()
     }
 
     val loaded = content as? DetailContent.Loaded
@@ -42,18 +56,27 @@ fun ReceiptDetailRoute(viewModel: ReceiptDetailViewModel, onClose: () -> Unit) {
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    if (viewModel.deleteFailed) {
-        val message = stringResource(R.string.detail_delete_failed)
-        LaunchedEffect(Unit) {
+    val failure = viewModel.writeFailure
+    if (failure != null) {
+        val message = stringResource(
+            when (failure) {
+                WriteFailure.MOVE_TO_TRASH -> R.string.detail_move_to_trash_failed
+                WriteFailure.RESTORE -> R.string.restore_failed
+                WriteFailure.DELETE_PERMANENTLY -> R.string.delete_permanently_failed
+            },
+        )
+        LaunchedEffect(failure) {
             snackbarHostState.showSnackbar(message)
-            viewModel.onDeleteFailedShown()
+            viewModel.onWriteFailureShown()
         }
     }
 
     ReceiptDetailScreen(
         receipt = loaded.receipt,
-        isDeleting = viewModel.isDeleting,
-        showDeleteDialog = viewModel.isDeleteDialogOpen,
+        trash = loaded.trash,
+        isWriting = viewModel.isWriting,
+        showMoveToTrashDialog = viewModel.isMoveToTrashDialogOpen,
+        showDeletePermanentlyDialog = viewModel.isDeletePermanentlyDialogOpen,
         // Shown only once the receipt has loaded, so after process death the dialog reopens with its draft then.
         noteDialog = if (viewModel.isNoteDialogOpen) {
             NoteDialogState(
@@ -65,9 +88,13 @@ fun ReceiptDetailRoute(viewModel: ReceiptDetailViewModel, onClose: () -> Unit) {
             null
         },
         onBack = onClose,
-        onDeleteClick = viewModel::onDeleteClick,
-        onDeleteConfirm = viewModel::onDeleteConfirm,
-        onDeleteDismiss = viewModel::onDeleteDismiss,
+        onMoveToTrashClick = viewModel::onMoveToTrashClick,
+        onMoveToTrashConfirm = viewModel::onMoveToTrashConfirm,
+        onMoveToTrashDismiss = viewModel::onMoveToTrashDismiss,
+        onRestoreClick = viewModel::onRestoreClick,
+        onDeletePermanentlyClick = viewModel::onDeletePermanentlyClick,
+        onDeletePermanentlyConfirm = viewModel::onDeletePermanentlyConfirm,
+        onDeletePermanentlyDismiss = viewModel::onDeletePermanentlyDismiss,
         onEditNoteClick = viewModel::onEditNoteClick,
         onNoteTextChange = viewModel::onNoteDraftChange,
         onNoteSave = viewModel::onNoteSave,

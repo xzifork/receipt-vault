@@ -20,11 +20,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +40,11 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,10 +63,13 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.receiptvault.app.R
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import java.io.File
 
 object HomeTestTags {
     const val SCAN_FAB = "home_scan_fab"
     const val IMPORT = "home_import"
+    const val MORE = "home_more"
+    const val MENU_TRASH = "home_menu_trash"
     const val IMPORT_CHOICE = "home_import_choice"
     const val IMPORT_COMBINE = "home_import_combine"
     const val IMPORT_SEPARATELY = "home_import_separately"
@@ -78,14 +87,16 @@ object HomeTestTags {
 private val ListBottomPaddingForFab = 88.dp
 
 /**
- * Home screen: the receipt list, newest capture first. Tapping a row opens the receipt. "Import" in the top bar
- * opens the photo picker; "Scan" opens the document scanner.
- * Stateless composable; all events are passed to the caller through callbacks.
+ * Home screen: the receipt list (receipts in the trash are not in it), newest capture first. Tapping a row opens the
+ * receipt. "Import" in the top bar opens the photo picker; "Scan" opens the document scanner; the ⋮ menu holds
+ * "Trash" ([onTrashClick]; step 4 adds export and restore there).
+ * Stateless composable, apart from whether the ⋮ menu is open; all events are passed to the caller through callbacks.
  *
  * @param receipts the rows to show, or null while they are loading (nothing is shown then).
  * @param importChoiceCount when not null, the "Combine / Import as N" question is shown for that many photos.
  * @param scrollToReceiptUuid a newly saved receipt: once its row is in [receipts], the list scrolls to it and then
  *   calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
+ * @param initialMenuOpen whether the ⋮ menu starts open (it is saveable state); used by screenshots.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,8 +116,11 @@ fun HomeScreen(
     onImportChoiceDismiss: () -> Unit = {},
     scrollToReceiptUuid: String? = null,
     onScrolledToReceipt: (uuid: String) -> Unit = {},
+    onTrashClick: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    initialMenuOpen: Boolean = false,
 ) {
+    var menuOpen by rememberSaveable { mutableStateOf(initialMenuOpen) }
     val listState = rememberLazyListState()
     val currentOnScrolledToReceipt by rememberUpdatedState(onScrolledToReceipt)
     LaunchedEffect(scrollToReceiptUuid, receipts) {
@@ -135,6 +149,27 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                         Text(stringResource(R.string.home_import))
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag(HomeTestTags.MORE)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_more_vert),
+                                contentDescription = stringResource(R.string.home_more_options),
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.home_menu_trash)) },
+                                leadingIcon = {
+                                    Icon(painter = painterResource(R.drawable.ic_delete), contentDescription = null)
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onTrashClick()
+                                },
+                                modifier = Modifier.testTag(HomeTestTags.MENU_TRASH),
+                            )
+                        }
                     }
                 },
             )
@@ -231,7 +266,7 @@ private fun ReceiptListRow(receipt: ReceiptRow, onClick: () -> Unit) {
         modifier = Modifier
             .clickable(onClick = onClick)
             .testTag(HomeTestTags.RECEIPT_ROW),
-        leadingContent = { ReceiptThumbnail(receipt) },
+        leadingContent = { ReceiptThumbnail(receipt.thumbnail) },
         supportingContent = {
             Column {
                 Text(pluralStringResource(R.plurals.receipt_page_count, receipt.pageCount, receipt.pageCount))
@@ -256,12 +291,12 @@ private fun ReceiptListRow(receipt: ReceiptRow, onClick: () -> Unit) {
 internal fun String.asOneLine(): String =
     lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
+/** A receipt's first page, decoded from [file] into memory at thumbnail size; no thumbnail files are written. */
 @Composable
-private fun ReceiptThumbnail(receipt: ReceiptRow) {
+internal fun ReceiptThumbnail(file: File?) {
     val shape = RoundedCornerShape(6.dp)
     AsyncImage(
-        // Decoded from the image file into memory at thumbnail size; no thumbnail files are written.
-        model = receipt.thumbnail,
+        model = file,
         // Decorative: the row's text describes the receipt.
         contentDescription = null,
         contentScale = ContentScale.Crop,

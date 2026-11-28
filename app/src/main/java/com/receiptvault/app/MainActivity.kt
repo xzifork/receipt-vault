@@ -12,6 +12,7 @@ import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
 import com.receiptvault.app.ui.home.HomeViewModel
 import com.receiptvault.app.ui.home.rememberImportLauncher
 import com.receiptvault.app.ui.home.rememberScanLauncher
+import com.receiptvault.app.ui.trash.TrashViewModel
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,9 +41,23 @@ class MainActivity : ComponentActivity() {
                     homeViewModel = homeViewModel,
                     scanLauncher = scanLauncher,
                     importLauncher = importLauncher,
-                    detailViewModelFactory = { receiptId -> ReceiptDetailViewModel.factory(container, receiptId) },
+                    detailViewModelFactory = { receiptId, mode ->
+                        ReceiptDetailViewModel.factory(container, receiptId, mode)
+                    },
+                    trashViewModelFactory = { TrashViewModel.factory(container) },
+                    backupFailure = container.backupFailure,
+                    onCloseApp = ::closeApp,
                 )
             }
         }
+    }
+
+    /**
+     * "Close Receipt Vault" on the backup-failed screen: finishes the task, then ends the process, because a failed
+     * safety copy is final for the process and only a new process tries again (Home or Back would leave it running).
+     */
+    private fun closeApp() {
+        finishAndRemoveTask()
+        (application as ReceiptVaultApp).endProcess()
     }
 }

@@ -17,8 +17,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -31,6 +33,7 @@ import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.ReceiptWithPages
+import com.receiptvault.app.data.TrashedRef
 import com.receiptvault.app.testutil.DelegatingReceiptDao
 import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.jpegBytes
@@ -38,6 +41,10 @@ import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.ui.AppContent
 import com.receiptvault.app.ui.HomeKey
 import com.receiptvault.app.ui.ReceiptDetailKey
+import com.receiptvault.app.ui.TrashKey
+import com.receiptvault.app.ui.TrashedReceiptKey
+import com.receiptvault.app.ui.openTrash
+import com.receiptvault.app.ui.openTrashedReceipt
 import com.receiptvault.app.ui.detail.ReceiptDetailTestTags
 import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
 import com.receiptvault.app.ui.error.DatabaseErrorTestTags
@@ -46,12 +53,15 @@ import com.receiptvault.app.ui.home.HomeViewModel
 import com.receiptvault.app.ui.home.ImportLauncher
 import com.receiptvault.app.ui.home.ScanLauncher
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import com.receiptvault.app.ui.trash.TrashTestTags
+import com.receiptvault.app.ui.trash.TrashViewModel
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -152,19 +162,49 @@ class NavigationRestorationTest {
                     homeViewModel = homeViewModel,
                     scanLauncher = ScanLauncher {},
                     importLauncher = ImportLauncher {},
-                    detailViewModelFactory = { id ->
+                    detailViewModelFactory = { id, mode ->
                         ReceiptDetailViewModel.factory(
                             receiptId = id,
+                            mode = mode,
                             repository = repository,
                             receiptFiles = container.receiptFiles,
+                            clock = container.clock,
                             writeScope = container.appScope,
                             onLoadFailed = container::markDatabaseFailed,
                         )
                     },
+                    trashViewModelFactory = { TrashViewModel.factory(container) },
+                    backupFailure = null,
+                    onCloseApp = {},
                     backStack = backStack,
                 )
             }
         }
+    }
+
+    private fun moveToTrash(id: Long) = runBlocking { check(container.receiptRepository.moveToTrash(id)) }
+
+    private fun deletePermanently(id: Long) = runBlocking {
+        val repo = container.receiptRepository
+        repo.moveToTrash(id)
+        val deletedAt = repo.observeTrash().first().single { it.id == id }.deletedAt
+        check(repo.deletePermanently(listOf(TrashedRef(id, deletedAt))).deleted == 1)
+    }
+
+    /** Process death: the ViewModelStore does not survive, so state must come from saved state. */
+    private fun processDeath(tester: StateRestorationTester) {
+        composeRule.runOnUiThread { composeRule.activity.viewModelStore.clear() }
+        tester.emulateSavedInstanceStateRestore()
+    }
+
+    /** Opens the trash and the receipt [id] in it, through the back stack the screens use. */
+    private fun openTheTrashedReceipt(id: Long) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
+        composeRule.runOnUiThread {
+            backStack.openTrash()
+            backStack.openTrashedReceipt(id)
+        }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.TRASH_BANNER), timeoutMillis = 10_000)
     }
 
     private fun openTheReceipt() {
@@ -225,7 +265,7 @@ class NavigationRestorationTest {
         composeRule.runOnUiThread { composeRule.activity.viewModelStore.clear() }
         tester.emulateSavedInstanceStateRestore()
         // The row disappears while the database is still opening (for example, deleted before the process died).
-        runBlocking { container.receiptRepository.deleteReceipt(id) }
+        deletePermanently(id)
 
         assertNoScreen()
         val queriesWhileOpening = detailQueries.get()
@@ -257,5 +297,116 @@ class NavigationRestorationTest {
         assertEquals(DatabaseStatus.FAILED, container.databaseStatus.value)
         assertEquals(listOf(HomeKey, ReceiptDetailKey(id)), backStack.toList())
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
+    }
+
+    // --- The trash (docs/plans/step-3c-trash.md, section 6.3) ---
+
+    /** A receipt in the trash, opened from the trash with its delete-permanently question open, then process death. */
+    private fun restoredTrashedReceiptWithItsQuestion(): Pair<StateRestorationTester, Long> {
+        val id = saveReceipt(pages = 1)
+        moveToTrash(id)
+        val tester = StateRestorationTester(composeRule)
+        setContent(tester)
+        openTheTrashedReceipt(id)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_DIALOG),
+            timeoutMillis = 10_000,
+        )
+        processDeath(tester)
+        return tester to id
+    }
+
+    @Test
+    fun restoredTrashedReceiptWhileOpening_popsNothingAndQueriesNothing_thenShowsItWithItsOpenQuestion() {
+        val (_, id) = restoredTrashedReceiptWithItsQuestion()
+
+        assertNoScreen()
+        val queriesWhileOpening = detailQueries.get()
+        assertEquals(listOf(HomeKey, TrashKey, TrashedReceiptKey(id)), backStack.toList())
+        Thread.sleep(200)
+        composeRule.waitForIdle()
+        assertEquals("No receipt query may run while the database opens", queriesWhileOpening, detailQueries.get())
+
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_DIALOG),
+            timeoutMillis = 10_000,
+        )
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.TRASH_BANNER).assertExists()
+        assertEquals(listOf(HomeKey, TrashKey, TrashedReceiptKey(id)), backStack.toList())
+    }
+
+    @Test
+    fun restoredTrashedReceiptThatWasPurgedMeanwhile_popsToTheTrashOnlyAfterReady() {
+        val (_, id) = restoredTrashedReceiptWithItsQuestion()
+        // Deleted permanently while the database opens (for example by the 30-day rule at start-up).
+        runBlocking {
+            val deletedAt = container.receiptRepository.observeTrash().first().single().deletedAt
+            container.receiptRepository.deletePermanently(listOf(TrashedRef(id, deletedAt)))
+        }
+
+        assertNoScreen()
+        assertEquals(listOf(HomeKey, TrashKey, TrashedReceiptKey(id)), backStack.toList())
+
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.EMPTY_STATE), timeoutMillis = 10_000)
+        assertEquals(listOf(HomeKey, TrashKey), backStack.toList())
+        composeRule.onAllNodesWithText(context.getString(R.string.receipt_restored)).assertCountEquals(0)
+    }
+
+    @Test
+    fun restoredTrashedReceiptThatWasRestoredMeanwhile_popsToTheTrash_whichSaysReceiptRestored() {
+        val (_, id) = restoredTrashedReceiptWithItsQuestion()
+        runBlocking { container.receiptRepository.restoreFromTrash(id) }
+
+        assertNoScreen()
+        assertEquals(listOf(HomeKey, TrashKey, TrashedReceiptKey(id)), backStack.toList())
+
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.receipt_restored)), timeoutMillis = 10_000)
+        assertEquals(listOf(HomeKey, TrashKey), backStack.toList())
+        composeRule.onNodeWithTag(TrashTestTags.SCREEN).assertExists()
+    }
+
+    /** The receipt opened from the list, with its move-to-trash question open, then process death. */
+    private fun restoredReceiptWithTheMoveToTrashQuestion(): Long {
+        val id = saveReceipt(pages = 1)
+        val tester = StateRestorationTester(composeRule)
+        setContent(tester)
+        openTheReceipt()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG), timeoutMillis = 10_000)
+        processDeath(tester)
+        return id
+    }
+
+    @Test
+    fun restoredReceiptWithTheMoveToTrashQuestionOpen_showsItAgainAfterReady() {
+        val id = restoredReceiptWithTheMoveToTrashQuestion()
+
+        assertNoScreen()
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG), timeoutMillis = 10_000)
+        assertEquals(listOf(HomeKey, ReceiptDetailKey(id)), backStack.toList())
+    }
+
+    @Test
+    fun restoredReceiptThatIsNowInTheTrash_popsToTheList_whichSaysMovedToTrash() {
+        val id = restoredReceiptWithTheMoveToTrashQuestion()
+        // The move was confirmed just before the process died, and committed.
+        moveToTrash(id)
+
+        assertNoScreen()
+        assertEquals(listOf(HomeKey, ReceiptDetailKey(id)), backStack.toList())
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.moved_to_trash)), timeoutMillis = 10_000)
+        assertEquals(listOf<NavKey>(HomeKey), backStack.toList())
+        composeRule.onNodeWithTag(HomeTestTags.EMPTY).assertExists()
     }
 }

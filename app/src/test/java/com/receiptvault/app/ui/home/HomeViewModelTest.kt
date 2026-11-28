@@ -267,6 +267,18 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun movedToTrash_sendsExactlyOneMovedToTrashMessage() {
+        val vm = viewModel()
+
+        vm.onMovedToTrash()
+
+        val message = runBlocking { withTimeout(10_000) { vm.messages.first() } }
+        assertEquals(HomeMessage.MovedToTrash, message)
+        assertEquals(context.getString(R.string.moved_to_trash), message.text(context.resources))
+        assertNull(runBlocking { withTimeoutOrNull(300) { vm.messages.first() } })
+    }
+
+    @Test
     fun firstScanHint_isShownOnce() {
         assertFalse(preferences.scanHintShown)
         val vm = viewModel()
