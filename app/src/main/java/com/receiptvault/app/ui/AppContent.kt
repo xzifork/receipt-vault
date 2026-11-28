@@ -15,9 +15,11 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.ui.detail.ReceiptDetailRoute
 import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
+import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 import com.receiptvault.app.ui.home.HomeRoute
 import com.receiptvault.app.ui.home.HomeViewModel
@@ -47,8 +49,8 @@ fun MutableList<NavKey>.close(key: NavKey) {
 }
 
 /**
- * The activity's whole content: the database status decides between nothing (opening), the screens, and the
- * database-error screen.
+ * The activity's whole content: the database status decides between nothing (opening), the screens, the
+ * database-error screen, and the backup-failed screen (with [backupFailure]; its button calls [onCloseApp]).
  *
  * - The back stack is created first, outside the status check, so after process death it is restored on the very
  *   first frame whatever the status is. The screens (and so every database query) exist only while READY.
@@ -65,6 +67,8 @@ fun AppContent(
     scanLauncher: ScanLauncher,
     importLauncher: ImportLauncher,
     detailViewModelFactory: (receiptId: Long) -> ViewModelProvider.Factory,
+    backupFailure: DatabaseBackupFailure?,
+    onCloseApp: () -> Unit,
     backStack: NavBackStack<NavKey> = rememberNavBackStack(HomeKey),
 ) {
     when (databaseStatus) {
@@ -99,5 +103,10 @@ fun AppContent(
             },
         )
         DatabaseStatus.FAILED -> DatabaseErrorScreen()
+        DatabaseStatus.BACKUP_FAILED -> DatabaseBackupFailedScreen(
+            // Always set before the status changes; the fallback only keeps the screen total.
+            failure = backupFailure ?: DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_OTHER),
+            onClose = onCloseApp,
+        )
     }
 }

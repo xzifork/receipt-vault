@@ -5,15 +5,9 @@ import android.net.Uri
 import android.util.Log
 import java.io.File
 import java.io.IOException
-import java.nio.channels.FileChannel
-import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.nio.file.Path
-import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
-import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 
 /**
@@ -33,8 +27,8 @@ import java.util.UUID
  * unreadable ("leak rather than lose"). A receipt directory is only ever deleted by a running delete, by the
  * cleanup of a failed save, or when finishing a delete the user confirmed (a marker exists).
  *
- * Every recursive delete goes through one walk that never follows symbolic links ([deleteTree]): a link is
- * deleted as a link, never its target.
+ * Every recursive delete goes through one walk that never follows symbolic links ([FileTrees.deleteTree]): a link
+ * is deleted as a link, never its target.
  */
 open class ReceiptFiles(filesDir: File, cacheDir: File) {
 
@@ -119,7 +113,7 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
      * Staging never holds committed data, so this can never delete a saved receipt. Nothing else is wiped.
      */
     fun wipeStaging() {
-        if (!deleteTree(stagingRoot)) Log.w(TAG, "Could not fully wipe $stagingRoot")
+        if (!FileTrees.deleteTree(stagingRoot)) Log.w(TAG, "Could not fully wipe $stagingRoot")
     }
 
     /**
@@ -130,13 +124,13 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
     fun deleteReceiptDir(uuid: String): Boolean {
         val dir = receiptDir(uuid)
         if (!Files.exists(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) return true
-        val gone = deleteTree(dir)
-        syncDirectory(receiptsRoot)
+        val gone = FileTrees.deleteTree(dir)
+        FileTrees.syncDirectory(receiptsRoot)
         return gone
     }
 
     /** Deletes filesDir/staging/<uuid> (a failed save). Returns true when it is gone afterwards. */
-    fun deleteStagingDir(uuid: String): Boolean = deleteTree(stagingDir(uuid))
+    fun deleteStagingDir(uuid: String): Boolean = FileTrees.deleteTree(stagingDir(uuid))
 
     /**
      * Writes the delete marker of [uuid] (keeps it if it already exists), then syncs filesDir/pending-deletes so it
@@ -148,10 +142,10 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
             if (!pendingDeletesRoot.mkdirs() && !pendingDeletesRoot.isDirectory) {
                 throw IOException("Could not create $pendingDeletesRoot")
             }
-            syncDirectory(filesRoot)
+            FileTrees.syncDirectory(filesRoot)
         }
         if (!marker.createNewFile() && !marker.isFile) throw IOException("Could not write the delete marker of $uuid")
-        syncDirectory(pendingDeletesRoot)
+        FileTrees.syncDirectory(pendingDeletesRoot)
     }
 
     /**
@@ -162,7 +156,7 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
         val marker = deleteMarker(uuid).toPath()
         return try {
             Files.deleteIfExists(marker)
-            syncDirectory(pendingDeletesRoot)
+            FileTrees.syncDirectory(pendingDeletesRoot)
             true
         } catch (e: IOException) {
             Log.w(TAG, "Could not remove the delete marker of $uuid", e)
@@ -189,7 +183,7 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
             throw IOException("Could not create $receiptsRoot")
         }
         Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
-        syncDirectory(receiptsRoot)
+        FileTrees.syncDirectory(receiptsRoot)
     }
 
     /**
@@ -219,61 +213,6 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
         val canonical = candidate.canonicalFile
         require(isStrictlyInside(parentCanonical, canonical)) { "$candidate resolves outside $parent" }
         return candidate
-    }
-
-    /**
-     * The app's one recursive delete. Deletes [root] and everything below it, walking without following symbolic
-     * links: a link anywhere below [root] is deleted as a link, never its target. Kotlin's File.deleteRecursively
-     * is not used, because its walk follows symlinked directories.
-     *
-     * - A [root] that does not exist counts as already gone (true).
-     * - [root] itself must be a real directory, checked without following links. A symlinked root (or a plain
-     *   file) is refused and logged; nothing is deleted (false).
-     * - Entries that cannot be deleted are logged and the walk continues; the result says whether [root] is gone.
-     */
-    private fun deleteTree(root: File): Boolean {
-        val rootPath = root.toPath()
-        if (!Files.exists(rootPath, LinkOption.NOFOLLOW_LINKS)) return true
-        if (!Files.isDirectory(rootPath, LinkOption.NOFOLLOW_LINKS)) {
-            Log.w(TAG, "Refusing to delete $root: not a real directory (a symbolic link or a file)")
-            return false
-        }
-        try {
-            // No FOLLOW_LINKS: a symbolic link is passed to visitFile and deleted as a link.
-            Files.walkFileTree(
-                rootPath,
-                object : SimpleFileVisitor<Path>() {
-                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
-                        deleteEntry(file)
-                        return FileVisitResult.CONTINUE
-                    }
-
-                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
-                        // For example a directory that cannot be listed; try to remove the entry itself anyway.
-                        Log.w(TAG, "Could not visit $file", exc)
-                        deleteEntry(file)
-                        return FileVisitResult.CONTINUE
-                    }
-
-                    override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
-                        if (exc != null) Log.w(TAG, "Could not list all of $dir", exc)
-                        deleteEntry(dir)
-                        return FileVisitResult.CONTINUE
-                    }
-                },
-            )
-        } catch (e: IOException) {
-            Log.w(TAG, "Could not delete $root", e)
-        }
-        return !Files.exists(rootPath, LinkOption.NOFOLLOW_LINKS)
-    }
-
-    private fun deleteEntry(path: Path) {
-        try {
-            Files.deleteIfExists(path)
-        } catch (e: IOException) {
-            Log.w(TAG, "Could not delete $path", e)
-        }
     }
 
     companion object {
@@ -328,16 +267,5 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
         /** Both arguments must already be canonical. */
         private fun isSameOrInside(parent: File, child: File): Boolean =
             child.path == parent.path || isStrictlyInside(parent, child)
-
-        /** Flushes a directory's entries to storage (fsync on the directory). Best-effort; logs on failure. */
-        fun syncDirectory(dir: File) {
-            try {
-                FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
-            } catch (e: IOException) {
-                Log.w(TAG, "Could not sync directory $dir", e)
-            } catch (e: UnsupportedOperationException) {
-                Log.w(TAG, "Could not sync directory $dir", e)
-            }
-        }
     }
 }

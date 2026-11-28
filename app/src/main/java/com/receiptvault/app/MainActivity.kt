@@ -41,8 +41,19 @@ class MainActivity : ComponentActivity() {
                     scanLauncher = scanLauncher,
                     importLauncher = importLauncher,
                     detailViewModelFactory = { receiptId -> ReceiptDetailViewModel.factory(container, receiptId) },
+                    backupFailure = container.backupFailure,
+                    onCloseApp = ::closeApp,
                 )
             }
         }
+    }
+
+    /**
+     * "Close Receipt Vault" on the backup-failed screen: finishes the task, then ends the process, because a failed
+     * safety copy is final for the process and only a new process tries again (Home or Back would leave it running).
+     */
+    private fun closeApp() {
+        finishAndRemoveTask()
+        (application as ReceiptVaultApp).endProcess()
     }
 }

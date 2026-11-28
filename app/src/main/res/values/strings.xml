@@ -87,4 +87,13 @@
     <string name="database_error_message">Receipt Vault could not open its receipts.</string>
     <string name="database_error_do_not_uninstall">Do not uninstall the app: uninstalling deletes all receipts.</string>
     <string name="database_error_next_step">Install the newest build. If that does not help, keep the app installed and report the problem.</string>
+
+    <!-- Backup-failed screen: the safety copy before a database upgrade could not be made -->
+    <string name="database_backup_failed_title">Receipt Vault could not update safely</string>
+    <string name="database_backup_failed_message">Before updating its database, Receipt Vault makes a safety copy of it. The copy could not be made, so nothing was changed. Your receipts are safe.</string>
+    <!-- %1$s: how much storage to free, for example "15 MB". -->
+    <string name="database_backup_failed_no_space">There is not enough free storage for the copy. Free up at least %1$s, then close Receipt Vault and open it again.</string>
+    <!-- %1$s: a short code for a problem report, for example "copy-io" (an identifier; never translated). -->
+    <string name="database_backup_failed_other">Close Receipt Vault and open it again. If this keeps happening, keep the app installed and report the problem with this code: %1$s</string>
+    <string name="database_backup_failed_close">Close Receipt Vault</string>
 </resources>

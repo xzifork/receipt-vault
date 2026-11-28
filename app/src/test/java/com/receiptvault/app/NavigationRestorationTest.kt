@@ -161,6 +161,8 @@ class NavigationRestorationTest {
                             onLoadFailed = container::markDatabaseFailed,
                         )
                     },
+                    backupFailure = null,
+                    onCloseApp = {},
                     backStack = backStack,
                 )
             }

@@ -177,7 +177,7 @@ class ReceiptRepository(
             if (source == ReceiptSource.IMPORT) photoTimes += readPhotoTime(staged, page, now, zone)
             pageFileNames += fileName
         }
-        ReceiptFiles.syncDirectory(stagingDir)
+        FileTrees.syncDirectory(stagingDir)
 
         val capturedAt = if (source == ReceiptSource.IMPORT) {
             PhotoCaptureTime.forReceipt(photoTimes, now, zone)

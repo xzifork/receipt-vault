@@ -14,45 +14,76 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
  * The app's Room database. Every version's schema is exported to app/schemas/ and committed.
  *
  * Hard constraint 8: never use fallbackToDestructiveMigration (or any other wipe on upgrade). Without a
- * migration Room throws instead of wiping, and the app shows the database-error screen.
+ * migration Room throws instead of wiping, and the app shows the database-error screen. Before Room upgrades the
+ * file, its open helper copies the database files to filesDir/db-backups/; if that copy fails, the database is not
+ * opened at all ([DatabaseBackup], docs/plans/step-3c-trash.md, section 3).
  *
  * A corrupt database file is never deleted, recreated or modified either (owner decision): see
  * [KeepDatabaseOpenHelperFactory].
  */
 @Database(
     entities = [ReceiptEntity::class, ReceiptPageEntity::class],
-    version = 1,
+    version = ReceiptDatabase.VERSION,
     exportSchema = true,
 )
 abstract class ReceiptDatabase : RoomDatabase() {
 
     abstract fun receiptDao(): ReceiptDao
 
+    /**
+     * How the database reports to its owner ([com.receiptvault.app.AppContainer]). Each hook runs on whichever thread
+     * made the database access, before that access returns or throws.
+     */
+    class OpenHooks(
+        /** SQLite reported the file as corrupt, while opening or in any later query; the file is left untouched. */
+        val onCorruption: () -> Unit = {},
+        /**
+         * A required safety copy failed: called before the open throws [DatabaseBackupFailedException], and again
+         * (with the same failure) before every later open in this process throws.
+         */
+        val onBackupFailed: (DatabaseBackupFailure) -> Unit = {},
+        /**
+         * This process's pre-open check required a safety copy (one was made, or the newest copy was identical):
+         * the file was not at the current version, so this start may upgrade it. Called before the open continues.
+         */
+        val onCopyRequired: () -> Unit = {},
+    )
+
     companion object {
         /** File name in Room's default databases/ directory. */
         const val FILE_NAME = "receipt_vault.db"
 
+        /** The current schema version; also the version the pre-open check compares with. */
+        const val VERSION = 1
+
         /**
-         * Every migration, in order. Each one ships with a MigrationTestHelper test, and the database files are
-         * copied to filesDir/db-backups/ before the first version bump (hard constraint 8).
+         * Every migration, in order. Each one ships with a MigrationTestHelper test; the database files are copied
+         * to filesDir/db-backups/ before Room runs them (hard constraint 8).
          */
         val MIGRATIONS: Array<Migration> = emptyArray()
 
         /**
-         * Builds the database object; nothing is opened until first use. [onCorruption] is called (on the thread
-         * that ran the failing SQLite call) whenever SQLite reports the file as corrupt, while opening or in any
-         * later query; the file itself is left untouched.
+         * Builds the database object; nothing is opened until first use. The first open in this process (whoever
+         * makes it: the start-up, a save, a query) first runs [backup]'s pre-open check, and the copy when one is
+         * required. [migrations] is replaceable only so tests can run a failing migration.
          */
-        fun build(context: Context, name: String = FILE_NAME, onCorruption: () -> Unit = {}): ReceiptDatabase =
+        fun build(
+            context: Context,
+            name: String = FILE_NAME,
+            hooks: OpenHooks = OpenHooks(),
+            migrations: Array<Migration> = MIGRATIONS,
+            backup: DatabaseBackup = DatabaseBackup.forDatabase(context.applicationContext, name, VERSION),
+        ): ReceiptDatabase =
             Room.databaseBuilder(context.applicationContext, ReceiptDatabase::class.java, name)
-                .addMigrations(*MIGRATIONS)
-                .openHelperFactory(KeepDatabaseOpenHelperFactory(onCorruption))
+                .addMigrations(*migrations)
+                .openHelperFactory(KeepDatabaseOpenHelperFactory(hooks, backup))
                 .build()
     }
 }
 
 /**
- * Room's default open helper factory, except that it never deletes the database file.
+ * Room's default open helper factory, except that it never deletes the database file, and that the first open runs
+ * the pre-upgrade safety copy.
  *
  * By default, when SQLite reports corruption (while opening, or later in any query), the framework's
  * SupportSQLiteOpenHelper.Callback.onCorruption deletes the database file, and Room then silently creates an
@@ -60,22 +91,101 @@ abstract class ReceiptDatabase : RoomDatabase() {
  * the caller. The file is kept exactly as it is, so the failing open or query throws and the app shows the
  * database-error screen. allowDataLossOnRecovery is forced off, so the framework's retry after a failed open
  * never deletes the file either.
+ *
+ * Every open Room makes goes through the helper this factory creates and its two getters (Room 2.8.5), so the
+ * check in [BackupBeforeOpenHelper] runs before any code path can open, and so upgrade, the file.
  */
 private class KeepDatabaseOpenHelperFactory(
-    private val onCorruption: () -> Unit,
+    private val hooks: ReceiptDatabase.OpenHooks,
+    private val backup: DatabaseBackup,
 ) : SupportSQLiteOpenHelper.Factory {
 
     private val framework = FrameworkSQLiteOpenHelperFactory()
 
     override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper =
-        framework.create(
-            SupportSQLiteOpenHelper.Configuration.builder(configuration.context)
-                .name(configuration.name)
-                .noBackupDirectory(configuration.useNoBackupDirectory)
-                .allowDataLossOnRecovery(false)
-                .callback(KeepDatabaseCallback(configuration.callback, onCorruption))
-                .build(),
+        BackupBeforeOpenHelper(
+            delegate = framework.create(
+                SupportSQLiteOpenHelper.Configuration.builder(configuration.context)
+                    .name(configuration.name)
+                    .noBackupDirectory(configuration.useNoBackupDirectory)
+                    .allowDataLossOnRecovery(false)
+                    .callback(KeepDatabaseCallback(configuration.callback, hooks.onCorruption))
+                    .build(),
+            ),
+            gate = PreOpenGate(backup, hooks),
         )
+}
+
+/**
+ * Hands every call to [delegate]; the two getters first pass the [gate], so the pre-open check (and the copy) runs
+ * before the framework opens the file and Room migrates it.
+ */
+private class BackupBeforeOpenHelper(
+    private val delegate: SupportSQLiteOpenHelper,
+    private val gate: PreOpenGate,
+) : SupportSQLiteOpenHelper {
+
+    override val databaseName: String?
+        get() = delegate.databaseName
+
+    override fun setWriteAheadLoggingEnabled(enabled: Boolean) = delegate.setWriteAheadLoggingEnabled(enabled)
+
+    override val writableDatabase: SupportSQLiteDatabase
+        get() {
+            gate.pass()
+            return delegate.writableDatabase
+        }
+
+    override val readableDatabase: SupportSQLiteDatabase
+        get() {
+            gate.pass()
+            return delegate.readableDatabase
+        }
+
+    override fun close() = delegate.close()
+}
+
+/**
+ * Runs [backup]'s pre-open check once, under a lock, before the first open. Its outcome is fixed for the life of
+ * this object (one per database object, so per process in the app): after a success later calls go straight
+ * through; after a failed copy every later call reports the same failure and throws again without trying again.
+ * Only a new process tries again.
+ */
+private class PreOpenGate(
+    private val backup: DatabaseBackup,
+    private val hooks: ReceiptDatabase.OpenHooks,
+) {
+    @Volatile
+    private var passed = false
+    private var failure: DatabaseBackupFailure? = null
+
+    fun pass() {
+        if (passed) return
+        synchronized(this) {
+            if (passed) return
+            failure?.let { known ->
+                hooks.onBackupFailed(known)
+                throw DatabaseBackupFailedException(known, "The safety copy failed earlier in this process")
+            }
+            val copyRequired = try {
+                backup.runPreOpenCheck()
+            } catch (e: Exception) {
+                val known = (e as? DatabaseBackupFailedException)?.failure
+                    ?: DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_OTHER)
+                failure = known
+                Log.e(TAG, "The safety copy failed (${known.reason.code}); the database is not opened", e)
+                hooks.onBackupFailed(known)
+                throw e as? DatabaseBackupFailedException
+                    ?: DatabaseBackupFailedException(known, "Unexpected error in the pre-open check", e)
+            }
+            if (copyRequired) hooks.onCopyRequired()
+            passed = true
+        }
+    }
+
+    private companion object {
+        const val TAG = "ReceiptDatabase"
+    }
 }
 
 /** Forwards every callback to Room's [delegate], except corruption, which is only logged and reported. */
