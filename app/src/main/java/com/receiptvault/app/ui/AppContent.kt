@@ -1,5 +1,6 @@
 package com.receiptvault.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,7 +76,7 @@ fun MutableList<NavKey>.close(key: NavKey) {
 
 /**
  * The activity's whole content: the database status decides between nothing (opening), the screens, the
- * database-error screen, and the backup-failed screen (with [backupFailure]; its button calls [onCloseApp]).
+ * database-error screen, and the backup-failed screen (with [backupFailure]; its button and Back call [onCloseApp]).
  *
  * - The back stack is created first, outside the status check, so after process death it is restored on the very
  *   first frame whatever the status is. The screens (and so every database query) exist only while READY.
@@ -155,10 +156,15 @@ fun AppContent(
             },
         )
         DatabaseStatus.FAILED -> DatabaseErrorScreen()
-        DatabaseStatus.BACKUP_FAILED -> DatabaseBackupFailedScreen(
-            // Always set before the status changes; the fallback only keeps the screen total.
-            failure = backupFailure ?: DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_OTHER),
-            onClose = onCloseApp,
-        )
+        DatabaseStatus.BACKUP_FAILED -> {
+            // Back closes the app too: leaving the process alive would keep its failure pinned, and reopening from
+            // the launcher would show this screen again without trying again.
+            BackHandler(onBack = onCloseApp)
+            DatabaseBackupFailedScreen(
+                // Always set before the status changes; the fallback only keeps the screen total.
+                failure = backupFailure ?: DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_OTHER),
+                onClose = onCloseApp,
+            )
+        }
     }
 }

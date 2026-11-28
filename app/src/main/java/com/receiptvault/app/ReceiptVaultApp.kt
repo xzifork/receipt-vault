@@ -5,6 +5,7 @@ import android.os.Process
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import kotlinx.coroutines.Job
 
 /**
  * Application entry point. Manual dependency injection: all long-lived objects
@@ -18,10 +19,14 @@ open class ReceiptVaultApp : Application(), SingletonImageLoader.Factory {
     lateinit var container: AppContainer
         private set
 
+    /** The start-up work ([AppContainer.openDatabase]): open, finish interrupted deletes, purge. Tests join it. */
+    internal var startupJob: Job? = null
+        private set
+
     override fun onCreate() {
         super.onCreate()
         container = createContainer()
-        container.openDatabase()
+        startupJob = container.openDatabase()
     }
 
     /** The app's container; replaced only by tests. */

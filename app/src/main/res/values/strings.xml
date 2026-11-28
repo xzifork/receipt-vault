@@ -116,6 +116,8 @@
     </plurals>
     <string name="trash_deleted_soon">Deleted permanently soon</string>
     <string name="trash_restore">Restore</string>
+    <!-- What TalkBack reads for a trash row's Restore button: %1$s is the receipt's date, as the row shows it. -->
+    <string name="trash_restore_description">Restore the receipt from %1$s</string>
     <string name="trash_empty_title">Trash is empty</string>
     <string name="trash_empty_message">Receipts you delete stay here for 30 days. You can restore them until then.</string>
     <string name="trash_empty_action">Empty trash</string>

@@ -438,14 +438,14 @@ class TrashPurgeStartTest {
     fun anAppStartedWithExpiredAndUnexpiredTrashedReceipts_deletesOnlyTheExpiredOnesAndTheirFiles() {
         val app = ApplicationProvider.getApplicationContext<PreparedApp>()
         val files = app.container.receiptFiles
-        val deadline = System.currentTimeMillis() + 10_000
-        while (EXPIRED.any { files.receiptDir(it).exists() } && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        // The whole start-up (open, finishing interrupted deletes, purge) has finished.
+        runBlocking { withTimeout(10_000) { app.startupJob!!.join() } }
+        assertEquals(DatabaseStatus.READY, app.container.databaseStatus.value)
 
         EXPIRED.forEach { assertFalse("$it must be purged with its files", files.receiptDir(it).exists()) }
         KEPT.forEach { uuid -> assertTrue("$uuid must keep its files", files.pageFile(uuid, PAGE).isFile) }
         val remaining = runBlocking {
             withTimeout(10_000) {
-                app.container.databaseStatus.first { it == DatabaseStatus.READY }
                 app.container.receiptRepository.observeTrash().first().map { it.uuid } +
                     app.container.receiptRepository.observeReceiptList().first().map { it.uuid }
             }

@@ -13,8 +13,9 @@ Nothing here is decided. Do not implement any of it; anything outside the produc
 
 ## Batch operations on the list (not decided)
 
-- Long-press a receipt to enter multi-select, then act on the selection: delete (with a confirmation naming the receipt and page counts); later maybe export selected, merge into one receipt, re-run OCR.
-- Owner preference: only after the trash feature exists (now planned as roadmap step ③c; the former "Trash / undo delete" idea moved there). Swipe-to-delete is not wanted while delete is permanent.
+- Long-press a receipt to enter multi-select, then act on the selection: move to trash (with a confirmation naming the receipt and page counts, as for one receipt); later maybe export selected, merge into one receipt, re-run OCR.
+- Owner preference: only after the trash feature exists. The trash exists since step ③c (the former "Trash / undo delete" idea became that step), so this idea can now be considered; moving receipts to the trash from the list (by multi-select or by a swipe) is not part of ③c.
+- Owner preference: swipe-to-delete was not wanted while delete was permanent. Since ③c a delete from the list would only move a receipt to the trash, but a swipe is still not planned; it needs the owner's decision like the rest of this idea.
 
 ## Add a page to an existing receipt (not decided)
 

@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -105,6 +106,13 @@ class TrashScreenTest {
         composeRule.onNodeWithTag(TrashTestTags.BACK).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("restore:3", "open:2", "back"), calls)
+    }
+
+    @Test
+    fun eachRestoreButton_namesItsReceiptForAccessibility() {
+        setTrash()
+        composeRule.onAllNodesWithTag(TrashTestTags.RESTORE)[1]
+            .assertContentDescriptionEquals("Restore the receipt from ${formatted(1_795_000_000_000)}")
     }
 
     @Test

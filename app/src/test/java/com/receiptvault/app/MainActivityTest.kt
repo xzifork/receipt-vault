@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseBackup
 import com.receiptvault.app.data.DatabaseStatus
@@ -245,6 +246,19 @@ class MainActivityTest {
         assertTrue("The scanner's output is kept", File(page.path!!).isFile)
         assertTrue(container.receiptFiles.receiptsRoot.list().orEmpty().isEmpty())
         assertEquals(1, readOnlyUserVersion(composeRule.activity.getDatabasePath(ReceiptDatabase.FILE_NAME)))
+    }
+
+    @Test
+    @Config(application = NoSpaceApp::class)
+    fun onTheBackupFailedScreen_backAlsoFinishesTheTaskAndEndsTheProcess() {
+        awaitBackupFailedScreen()
+        val app = composeRule.activity.application as NoSpaceApp
+
+        Espresso.pressBackUnconditionally()
+        composeRule.waitForIdle()
+
+        assertTrue("The task is finished", composeRule.activity.isFinishing)
+        assertEquals(1, app.endProcessCalls)
     }
 
     @Test

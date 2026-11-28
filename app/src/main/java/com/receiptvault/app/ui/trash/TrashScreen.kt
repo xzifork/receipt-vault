@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -218,11 +220,15 @@ private fun TrashListRow(row: TrashRow, restoreEnabled: Boolean, onClick: () -> 
             }
         },
         trailingContent = {
-            // Text only, so the row's lines keep enough width on a narrow phone.
+            // Text only, so the row's lines keep enough width on a narrow phone. Every row's button says "Restore", so
+            // accessibility services hear which receipt it restores.
+            val restoreDescription = stringResource(R.string.trash_restore_description, capturedAt)
             TextButton(
                 onClick = onRestore,
                 enabled = restoreEnabled,
-                modifier = Modifier.testTag(TrashTestTags.RESTORE),
+                modifier = Modifier
+                    .testTag(TrashTestTags.RESTORE)
+                    .semantics { contentDescription = restoreDescription },
             ) {
                 Text(stringResource(R.string.trash_restore))
             }
