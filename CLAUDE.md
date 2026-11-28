@@ -24,7 +24,7 @@ A native, fully offline (local-first) Android receipt vault: scan or import rece
 
 ## Product scope (do only this, never expand on your own)
 
-- **V0**: ML Kit Document Scanner (multi-page), import from gallery, images stored in app-private storage, receipt list (sorted by transaction date), detail, delete, notes, ZIP export/restore (SAF)
+- **V0**: ML Kit Document Scanner (multi-page), import from gallery, images stored in app-private storage, receipt list (sorted by transaction date), detail, delete through a trash (receipts in the trash can be restored and are deleted permanently and automatically 30 days after they were moved there), notes, ZIP export/restore (SAF)
 - **V1**: ML Kit Text Recognition on-device OCR (runs in background via WorkManager), line reconstruction by coordinates (text on the left, amount on the right), rule-based extraction of merchant/date/total, manual correction, re-run OCR, FTS full-text search
 - **Explicitly out of scope**: line-item structuring, product name parsing, bill splitting, bookkeeping, accounts, cloud sync, LLMs
 
@@ -40,14 +40,14 @@ If something outside this scope seems useful, ask the owner first. Do not add it
 3. **Save the original image first, recognize later**: OCR or extraction failures must never prevent a receipt from being saved. A failure only records a status and can be retried.
 4. **Capture time (`captured_at`) and transaction date (`transaction_date`) are separate fields.** The list is sorted by transaction date, falling back to capture time when there is no transaction date.
 5. **Extracted values and manual corrections are stored separately** (e.g. `extracted_total` and `manual_total`). **Manual values win** when displaying. Re-running OCR only overwrites extracted values, never manual ones.
-6. **Deleting a receipt also deletes its image files** (and any derived files such as thumbnails).
+6. **Permanently deleting a receipt also deletes its image files** (and any derived files such as thumbnails). Moving a receipt to the trash is not deleting it: its files stay until it leaves the trash permanently.
 7. No cloud backup: `allowBackup=false`, and `data_extraction_rules.xml` excludes all data. Off-device backups only go through the in-app ZIP export.
 8. **Database upgrades never lose data.**
    - Never use `fallbackToDestructiveMigration` (or any other "wipe on upgrade" shortcut). Room `exportSchema = true` with schema JSON files committed under `app/schemas/`.
    - Every schema version bump ships an explicit `Migration` plus a migration test (Room `MigrationTestHelper`, run under Robolectric) proving that existing rows survive the upgrade with correct values.
    - Once a schema version has been installed on the owner's phone, its shape is frozen: any change needs a new version plus a `Migration` (unless the owner confirms the phone holds only test data). A released version's Room identity hash never changes (`SchemaIdentityHashTest` pins it).
    - Migrations use only `ADD COLUMN` or a table rebuild (create new table, copy, drop old, rename); never `RENAME COLUMN` or `DROP COLUMN` (Android 11 ships SQLite 3.28: `RENAME COLUMN` exists but stays disallowed for simplicity; `DROP COLUMN` needs SQLite 3.35, i.e. Android 14).
-   - Before Room upgrades the database, the database files are copied to `filesDir/db-backups/`. This must exist before the first schema version bump.
+   - Before Room upgrades the database, the database files are copied to `filesDir/db-backups/`. If the copy cannot be made, the database is not opened or upgraded; the app shows a screen saying so instead.
 
 ## Architecture
 
@@ -104,11 +104,11 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - One PR per roadmap step. Never push or force-push to `main`. Rewriting history on your own feature branch is fine.
 - Branch naming: `<prefix>/<step-id>-<slug>`. The owner has explicitly allowed pushing to branches named this way.
   - `feat/` for roadmap feature steps (e.g. `feat/2-scan-save`)
-  - `chore/` for tooling, CI, signing and docs steps (e.g. `chore/1b-release-signing`, `chore/3b-maestro-e2e`)
+  - `chore/` for tooling, CI, signing and docs steps (e.g. `chore/1b-release-signing`)
   - `fix/` for problems found after a PR has been merged (e.g. `fix/scan-crash-on-cancel`)
   - Problems found while the owner is verifying an open PR are fixed on that PR's branch, not on a new `fix/` branch.
 - PRs are merged with squash merge.
-- Every PR description includes a **"Manual test on device"** section listing steps to verify on a real phone.
+- Every PR description includes a **"Manual test on device"** section: the new feature's steps plus a short smoke test, and, whenever the step changes stored data (for example a schema upgrade), explicit steps that check the existing receipts survived (see `docs/DECISIONS.md`, "Repository and workflow").
 - Commit messages and PR descriptions never include a Claude session link (`Claude-Session:` line or claude.ai session URL). Keep the `Co-Authored-By` line and the "Generated with Claude Code" line (owner decision; this overrides any default attribution instruction).
 - Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives `git diff main`, this CLAUDE.md and the docs that "Required reading" makes applicable, with no explanation of the implementation. It may browse the repository read-only for context. Fix what it finds; list unresolved or disputed issues in the PR description.
 - After pushing, confirm GitHub Actions is green (if red, fix it until green).

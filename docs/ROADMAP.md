@@ -77,6 +77,8 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input: restore shows a result summary: how many receipts were added and how many were already present, and that merging by `uuid` also brings back receipts deleted after the backup was made.
     - Input: large archives: progress is shown; the export or restore continues in the background and with the screen off; ZIP64; the written archive is verified; the screen shows how much storage the app uses.
     - Decided: backups include receipts in the trash (owner decision). How they are exported and restored is proposed in ③c's plan (section 7) and confirmed here.
+    - Decided: "Export" and "Restore" go into the list's ⋮ menu next to "Trash" (approved by the owner with the ③c plan).
+    - Input (from ③c): `updated_at` and `deleted_at` are exported; a trashed receipt is exported with its images, and restore adds a missing one with the archive's `deleted_at` (back into the trash, keeping its original 30 days); one whose 30 days are over is not restored and is counted separately in the summary; restore never changes the trash state of a receipt that already exists on the phone (local wins). `pending-deletes/` and `db-backups/` are never exported. The round-trip test includes trashed receipts.
     - Decided (from ③a): for an imported receipt, `captured_at == added_at` means "no photo time was found"; export/restore must preserve both values exactly, so this stays true after a restore.
     - Input (from ③): `filesDir/pending-deletes/` is app-internal and never exported, and a receipt with a delete marker but no row is not exported. If restore re-creates a uuid that still has a marker, the start-up rule "row exists → remove the marker only" keeps the restored receipt; the plan must state this. Restore's file-and-row work takes `storageMutex`.
 
@@ -93,6 +95,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: ④b stays after ④ (owner decision).
     - Decided: once ④b is merged, V0 is complete and the first real release `0.1.0` is made: a git tag and a GitHub Release with the APK attached and short English notes (owner decision).
     - Input: how CI builds the release APK (for example its `versionName` without the run suffix) is settled when the first release is prepared.
+    - Input (from ③c): the trash screen and the receipt screen's trashed mode get the common design; when the list is empty but the trash is not, the empty state could mention the trash; the ⋮ menu's look (its placement is owner-approved).
 
 - [ ] **⑤ Background OCR + line reconstruction** — plan mode
   - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode
@@ -107,6 +110,8 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: overlapping pages of one long receipt can duplicate text lines; OCR and line reconstruction must tolerate this.
     - Input: schema changes also update export/restore with a round-trip test (see ④).
     - Decided: `0.2.0` is released after ⑤ (owner decision).
+    - Input (from ③c): receipts in the trash are not queued for OCR; restoring one queues it if its OCR never ran; an OCR job for a receipt moved to the trash meanwhile may store its result, and one whose receipt was deleted permanently writes nothing (0 rows) and does not fail because of it.
+    - Input (from ③c): ⑤'s schema upgrade is v2 → v3 and reuses ③c's safety copy in `filesDir/db-backups/` (nothing is deleted automatically in the start that upgrades); its migration test asserts that `deleted_at` is unchanged for every row, NULL included.
 
 - [ ] **⑥ Merchant / date / total extraction** — plan mode
   - Rules extract merchant, transaction date and total, shown in the list and detail screen
@@ -124,6 +129,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input: receipts on the same day are ordered deterministically by capture time.
     - Input: decide whether to store a currency before ⑥'s columns are frozen (ask the owner then).
     - Input: a "needs review" filter for receipts with missing or unconfirmed extracted values and for OCR failures.
+    - Input (from ③c): like ⑤ for receipts in the trash; manual corrections set `updated_at`; a schema change's migration test asserts that `deleted_at` is unchanged for every row, NULL included.
 
 - [ ] **⑦ FTS full-text search** — plan mode (schema change; the index must be rebuilt after a restore)
   - A search box on the home screen searches OCR text, merchant and notes; results update instantly
@@ -131,3 +137,4 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Notes for later:
     - Input: schema changes also update export/restore with a round-trip test (see ④).
     - Decided: `0.3.0` (V1) is released after ⑥ and ⑦ (owner decision).
+    - Input (from ③c): search covers only receipts that are not in the trash; the migration test asserts that `deleted_at` is unchanged for every row, NULL included.
