@@ -277,6 +277,35 @@ class ArchiveJsonTest {
         assertRefused(RestoreRefusal.DAMAGED) { ArchiveJson.readReceipts(ByteArrayInputStream(bom)) }
     }
 
+    // ---- Size caps (enforced while reading the entries) ----
+
+    private fun archiveOf(manifest: String, receiptsJson: String): ByteArray =
+        com.receiptvault.app.testutil.zipBytes(
+            listOf(
+                com.receiptvault.app.testutil.ZipItem("manifest.json", manifest.toByteArray(), stored = false),
+                com.receiptvault.app.testutil.ZipItem("receipts.json", receiptsJson.toByteArray(), stored = false),
+            ),
+        )
+
+    @Test
+    fun manifestAndReceiptsJsonAboveTheirCaps_areDamaged() {
+        val bytes = archiveOf(writtenManifest(), writtenReceipts())
+        // Within the caps: read.
+        ArchiveReader().open(ByteArrayInputStream(bytes)).use { assertEquals(receipts, it.index.receipts) }
+        // manifest.json one byte above its cap.
+        assertRefused(RestoreRefusal.DAMAGED) {
+            ArchiveReader(ArchiveReader.Limits(manifestMaxBytes = writtenManifest().toByteArray().size - 1L))
+                .open(ByteArrayInputStream(bytes))
+        }
+        // receipts.json above its cap.
+        assertRefused(RestoreRefusal.DAMAGED) {
+            ArchiveReader(ArchiveReader.Limits(receiptsMaxBytes = 100)).open(ByteArrayInputStream(bytes))
+        }
+        // The real caps: 64 KiB and 64 MiB.
+        assertEquals(64L * 1024, ArchiveFormat.MANIFEST_MAX_BYTES)
+        assertEquals(64L * 1024 * 1024, ArchiveFormat.RECEIPTS_JSON_MAX_BYTES)
+    }
+
     // ---- manifest.json reader ----
 
     private val validManifest get() = writtenManifest()
