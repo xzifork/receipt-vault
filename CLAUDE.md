@@ -25,6 +25,7 @@ A native, fully offline (local-first) Android receipt vault: scan or import rece
 ## Product scope (do only this, never expand on your own)
 
 - **V0**: ML Kit Document Scanner (multi-page), import from gallery, images stored in app-private storage, receipt list (sorted by transaction date), detail, delete through a trash (receipts in the trash can be restored and are deleted permanently and automatically 30 days after they were moved there), notes, ZIP export/restore (SAF)
+- **V0 additions** (owner decision, steps ④c and ④d): share one receipt's images through the Android share sheet (read-only `FileProvider` grant); add, delete and reorder the pages of an existing receipt, with a version history so any edit can be rolled back
 - **V1**: ML Kit Text Recognition on-device OCR (runs in background via WorkManager), line reconstruction by coordinates (text on the left, amount on the right), rule-based extraction of merchant/date/total, manual correction, re-run OCR, FTS full-text search
 - **Explicitly out of scope**: line-item structuring, product name parsing, bill splitting, bookkeeping, accounts, cloud sync, LLMs
 
@@ -121,6 +122,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 ## Orchestration
 
 - The main session acts as coordinator and does not write feature code directly. For each step, spawn a subagent to implement it (give it this CLAUDE.md, the step goal and the docs that apply), then a separate review subagent as described in Workflow.
+- A PR with nothing to verify on the phone (docs, license or tooling only; its "Manual test on device" section says "None") is squash-merged by the coordinator once CI is green and the review left nothing unresolved, then the owner is told (owner decision).
 - After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, tick the step (see Workflow), wait for CI to be green, squash-merge, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
 - Steps marked "plan mode" in `docs/ROADMAP.md` start in plan mode: write the plan to `docs/plans/`, present it and wait for the owner's approval before implementing.
 - The roadmap is a plan, not a KPI: when a step turns out unreasonable, propose a roadmap change to the owner; change it only with approval.

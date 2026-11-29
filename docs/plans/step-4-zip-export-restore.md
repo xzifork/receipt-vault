@@ -6,32 +6,31 @@
 - Builds on step ② (`ReceiptFiles`, the `uuid` identity, "leak rather than lose"), step ③ (`storageMutex`, delete markers in `filesDir/pending-deletes/`, `finishPendingDeletes()`, the non-symlink-following delete in `FileTrees`), step ③a (the two-phase save with `staging/`, `commitStaging`, `ImageFormats` and the header check, `captured_at == added_at` meaning "no photo time") and step ③c (`deleted_at`, `updated_at`, the conditional permanent delete, the 30-day purge, `TrashRetention`, the trash-time floor, and section 7 of its plan, which proposed how backups treat the trash).
 - **This step writes the first files the owner keeps outside the phone, and its restore writes into the owner's real vault.** The archive format is frozen the moment the owner holds one backup: every later app version must keep restoring it. Implementation subagent: opus, **xhigh** (data safety: export/restore). Review subagent: opus, high. See section 16.
 - Acceptance criteria: `docs/ROADMAP.md`, step ④. Every "Input:" and "Decided:" note of step ④ is resolved in section 2.
-- **No new library.** Platform and existing APIs only: `java.util.zip` (ZIP and ZIP64), `android.util.JsonWriter` / `JsonReader` (streaming JSON), the Storage Access Framework (`ActivityResultContracts.CreateDocument` / `OpenDocument`, `DocumentsContract`), a foreground `Service` (`ServiceCompat`) and a partial wake lock. No WorkManager (section 6.1).
+- **No new library.** Platform and existing APIs only: `java.util.zip` (ZIP and ZIP64), `android.util.JsonWriter` / `JsonReader` (streaming JSON), the Storage Access Framework (`ActivityResultContracts.CreateDocument` / `OpenDocument`, `DocumentsContract`). No foreground service, no wake lock, no WorkManager (section 6.1).
 - **No schema change** (section 10): Room stays at version 2; only DAO queries are added.
-- **New install-time permissions** (owner decision, Q3; no prompt, none is a network permission): `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK` (section 6.1).
+- **No new permission** (owner decision, Q3 b): the manifest and `ManifestPermissionsTest` stay unchanged.
+- **Backup is a modest feature, not a headline one** (owner decision, 2026-11-29): where a simpler option exists, the plan takes it. Section 13 lists what was removed for that reason.
 
 ---
 
 ## 1. What the owner will see on the phone
 
-1. **⋮ menu on the list** (owner-approved placement): **"Export backup"**, **"Restore from backup"**, a divider, then **"Trash"** as before. "Export backup" has one more line (owner decision, Q1): "Never exported", or "Last export 12 days ago · 5 receipts added or edited since". There is no reminder banner and no notification.
+1. **⋮ menu on the list** (owner-approved placement): **"Export backup"**, **"Restore from backup"**, a divider, then **"Trash"** as before. There is no reminder, no "last export" line and no notification (owner decision).
 2. **Export backup** opens Android's own "save as" screen with a suggested name such as `receipt-vault-backup-2026-12-02-1403.zip`. The owner chooses where it goes (Downloads, a USB stick, a cloud folder: Android lists what the phone offers; the app never chooses) and taps Save. Saving over an existing file is allowed (owner decision); Android's save screen asks before it replaces one.
-3. A **progress dialog** "Exporting backup" shows what it is doing ("Reading receipts…", "Saving the backup file…", "Checking the saved file…"), a progress bar, "120 MB of 1.2 GB", "You can leave the app or turn off the screen; it keeps going.", and **Cancel**.
-4. **When it is done:** "Backup saved. 120 receipts (3 of them in the trash), 300 pages, 1.2 GB. The saved file was read back and checked. Keep a copy somewhere other than this phone, such as a computer. The backup is not encrypted: anyone with the file can see every receipt and note." **OK**. If some image could not be read on the phone (a rare damaged page), one more line says so: "1 page could not be read and is not in the backup." Such a backup still counts as the last export.
-5. **If it fails or is cancelled:** "Backup not saved. Export again. Nothing on this phone was changed." plus "The unfinished file was deleted." (or "An unfinished file named … may be left where you saved it; delete it" when the deletion did not work), and a short code to report. A failed or cancelled export never counts as an export.
-6. **Restore from backup** opens Android's "open" screen. After picking a file, a short "Reading backup…" dialog, then the **question**:
+3. A **progress dialog** "Exporting backup" shows what it is doing ("Reading receipts…", "Saving the backup file…", "Checking the saved file…"), a progress bar, "Keep the app open until it is done.", and **Cancel**. The screen stays on meanwhile.
+4. **When it is done:** "Backup saved. 120 receipts (3 of them in the trash), 300 pages, 1.2 GB. The saved file was read back and checked. Keep a copy somewhere other than this phone, such as a computer. The backup is not encrypted: anyone with the file can see every receipt and note." **OK**. If some image could not be read on the phone (a rare damaged page), one more line says so: "1 page could not be read and is not in the backup."
+5. **If it fails or is cancelled:** "Backup not saved. Export again. Nothing on this phone was changed." plus "The unfinished file was deleted." (or "If an unfinished file is left where you saved it, delete it: it is not a complete backup." when the deletion did not work), and a short code to report.
+6. **Restore from backup** opens Android's "open" screen. After picking a file, the **question** (the same for every file; nothing is read yet):
    > **Restore from this backup?**
-   > Backup from 2 Dec 2026, 14:03 · 120 receipts.
-   > 3 receipts are not on this phone and will be added. This can include receipts deleted after this backup was made.
+   > Receipts in this backup that are not on this phone are added. This can include receipts deleted after the backup was made.
    > Receipts already on this phone keep their notes, dates and trash state; only missing or damaged pages are repaired from the backup. Nothing is deleted.
-   > Needs 12 MB of storage; 3.4 GB is free.
    > **Cancel** / **Restore**
-7. A **progress dialog** "Restoring backup" ("Checking the backup…", then "Adding receipts… 2 of 3"), with **Cancel**.
+7. A **progress dialog** "Restoring backup" ("Checking the backup…", then "Adding receipts… 2 of 3"), "Keep the app open until it is done.", and **Cancel**. The screen stays on meanwhile.
 8. **The summary:** "Restore finished. 3 receipts added (1 of them to the trash). 117 already on this phone." and, when they occur: "2 pages repaired from the backup.", "4 receipts differ from the backup; the phone's version was kept.", "1 not restored: deleted by the 30-day trash rule.", "2 could not be restored (damaged in the backup, or could not be saved). Restore the same backup again to try them once more." **OK**.
-9. **A file that cannot be restored** (not a Receipt Vault backup, made by a newer version, damaged index data, not enough storage, unreadable): one dialog "Can't restore this file", the reason, and "Nothing on this phone was changed."
+9. **A file that cannot be restored** (not a Receipt Vault backup, made by a newer version, damaged index data, not enough storage, unreadable): found while "Checking the backup…", before anything changes; one dialog "Can't restore this file", the reason, and "Nothing on this phone was changed."
 10. Restored receipts look exactly as before: same dates (including "Photo taken …" / "Imported …"), note, pages and order; a restored receipt from the trash is back in the trash with the days it had left.
 11. Restoring the same file twice adds nothing the second time.
-12. **Not in this step:** encrypted backups (an idea), automatic or scheduled backups, exporting selected receipts only (an idea, next to multi-select), an in-app view of a backup's contents, keeping a backup's differing version of a receipt (④d's version history), any change to a receipt on the phone other than repairing its missing or damaged pages.
+12. **Not in this step:** a reminder to back up (not planned), encrypted backups (an idea), automatic or scheduled backups, keeping an export running after leaving the app, exporting selected receipts only (an idea, next to multi-select), an in-app view of a backup's contents, keeping a backup's differing version of a receipt (④d's version history), any change to a receipt on the phone other than repairing its missing or damaged pages.
 
 All user-visible text lives in `strings.xml` (section 8); the wording above may be polished in review. No runtime permission is requested.
 
@@ -50,9 +49,9 @@ All user-visible text lives in `strings.xml` (section 8); the wording above may 
 | Input: export only Room data (datatransport keeps its own database) | **Confirmed** (3.7): rows are read through Room's DAO, never as database files. |
 | Input: documented, versioned, plain JSON + original images, `uuid` identity, ISO-8601 with offsets, extracted and manual values separate | **Confirmed** (3): `README.txt` documents every field; v1 has no extracted or manual values yet, and the README states that later versions keep them in separate fields (⑥ note, 14.2). |
 | Input: layout `README.txt`, `manifest.json`, `receipts.json`, `receipts/<uuid>/<n>.<ext>`; images byte-for-byte | **Confirmed** (3.1): `<n>` is the 1-based page number; images are STORED (no ZIP compression), byte-for-byte. |
-| Input: backup reminder, state in preferences | **Owner decision (Q1):** one passive line under "Export backup"; no banner, no notification (section 7). |
+| Input: backup reminder, state in preferences | **Not planned** (owner decision, Q1): no reminder, no stored last-export time; recorded in `docs/IDEAS.md` as not planned (section 7). |
 | Input: summary of added / already present, and that merging brings back receipts deleted after the backup | **Confirmed and extended** (5.9): also repaired pages, receipts that differ, "deleted by the 30-day rule" and "could not be restored"; the "can include receipts deleted after this backup" sentence is in the question before restoring (1, item 6). |
-| Input: large archives: progress, background and screen off, ZIP64, verified archive, storage shown | Progress: yes (6.2). Background and screen off: foreground service + wake lock (owner decision, Q3; 6.1). ZIP64: yes (3.6). Verified: the whole written file is read back and compared (4.5). Storage: sizes and free space in the export and restore dialogs only (owner decision, Q1; section 7). |
+| Input: large archives: progress, background and screen off, ZIP64, verified archive, storage shown | Progress: a bar and the phase (6.2). Background and screen off: **changed** (owner decision, Q3 b): the job runs while the app is open, the screen stays on, and leaving the app may stop it safely (6.1). ZIP64: yes (3.6). Verified: the whole written file is read back and compared (4.5). Storage: the export's result gives its size, and a restore short of space says how much to free; no other storage display (owner decision, section 7). |
 | Decided: backups include receipts in the trash | **Honored** (3.3, 5.4). |
 | Decided: "Export" and "Restore" in the list's ⋮ menu next to "Trash" | **Honored** (1, item 1). |
 | Input (from ③c): `updated_at` / `deleted_at` exported; trashed receipts exported with images; restore adds a missing one with the archive's `deleted_at`; expired ones not restored and counted; never changes local trash state; `pending-deletes/` and `db-backups/` never exported; round-trip test includes the trash | **Confirmed**, all of it (3.3, 3.7, 5.4, 11). |
@@ -185,7 +184,7 @@ A receipt whose pages are all unreadable (4.3) is still exported with `"pages": 
 
 ### 3.7 What is never exported
 
-Only Room rows (read through the DAO) and the page files those rows name. Therefore never: local row ids; `filesDir/pending-deletes/` (a receipt with a delete marker but no row has no row to export; one whose row still exists is an intact receipt and is exported); `filesDir/db-backups/`; `filesDir/staging/`; files in a receipt directory that no page row names; `cacheDir` (scanner output); `AppPreferences` (`receipt_vault_prefs`, including the last-export time of section 7); other databases in `databases/` (Google's datatransport) and the Room database file itself.
+Only Room rows (read through the DAO) and the page files those rows name. Therefore never: local row ids; `filesDir/pending-deletes/` (a receipt with a delete marker but no row has no row to export; one whose row still exists is an intact receipt and is exported); `filesDir/db-backups/`; `filesDir/staging/`; files in a receipt directory that no page row names; `cacheDir` (scanner output); `AppPreferences` (`receipt_vault_prefs`); other databases in `databases/` (Google's datatransport) and the Room database file itself.
 
 ### 3.8 `format_version` policy
 
@@ -213,12 +212,12 @@ A plain-English description, written for a person or a future desktop viewer (se
 ⋮ → Export backup
   → CreateDocument("application/zip"), suggested name receipt-vault-backup-<local yyyy-MM-dd-HHmm>.zip
   → no URI (Back): nothing happens
-  → ArchiveJobs.startExport(uri)              one job at a time (6.3), keep-alive on (6.1)
+  → ArchiveJobs.startExport(uri)              one job at a time (6.3), in the app scope (6.1)
        1. snapshot   permanent deletes paused; all rows in one read transaction (4.2)
        2. pre-read   every page file once: size, CRC-32, SHA-256 (4.3)
        3. write      README, manifest, receipts.json, images (4.4); permanent deletes resume
        4. verify     read the whole written file back and compare (4.5)
-       5. success    record the last export (section 7); result dialog
+       5. success    result dialog
      any failure or Cancel: delete the unfinished document (4.6); result dialog
 ```
 
@@ -238,7 +237,7 @@ For each page row, in snapshot order: `ReceiptFiles.pageFile(uuid, fileName)` (v
 
 - **A missing, empty or unreadable page file** (only after a damaged storage or ③'s accepted power-loss edge case) does not stop the backup: that page is left out of the archive, the receipt keeps its other pages (renumbered without a gap; each keeps its page id), and the result says "N pages could not be read and are not in the backup". The archive is always self-consistent: every page it lists is in it. A backup that could never complete because of one damaged page would be worse than one that leaves out what the phone itself can no longer show.
 - **A page row whose file name fails `ReceiptFiles`' validation** is treated like an unreadable page: left out and counted. **A receipt row that cannot be written in the format** (a uuid that is not canonical, so its directory cannot be built and restore would refuse it; a time or offset outside 3.4) is left out with its pages and counted as "N receipts could not be read and are not in the backup", so the archive stays restorable. Neither can occur in practice; both are logged with the row id, so a bug is seen without making every backup fail.
-- **A backup that left out pages or receipts still counts as the last export** (section 7): it holds everything the phone can still read. Its result says how many pages and receipts were left out.
+- **A backup that left out pages or receipts is still reported as saved:** it holds everything the phone can still read. Its result says how many pages and receipts were left out.
 - **Known gap (owner decision: deferred to ④d).** The app does not store a page's SHA-256 when the page is saved; the export computes it from the file as it is now. A page that was damaged on the phone before the export is therefore exported with the hash of its damaged bytes, and nothing can tell. ④d adds a stored per-page SHA-256 (a schema change), and the export then compares every page against it.
 
 ### 4.4 Writing
@@ -256,13 +255,13 @@ After closing, the export opens the document for reading (the save screen's gran
 1. **The whole file** must have the same length and SHA-256 as computed while writing. This covers every byte, including the central directory a stream reader never looks at, and leftover bytes of a replaced file.
 2. **The structure,** with the same `ArchiveReader` restore uses (5.3), in verify mode: the manifest's values and the parsed `receipts.json` equal what was written, every expected image entry appears exactly once with the right size and SHA-256, ZIP CRC checks pass, and there is no other entry.
 
-Only then does the export count. For a cloud destination the read-back may only check the provider's local copy (the upload happens later, in the provider app); the check proves what the provider accepted, not what reached its servers. A destination that cannot be read back right away fails the export (`export-verify`), because an unchecked backup is not worth keeping.
+Only then is the export reported as saved. For a cloud destination the read-back may only check the provider's local copy (the upload happens later, in the provider app); the check proves what the provider accepted, not what reached its servers. A destination that cannot be read back right away fails the export (`export-verify`), because an unchecked backup is not worth keeping.
 
 ### 4.6 Failure, cancellation, cleanup
 
 - **Cancel** cancels the job; the streams close.
-- Any failure or cancellation: close everything, then (not cancellable) `DocumentsContract.deleteDocument(resolver, uri)`, best effort. The result says "Backup not saved. Export again. Nothing on this phone was changed.", and whether the unfinished file was deleted, or names it (`OpenableColumns.DISPLAY_NAME`) so the owner can delete it.
-- The gate is released in a `finally` block; preferences are not touched; nothing on the phone changes (an export never writes to the database or `filesDir`).
+- Any failure or cancellation while the app runs: close everything, then (not cancellable) `DocumentsContract.deleteDocument(resolver, uri)`, best effort. The result says "Backup not saved. Export again. Nothing on this phone was changed.", and either that the unfinished file was deleted or, when that did not work, to delete it.
+- The gate is released in a `finally` block; nothing on the phone changes (an export never writes to the database or `filesDir`).
 - Codes (identifiers for a report, not translated): `export-read` (snapshot read), `export-write`, `export-verify`, `export-changed`, `export-too-large`, `export-other`.
 
 ### 4.7 Crash or process death during an export
@@ -270,7 +269,7 @@ Only then does the export count. For a cloud destination the read-back may only 
 | When | Afterwards |
 |---|---|
 | Before writing starts | The save screen already created an empty file (or kept the replaced one); it stays. |
-| While writing or verifying | The unfinished file stays where the owner saved it (the app cannot delete it after a process death). It is never mistaken for a backup: the last-export time (section 7) is only written after the check passed, and a restore of it adds only the receipts that are complete in it and counts the cut-off ones as "could not be restored" (or refuses it when the index itself is cut off; 5.9). |
+| While writing or verifying (also when Android ends the app after the owner left it, 6.1) | The unfinished file stays where the owner saved it (the app cannot delete it after its process ended). It was never reported as saved, and a restore of it adds only the receipts that are complete in it and counts the cut-off ones as "could not be restored" (or refuses it when the index itself is cut off; 5.9). |
 | Nothing else | An export never writes to the database or `filesDir`; permanent deletes resume with the new process. |
 
 ---
@@ -283,19 +282,17 @@ Only then does the export count. For a cloud destination the read-back may only 
 ⋮ → Restore from backup
   → OpenDocument(["application/zip", "application/x-zip-compressed", "application/x-zip", "application/octet-stream"])
   → no URI: nothing happens
-  → ArchiveJobs.checkRestore(uri)       keep-alive on; reads only README, manifest and receipts.json (5.2)
-       refused → error dialog, nothing touched
-       valid   → keep-alive off; the question of section 1, item 6, with counts from a query of local uuids
-  → Restore tapped: ArchiveJobs.confirmRestore()   keep-alive on
-       phase A  read the whole archive again from the start; check everything; stage what will be
-                added and the pages that will be repaired (5.3, 5.6)
+  → the question of section 1, item 6 (nothing is read yet); Cancel: nothing happens
+  → Restore: ArchiveJobs.startRestore(uri)     one job at a time (6.3), in the app scope (6.1)
+       phase A  read the whole archive; check the index (5.2) and every image; stage what will be
+                added and the pages that will be repaired (5.3, 5.6); a refusal ends the job here
        phase B  receipt by receipt under storageMutex: add, or compare and repair (5.5, 5.6)
        summary (5.9)
 ```
 
-- The pre-check and the question exist so the owner sees which backup it is and what will happen before anything changes, and so a wrong file, a newer version or a lack of space is reported before a long job starts. Phase A reads everything again from scratch: the question's counts are only a preview, and nothing from the pre-check is trusted later.
+- The question is the same for every file and comes before anything is read (simpler than a preview with counts, which an earlier draft had; section 13). A wrong file, a newer version or a lack of space is reported during "Checking the backup…", before anything changes.
 - The pending question is kept in memory only (like a pending multi-photo import, ③a); after a process death the owner picks the file again.
-- A file opened from a cloud provider may first be downloaded by that provider; "Reading backup…" then takes longer, and Cancel works.
+- A file opened from a cloud provider may first be downloaded by that provider; "Checking the backup…" then takes longer, and Cancel works.
 
 ### 5.2 Checks before anything is touched
 
@@ -415,22 +412,18 @@ Counts: **added** (and how many of them to the trash), **already on this phone**
 
 ## 6. Running in the background, progress, one job at a time
 
-### 6.1 Background and screen off (owner decision, Q3 a)
+### 6.1 Running while the app is open (owner decision, Q3 b)
 
-A coroutine in `AppContainer.appScope` alone does not meet the roadmap's input: once the owner switches apps, Android may freeze the cached process (the cached-app freezer, on by default on recent versions) or kill it, and with the screen off the CPU may sleep, because nothing holds a wake lock. **Decided: a small foreground service plus a partial wake lock, only while a job runs.**
-
-- `ArchiveService` (`com.receiptvault.app`, next to `MainActivity`), declared `android:exported="false"` with `android:foregroundServiceType="dataSync"`, the type Android documents for "backup-and-restore operations, import or export operations". It holds no logic: it is started when a job starts, calls `ServiceCompat.startForeground(…, FOREGROUND_SERVICE_TYPE_DATA_SYNC)` at once, acquires a `PARTIAL_WAKE_LOCK` (6-hour timeout as a backstop), observes `ArchiveJobs.state`, and releases the wake lock and stops itself when no job runs. It is started only while the app is on screen (after the save or open screen returns, or after "Restore"), which Android allows.
-- Its notification ("Exporting backup… 45%", channel "Backup and restore", low importance, updated at most once a second, tapping opens the app) is required by Android for a foreground service. The app does **not** ask for the notification permission (owner decision: no notification): on Android 13+ the notification then does not appear in the shade, but the service runs, and Android lists Receipt Vault among the active apps. Progress is shown in the app.
-- On Android 15+ a data-sync service may run 6 hours a day; `onTimeout` cancels the job (an export fails and deletes its file; a restore stops between receipts) and stops the service at once (Android requires `stopSelf` within seconds of `onTimeout`; the job's cleanup does not wait for it). Far beyond any personal vault.
-- `onStartCommand` returns `START_NOT_STICKY`: after a process death the system must not restart the service, because there is no job to resume.
-- **Permissions:** `android.permission.FOREGROUND_SERVICE`, `android.permission.FOREGROUND_SERVICE_DATA_SYNC` (Android 14+), `android.permission.WAKE_LOCK`. All are install-time (no prompt, not shown under Settings → Apps → Permissions), none is a network permission. `ManifestPermissionsTest`'s allowlist adds exactly these three, each with its reason, and a new test checks the service declaration; CI's `aapt2 dump permissions` network check is unchanged. The implementation confirms against the API 37 behavior changes that `dataSync` may still be started by a visible app; if not, it stops and reports to the coordinator instead of choosing another type.
-- Alternative rejected (Q3 b): no service and no new permission, the screen kept on, and a job that pauses or stops when the owner leaves the app.
+- The job runs in `AppContainer.appScope`, so rotating the phone and the activity being recreated never stop it; its state lives in `ArchiveJobs` (6.2).
+- While a job runs, the progress dialog keeps the screen on (`View.keepScreenOn`, the Compose form of `FLAG_KEEP_SCREEN_ON`, set while the dialog shows a running job and cleared when it ends), so the phone does not go to sleep during a long export or restore. The dialog says "Keep the app open until it is done."
+- **No foreground service, no wake lock, no new permission.** Leaving the app (Home, another app, the power button) may pause or stop the job, because Android freezes or ends apps in the background. A paused job continues when the owner comes back. If Android ends the app: an export does not finish, its unfinished file stays where it was saved and was never reported as saved (4.7); a restore stops between receipts, what was added is complete, and restoring the same file again adds the rest (5.8). An export that fails while the app still runs is reported as failed and its file is deleted (best effort, 4.6).
+- Alternative rejected (Q3 a, owner decision): a `dataSync` foreground service with a wake lock and three install-time permissions. It would keep long jobs running in the background, which a modest backup feature does not need.
 - **WorkManager is not used:** it is not a dependency yet (it arrives with ⑤), it adds `ACCESS_NETWORK_STATE` (to be removed), `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK` and its own database, and its strength, retrying persisted work after a process death, does not fit here: a half-written export cannot be resumed, and retrying a restore unattended is not wanted.
 
 ### 6.2 Progress
 
-- `ArchiveJobs.state: StateFlow<ArchiveJobState>` in `AppContainer`, so it survives rotation and the activity being recreated: Idle, Exporting(phase, bytes done, bytes total), ExportFinished(result), RestoreChecking, RestoreReady(preview), RestoreRefused(reason), Restoring(phase, done, total), RestoreFinished(summary). A finished state stays until the owner taps OK.
-- Export: one bar across the first read, the write and the check (each counts the image bytes once), with the phase as text and the sizes. Restore phase A: bytes read of the declared total; phase B: receipts done of those in the backup.
+- `ArchiveJobs.state: StateFlow<ArchiveJobState>` in `AppContainer`, so it survives rotation and the activity being recreated: Idle, Exporting(phase, done, total), ExportFinished(result), Restoring(phase, done, total), RestoreRefused(reason), RestoreFinished(summary). A finished state stays until the owner taps OK.
+- Export: one bar across the first read, the write and the check (each counts the image bytes once), with the phase as text. Restore phase A: bytes read of the declared total; phase B: receipts done of those in the backup.
 - Updates are throttled (at most every 100 ms or 256 KiB).
 
 ### 6.3 One job at a time
@@ -439,12 +432,10 @@ A coroutine in `AppContainer.appScope` alone does not meet the roadmap's input: 
 
 ---
 
-## 7. Last-export line and storage display (owner decision, Q1)
+## 7. No backup reminder, no storage display (owner decision, Q1)
 
-- `AppPreferences.lastCheckedExportAt` (epoch milliseconds, written only after an export's check passed, 4.5). The value stored is the clock reading taken right before the snapshot (4.2), not the time the check finished, so a receipt added or edited while the export was running counts as "since" the export. Preferences, not Room (roadmap input); not exported and not restored, so a new phone says "Never exported" until its first export.
-- "Export backup" in the ⋮ menu gets one more line: "Never exported", or "Last export 12 days ago" (`DateUtils.getRelativeTimeSpanString`), followed by "· 5 receipts added or edited since" when there are any. That count is a new DAO query, `countAddedOrEditedSince(t)`: receipts whose `added_at` or `updated_at` is later than `t`, trash included (restored receipts keep their old times, so they do not count as new).
-- **No reminder banner and no notification** (owner decision).
-- **Storage:** only where it is needed, in the export and restore dialogs: the export's size ("120 MB of 1.2 GB", "1.2 GB" in the result), and in the restore question the space needed and the free space. No standing "storage used" display is added.
+- No reminder of any kind: no "last export" line, no stored last-export time, no count of receipts added since, no banner, no notification. Backup is a modest feature (owner decision, 2026-11-29); a reminder is recorded in `docs/IDEAS.md` as not planned.
+- Sizes appear only where they are needed: the export's result says how large the backup is, and a restore that lacks space says how much to free. No other storage display.
 
 ---
 
@@ -452,11 +443,11 @@ A coroutine in `AppContainer.appScope` alone does not meet the roadmap's input: 
 
 ### 8.1 Screens
 
-- **`HomeScreen`:** the ⋮ menu gets the two items and the divider (`HomeTestTags.MENU_EXPORT`, `MENU_RESTORE`), callbacks `onExportClick` and `onRestoreClick`, and a nullable `lastExport` line text. Still stateless apart from whether the menu is open.
+- **`HomeScreen`:** the ⋮ menu gets the two items and the divider (`HomeTestTags.MENU_EXPORT`, `MENU_RESTORE`), and callbacks `onExportClick` and `onRestoreClick`. Still stateless apart from whether the menu is open.
 - **Launchers** (`com.receiptvault.app.ui.backup`, `BackupLaunchers.kt`): `rememberExportLauncher` (`CreateDocument("application/zip")`) and `rememberRestoreLauncher` (`OpenDocument`), built like `rememberImportLauncher`: created in `MainActivity` from the first frame, so a result delivered after the activity was recreated still arrives; a launch failure calls back instead of crashing. No persistable URI grant is taken.
-- **`BackupViewModel`** (`ui/backup/`, activity-scoped like `HomeViewModel`, factory from `AppContainer`): receives the launchers' results, calls `ArchiveJobs`, maps `ArchiveJobState` to the dialog's state, formats sizes (`Formatter.formatShortFileSize`) and dates.
-- **`BackupDialog`** (`ui/backup/BackupDialogs.kt`, stateless): one composable for every state: progress (determinate or "Reading backup…" indeterminate, phase text, sizes, the "keeps going" hint, Cancel), the restore question (Cancel / Restore), the export result, the restore summary, and the error. It is shown by `AppContent` over every screen while the status is READY and a job state is not Idle; it cannot be dismissed by tapping outside or Back while a job runs (Cancel is the way out). If the database becomes FAILED during a restore, the error screen replaces everything, as for any other write.
-- Icons: new vector drawables `ic_backup` (Material "backup") and `ic_backup_restore` (Material "settings_backup_restore"), Apache 2.0 like the existing ones; `ic_backup` is also the notification's small icon.
+- **`BackupViewModel`** (`ui/backup/`, activity-scoped like `HomeViewModel`, factory from `AppContainer`): receives the launchers' results, holds the pending restore question in memory, calls `ArchiveJobs`, maps `ArchiveJobState` to the dialog's state, and formats the result's size (`Formatter.formatShortFileSize`).
+- **`BackupDialog`** (`ui/backup/BackupDialogs.kt`, stateless): one composable for every state: progress (phase text, bar, "Keep the app open until it is done.", Cancel; it keeps the screen on while a job runs, 6.1), the restore question (Cancel / Restore), the export result, the restore summary, and the error. It is shown by `AppContent` over every screen while the status is READY and a job state is not Idle; it cannot be dismissed by tapping outside or Back while a job runs (Cancel is the way out). If the database becomes FAILED during a restore, the error screen replaces everything, as for any other write.
+- Icons: new vector drawables `ic_backup` (Material "backup") and `ic_backup_restore` (Material "settings_backup_restore"), Apache 2.0 like the existing ones.
 
 ### 8.2 Strings (all in `res/values/strings.xml`; wording may be polished)
 
@@ -464,9 +455,6 @@ A coroutine in `AppContainer.appScope` alone does not meet the roadmap's input: 
 |---|---|
 | `home_menu_export` | Export backup |
 | `home_menu_restore` | Restore from backup |
-| `export_never` | Never exported |
-| `export_last` | Last export %1$s |
-| plurals `export_changed_since` | · %d receipt added or edited since / · %d receipts added or edited since |
 | `export_file_name` (`translatable="false"`) | receipt-vault-backup-%1$s.zip |
 | `export_picker_unavailable` | No app is available to save files |
 | `restore_picker_unavailable` | No app is available to open files |
@@ -475,11 +463,9 @@ A coroutine in `AppContainer.appScope` alone does not meet the roadmap's input: 
 | `backup_phase_reading_receipts` | Reading receipts… |
 | `backup_phase_writing` | Saving the backup file… |
 | `backup_phase_verifying` | Checking the saved file… |
-| `backup_phase_reading_backup` | Reading backup… |
 | `backup_phase_checking` | Checking the backup… |
 | plurals `backup_phase_adding` | Adding receipts… %1$d of %2$d (one/other on the total) |
-| `backup_progress_size` | %1$s of %2$s |
-| `backup_keeps_going` | You can leave the app or turn off the screen; it keeps going. |
+| `backup_keep_open` | Keep the app open until it is done. |
 | `backup_cancel` | Cancel |
 | `backup_ok` | OK |
 | `export_done_title` | Backup saved |
@@ -491,15 +477,12 @@ A coroutine in `AppContainer.appScope` alone does not meet the roadmap's input: 
 | `export_failed_title` | Backup not saved |
 | `export_failed_message` | Export again. Nothing on this phone was changed. |
 | `export_failed_deleted` | The unfinished file was deleted. |
-| `export_failed_file_left` | An unfinished file named %1$s may be left where you saved it. Delete it: it is not a complete backup. |
+| `export_failed_file_left` | If an unfinished file is left where you saved it, delete it: it is not a complete backup. |
 | `export_cancelled` | Backup cancelled. |
 | `backup_error_code` | Code: %1$s |
 | `restore_confirm_title` | Restore from this backup? |
-| plurals `restore_confirm_backup` | Backup from %1$s · %2$d receipt / … receipts |
-| plurals `restore_confirm_adds` | %d receipt is not on this phone and will be added. This can include receipts deleted after this backup was made. / %d receipts are not … |
-| `restore_confirm_nothing` | Every receipt in this backup is already on this phone. Nothing will be added. |
+| `restore_confirm_adds` | Receipts in this backup that are not on this phone are added. This can include receipts deleted after the backup was made. |
 | `restore_confirm_unchanged` | Receipts already on this phone keep their notes, dates and trash state; only missing or damaged pages are repaired from the backup. Nothing is deleted. |
-| `restore_confirm_space` | Needs %1$s of storage; %2$s is free. |
 | `restore_confirm_action` | Restore |
 | `restore_done_title` | Restore finished |
 | `restore_stopped_title` | Restore stopped |
@@ -519,8 +502,6 @@ A coroutine in `AppContainer.appScope` alone does not meet the roadmap's input: 
 | `restore_error_unreadable` | The file could not be read. If it is stored online, make sure it is available, then try again. |
 | `restore_error_no_space` | There is not enough free storage. Free up at least %1$s, then try again. |
 | `restore_error_nothing_changed` | Nothing on this phone was changed. |
-| `backup_channel_name` | Backup and restore |
-| `backup_notification_export` / `_restore` | Exporting backup… / Restoring backup… |
 
 ---
 
@@ -528,7 +509,7 @@ A coroutine in `AppContainer.appScope` alone does not meet the roadmap's input: 
 
 | # | Constraint | How ④ complies |
 |---|---|---|
-| 1 | No network permission | No new library. The only new permissions are the three install-time ones of 6.1; the allowlist test names them, CI's network check is unchanged, and restore and export never open a network connection (a cloud destination is the provider app's business, as the scanner is Play services'). |
+| 1 | No network permission | No new library and no new permission: the manifest, `ManifestPermissionsTest` and CI's network check are unchanged, and restore and export never open a network connection (a cloud destination is the provider app's business, as the scanner is Play services'). |
 | 2 | Images only in `filesDir` | Export writes only the archive, through SAF, to the place the owner picks (the constraint's exception). Restore writes images only into `filesDir/staging/` and `filesDir/receipts/`. |
 | 3 | Save first, recognize later | Unchanged; restored receipts have no OCR state yet (⑤ queues them, 14.2). |
 | 4 | Capture time vs transaction date | Both times are exported and restored exactly; no transaction date exists yet. |
@@ -547,12 +528,11 @@ Plus: a backup is **checked before it counts** (4.5); restore **validates before
 
 Code-only changes:
 
-- `ReceiptDao`: new queries `allReceiptsWithPages()`, `allUuids()`, `findWithPagesByUuid(uuid)`, `countAddedOrEditedSince(since)`. Queries do not change the identity hash.
+- `ReceiptDao`: new queries `allReceiptsWithPages()`, `allUuids()`, `findWithPagesByUuid(uuid)`. Queries do not change the identity hash.
 - `ReceiptDao.insertReceiptWithPages`: its non-empty check moves to `createReceipt` (5.5).
 - `ReceiptRepository`: `permanentDeleteGate` and `withPermanentDeletesPaused` (4.2), `commitRestoredReceipt` with the comparison, page repairs and the leftover rule (5.5–5.7); `readHeader` moves to `ImageFormats`.
 - `ReceiptFiles`: `replacePageFile(uuid, fileName)` (validated: renames `staging/<uuid>/<fileName>` over `receipts/<uuid>/<fileName>` with `ATOMIC_MOVE`, creating the receipt directory when missing, and syncs).
-- `AppPreferences`: `lastCheckedExportAt` (SharedPreferences, not Room).
-- New package `com.receiptvault.app.data.archive` (`app/src/main/java/com/receiptvault/app/data/archive/`): `TimeCodec`, `ArchiveFormat` (constants, the v1 model and column mapping), `ArchiveWriter`, `ArchiveReader`, `ArchiveDocuments` (the SAF seam), `ArchiveExporter`, `ArchiveRestorer`, `ArchiveJobs` (the one-job state machine, held by `AppContainer`). `ArchiveService` lives in `com.receiptvault.app` (next to `MainActivity`); the launchers, `BackupViewModel` and `BackupDialog` in `com.receiptvault.app.ui.backup`.
+- New package `com.receiptvault.app.data.archive` (`app/src/main/java/com/receiptvault/app/data/archive/`): `TimeCodec`, `ArchiveFormat` (constants, the v1 model and column mapping), `ArchiveWriter`, `ArchiveReader`, `ArchiveDocuments` (the SAF seam), `ArchiveExporter`, `ArchiveRestorer`, `ArchiveJobs` (the one-job state machine, held by `AppContainer`). The launchers, `BackupViewModel` and `BackupDialog` live in `com.receiptvault.app.ui.backup`. No service, no manifest change.
 
 Because stored data keeps its shape, the phone test needs no upgrade checks; it still checks that the real receipts are unaffected by a restore, because restore writes into the real vault (section 12).
 
@@ -580,33 +560,31 @@ All run with `./gradlew assembleDebug testDebugUnitTest`. Every generated screen
 | `ArchiveZip64Test` | Robolectric | The archive writer with more than 65,535 tiny entries → ZIP64 end records (`ZipFile` reads them) and the stream reader reads every entry. |
 | `ArchiveRestoreLeftoverTest` | Robolectric | A process death between the rename and the insert (seam) → leftover directory; the next restore deletes it by the leftover rule and adds the receipt. A leftover with one non-matching file, a link or a subdirectory → untouched, counted as could not be restored. Marker without row or directory → added; then `finishPendingDeletes()` (new container) removes only the marker and the receipt stays with every file. Marker plus leftover directory → replaced, marker kept, the next start removes only the marker. `finishPendingDeletes()` running during phase B (both orders) → the restored receipt is kept. |
 | `ArchiveRestoreFailureTest` | Robolectric | Database FAILED before phase B and between receipts → stops; committed receipts complete; remaining staging deleted; no query after FAILED (the counting `DelegatingReceiptDao`). An insert that fails → `removeUnreferencedReceiptDir` path. Cancel in phase A → nothing added, staging empty; Cancel in phase B → stops after the current receipt. |
-| `ArchiveExportTest` | Robolectric | The verify step catches: an output stream that flips one byte, one that drops the tail, one that leaves old bytes after the end (a replaced file under a non-truncating `"w"`), and a destination that cannot be read back → failure, "export again", the document deleted (seam), preferences unchanged. **Saving over an existing, longer file** with `"wt"` → written, checked, the old content gone. Cancel during the write → document deleted, the gate released. A missing and an empty page file, and a page row with an invalid file name → left out, counted; a receipt row with a non-canonical uuid (raw SQL) → left out with its pages, counted; the archive valid and restorable, and such a backup still sets `lastCheckedExportAt`. `export-changed` when a page's bytes differ between the two reads (seam). `receipts.json` above the cap → `export-too-large` (cap lowered by a seam). A successful export sets `lastCheckedExportAt` to the time before the snapshot; a failed one never sets it. |
+| `ArchiveExportTest` | Robolectric | The verify step catches: an output stream that flips one byte, one that drops the tail, one that leaves old bytes after the end (a replaced file under a non-truncating `"w"`), and a destination that cannot be read back → failure, "export again", the document deleted (seam). **Saving over an existing, longer file** with `"wt"` → written, checked, the old content gone. Cancel during the write → document deleted, the gate released. A missing and an empty page file, and a page row with an invalid file name → left out, counted; a receipt row with a non-canonical uuid (raw SQL) → left out with its pages, counted; the archive valid and restorable, and the export reported as saved with those counts. `export-changed` when a page's bytes differ between the two reads (seam). `receipts.json` above the cap → `export-too-large` (cap lowered by a seam). |
 | `ArchiveExportConcurrencyTest` | Robolectric | While an export is held in its write step (blocking stream): a save completes and its receipt is not in the archive; a note edit and a move to the trash complete; `deletePermanently` waits, and afterwards the archive holds every page of that receipt and the delete then completes with its files gone. The purge at start-up waits likewise. |
 | `ArchiveFormatV1FixtureTest` | Robolectric | `app/src/test/resources/archives/format-v1.zip` (synthetic, a few hundred KB, generated once by a temporary generator test in an early commit and then removed, like ③c's `v1-from-main.db`) restores with every value as written in the test. Stays forever. |
-| `ArchiveJobsTest` | Robolectric | One job at a time; state transitions; finished states stay until acknowledged; keep-alive started for working states and stopped otherwise. |
-| `ArchiveServiceTest` | Robolectric | Starts in the foreground with type `dataSync` and a notification; holds a partial wake lock while a job runs; releases it and stops itself when the job ends; `onTimeout` cancels the job and stops the service; `START_NOT_STICKY`. |
-| `BackupViewModelTest` | Robolectric | Export URI → job; restore URI → pre-check → question with the preview counts; Restore → job; Cancel; launch failures → messages; nothing happens for a null URI. |
-| `HomeScreenTest` (extended) | Compose | ⋮ → Export backup / Restore from backup call back; the last-export line in its three forms (never, without changes, with changes). |
-| `BackupDialogTest` | Compose | Each state's texts and buttons; Cancel and Restore call back; no dismissal while a job runs. |
-| `NavigationTest` / `MainActivityTest` (extended) | Robolectric, whole activity | ⋮ → Export → (URI) → progress → "Backup saved" → OK → the menu line says "Last export"; ⋮ → Restore → (URI) → question → Restore → summary → the receipts in the list; a rotation during each dialog keeps it; a foreign file → the error dialog. |
-| `ManifestPermissionsTest` (updated) | Robolectric | The allowlist is exactly the androidx.core permission plus the three of 6.1; `ArchiveService` is not exported and has type `dataSync`. |
-| `SchemaIdentityHashTest`, `MigrationTest` | — | Unchanged and still green (no schema change). |
-| Screenshots (Roborazzi), each **light and dark** | Roborazzi | New: `backup_export_progress`, `backup_export_done` (with the unreadable-page, skipped-receipt and not-encrypted lines), `backup_export_failed` (file left, code), `backup_restore_reading`, `backup_restore_confirm`, `backup_restore_progress`, `backup_restore_done` (every count, repaired and differing included), `backup_restore_error_newer`, `backup_restore_error_no_space`. Updated: `home_menu_open` (both new items and the last-export line). |
+| `ArchiveJobsTest` | Robolectric | One job at a time; state transitions; finished states stay until acknowledged; a job keeps running when the activity is recreated. |
+| `BackupViewModelTest` | Robolectric | Export URI → job; restore URI → the question, nothing read; Restore → job; Cancel; launch failures → messages; nothing happens for a null URI. |
+| `HomeScreenTest` (extended) | Compose | ⋮ → Export backup / Restore from backup call back. |
+| `BackupDialogTest` | Compose | Each state's texts and buttons; Cancel and Restore call back; no dismissal while a job runs; the screen is kept on (`keepScreenOn`) only while a job runs. |
+| `NavigationTest` / `MainActivityTest` (extended) | Robolectric, whole activity | ⋮ → Export → (URI) → progress → "Backup saved" → OK; ⋮ → Restore → (URI) → question → Restore → summary → the receipts in the list; a rotation during each dialog keeps it; a foreign file → the error dialog. |
+| `ManifestPermissionsTest`, `SchemaIdentityHashTest`, `MigrationTest` | — | Unchanged and still green (no new permission, no schema change). |
+| Screenshots (Roborazzi), each **light and dark** | Roborazzi | New: `backup_export_progress`, `backup_export_done` (with the unreadable-page, skipped-receipt and not-encrypted lines), `backup_export_failed` (file left, code), `backup_restore_confirm`, `backup_restore_progress`, `backup_restore_done` (every count, repaired and differing included), `backup_restore_error_newer`, `backup_restore_error_no_space`. Updated: `home_menu_open` (both new items). |
 
-**Only verifiable on the phone:** the real save and open screens and providers; Android's own ZIP code on the device; the foreground service and wake lock on a real device; the look and feel. **Only verifiable by tests:** damaged, foreign, newer and hostile files; page repairs; receipts that differ; interrupted exports and restores; leftover directories and markers; concurrency with deletes and saves; ZIP64.
+**Only verifiable on the phone:** the real save and open screens and providers; Android's own ZIP code on the device; the look and feel. **Only verifiable by tests:** damaged, foreign, newer and hostile files; page repairs; receipts that differ; interrupted exports and restores; leftover directories and markers; concurrency with deletes and saves; ZIP64.
 
 ---
 
 ## 12. Manual test on device (for the PR description)
 
-Only what automated tests cannot cover: the real save and open screens, a real storage provider, Android's own ZIP code, and the background service on a real phone. The receipt deleted here is a test receipt created in this test (`docs/DECISIONS.md`, Trash). Never uninstall the app.
+Only what automated tests cannot cover: the real save and open screens, a real storage provider and Android's own ZIP code. The receipt deleted here is a test receipt created in this test (`docs/DECISIONS.md`, Trash). Never uninstall the app.
 
 1. Note how many receipts the list and the trash show. Scan a test receipt and give it the note "Test".
-2. ⋮ → **Export backup**; in the save screen choose Downloads and tap Save. As soon as the progress shows, press the power button; after 30 seconds turn the screen on: **"Backup saved"** shows with the number of receipts. (This shows the background service at work only when the export takes more than a moment, that is with a vault of a few hundred MB; with a small vault it shows that the result survives the screen turning off.) ⋮ now says "Last export" a moment ago.
+2. ⋮ → **Export backup**; in the save screen choose Downloads and tap Save. Keep the app open: **"Backup saved"** shows with the number of receipts.
 3. Move "Test" to the trash, open it in the trash and tap **Delete permanently**.
 4. ⋮ → **Restore from backup**, pick the file, tap **Restore**: the summary says 1 receipt added and the rest already on this phone. "Test" is back with its note and page, and the counts from step 1 are the same again.
 
-Afterwards "Test" can be deleted permanently again. Swiping Receipt Vault away from Recents during an export may stop it on some phones; the export then fails safely (the unfinished file is deleted or named, nothing on the phone changes) and can simply be repeated.
+Afterwards "Test" can be deleted permanently again. Leaving the app during an export may stop it; the export then fails safely (nothing on the phone changes) and can simply be repeated.
 
 **PR note:** everything else (restoring twice, receipts in the trash, photo times, page repairs, receipts that differ, damaged, foreign, newer and hostile files, saving over an existing file, cancellation, interrupted exports and restores, leftover directories and delete markers, concurrency, ZIP64) is covered by tests only (section 11).
 
@@ -616,9 +594,9 @@ Afterwards "Test" can be deleted permanently again. Swiping Receipt Vault away f
 
 The three open questions are answered, and the owner decided further points while reviewing the plan. All are applied above and recorded in `docs/DECISIONS.md`, `docs/ROADMAP.md` and `docs/IDEAS.md` on this branch. No open question remains.
 
-1. **Q1, minimal:** under "Export backup" one line, "Last export 12 days ago · 5 receipts added or edited since" or "Never exported"; no reminder banner, no notification (section 7).
+1. **Q1, no reminder at all:** no "last export" line, no stored last-export time, no counts, no banner, no notification; a reminder is recorded in `docs/IDEAS.md` as not planned (section 7).
 2. **Q2 (a):** a partly damaged backup adds every intact receipt and counts the damaged ones (5.9).
-3. **Q3 (a):** export and restore keep going in the background and with the screen off, through a `dataSync` foreground service and a wake lock (6.1).
+3. **Q3 (b):** a job runs while the app is open, the screen stays on, and leaving the app may stop it safely; no foreground service, no wake lock, no new permission (6.1).
 4. **Saving over an existing file is allowed;** Android's save screen confirms the replacement. On failure the message says the backup was not saved and to export again; data on the phone is untouched (4.4).
 5. **Times in the future are restored as they are;** the trash-time floor's effect (trash kept longer) is accepted as the safe direction, and manual deletes still work (5.4).
 6. **Page identity:** each page's stable id (the random part of its file name) is exported, so pages can be matched between a backup and the phone. A receipt's identity stays its `uuid`; SHA-256 is only for checking, never identity (3.3).
@@ -626,7 +604,8 @@ The three open questions are answered, and the owner decided further points whil
 8. **The phone wins** when a receipt differs between the phone and the backup (note, trash state); the summary says "N receipts differ from the backup; the phone's version was kept". Once ④d's version history exists, a later `format_version` adds the backup's differing state as an older version instead (5.4).
 9. **Exporting selected receipts** is not part of ④; it is an idea next to multi-select in `docs/IDEAS.md`.
 10. **Known gap, deferred to ④d:** a page's SHA-256 is not stored when it is saved, so a page damaged on the phone before an export is exported with a freshly computed hash; ④d stores a per-page hash and the export compares against it (4.3).
-11. **Roadmap** (recorded in `docs/ROADMAP.md` and `docs/DECISIONS.md`): the order after ④ is a license chore, ④b, ④c "Share a receipt", ④d "Add, delete and reorder pages, with version history", then ⑤–⑦; releases follow SemVer with one minor version per feature step; ③'s "only whole receipts can be deleted" is superseded by ④d.
+11. **Roadmap** (recorded in `docs/ROADMAP.md` and `docs/DECISIONS.md`): the order after ④ is a license chore, ④b, ④c "Share a receipt", ④d "Add, delete and reorder pages, with version history", then ⑤–⑦; releases follow SemVer with one minor version per feature step, and `1.0.0` does not depend on regular backups; ③'s "only whole receipts can be deleted" is superseded by ④d.
+12. **Backup is a modest feature, not a headline one.** Removed from earlier drafts for that reason: the backup reminder and its stored state (item 1); the foreground service, wake lock and three permissions (item 3); the restore pre-check with a preview of the backup's date, counts and space before the question (the question is now the same for every file, and problems are reported while checking); the "120 MB of 1.2 GB" sizes in the progress dialogs; naming an unfinished file in the failure message.
 
 ---
 
@@ -634,7 +613,7 @@ The three open questions are answered, and the owner decided further points whil
 
 ### 14.1 `docs/DECISIONS.md`
 
-**Already recorded on this branch** (owner decisions, section 13): a new section "Backup archive" with items 1–10, the roadmap entries of item 11, the new release plan, and the superseded "whole receipts" entry.
+**Already recorded on this branch** (owner decisions, section 13): a new section "Backup archive" with items 1–10 and 12, the roadmap entries of item 11, the new release plan, and the superseded "whole receipts" entry.
 
 **Recorded by the step-④ PR** (coordinator decisions, in the same "Backup archive" section):
 
@@ -645,23 +624,23 @@ The three open questions are answered, and the owner decided further points whil
 - Never exported: local row ids, `pending-deletes/`, `db-backups/`, `staging/`, preferences, other databases (datatransport), caches; rows are read through Room.
 - JSON is written and read with the platform's streaming `android.util.JsonWriter` / `JsonReader` (no new library; strict reading by explicit type checks, strict UTF-8, entries read to their end). The archive's `README.txt` lives in `assets/archive/`, is the format's documentation in English and is not in `strings.xml`.
 - An export reads all rows in one read transaction and pauses only permanent deletes (`permanentDeleteGate`, taken before `storageMutex`) until its last image is written, because only a permanent delete can remove files of a receipt that has a row; saves, notes and trash moves never wait for an export.
-- An export counts only after the whole written file was read back with the same length and SHA-256 and parsed by the restore reader; any failure or cancellation deletes the unfinished document (best effort) and leaves the last-export time untouched; the last-export time is the clock reading before the snapshot.
-- A missing, unreadable or invalidly named page, and a receipt row the format cannot hold, are left out of an export and reported, instead of making every backup fail; such an export still counts.
+- An export is reported as saved only after the whole written file was read back with the same length and SHA-256 and parsed by the restore reader; any failure or cancellation while the app runs deletes the unfinished document (best effort).
+- A missing, unreadable or invalidly named page, and a receipt row the format cannot hold, are left out of an export and reported, instead of making every backup fail; such an export is still reported as saved.
 - Restore applies the size, SHA-256 and format checks to every page but not the phone-dependent header check: a page whose bytes are proved to be the stored original is restored even if this phone cannot read its header (it shows "This page can't be shown"); this amends the "every page passes the same header check" entry for restores.
 - Restore reads the archive once as a stream (no random access, no local copy), checks the whole index before anything, never takes a path from the archive (zip-slip impossible by construction), bounds the bytes it reads, stages what it adds or repairs in `staging/` (synced), and commits each receipt under `storageMutex` with ②'s order (files, re-check, rows in one transaction); a trashed receipt keeps its `deleted_at`, an expired one is not restored.
 - **Amend the "no automatic sweep" entry:** restore deletes a `receipts/<uuid>/` without a row only for the uuid it is committing, right after a query proved no row, and only when every file in it is byte-identical to a page it commits in the same step; and it replaces a page file only when the owner-decided repair rule holds (item 7 of section 13).
 - **Amend the file-layout entry:** `filesDir/staging/<uuid>/` also holds a restore's staged receipts and repaired pages (named by the backup's uuid and page ids).
-- A `dataSync` foreground service and a partial wake lock run only while a job runs, with three install-time permissions allowlisted; no notification permission is requested; WorkManager is not used for this.
+- A job runs in `AppContainer.appScope`; WorkManager is not used for it (a half-written export cannot be resumed, and an unattended restore is not wanted).
 - Backups are not encrypted, and the app says so plainly (the export result and the README); encryption stays an idea.
 
 ### 14.2 `docs/ROADMAP.md`
 
-**Already changed on this branch:** the new order and steps (license chore, ④c, ④d), the release plan, the plan link and the owner decisions in ④'s notes, the ④d notes (stored per-page SHA-256 compared by the export; restore adds a backup's differing state as an older version; page files stay immutable per page id, so restore's repair and leftover rules keep holding; a new `format_version`), and ③'s superseded "whole receipts" note.
+**Already changed on this branch:** the new order and steps (license chore, ④c, ④d), the release plan, the plan link and the owner decisions in ④'s notes (the reminder marked not planned, the background input changed), the ④d notes (stored per-page SHA-256 compared by the export; restore adds a backup's differing state as an older version; page files stay immutable per page id, so restore's repair and leftover rules keep holding; a new `format_version`), and ③'s superseded "whole receipts" note.
 
 **Changed by the step-④ PR:**
 
 - Step ④: tick it.
-- ④b, new input: the backup dialogs and the ⋮ menu's last-export line get the common design.
+- ④b, new input: the backup dialogs get the common design.
 - ⑤, ⑥, ⑦ (every schema change): update the archive's column mapping (`ArchiveColumnCoverageTest` fails otherwise), bump `format_version` when exported data changes, keep every older reader, add the new version's fixture archive, and extend the round-trip test.
 - ⑤: decide whether OCR results are exported or recomputed after a restore; restored receipts outside the trash are queued for OCR when it never ran.
 - ⑥: manual values are always exported, extracted ones kept in separate fields; restore never overwrites values on the phone (the phone wins).
@@ -669,7 +648,7 @@ The three open questions are answered, and the owner decided further points whil
 
 ### 14.3 `docs/IDEAS.md`
 
-**Already changed on this branch:** "Encrypted backups (not decided)" added; "Export selected receipts" added to "Batch operations" (not part of ④, owner decision); "Add a page to an existing receipt" and "Share a single receipt" removed (they became ④d and ④c); "Duplicate import warning" notes that ④d's stored per-page hash can serve it.
+**Already changed on this branch:** "Backup reminder (not planned)" and "Encrypted backups (not decided)" added; "Export selected receipts" added to "Batch operations" (not part of ④, owner decision); "Add a page to an existing receipt" and "Share a single receipt" removed (they became ④d and ④c); "Duplicate import warning" notes that ④d's stored per-page hash can serve it.
 
 **Changed by the step-④ PR:** "Desktop access", option 1: the archive format is documented in the archive's `README.txt`; option 2 (automatic export to a synced folder) would need a persistable folder grant and scheduled work.
 
@@ -693,10 +672,10 @@ The three open questions are answered, and the owner decided further points whil
 - **R1 The format is frozen once the owner holds a backup.** A mistake found later needs a new `format_version` and a converter, never a silent change. Mitigations: the plan and code reviews, strict parsing, `ArchiveReadmeTest`, `ArchiveColumnCoverageTest`, and the committed v1 fixture.
 - **R2 Device ZIP code and very large archives.** Tests run the host JDK's `java.util.zip`; Android's (OpenJDK-based since Android 7) runs only in the phone test, at normal sizes. ZIP64 is tested by entry count; an archive above 4 GB is not tested anywhere. Single images stay far below 4 GB, so only the central directory's ZIP64 records are involved, which the stream reader does not use.
 - **R3 Provider quirks** (`"w"` without truncation, no read-back, no delete). The whole-file check catches every write problem, including old bytes left in a replaced file; a provider that cannot be read back cannot hold a backup; a cloud provider's read-back may only check its local copy; a failed delete is named in the message.
-- **R4 An unfinished file after a process death** stays in the chosen folder. It never counts as an export (the last-export line), and a restore of it adds only its complete receipts and counts the rest as "could not be restored" (4.7).
+- **R4 An unfinished file after a process death** stays in the chosen folder. It was never reported as saved, and a restore of it adds only its complete receipts and counts the rest as "could not be restored" (4.7).
 - **R5 Saving over an existing backup** (owner decision): if that export fails, the earlier backup in that file is gone. Android's save screen asks first, and the message says to export again.
 - **R6 Memory and size limits.** `receipts.json` is capped at 64 MiB (about 60,000 receipts); the export refuses beyond it instead of writing a file restore would refuse. Parsed metadata needs memory in proportion to the receipts (about 10 MB for 10,000).
-- **R7 The `dataSync` foreground service type** may be restricted in a future Android version; the 6-hour limit (Android 15+) cancels a job cleanly. The fallback is running only while the app is open (6.1).
+- **R7 Leaving the app during a long job may stop it** (owner decision, Q3 b): an export then fails or stays unfinished (never reported as saved), and a restore stops between receipts and can be repeated. The screen stays on so that a job left alone is not stopped by the phone going to sleep.
 - **R8 A merge brings back receipts deleted permanently after the backup.** By design; the question says so before restoring.
 - **R9 A leftover directory with unexpected content** keeps that one receipt from being restored (counted, logged); nothing is deleted without proof.
 - **R10 The archive is not encrypted.** Anyone with the file can read every receipt and note; the export result and the README say so plainly. Where it is kept is the owner's choice; encryption is an idea.
@@ -704,12 +683,12 @@ The three open questions are answered, and the owner decided further points whil
 - **R12 Repair and the leftover rule rely on page files never changing for a page id.** True in ④; ④d must keep it (an edited page gets a new id), which its roadmap notes require.
 - **R13 Future times from a backup** keep later trashed receipts longer than 30 days until the clock passes them (owner decision; safe direction).
 - **R14 A backup kept only on the phone** is lost with the phone; the result dialog says to keep a copy elsewhere.
-- **R15 Battery.** The wake lock is held only while a job runs, with a timeout.
+- **R15 Battery.** The screen stays on only while a job runs.
 
 ---
 
 ## 16. Subagents and order of work
 
-- **Implementation:** opus, **xhigh** (CLAUDE.md: data safety, export/restore). Suggested commits, each with its tests green: (0) `TimeCodec`, the v1 JSON writer and reader, the README, `ArchiveColumnCoverageTest`, `ArchiveReadmeTest`; (1) the ZIP writer and stream reader with its limits, `ArchiveZip64Test`; (2) export: DAO snapshot, `permanentDeleteGate`, first read, write, verify, cleanup, with its tests; (3) restore: `allUuids`, `findWithPagesByUuid`, `commitRestoredReceipt` with the comparison, page repair and the leftover rule, pre-check, phases A and B, the round-trip, merge, repair, reject, damage, zip-slip, bomb, leftover and failure tests; the fixture generator in its own commit, then the committed `format-v1.zip` and the generator removed; (4) `ArchiveJobs`, `ArchiveService`, the permissions and the manifest test; (5) launchers, `BackupViewModel`, dialogs, menu and its last-export line, strings, icons, screenshots; (6) the remaining docs of section 14 and the approved CLAUDE.md changes.
+- **Implementation:** opus, **xhigh** (CLAUDE.md: data safety, export/restore). Suggested commits, each with its tests green: (0) `TimeCodec`, the v1 JSON writer and reader, the README, `ArchiveColumnCoverageTest`, `ArchiveReadmeTest`; (1) the ZIP writer and stream reader with its limits, `ArchiveZip64Test`; (2) export: DAO snapshot, `permanentDeleteGate`, first read, write, verify, cleanup, with its tests; (3) restore: `allUuids`, `findWithPagesByUuid`, `commitRestoredReceipt` with the comparison, page repair and the leftover rule, phases A and B, the round-trip, merge, repair, reject, damage, zip-slip, bomb, leftover and failure tests; the fixture generator in its own commit, then the committed `format-v1.zip` and the generator removed; (4) `ArchiveJobs`; (5) launchers, `BackupViewModel`, dialogs (keeping the screen on), menu, strings, icons, screenshots; (6) the remaining docs of section 14 and the approved CLAUDE.md changes.
 - **Code review:** opus, **high**. It receives `git diff main`, CLAUDE.md, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/IDEAS.md`, `docs/DEV-ENV.md`, this plan, and the ③ and ③c plans (delete markers, the trash and its section 7).
 - **Plan review:** an independent opus, high review of this plan was done and applied. One Fable review is optional (CLAUDE.md allows it for data-safety plans), and worth it here because the archive format becomes permanent with the owner's first backup.
