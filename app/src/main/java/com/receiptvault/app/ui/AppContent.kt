@@ -22,6 +22,8 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.data.DatabaseStatus
+import com.receiptvault.app.ui.backup.BackupRoute
+import com.receiptvault.app.ui.backup.BackupUi
 import com.receiptvault.app.ui.detail.DetailMode
 import com.receiptvault.app.ui.detail.ReceiptDetailRoute
 import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
@@ -88,6 +90,7 @@ fun MutableList<NavKey>.close(key: NavKey) {
  *   stack) and get a SavedStateHandle through the entry decorators.
  * - When a receipt opened from the trash closes because it was restored, a one-shot "restored" notice is kept in
  *   saveable state here until the trash shows "Receipt restored" (docs/plans/step-3c-trash.md, section 6.3).
+ * - [backup] (step 4): the backup dialog is shown over every screen while READY; the list's ⋮ menu starts its flows.
  */
 @Composable
 fun AppContent(
@@ -100,6 +103,7 @@ fun AppContent(
     backupFailure: DatabaseBackupFailure?,
     onCloseApp: () -> Unit,
     backStack: NavBackStack<NavKey> = rememberNavBackStack(HomeKey),
+    backup: BackupUi? = null,
 ) {
     var restoredNotice by rememberSaveable { mutableStateOf(false) }
     when (databaseStatus) {
@@ -109,52 +113,58 @@ fun AppContent(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         )
-        DatabaseStatus.READY -> NavDisplay(
-            backStack = backStack,
-            onBack = { backStack.lastOrNull()?.let { backStack.close(it) } },
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
-            entryProvider = entryProvider {
-                entry<HomeKey> {
-                    HomeRoute(
-                        viewModel = homeViewModel,
-                        scanLauncher = scanLauncher,
-                        importLauncher = importLauncher,
-                        onReceiptClick = { id -> backStack.openReceipt(id) },
-                        onTrashClick = { backStack.openTrash() },
-                    )
-                }
-                entry<ReceiptDetailKey> { key ->
-                    ReceiptDetailRoute(
-                        viewModel = viewModel<ReceiptDetailViewModel>(
-                            factory = detailViewModelFactory(key.receiptId, DetailMode.ACTIVE),
-                        ),
-                        onClose = { backStack.close(key) },
-                        onMovedToTrash = homeViewModel::onMovedToTrash,
-                    )
-                }
-                entry<TrashKey> { key ->
-                    TrashRoute(
-                        viewModel = viewModel<TrashViewModel>(factory = trashViewModelFactory()),
-                        onBack = { backStack.close(key) },
-                        onReceiptClick = { id -> backStack.openTrashedReceipt(id) },
-                        showRestoredNotice = restoredNotice,
-                        onRestoredNoticeShown = { restoredNotice = false },
-                    )
-                }
-                entry<TrashedReceiptKey> { key ->
-                    ReceiptDetailRoute(
-                        viewModel = viewModel<ReceiptDetailViewModel>(
-                            factory = detailViewModelFactory(key.receiptId, DetailMode.TRASHED),
-                        ),
-                        onClose = { backStack.close(key) },
-                        onRestored = { restoredNotice = true },
-                    )
-                }
-            },
-        )
+        DatabaseStatus.READY -> Box(Modifier.fillMaxSize()) {
+            NavDisplay(
+                backStack = backStack,
+                onBack = { backStack.lastOrNull()?.let { backStack.close(it) } },
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator(),
+                    rememberViewModelStoreNavEntryDecorator(),
+                ),
+                entryProvider = entryProvider {
+                    entry<HomeKey> {
+                        HomeRoute(
+                            viewModel = homeViewModel,
+                            scanLauncher = scanLauncher,
+                            importLauncher = importLauncher,
+                            onReceiptClick = { id -> backStack.openReceipt(id) },
+                            onTrashClick = { backStack.openTrash() },
+                            backup = backup,
+                        )
+                    }
+                    entry<ReceiptDetailKey> { key ->
+                        ReceiptDetailRoute(
+                            viewModel = viewModel<ReceiptDetailViewModel>(
+                                factory = detailViewModelFactory(key.receiptId, DetailMode.ACTIVE),
+                            ),
+                            onClose = { backStack.close(key) },
+                            onMovedToTrash = homeViewModel::onMovedToTrash,
+                        )
+                    }
+                    entry<TrashKey> { key ->
+                        TrashRoute(
+                            viewModel = viewModel<TrashViewModel>(factory = trashViewModelFactory()),
+                            onBack = { backStack.close(key) },
+                            onReceiptClick = { id -> backStack.openTrashedReceipt(id) },
+                            showRestoredNotice = restoredNotice,
+                            onRestoredNoticeShown = { restoredNotice = false },
+                        )
+                    }
+                    entry<TrashedReceiptKey> { key ->
+                        ReceiptDetailRoute(
+                            viewModel = viewModel<ReceiptDetailViewModel>(
+                                factory = detailViewModelFactory(key.receiptId, DetailMode.TRASHED),
+                            ),
+                            onClose = { backStack.close(key) },
+                            onRestored = { restoredNotice = true },
+                        )
+                    }
+                },
+            )
+            // Over every screen while a backup job or its result is showing; only while READY, so a database that
+            // fails during a restore shows the error screen instead.
+            backup?.let { BackupRoute(it.viewModel) }
+        }
         DatabaseStatus.FAILED -> DatabaseErrorScreen()
         DatabaseStatus.BACKUP_FAILED -> {
             // Back closes the app too: leaving the process alive would keep its failure pinned, and reopening from

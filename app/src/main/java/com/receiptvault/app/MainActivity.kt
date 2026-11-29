@@ -5,9 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.receiptvault.app.ui.AppContent
+import com.receiptvault.app.ui.backup.BackupUi
+import com.receiptvault.app.ui.backup.BackupViewModel
+import com.receiptvault.app.ui.backup.rememberExportLauncher
+import com.receiptvault.app.ui.backup.rememberRestoreLauncher
 import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
 import com.receiptvault.app.ui.home.HomeViewModel
 import com.receiptvault.app.ui.home.rememberImportLauncher
@@ -36,6 +41,16 @@ class MainActivity : ComponentActivity() {
                     onImagesPicked = homeViewModel::onImagesPicked,
                     onPickerUnavailable = homeViewModel::onPickerUnavailable,
                 )
+                // The same for the backup's save and open screens (step 4): registered from the first frame.
+                val backupViewModel: BackupViewModel = viewModel(factory = BackupViewModel.factory(container, applicationContext))
+                val exportLauncher = rememberExportLauncher(
+                    onDocumentCreated = backupViewModel::onExportDocumentCreated,
+                    onUnavailable = backupViewModel::onExportPickerUnavailable,
+                )
+                val restoreLauncher = rememberRestoreLauncher(
+                    onDocumentPicked = backupViewModel::onRestoreDocumentPicked,
+                    onUnavailable = backupViewModel::onRestorePickerUnavailable,
+                )
                 AppContent(
                     databaseStatus = databaseStatus,
                     homeViewModel = homeViewModel,
@@ -47,6 +62,9 @@ class MainActivity : ComponentActivity() {
                     trashViewModelFactory = { TrashViewModel.factory(container) },
                     backupFailure = container.backupFailure,
                     onCloseApp = ::closeApp,
+                    backup = remember(backupViewModel, exportLauncher, restoreLauncher) {
+                        BackupUi(backupViewModel, exportLauncher, restoreLauncher)
+                    },
                 )
             }
         }
