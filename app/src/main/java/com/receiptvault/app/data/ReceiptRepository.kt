@@ -82,8 +82,8 @@ class ReceiptRepository(
 ) {
     /**
      * Serializes the operations that touch both files and rows (saves, permanent deletes, finishing interrupted
-     * deletes, committing a restored receipt or repairing its pages), so they never interleave their file steps. Note writes, moves to the trash and restores touch one
-     * column and no files, and do not take it.
+     * deletes, committing a restored receipt or repairing its pages), so they never interleave their file steps. Note
+     * writes, moves to the trash and restores from the trash touch one column and no files, and do not take it.
      */
     private val storageMutex = Mutex()
 
