@@ -54,14 +54,15 @@ Additional permission under GNU GPL version 3 section 7
 
 If you modify this Program, or any covered work, by linking or combining
 it with the Google ML Kit and Google Play services libraries (the
-artifacts in the Maven groups com.google.mlkit and com.google.android.gms,
-such as com.google.android.gms:play-services-mlkit-document-scanner,
+artifacts in the Maven groups com.google.mlkit, com.google.android.gms
+and com.google.android.odml, such as
+com.google.android.gms:play-services-mlkit-document-scanner,
 com.google.mlkit:common, com.google.android.gms:play-services-base,
 com.google.android.gms:play-services-basement,
 com.google.android.gms:play-services-tasks and
-com.google.mlkit:text-recognition) (or a modified version of that
-library), containing parts covered by the terms of the ML Kit Terms of
-Service and the Android Software Development Kit License, the licensors
-of this Program grant you additional permission to convey the resulting
-work.
+com.google.mlkit:text-recognition, and any library they depend on that
+is covered by the same terms), or modified versions of those libraries,
+containing parts covered by the terms of the ML Kit Terms of Service or
+the Android Software Development Kit License, the licensors of this
+Program grant you additional permission to convey the resulting work.
 ```
