@@ -6,7 +6,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
 - **Ticking**: a step is ticked (`[x]`) in its own PR, as the last commit before merging (see CLAUDE.md, Workflow).
 - **Notes for later** under a step were collected while planning earlier steps. Notes starting with "Decided:" are owner or recorded decisions (see `docs/DECISIONS.md`); notes starting with "Input:" are inputs for that step's plan, which confirms or changes them.
 - Rules that apply to every step (hard constraints, required checks) are in CLAUDE.md and are not repeated here.
-- **Releases** (see `docs/DECISIONS.md`, "Versions and releases"; SemVer, one minor version per feature step, fixes bump the patch): `0.1.0` once V0 is complete (after ④b), `0.2.0` after ④c, `0.3.0` after ④d, `0.4.0` after ⑤, `0.5.0` after ⑥, `0.6.0` after ⑦ (V1 complete). `1.0.0` is declared once an export → restore round trip has been verified on the phone without reinstalling, export/restore has survived at least one schema migration, and the app has been in real use for a while, and the owner trusts the app as the only copy of their receipts.
+- **Releases** (see `docs/DECISIONS.md`, "Versions and releases"): `0.1.0` once V0 is complete (after ④d: backup, UI polish, sharing, page editing and version history), `0.2.0` once V1 is complete (after ⑦: OCR, extraction, search). SemVer decides which digit a release bumps (minor for features, patch for fixes), not how often releases are made; one release can hold several steps. `1.0.0` is declared once an export → restore round trip has been verified on the phone without reinstalling, export/restore has survived at least one schema migration, and the app has been in real use for a while, and the owner trusts the app as the only copy of their receipts.
 - Step ③b (Maestro E2E tests) was removed from the roadmap; it is kept as an idea in `docs/IDEAS.md`.
 
 ## Done
@@ -75,13 +75,13 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input: archive layout: `README.txt` (a plain-English description of the format and every field), `manifest.json` (`format_version`, `exported_at`, app version, counts), `receipts.json`, and the original images as `receipts/<uuid>/<n>.<ext>`; images are stored byte-for-byte without recompression.
     - Not planned (owner decision, 2026-11-29; formerly an input): a backup reminder such as "Last backup 12 days ago, 5 new receipts since". ④ has no reminder and stores no last-export state; the idea is kept in `docs/IDEAS.md` as not planned.
     - Input: restore shows a result summary: how many receipts were added and how many were already present, and that merging by `uuid` also brings back receipts deleted after the backup was made.
-    - Input, changed (owner decision, 2026-11-29): large archives: progress is shown; ZIP64; the written archive is verified. A job runs while the app is open and keeps the screen on; leaving the app may stop it safely (no foreground service, no wake lock, no new permission). No storage display beyond the export's size and, when a restore lacks space, the amount to free.
+    - Input, changed (owner decision, 2026-11-29): large archives: progress is shown; ZIP64; the written archive is verified. A job runs while the app is open and keeps the screen on; leaving the app may stop it safely (no foreground service, no wake lock, no new permission). Sizes are shown in the progress dialogs, the export's result and the restore question (space needed and free); there is no standing storage display.
     - Decided: backups include receipts in the trash (owner decision). How they are exported and restored is proposed in ③c's plan (section 7) and confirmed here.
     - Decided: "Export" and "Restore" go into the list's ⋮ menu next to "Trash" (approved by the owner with the ③c plan).
     - Input (from ③c): `updated_at` and `deleted_at` are exported; a trashed receipt is exported with its images, and restore adds a missing one with the archive's `deleted_at` (back into the trash, keeping its original 30 days); one whose 30 days are over is not restored and is counted separately in the summary; restore never changes the trash state of a receipt that already exists on the phone (local wins). `pending-deletes/` and `db-backups/` are never exported. The round-trip test includes trashed receipts.
     - Decided (from ③a): for an imported receipt, `captured_at == added_at` means "no photo time was found"; export/restore must preserve both values exactly, so this stays true after a restore.
     - Input (from ③): `filesDir/pending-deletes/` is app-internal and never exported, and a receipt with a delete marker but no row is not exported. If restore re-creates a uuid that still has a marker, the start-up rule "row exists → remove the marker only" keeps the restored receipt; the plan must state this. Restore's file-and-row work takes `storageMutex`.
-    - Decided: backup is a modest feature, not a headline one; where a simpler option exists, ④ takes it (owner decision, 2026-11-29).
+    - Decided: there is no push to back up (no reminder); anything that simply helps the owner while exporting or restoring is welcome (owner decision, 2026-11-29).
     - Decided: a partly damaged backup adds every receipt whose images are all intact and counts the others (owner decision).
     - Decided: saving an export over an existing file is allowed (Android's save screen confirms it); a failed export says the backup was not saved and to export again (owner decision).
     - Decided: times in the future are restored as they are; the trash-time floor then keeps receipts moved to the trash later for longer than 30 days, which is accepted as the safe direction (owner decision).
@@ -107,14 +107,14 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - No new data features; light and dark screenshots updated for every screen
   - Notes for later:
     - Decided: ④b stays after ④ (owner decision).
-    - Decided: once ④b is merged, V0 is complete and the first real release `0.1.0` is made: a git tag and a GitHub Release with the APK attached and short English notes (owner decision).
+    - Decided: the first real release `0.1.0` is a git tag and a GitHub Release with the APK attached and short English notes (owner decision); it is made once V0 is complete, after ④d, not after ④b (owner decision, 2026-11-29).
     - Input: how CI builds the release APK (for example its `versionName` without the run suffix) is settled when the first release is prepared.
     - Input (from ③c): the trash screen and the receipt screen's trashed mode get the common design; when the list is empty but the trash is not, the empty state could mention the trash; the ⋮ menu's look (its placement is owner-approved).
 
 - [ ] **④c Share a receipt** — plan mode
   - A receipt's images can be shared through the Android share sheet, with a read-only `FileProvider` grant: no network and nothing written outside `filesDir` (moved from `docs/IDEAS.md`)
   - Notes for later:
-    - Decided: ④c comes after ④b, and `0.2.0` is released after it (owner decision, 2026-11-29).
+    - Decided: ④c comes after ④b (owner decision, 2026-11-29).
     - Input: CLAUDE.md's product scope does not list sharing yet; the plan proposes the wording to the owner.
 
 - [ ] **④d Pages and version history** — plan mode (schema change)
@@ -126,7 +126,8 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: ④d stores a SHA-256 per page when the page is saved, and the export compares every page against it, closing ④'s known gap (owner decision).
     - Decided: with version history, restore adds a backup's differing state of a receipt as an older version instead of only counting it, through a new archive `format_version` (owner decision).
     - Decided: the retention policy for old versions is decided in ④d's plan (owner decision).
-    - Decided: `0.3.0` is released after ④d (owner decision).
+    - Decided: ④d stays one PR, because it then needs one phone test round and one schema upgrade, and version history is what makes deleting pages safe (owner decision).
+    - Decided: V0 is complete after ④d, and `0.1.0` is released then (owner decision, 2026-11-29).
     - Input (from ④): a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s page repair and leftover rules depend on it; the archive's column mapping, `format_version`, fixture archive and round-trip test are updated.
     - Input (from ③c): the migration test asserts that `deleted_at` is unchanged for every row, NULL included.
     - Input: CLAUDE.md's product scope does not list page editing or version history yet; the plan proposes the wording to the owner.
@@ -143,7 +144,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input (from ③a): imported photos are stored with their EXIF orientation tag, so OCR must apply EXIF orientation (`InputImage.fromFilePath` does).
     - Decided: overlapping pages of one long receipt can duplicate text lines; OCR and line reconstruction must tolerate this.
     - Input: schema changes also update export/restore with a round-trip test (see ④).
-    - Decided: `0.4.0` is released after ⑤ (owner decision, 2026-11-29; earlier `0.2.0`).
+    - Decided: no release after ⑤ alone; `0.2.0` follows ⑦ (owner decision, 2026-11-29; earlier `0.2.0` after ⑤).
     - Input (from ③c): receipts in the trash are not queued for OCR; restoring one queues it if its OCR never ran; an OCR job for a receipt moved to the trash meanwhile may store its result, and one whose receipt was deleted permanently writes nothing (0 rows) and does not fail because of it.
     - Input (from ③c): ⑤'s schema upgrade follows ④d's (v2 → v3 was planned before ④d was added) and reuses ③c's safety copy in `filesDir/db-backups/` (nothing is deleted automatically in the start that upgrades); its migration test asserts that `deleted_at` is unchanged for every row, NULL included.
 
@@ -164,12 +165,11 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input: decide whether to store a currency before ⑥'s columns are frozen (ask the owner then).
     - Input: a "needs review" filter for receipts with missing or unconfirmed extracted values and for OCR failures.
     - Input (from ③c): like ⑤ for receipts in the trash; manual corrections set `updated_at`; a schema change's migration test asserts that `deleted_at` is unchanged for every row, NULL included.
-    - Decided: `0.5.0` is released after ⑥ (owner decision, 2026-11-29).
 
 - [ ] **⑦ FTS full-text search** — plan mode (schema change; the index must be rebuilt after a restore)
   - A search box on the home screen searches OCR text, merchant and notes; results update instantly
   - Search works for Latin-script (English) text. CJK and other languages are not part of this step (owner decision; see `docs/IDEAS.md`). Keep the design from blocking multi-language search later, but add no language parameters now
   - Notes for later:
     - Input: schema changes also update export/restore with a round-trip test (see ④).
-    - Decided: `0.6.0` (V1 complete) is released after ⑦ (owner decision, 2026-11-29; earlier `0.3.0` after ⑥ and ⑦).
+    - Decided: V1 is complete after ⑦, and `0.2.0` is released then (owner decision, 2026-11-29; earlier `0.3.0` after ⑥ and ⑦).
     - Input (from ③c): search covers only receipts that are not in the trash; the migration test asserts that `deleted_at` is unchanged for every row, NULL included.

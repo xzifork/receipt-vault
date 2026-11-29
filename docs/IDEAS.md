@@ -38,7 +38,7 @@ Nothing here is decided. Do not implement any of it; anything outside the produc
 
 ## Backup reminder (not planned)
 
-- A reminder to back up, for example "Last export 12 days ago, 5 receipts added since", formerly an input for step ④. Not planned (owner decision, 2026-11-29): backup is a modest feature, so ④ shows no reminder and stores no last-export state.
+- A reminder to back up, for example "Last export 12 days ago, 5 receipts added since", formerly an input for step ④. Not planned (owner decision, 2026-11-29): there is no push to back up, so ④ shows no reminder and stores no last-export state.
 
 ## Encrypted backups (not decided)
 
