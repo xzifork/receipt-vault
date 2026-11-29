@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ③c trash done (PR #6). Next: step ④ ZIP export / restore (plan mode).
+**Current:** step ④ ZIP export / restore — plan approved, in progress ([docs/plans/step-4-zip-export-restore.md](docs/plans/step-4-zip-export-restore.md)).
 
 ## Required reading
 
@@ -49,6 +49,7 @@ If something outside this scope seems useful, ask the owner first. Do not add it
    - Once a schema version has been installed on the owner's phone, its shape is frozen: any change needs a new version plus a `Migration` (unless the owner confirms the phone holds only test data). A released version's Room identity hash never changes (`SchemaIdentityHashTest` pins it).
    - Migrations use only `ADD COLUMN` or a table rebuild (create new table, copy, drop old, rename); never `RENAME COLUMN` or `DROP COLUMN` (Android 11 ships SQLite 3.28: `RENAME COLUMN` exists but stays disallowed for simplicity; `DROP COLUMN` needs SQLite 3.35, i.e. Android 14).
    - Before Room upgrades the database, the database files are copied to `filesDir/db-backups/`. If the copy cannot be made, the database is not opened or upgraded; the app shows a screen saying so instead.
+   - Every schema change also updates the backup archive: its column mapping (`ArchiveColumnCoverageTest`), a new `format_version` when exported data changes (restore keeps accepting every older version, each with a committed fixture archive), and the export/restore round-trip test.
 
 ## Architecture
 
@@ -80,6 +81,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 | Coil | 3.6.3, `coil-compose` only (never `coil-network-*`, which needs `INTERNET`) |
 | Navigation | Navigation 3 1.2.2 (`navigation3-runtime`, `navigation3-ui`) + `lifecycle-viewmodel-navigation3` 2.11.1; `@Serializable` keys via kotlinx-serialization-core 1.13.0 and the `org.jetbrains.kotlin.plugin.serialization` plugin (Kotlin version) |
 | Testing | JUnit 4, Robolectric 4.18.1, Roborazzi 1.79.0, room-testing 2.8.5, kotlinx-coroutines-test 1.11.0 |
+| Backup archive | `format_version` 1, documented in `app/src/main/assets/archive/README.txt` |
 
 - The theme uses fixed brand colors (no dynamic color) and follows the system dark mode by default.
 - **Signing**: CI APKs (still the debug build type) are signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`; the PKCS12 store password and key password are the same, so there is one password secret), so every new APK installs over the previous one and keeps the data.
