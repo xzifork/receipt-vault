@@ -59,7 +59,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: moving a receipt to the trash asks for confirmation first (the question says it can be restored from the trash for 30 days); there is no Undo, and after confirming a short "Moved to trash" message is shown (owner decision).
     - Input (moved from `docs/IDEAS.md`): the plan settles the schema change (e.g. a `deleted_at` column) with a tested migration; hard constraint 6 (files are deleted when the receipt is finally deleted, not when it moves to the trash); whether ④'s export includes trashed receipts; how the list, search and OCR treat trashed receipts.
 
-- [ ] **④ ZIP export / restore (SAF)** — plan mode ([plans/step-4-zip-export-restore.md](plans/step-4-zip-export-restore.md))
+- [x] **④ ZIP export / restore (SAF)** (PR #7) — plan mode ([plans/step-4-zip-export-restore.md](plans/step-4-zip-export-restore.md))
   - "Export" in the home list's ⋮ menu (next to "Trash") saves one ZIP (data JSON + all images) through the system file picker
   - "Restore" fully restores data and images from a chosen ZIP; restoring twice does not create duplicates
   - A corrupt or foreign ZIP shows a friendly message and does not damage existing data

@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ④ ZIP export / restore — plan approved, in progress ([docs/plans/step-4-zip-export-restore.md](docs/plans/step-4-zip-export-restore.md)).
+**Current:** step ④ ZIP export / restore done (PR #7). Next: license (`chore/license`).
 
 ## Required reading
 
