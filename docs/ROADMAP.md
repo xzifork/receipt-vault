@@ -106,6 +106,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - No new data features; light and dark screenshots updated for every screen
   - Notes for later:
     - Decided: ④b stays after ④ (owner decision).
+    - Decided: ④b is a complete UI redesign from scratch (navigation structure, layout, visual identity, components), not a polish; every existing function stays (owner decision, 2026-11-29).
     - Decided: ④b starts in a fresh session, so its design is not biased by earlier conversations (owner decision, 2026-11-29).
     - Decided: the first real release `0.1.0` is a git tag and a GitHub Release with the APK attached and short English notes (owner decision); it is made once V0 is complete, after ④d, not after ④b (owner decision, 2026-11-29).
     - Constraint (from ③c and ④): the common design also covers the trash screen, the receipt screen's trashed mode, the ⋮ menu's look (its placement is owner-approved) and the backup dialogs (progress, the restore question, the export result, the restore summary, the refusal).
