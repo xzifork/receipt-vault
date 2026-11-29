@@ -48,8 +48,8 @@ Nothing here is decided. Do not implement any of it; anything outside the produc
 
 Ways to view receipts on a computer:
 
-1. A static web viewer for exported archives (relies on step ④'s documented archive format).
-2. Automatic export to a synced folder.
+1. A static web viewer for exported archives (relies on step ④'s documented archive format: every field is described in the archive's own `README.txt`, from `app/src/main/assets/archive/README.txt`).
+2. Automatic export to a synced folder. It would need a persistable folder grant (step ④ takes none) and scheduled work (④ runs only while the app is open).
 3. A self-hosted Docker server paired with the phone via QR code, LAN by default.
 
 Option 3 needs network access, which would require relaxing hard constraint 1 at that time.

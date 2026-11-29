@@ -110,6 +110,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: the first real release `0.1.0` is a git tag and a GitHub Release with the APK attached and short English notes (owner decision); it is made once V0 is complete, after ④d, not after ④b (owner decision, 2026-11-29).
     - Input: how CI builds the release APK (for example its `versionName` without the run suffix) is settled when the first release is prepared.
     - Input (from ③c): the trash screen and the receipt screen's trashed mode get the common design; when the list is empty but the trash is not, the empty state could mention the trash; the ⋮ menu's look (its placement is owner-approved).
+    - Input (from ④): the backup dialogs (progress, the restore question, the export result, the restore summary, the refusal) get the common design.
 
 - [ ] **④c Share a receipt** — plan mode
   - A receipt's images can be shared through the Android share sheet, with a read-only `FileProvider` grant: no network and nothing written outside `filesDir` (moved from `docs/IDEAS.md`)
@@ -143,7 +144,8 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input: make the recognized text copyable so the owner can provide samples for ⑥.
     - Input (from ③a): imported photos are stored with their EXIF orientation tag, so OCR must apply EXIF orientation (`InputImage.fromFilePath` does).
     - Decided: overlapping pages of one long receipt can duplicate text lines; OCR and line reconstruction must tolerate this.
-    - Input: schema changes also update export/restore with a round-trip test (see ④).
+    - Input (from ④): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
+    - Input (from ④): decide whether OCR results are exported or recomputed after a restore; restored receipts outside the trash are queued for OCR when it never ran.
     - Decided: no release after ⑤ alone; `0.2.0` follows ⑦ (owner decision, 2026-11-29; earlier `0.2.0` after ⑤).
     - Input (from ③c): receipts in the trash are not queued for OCR; restoring one queues it if its OCR never ran; an OCR job for a receipt moved to the trash meanwhile may store its result, and one whose receipt was deleted permanently writes nothing (0 rows) and does not fail because of it.
     - Input (from ③c): ⑤'s schema upgrade follows ④d's (v2 → v3 was planned before ④d was added) and reuses ③c's safety copy in `filesDir/db-backups/` (nothing is deleted automatically in the start that upgrades); its migration test asserts that `deleted_at` is unchanged for every row, NULL included.
@@ -159,7 +161,8 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input: the sample format must include the expected merchant/date/total; consider storing the raw ML Kit output with coordinates (JSON) so line rebuilding can be re-tested. Any change to the `*.txt` sample rule in CLAUDE.md needs owner approval.
     - Input: redact personal data (card digits, addresses, member numbers) from samples before committing.
     - Decided: overlapping pages of one long receipt can duplicate text lines; extraction must tolerate this (e.g. a total appearing twice).
-    - Input: schema changes also update export/restore with a round-trip test (see ④).
+    - Input (from ④): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
+    - Input (from ④): manual values are always exported, extracted ones kept in separate fields; restore never overwrites values on the phone (the phone wins).
     - Input: the list shows the same date it sorts by, with a visible mark when it falls back to the capture time.
     - Input: receipts on the same day are ordered deterministically by capture time.
     - Input: decide whether to store a currency before ⑥'s columns are frozen (ask the owner then).
@@ -170,6 +173,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - A search box on the home screen searches OCR text, merchant and notes; results update instantly
   - Search works for Latin-script (English) text. CJK and other languages are not part of this step (owner decision; see `docs/IDEAS.md`). Keep the design from blocking multi-language search later, but add no language parameters now
   - Notes for later:
-    - Input: schema changes also update export/restore with a round-trip test (see ④).
+    - Input (from ④): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
+    - Input (from ④): the full-text index is rebuilt or updated after a restore (restore adds rows through the DAO).
     - Decided: V1 is complete after ⑦, and `0.2.0` is released then (owner decision, 2026-11-29; earlier `0.3.0` after ⑥ and ⑦).
     - Input (from ③c): search covers only receipts that are not in the trash; the migration test asserts that `deleted_at` is unchanged for every row, NULL included.

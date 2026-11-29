@@ -1,6 +1,6 @@
 # Step ④ "ZIP export / restore (SAF)": plan
 
-**Status: the owner answered the open questions on 2026-11-29 (section 13); waiting for the owner's final approval.** Nothing is implemented until the owner approves.
+**Status: approved by the owner (2026-11-29) and implemented on this branch; implementation notes and deviations in section 17.**
 
 - Branch: `feat/4-zip-export-restore`, started from `main` after step ③c was merged (PR #6). This file is committed as `docs/plans/step-4-zip-export-restore.md` on that branch.
 - Builds on step ② (`ReceiptFiles`, the `uuid` identity, "leak rather than lose"), step ③ (`storageMutex`, delete markers in `filesDir/pending-deletes/`, `finishPendingDeletes()`, the non-symlink-following delete in `FileTrees`), step ③a (the two-phase save with `staging/`, `commitStaging`, `ImageFormats` and the header check, `captured_at == added_at` meaning "no photo time") and step ③c (`deleted_at`, `updated_at`, the conditional permanent delete, the 30-day purge, `TrashRetention`, the trash-time floor, and section 7 of its plan, which proposed how backups treat the trash).
@@ -706,3 +706,19 @@ The three open questions are answered, and the owner decided further points whil
 - **Implementation:** opus, **xhigh** (CLAUDE.md: data safety, export/restore). Suggested commits, each with its tests green: (0) `TimeCodec`, the v1 JSON writer and reader, the README, `ArchiveColumnCoverageTest`, `ArchiveReadmeTest`; (1) the ZIP writer and stream reader with its limits, `ArchiveZip64Test`; (2) export: DAO snapshot, `permanentDeleteGate`, first read, write, verify, cleanup, with its tests; (3) restore: the pre-check and its preview, `findWithPagesByUuid`, `commitRestoredReceipt` with the comparison, page repair and the leftover rule, phases A and B, the round-trip, merge, repair, reject, damage, zip-slip, bomb, leftover and failure tests; the fixture generator in its own commit, then the committed `format-v1.zip` and the generator removed; (4) `ArchiveJobs`; (5) launchers, `BackupViewModel`, dialogs (keeping the screen on), menu, strings, icons, screenshots; (6) the remaining docs of section 14 and the approved CLAUDE.md changes.
 - **Code review:** opus, **high**. It receives `git diff main`, CLAUDE.md, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/IDEAS.md`, `docs/DEV-ENV.md`, this plan, and the ③ and ③c plans (delete markers, the trash and its section 7).
 - **Plan review:** an independent opus, high review of this plan was done and applied. One Fable review is optional (CLAUDE.md allows it for data-safety plans), and worth it here because the archive format becomes permanent with the owner's first backup.
+
+---
+
+## 17. Implementation notes (step-④ PR)
+
+Where the implementation refines or departs from this plan; every guarantee above is kept.
+
+- **Cancel is cooperative.** A `CancelSignal` is checked between chunks (export, restore phase A, also on every read of the picked document) and between receipts (phase B); the job then cleans up itself. No stream is ever closed from another thread (a concurrently closed file descriptor can be reused by another open, so a late write could land in another file). The progress dialog shows "Cancelling…" until the job has stopped. A pre-check writes nothing, so Cancel ends it at once and its late result is ignored.
+- **Unexpected failures of a restore** (for example the phone's own receipts cannot be read) are reported as a refusal with the reason `restore-other` ("Something went wrong while reading this file."). Every refusal dialog also shows its code, like the export's failure.
+- **What an export leaves out** (4.3) also covers a receipt row with an unknown `source` or a note with an unpaired UTF-16 surrogate (UTF-8 cannot encode it; writing it would fail or change it), and a page row that repeats a page id within its receipt (counted as an unreadable page). None can occur in practice.
+- **The JSON reader also refuses a UTF-8 byte order mark** (Android's `JsonReader` would skip one silently); the README says the files have none.
+- **Summary counts:** a receipt on the phone with a needed repair that failed counts as "already on this phone" and as "could not be restored"; a receipt on the phone in phase A that was deleted permanently before phase B counts as "could not be restored" (nothing is written; restoring again adds it). Phase B's progress counts every receipt of the backup (6.2). The export's result shows the saved file's size.
+- **Strings:** a few were added or reshaped so every line is a complete sentence (`export_done_receipts`, `export_done_trashed`, `export_done_summary`, `export_done_checked`, `restore_done_added_trash`, `restore_stopped_added`, `restore_cancelled_title`, `restore_error_other`, `backup_cancelling`); sizes use a no-break space so "250 MB" never breaks.
+- **Tests:** the whole-activity flows are a new `MainActivityBackupTest` (with a test application whose picked documents are temporary files) instead of additions to `NavigationTest` / `MainActivityTest`; `ArchiveJobsActivityTest` covers a job surviving activity recreation. The v1 fixture is 43 KB.
+- **Docs:** `CLAUDE.md` is not changed by the implementation commits; the approved additions of 14.4 (items 1 and 2) and the status lines are left to the coordinator.
+
