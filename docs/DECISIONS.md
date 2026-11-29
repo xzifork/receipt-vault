@@ -171,3 +171,20 @@ Owner decisions from step ④'s plan (`docs/plans/step-4-zip-export-restore.md`,
 - Patch releases (`0.1.1`, …) are made only when a released version has a bug that matters and the next minor release is not close; the fix is made on a `fix/` branch (owner decision).
 - The archive `format_version` (④) is versioned independently of the app version, because the archive format changes far less often than the app and must stay readable by any later version (owner decision).
 - Releases are an archive of known-good builds, not a one-tap rollback: Android cannot install an older `versionCode` over a newer one without an uninstall, and uninstalling deletes all receipts (owner decision).
+
+## License
+
+- The repository is licensed GPL-3.0-or-later, with the FSF-template additional permission under GPLv3 section 7 (GPL FAQ, "GPLIncompatibleLibs") that allows combining the app with the Google ML Kit and Google Play services libraries and conveying the result, because those libraries are not free software and GPLv3 alone would not allow distributing an APK that contains them (owner decision, 2026-11-29; also listed under "Roadmap").
+- `LICENSE` holds the verbatim GPL-3.0 text from gnu.org; the copyright notice and the additional permission are stated once for the whole repository in `README.md` ("License"), instead of in every source file. The permission also covers `com.google.android.odml` and any library under the same terms, because ⑤'s bundled text recognition pulls in `com.google.android.odml:image` (Android SDK License). The copyright holder is "The Receipt Vault authors", so no personal name is recorded. The template's braced sentence (Corresponding Source must include the library's source) is removed, as the FAQ says to do when not everybody can distribute the library's source, which is the case for Google's closed-source libraries.
+- Dependency license check (License step), from the POMs of every artifact resolved into `releaseRuntimeClasspath` and `debugRuntimeClasspath` (CI APKs are debug builds, so debug-only runtime libraries count too):
+
+| Dependencies (direct and transitive) | License | GPLv3 |
+|---|---|---|
+| AndroidX: core, activity, lifecycle, Compose (ui, foundation, material3, ui-tooling, ui-test-manifest, …), Navigation 3, navigationevent, Room runtime, SQLite, exifinterface, savedstate and other transitive `androidx.*` | Apache-2.0 | compatible |
+| Kotlin stdlib, kotlinx-coroutines, kotlinx-serialization-core, `org.jetbrains:annotations`, `org.jetbrains.compose.*` / `org.jetbrains.androidx.*` (via Coil) | Apache-2.0 | compatible |
+| Coil (`io.coil-kt.coil3:*`), Okio, accompanist-drawablepainter, guava `listenablefuture`, `javax.inject`, JSpecify | Apache-2.0 | compatible |
+| `com.google.android.datatransport:*`, `com.google.firebase:firebase-components`, `-encoders`, `-encoders-json`, `-annotations` (via the document scanner) | Apache-2.0 | compatible |
+| `com.google.android.gms:play-services-mlkit-document-scanner`, `com.google.mlkit:common` | ML Kit Terms of Service (non-free) | covered by the additional permission |
+| `com.google.android.gms:play-services-base`, `-basement`, `-tasks` | Android Software Development Kit License (non-free) | covered by the additional permission |
+
+- Build-time and test-only dependencies (Room compiler via KSP, the Gradle plugins, JUnit, Robolectric, Roborazzi, room-testing, kotlinx-coroutines-test, androidx.test) do not end up in the APK and need no check.

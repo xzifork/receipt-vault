@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ④ ZIP export / restore done (PR #7). Next: license (`chore/license`).
+**Current:** license done (PR #9). Next: step ④b UI polish (plan mode; starts in a fresh session).
 
 ## Required reading
 
@@ -20,7 +20,7 @@
 
 ## Project in one sentence
 
-A native, fully offline (local-first) Android receipt vault: scan or import receipt images, keep them on the device, run on-device OCR, extract merchant/date/total with rules, search them, and export backups. Mainly for personal use; may be open-sourced later (no license yet).
+A native, fully offline (local-first) Android receipt vault: scan or import receipt images, keep them on the device, run on-device OCR, extract merchant/date/total with rules, search them, and export backups. Mainly for personal use; may be open-sourced later (licensed GPL-3.0-or-later with an additional permission for the ML Kit / Google Play services libraries; see LICENSE).
 
 ## Product scope (do only this, never expand on your own)
 
@@ -88,6 +88,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
   - `app/build.gradle.kts` uses that key only when the `SIGNING_*` environment variables are all set; otherwise it falls back to the committed `app/debug.keystore` (public, debug-only), which is only for local builds and tests. Do not delete or regenerate it, and never commit any other keystore.
   - The CI step "Verify APK signing certificate" fails unless the APK's certificate SHA-256 matches the public fingerprint in `.github/workflows/android-ci.yml`, so a debug-signed APK is never published.
   - The owner keeps the only backup of the key outside the repo; if it is lost, every future update requires an uninstall, which deletes all receipts.
+- **License**: GPL-3.0-or-later plus an additional permission for the ML Kit / Google Play services libraries (`LICENSE`, `README.md`). After adding any library, also confirm its license is compatible with GPLv3 or covered by the additional permission, and record it in `docs/DECISIONS.md` ("License").
 - **Language**: all repository content (code, comments, docs, commit messages, PR titles and descriptions) is in English. In-app UI text is English too; every user-visible string lives in `res/values/strings.xml` (never hard-coded) so other languages can be added later as resource translations. Do not add translations unless the owner asks.
 
 ## Required checks for every change

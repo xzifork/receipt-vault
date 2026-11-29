@@ -90,7 +90,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: exporting selected receipts is not part of ④; it is an idea next to multi-select (owner decision).
     - Decided: known gap, deferred to ④d: a page's SHA-256 is not stored when it is saved, so a page damaged on the phone before an export is exported with a freshly computed hash (owner decision).
 
-- [ ] **License** (branch `chore/license`)
+- [x] **License** (PR #9)
   - The repository is licensed GPL-3.0-or-later, with the FSF-template additional permission under GPLv3 section 7 that allows combining the app with the ML Kit / Google Play services libraries (owner decision, 2026-11-29)
   - Every dependency's license is checked for GPLv3 compatibility, and the result is recorded in `docs/DECISIONS.md`
   - CLAUDE.md's "no license yet" line is updated in this PR
@@ -138,6 +138,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Text blocks are rebuilt into lines by coordinates (text on the left and amount on the right end up on the same line)
   - The detail screen shows the recognized text; an OCR failure shows a status and offers "re-run OCR"
   - Notes for later:
+    - Constraint (License step review): `com.google.mlkit:text-recognition` 16.0.1 pulls in `com.google.android.odml:image` 1.0.0-beta1 (a beta, Android SDK License, covered by the additional permission); the plan must reconcile it with the stable-releases-only rule.
     - Decided: use the bundled `com.google.mlkit:text-recognition` (Latin) only for now (English receipts first). Keep modules from blocking multi-language support later, but add no language parameters now. It depends on `play-services-mlkit-text-recognition` (a thin API layer), so verify the APK content (bundled model present) rather than artifact names.
     - Decided: `updated_at` (deferred from ③, backfilled from `added_at`) comes with the first schema upgrade, which is now ③c (owner decision).
     - Constraint: WorkManager adds `ACCESS_NETWORK_STATE`, which must be removed (hard constraint 1), so OCR work can have no network constraints.
