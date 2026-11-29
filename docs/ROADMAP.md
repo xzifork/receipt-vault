@@ -90,7 +90,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: exporting selected receipts is not part of ④; it is an idea next to multi-select (owner decision).
     - Decided: known gap, deferred to ④d: a page's SHA-256 is not stored when it is saved, so a page damaged on the phone before an export is exported with a freshly computed hash (owner decision).
 
-- [ ] **License** (branch `chore/license`)
+- [x] **License** (PR #9) (branch `chore/license`)
   - The repository is licensed GPL-3.0-or-later, with the FSF-template additional permission under GPLv3 section 7 that allows combining the app with the ML Kit / Google Play services libraries (owner decision, 2026-11-29)
   - Every dependency's license is checked for GPLv3 compatibility, and the result is recorded in `docs/DECISIONS.md`
   - CLAUDE.md's "no license yet" line is updated in this PR
