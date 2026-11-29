@@ -13,7 +13,7 @@ Nothing here is decided. Entries are ideas the owner raised or approved for reco
 
 ## Batch operations on the list (not decided)
 
-- Long-press a receipt to enter multi-select, then act on the selection: move to trash (with a confirmation naming the receipt and page counts, as for one receipt); later maybe merge into one receipt or re-run OCR (origin unclear; not approved).
+- Long-press a receipt to enter multi-select, then act on the selection: move to trash (with a confirmation naming the receipt and page counts, as for one receipt); later maybe (origin unclear; not approved): merge into one receipt or re-run OCR.
 - Owner preference: only after the trash feature exists. The trash exists since step ③c (the former "Trash / undo delete" idea became that step), so this idea can now be considered; moving receipts to the trash from the list (by multi-select or by a swipe) is not part of ③c.
 - Owner preference: swipe-to-delete was not wanted while delete was permanent. Since ③c a delete from the list would only move a receipt to the trash, but a swipe is still not planned; it needs the owner's decision like the rest of this idea.
 - Export selected receipts: not part of ④ (owner decision, 2026-11-29). It would need a mark for a partial backup in a later archive `format_version`.

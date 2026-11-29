@@ -1,6 +1,6 @@
 # Decisions log
 
-One line per decision, with the reason. "(owner decision)" marks decisions the owner made (or explicitly delegated to the coordinator, as noted); unmarked entries record how the merged code works and why; they were verified by independent reviews, not decided by the owner. Standing rules that follow from these decisions live in CLAUDE.md; this file records why. To change a decision, propose it to the owner first.
+One line per decision, with the reason. "(owner decision)" marks decisions the owner made (or explicitly delegated to the coordinator, as noted); unmarked entries come from owner-approved plans or record how the merged code works and why (verified by independent reviews); the owner did not decide them directly. Standing rules that follow from these decisions live in CLAUDE.md; this file records why. To change a decision, propose it to the owner first.
 
 ## Repository and workflow
 
