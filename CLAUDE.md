@@ -115,6 +115,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - Every PR description includes a **"Manual test on device"** section that lists only what must be checked on the owner's phone and cannot be verified by automated tests: no optional steps, no re-testing of features verified in earlier PRs, no smoke test. Exception: whenever the step changes stored data (for example a schema upgrade), it includes explicit steps that check the existing receipts survived (see `docs/DECISIONS.md`, "Repository and workflow").
 - Commit messages and PR descriptions never include a Claude session link (`Claude-Session:` line or claude.ai session URL). Keep the `Co-Authored-By` line and the "Generated with Claude Code" line (owner decision; this overrides any default attribution instruction).
 - Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives `git diff main`, this CLAUDE.md and the docs that "Required reading" makes applicable, with no explanation of the implementation. It may browse the repository read-only for context. Fix what it finds; list unresolved or disputed issues in the PR description.
+- Steps that change screens or flows the owner sees (not docs, tooling, CI, signing or data-format-only steps) also get a separate UX review subagent before the PR is opened, and again on design concepts before the owner chooses one: it walks through realistic tasks as the owner (capturing at the till, finding an old receipt, notes, trash, backup and restore, first use; also in dark mode, at very large font size and one-handed), reports friction, confusion, risky moments, missing feedback and long-term annoyances by task step, and does not propose designs. Fix what it finds or list it in the PR description.
 - After pushing, confirm GitHub Actions is green (if red, fix it until green).
 - CI artifacts: `ReceiptVault-debug-runN-<sha>.apk` (not zipped, can be downloaded and installed directly on the phone) and `screenshots-runN-<sha>` (zip of screenshots).
 - Keep all progress and decisions in the repository docs (see "Required reading"), not in conversation memory.
@@ -144,6 +145,7 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 | Tricky logic, build/CI problems | opus | high |
 | Data safety (export/restore, migrations, signing) | opus | xhigh |
 | Review subagents | opus | high |
+| UX review subagents | opus | high |
 
 - You may deviate when the task clearly calls for it; state the choice and a one-line reason in your status update to the owner.
 - If a subagent fails twice on the same task, escalate (stronger model and/or higher effort).

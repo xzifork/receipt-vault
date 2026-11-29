@@ -10,6 +10,7 @@ One line per decision, with the reason. "(owner decision)" marks decisions the o
 - Branches use `feat/`, `chore/`, `fix/` prefixes with the step id; the owner allowed pushing to branches named this way (owner decision).
 - Roadmap ticks happen inside each step's PR, because `main` is never pushed to directly (owner decision).
 - Review subagents may browse the repository read-only, so they can see code the diff touches (owner decision).
+- Steps that change screens or flows the owner sees also get a separate UX review subagent (opus, high) that walks through realistic tasks as the owner and reports problems by task step without proposing designs, because a code or compliance review checks against lists and misses how the app feels in use; tried in ④b's design round (owner decision, 2026-11-29).
 - Fable (`claude-fable-5-2`) is not a default: it is used when the same task has failed twice and opus at the highest effort is not enough, and optionally to review data-safety plans (owner decision).
 - Subagents get an explicit model and effort per the table in CLAUDE.md, review and data-safety work never below opus, high (owner decision).
 - Gradle build cache is disabled (`org.gradle.caching` unset) so screenshot PNGs are always regenerated rather than restored from cache without their files; configuration cache is enabled.
