@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** step ③c trash done (PR #6). Next: step ④ ZIP export / restore (plan mode).
+**Current:** step ④ ZIP export / restore done (PR #7). Next: license (`chore/license`).
 
 ## Required reading
 
@@ -25,6 +25,7 @@ A native, fully offline (local-first) Android receipt vault: scan or import rece
 ## Product scope (do only this, never expand on your own)
 
 - **V0**: ML Kit Document Scanner (multi-page), import from gallery, images stored in app-private storage, receipt list (sorted by transaction date), detail, delete through a trash (receipts in the trash can be restored and are deleted permanently and automatically 30 days after they were moved there), notes, ZIP export/restore (SAF)
+- **V0 additions** (owner decision, steps ④c and ④d): share one receipt's images through the Android share sheet (read-only `FileProvider` grant); add, delete and reorder the pages of an existing receipt, with a version history so any edit can be rolled back
 - **V1**: ML Kit Text Recognition on-device OCR (runs in background via WorkManager), line reconstruction by coordinates (text on the left, amount on the right), rule-based extraction of merchant/date/total, manual correction, re-run OCR, FTS full-text search
 - **Explicitly out of scope**: line-item structuring, product name parsing, bill splitting, bookkeeping, accounts, cloud sync, LLMs
 
@@ -48,6 +49,7 @@ If something outside this scope seems useful, ask the owner first. Do not add it
    - Once a schema version has been installed on the owner's phone, its shape is frozen: any change needs a new version plus a `Migration` (unless the owner confirms the phone holds only test data). A released version's Room identity hash never changes (`SchemaIdentityHashTest` pins it).
    - Migrations use only `ADD COLUMN` or a table rebuild (create new table, copy, drop old, rename); never `RENAME COLUMN` or `DROP COLUMN` (Android 11 ships SQLite 3.28: `RENAME COLUMN` exists but stays disallowed for simplicity; `DROP COLUMN` needs SQLite 3.35, i.e. Android 14).
    - Before Room upgrades the database, the database files are copied to `filesDir/db-backups/`. If the copy cannot be made, the database is not opened or upgraded; the app shows a screen saying so instead.
+   - Every schema change also updates the backup archive: its column mapping (`ArchiveColumnCoverageTest`), a new `format_version` when exported data changes (restore keeps accepting every older version, each with a committed fixture archive), and the export/restore round-trip test.
 
 ## Architecture
 
@@ -79,6 +81,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 | Coil | 3.6.3, `coil-compose` only (never `coil-network-*`, which needs `INTERNET`) |
 | Navigation | Navigation 3 1.2.2 (`navigation3-runtime`, `navigation3-ui`) + `lifecycle-viewmodel-navigation3` 2.11.1; `@Serializable` keys via kotlinx-serialization-core 1.13.0 and the `org.jetbrains.kotlin.plugin.serialization` plugin (Kotlin version) |
 | Testing | JUnit 4, Robolectric 4.18.1, Roborazzi 1.79.0, room-testing 2.8.5, kotlinx-coroutines-test 1.11.0 |
+| Backup archive | `format_version` 1, documented in `app/src/main/assets/archive/README.txt` |
 
 - The theme uses fixed brand colors (no dynamic color) and follows the system dark mode by default.
 - **Signing**: CI APKs (still the debug build type) are signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`; the PKCS12 store password and key password are the same, so there is one password secret), so every new APK installs over the previous one and keeps the data.
@@ -121,6 +124,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 ## Orchestration
 
 - The main session acts as coordinator and does not write feature code directly. For each step, spawn a subagent to implement it (give it this CLAUDE.md, the step goal and the docs that apply), then a separate review subagent as described in Workflow.
+- A PR with nothing to verify on the phone (docs, license or tooling only; its "Manual test on device" section says "None") is squash-merged by the coordinator once CI is green and the review left nothing unresolved, then the owner is told (owner decision).
 - After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, tick the step (see Workflow), wait for CI to be green, squash-merge, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
 - Steps marked "plan mode" in `docs/ROADMAP.md` start in plan mode: write the plan to `docs/plans/`, present it and wait for the owner's approval before implementing.
 - The roadmap is a plan, not a KPI: when a step turns out unreasonable, propose a roadmap change to the owner; change it only with approval.

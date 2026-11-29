@@ -9,6 +9,11 @@ import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
+import com.receiptvault.app.data.archive.ArchiveDocuments
+import com.receiptvault.app.data.archive.ArchiveExporter
+import com.receiptvault.app.data.archive.ArchiveFormat
+import com.receiptvault.app.data.archive.ArchiveJobs
+import com.receiptvault.app.data.archive.ArchiveRestorer
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -45,6 +50,8 @@ class AppContainer(
     buildDatabase: (context: Context, name: String, hooks: ReceiptDatabase.OpenHooks) -> ReceiptDatabase =
         { c, name, hooks -> ReceiptDatabase.build(c, name, hooks) },
     wrapDao: (ReceiptDao) -> ReceiptDao = { it },
+    /** How export and restore reach the picked document; replaceable only so tests can use files. */
+    archiveDocuments: ArchiveDocuments? = null,
 ) {
     private val appContext: Context = context.applicationContext
 
@@ -98,6 +105,38 @@ class AppContainer(
     )
 
     val preferences: AppPreferences = AppPreferences(appContext)
+
+    /**
+     * Backup export and restore (docs/plans/step-4-zip-export-restore.md): one job at a time, in [appScope], so it keeps
+     * running when the activity is recreated. No service, no wake lock: it runs while the app is open.
+     */
+    val archiveJobs: ArchiveJobs = run {
+        val documents = archiveDocuments ?: ArchiveDocuments.of(appContext.contentResolver)
+        val version = try {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the app version for backups", e)
+            null
+        }
+        ArchiveJobs(
+            scope = appScope,
+            exporter = ArchiveExporter(
+                repository = receiptRepository,
+                files = receiptFiles,
+                documents = documents,
+                clock = clock,
+                appVersionName = version?.versionName.orEmpty(),
+                appVersionCode = version?.longVersionCode ?: 0L,
+                readme = { appContext.assets.open(ArchiveFormat.README_ASSET).use { it.readBytes() } },
+            ),
+            restorer = ArchiveRestorer(
+                repository = receiptRepository,
+                files = receiptFiles,
+                documents = documents,
+                clock = clock,
+            ),
+        )
+    }
 
     /**
      * Opens (and, on first start, creates or upgrades) the database in the background. The open first runs the

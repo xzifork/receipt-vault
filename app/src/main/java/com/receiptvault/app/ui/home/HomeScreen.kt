@@ -70,6 +70,8 @@ object HomeTestTags {
     const val IMPORT = "home_import"
     const val MORE = "home_more"
     const val MENU_TRASH = "home_menu_trash"
+    const val MENU_EXPORT = "home_menu_export"
+    const val MENU_RESTORE = "home_menu_restore"
     const val IMPORT_CHOICE = "home_import_choice"
     const val IMPORT_COMBINE = "home_import_combine"
     const val IMPORT_SEPARATELY = "home_import_separately"
@@ -89,7 +91,7 @@ private val ListBottomPaddingForFab = 88.dp
 /**
  * Home screen: the receipt list (receipts in the trash are not in it), newest capture first. Tapping a row opens the
  * receipt. "Import" in the top bar opens the photo picker; "Scan" opens the document scanner; the ⋮ menu holds
- * "Trash" ([onTrashClick]; step 4 adds export and restore there).
+ * "Export backup" ([onExportClick]), "Restore from backup" ([onRestoreClick]), a divider, then "Trash" ([onTrashClick]).
  * Stateless composable, apart from whether the ⋮ menu is open; all events are passed to the caller through callbacks.
  *
  * @param receipts the rows to show, or null while they are loading (nothing is shown then).
@@ -117,6 +119,8 @@ fun HomeScreen(
     scrollToReceiptUuid: String? = null,
     onScrolledToReceipt: (uuid: String) -> Unit = {},
     onTrashClick: () -> Unit = {},
+    onExportClick: () -> Unit = {},
+    onRestoreClick: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     initialMenuOpen: Boolean = false,
 ) {
@@ -158,6 +162,29 @@ fun HomeScreen(
                             )
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.home_menu_export)) },
+                                leadingIcon = {
+                                    Icon(painter = painterResource(R.drawable.ic_backup), contentDescription = null)
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onExportClick()
+                                },
+                                modifier = Modifier.testTag(HomeTestTags.MENU_EXPORT),
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.home_menu_restore)) },
+                                leadingIcon = {
+                                    Icon(painter = painterResource(R.drawable.ic_backup_restore), contentDescription = null)
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onRestoreClick()
+                                },
+                                modifier = Modifier.testTag(HomeTestTags.MENU_RESTORE),
+                            )
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.home_menu_trash)) },
                                 leadingIcon = {

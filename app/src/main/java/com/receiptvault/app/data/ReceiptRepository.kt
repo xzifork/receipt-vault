@@ -9,7 +9,9 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -75,13 +77,25 @@ class ReceiptRepository(
     private val afterPurgeCandidatesForTest: (List<TrashedRef>) -> Unit = {},
     /** Deletes filesDir/receipts/<uuid>; replaceable only so tests can make the directory delete fail. */
     private val deleteReceiptDir: (uuid: String) -> Boolean = files::deleteReceiptDir,
+    /** Test seam: runs in a restore's page repair, under the storage lock, right before the rename. */
+    private val beforeReplacePageForTest: (uuid: String, fileName: String) -> Unit = { _, _ -> },
 ) {
     /**
      * Serializes the operations that touch both files and rows (saves, permanent deletes, finishing interrupted
-     * deletes), so they never interleave their file steps. Note writes, moves to the trash and restores touch one
-     * column and no files, and do not take it.
+     * deletes, committing a restored receipt or repairing its pages), so they never interleave their file steps. Note
+     * writes, moves to the trash and restores from the trash touch one column and no files, and do not take it.
      */
     private val storageMutex = Mutex()
+
+    /**
+     * Pauses permanent deletes while a backup export reads and writes the files of its snapshot
+     * (docs/plans/step-4-zip-export-restore.md, section 4.2): only a permanent delete can remove files of a receipt that
+     * still has a row, so pausing permanent deletes and nothing else keeps every file of the snapshot in place. Lock
+     * order: this gate, then [storageMutex]; nothing takes them the other way round. Saves, note writes, moves to the
+     * trash and restores from the trash never take it, so they never wait for an export. A restore never takes it
+     * either (export and restore never run at the same time).
+     */
+    private val permanentDeleteGate = Mutex()
 
     fun observeReceiptList(): Flow<List<ReceiptListItem>> = dao.observeReceiptList()
 
@@ -93,6 +107,22 @@ class ReceiptRepository(
      * it is in the trash (`deleted_at`).
      */
     fun observeReceipt(id: Long): Flow<ReceiptWithPages?> = dao.observeReceiptWithPages(id)
+
+    /**
+     * Every receipt (trash included) with all its pages, in row-id order, read in one transaction (the export's snapshot
+     * and the restore's comparison). Throws [DatabaseFailedException] without a query once the database is failed.
+     */
+    suspend fun allReceiptsWithPages(): List<ReceiptWithPages> = withContext(ioDispatcher) {
+        if (isDatabaseFailed()) throw DatabaseFailedException()
+        dao.allReceiptsWithPages()
+    }
+
+    /**
+     * Runs [block] while permanent deletes are paused (a backup export, from before its snapshot until its last image is
+     * written). A permanent delete, including the 30-day purge, waits per receipt until [block] returns; nothing else
+     * waits. [block] must not delete permanently itself (the gate is not reentrant).
+     */
+    suspend fun <T> withPermanentDeletesPaused(block: suspend () -> T): T = permanentDeleteGate.withLock { block() }
 
     /**
      * Copies [sources] (one per page, in page order) into app-private storage and inserts the receipt.
@@ -180,7 +210,7 @@ class ReceiptRepository(
             if (part.length() <= 0L) throw IOException("Page $page is empty")
 
             // The format comes from the staged file's own bytes, never from the source's MIME type.
-            val format = ImageFormats.detect(readHeader(part))
+            val format = ImageFormats.detect(ImageFormats.readHeader(part))
                 ?: throw UnsupportedImageException("Page $page is not JPEG, PNG, WebP or HEIC")
             if (source == ReceiptSource.SCAN && format != ImageFormat.JPEG) {
                 throw UnsupportedImageException("Scanned page $page is $format, not JPEG")
@@ -210,40 +240,20 @@ class ReceiptRepository(
         // 6. FAILED meanwhile: nothing is committed (the caller deletes staging).
         if (isDatabaseFailed()) throw DatabaseFailedException()
 
-        // 7. Move staging/<uuid> into receipts/ atomically (the caller deletes staging if this fails).
-        files.commitStaging(uuid)
-
-        // 8. Re-check the committed files, then insert all rows in one transaction.
-        try {
-            afterCommitForTest(files.receiptDir(uuid))
-            prepared.pageFileNames.forEach { name ->
-                val file = files.pageFile(uuid, name)
-                if (!file.isFile || file.length() <= 0L) throw IOException("Committed page file missing: $name")
-            }
-            // The status may have become FAILED while the files were copied: then no row may be written.
-            if (isDatabaseFailed()) throw DatabaseFailedException()
-            dao.insertReceiptWithPages(
-                ReceiptEntity(
-                    uuid = uuid,
-                    capturedAt = prepared.capturedAt.instant.toEpochMilli(),
-                    capturedUtcOffsetMin = prepared.capturedAt.utcOffsetMinutes,
-                    addedAt = prepared.addedAt.toEpochMilli(),
-                    source = prepared.source,
-                    updatedAt = prepared.addedAt.toEpochMilli(),
-                    deletedAt = null,
-                ),
-                prepared.pageFileNames,
-            )
-        } catch (e: Throwable) {
-            // 9. Leak rather than lose.
-            if (isDatabaseFailed()) {
-                // No query may reach a FAILED database, so nothing proves there is no row: keep the files.
-                Log.w(TAG, "Database FAILED during the save of receipt $uuid; keeping its files")
-            } else {
-                removeUnreferencedReceiptDir(uuid)
-            }
-            throw e
-        }
+        // 7.-9. Move into receipts/, re-check, insert; leak rather than lose.
+        moveRecheckAndInsert(
+            entity = ReceiptEntity(
+                uuid = uuid,
+                capturedAt = prepared.capturedAt.instant.toEpochMilli(),
+                capturedUtcOffsetMin = prepared.capturedAt.utcOffsetMinutes,
+                addedAt = prepared.addedAt.toEpochMilli(),
+                source = prepared.source,
+                updatedAt = prepared.addedAt.toEpochMilli(),
+                deletedAt = null,
+            ),
+            pageFileNames = prepared.pageFileNames,
+            isComplete = { file, _ -> file.isFile && file.length() > 0L },
+        )
 
         // Only after the commit, and only for scans: best-effort delete of the scanner's temporary files.
         if (prepared.source == ReceiptSource.SCAN) {
@@ -256,6 +266,186 @@ class ReceiptRepository(
             }
         }
         return uuid
+    }
+
+    /**
+     * The steps a save and a restore share, under the storage lock and not cancellable (docs/plans/step-2-scan-save.md,
+     * section 3; docs/plans/step-4-zip-export-restore.md, section 5.5):
+     * 1. Move staging/<uuid> into receipts/ atomically (the caller deletes staging if this fails).
+     * 2. Re-check every committed page file with [isComplete], then the status (it may have become FAILED meanwhile:
+     *    then no row may be written), then insert all rows in one transaction.
+     * 3. Leak rather than lose: after a failure in 2, with the database FAILED the files are kept (no query may run);
+     *    otherwise the directory is removed only after a query shows no row with that uuid.
+     */
+    private suspend fun moveRecheckAndInsert(
+        entity: ReceiptEntity,
+        pageFileNames: List<String>,
+        isComplete: (file: File, fileName: String) -> Boolean,
+    ) {
+        val uuid = entity.uuid
+        files.commitStaging(uuid)
+        try {
+            afterCommitForTest(files.receiptDir(uuid))
+            pageFileNames.forEach { name ->
+                if (!isComplete(files.pageFile(uuid, name), name)) throw IOException("Committed page file missing: $name")
+            }
+            if (isDatabaseFailed()) throw DatabaseFailedException()
+            dao.insertReceiptWithPages(entity, pageFileNames)
+        } catch (e: Throwable) {
+            if (isDatabaseFailed()) {
+                // No query may reach a FAILED database, so nothing proves there is no row: keep the files.
+                Log.w(TAG, "Database FAILED during the commit of receipt $uuid; keeping its files")
+            } else {
+                removeUnreferencedReceiptDir(uuid)
+            }
+            throw e
+        }
+    }
+
+    /**
+     * A receipt from a backup, prepared by a restore's phase A (docs/plans/step-4-zip-export-restore.md, section 5.5).
+     *
+     * @param entity the backup's values for every column (id 0; the note already normalized).
+     * @param pageFileNames all its pages' file names (`<page id>.<ext>`), in page order.
+     * @param pageSizes and [pageSha256] the backup's size and SHA-256 of each page, by file name.
+     * @param stagedPages the page files staged in staging/<uuid>/ by phase A: every page when [toAdd], otherwise the
+     *   pages to repair (each proved to be the backup's original by its size and SHA-256).
+     * @param toAdd whether phase A found no receipt with this uuid on the phone and staged every page to add it.
+     */
+    class RestoredReceipt(
+        val entity: ReceiptEntity,
+        val pageFileNames: List<String>,
+        val pageSizes: Map<String, Long>,
+        val pageSha256: Map<String, String>,
+        val stagedPages: Set<String>,
+        val toAdd: Boolean,
+    )
+
+    /** What [commitRestoredReceipt] did. */
+    sealed interface RestoreCommitResult {
+        /** Added, to the list or (with a `deleted_at`) to the trash. */
+        data class Added(val toTrash: Boolean) : RestoreCommitResult
+
+        /**
+         * A receipt with this uuid is on the phone: none of its columns changed. [differs] when any value or its list of
+         * pages differs from the backup; [repairedPages] page files were replaced by the backup's verified copy;
+         * [failedRepairs] could not be.
+         */
+        data class AlreadyPresent(val differs: Boolean, val repairedPages: Int, val failedRepairs: Int) : RestoreCommitResult
+
+        /** In the trash in the backup and its 30 days are over now: not restored. */
+        data object Expired : RestoreCommitResult
+
+        /** Not restored: a leftover directory that did not match, or the receipt vanished since phase A. */
+        data class NotRestored(val reason: String) : RestoreCommitResult
+    }
+
+    /**
+     * Commits one receipt of a restore, under the storage lock and not cancellable (docs/plans/step-4-zip-export-restore.md,
+     * sections 5.5–5.7). The phone wins: a receipt that exists keeps every column and its trash state; only its missing
+     * or damaged page files are replaced by the backup's verified copies. Restore never writes or removes delete markers
+     * and never takes the permanent-delete gate. The caller deletes what is left in staging/<uuid>/ afterwards.
+     *
+     * 1. Database FAILED: throws [DatabaseFailedException] (the restore stops; nothing is written).
+     * 2. A row with this uuid exists: compare it with the backup, apply the staged page repairs (each re-checked under
+     *    the lock: the page row still exists and the phone's file is still missing or different). Nothing else changes.
+     * 3. No row, but the receipt was on the phone in phase A ([RestoredReceipt.toAdd] false): it was deleted permanently
+     *    meanwhile; nothing is written (restoring again adds it). In the trash with its 30 days over now: not restored.
+     * 4. receipts/<uuid>/ exists without a row: the leftover rule. It is deleted only when it is a real directory whose
+     *    entries are all regular files, each byte-identical to a page committed now; otherwise nothing is touched.
+     * 5. Move, re-check (each page a regular file of exactly its declared size), insert with the backup's values; leak
+     *    rather than lose ([moveRecheckAndInsert]).
+     *
+     * Other failures throw; the receipt is then not restored.
+     */
+    suspend fun commitRestoredReceipt(restored: RestoredReceipt): RestoreCommitResult = withContext(ioDispatcher) {
+        storageMutex.withLock {
+            withContext(NonCancellable) { commitRestoredLocked(restored) }
+        }
+    }
+
+    private suspend fun commitRestoredLocked(restored: RestoredReceipt): RestoreCommitResult {
+        val entity = restored.entity
+        val uuid = entity.uuid
+        // 1.
+        if (isDatabaseFailed()) throw DatabaseFailedException()
+        // 2.
+        val row = dao.findWithPagesByUuid(uuid)
+        if (row != null) return repairLocked(row, restored)
+        // 3.
+        if (!restored.toAdd) return RestoreCommitResult.NotRestored("Receipt $uuid was deleted since the backup was read")
+        val deletedAt = entity.deletedAt
+        if (deletedAt != null && TrashRetention.isExpired(deletedAt, clock.instant().toEpochMilli())) {
+            return RestoreCommitResult.Expired
+        }
+        // 4.
+        val dir = files.receiptDir(uuid)
+        if (Files.exists(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            val mismatch = leftoverMismatch(dir, restored)
+            if (mismatch != null) {
+                Log.w(TAG, "Receipt $uuid has a directory without a row that does not match the backup ($mismatch); not restoring it")
+                return RestoreCommitResult.NotRestored(mismatch)
+            }
+            if (!FileTrees.deleteTree(dir)) throw IOException("Could not delete the leftover directory of $uuid")
+            FileTrees.syncDirectory(files.receiptsRoot)
+            Log.i(TAG, "Replaced the leftover directory of receipt $uuid by the backup's identical pages")
+        }
+        // A receipt without pages gets an empty directory, like any other.
+        val staging = files.stagingDir(uuid)
+        if (!staging.isDirectory && !staging.mkdirs()) throw IOException("Could not create $staging")
+        // 5.
+        moveRecheckAndInsert(
+            entity = entity,
+            pageFileNames = restored.pageFileNames,
+            isComplete = { file, name ->
+                Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && file.length() == restored.pageSizes[name]
+            },
+        )
+        return RestoreCommitResult.Added(toTrash = deletedAt != null)
+    }
+
+    /** Step 2 of [commitRestoredLocked]: compare, then repair the staged pages; no column changes. */
+    private fun repairLocked(row: ReceiptWithPages, restored: RestoredReceipt): RestoreCommitResult.AlreadyPresent {
+        val uuid = row.receipt.uuid
+        val phonePages = row.pages.sortedBy { it.pageIndex }.map { it.fileName }
+        val differs = row.receipt.copy(id = 0) != restored.entity.copy(id = 0) || phonePages != restored.pageFileNames
+        var repaired = 0
+        var failed = 0
+        for (name in restored.stagedPages) {
+            // Not repaired: a page the phone does not have (the phone wins).
+            if (name !in phonePages) continue
+            try {
+                val target = files.pageFile(uuid, name)
+                val intact = Files.isRegularFile(target.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+                    sha256Hex(target) == restored.pageSha256[name]
+                if (intact) continue
+                beforeReplacePageForTest(uuid, name)
+                files.replacePageFile(uuid, name)
+                repaired++
+                Log.i(TAG, "Repaired page $name of receipt $uuid from the backup")
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not repair page $name of receipt $uuid", e)
+                failed++
+            }
+        }
+        return RestoreCommitResult.AlreadyPresent(differs, repaired, failed)
+    }
+
+    /**
+     * The leftover rule's check (section 5.7): null when [dir] is a real directory whose entries are all regular files,
+     * each byte-identical (SHA-256) to one of the pages committed now; otherwise why not.
+     */
+    private fun leftoverMismatch(dir: File, restored: RestoredReceipt): String? {
+        val path = dir.toPath()
+        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return "not a real directory"
+        val committed = restored.pageSha256.filterKeys { it in restored.stagedPages }.values.toSet()
+        // DirectoryStream, not Files.list(...).toList(): Stream.toList() does not exist before Android 14.
+        val entries = Files.newDirectoryStream(path).use { stream -> stream.toList() }
+        for (entry in entries) {
+            if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) return "${entry.fileName} is not a regular file"
+            if (sha256Hex(entry.toFile()) !in committed) return "${entry.fileName} differs from every page in the backup"
+        }
+        return null
     }
 
     /**
@@ -341,7 +531,8 @@ class ReceiptRepository(
 
     /**
      * Deletes [targets] permanently: rows, page rows and every image file (hard constraint 6), each target on its own
-     * under the storage mutex (so a long batch blocks a save's commit for at most one receipt). A target is deleted
+     * under the storage mutex (so a long batch blocks a save's commit for at most one receipt). Each target first waits
+     * while a backup export has permanent deletes paused ([withPermanentDeletesPaused]). A target is deleted
      * only if it is still in the trash with exactly the `deleted_at` the caller saw; a receipt restored meanwhile
      * (or restored and moved to the trash again) is skipped with its files untouched, and so is one already gone.
      *
@@ -357,7 +548,7 @@ class ReceiptRepository(
         var failed = 0
         for (target in targets) {
             val outcome = try {
-                storageMutex.withLock { deletePermanentlyLocked(target) }
+                permanentDeleteGate.withLock { storageMutex.withLock { deletePermanentlyLocked(target) } }
             } catch (e: DatabaseFailedException) {
                 throw e
             } catch (e: CancellationException) {
@@ -582,21 +773,28 @@ class ReceiptRepository(
             return options.outWidth > 0 && options.outHeight > 0
         }
 
-        /** Up to [ImageFormats.HEADER_BYTES] bytes from the start of [file] (fewer if the file is shorter). */
-        private fun readHeader(file: File): ByteArray =
-            RandomAccessFile(file, "r").use { raf ->
-                val buffer = ByteArray(ImageFormats.HEADER_BYTES)
-                var filled = 0
-                while (filled < buffer.size) {
-                    val read = raf.read(buffer, filled, buffer.size - filled)
-                    if (read < 0) break
-                    filled += read
-                }
-                buffer.copyOf(filled)
-            }
-
         /** A note as stored: trimmed, and NULL when blank. */
         fun normalizeNote(text: String): String? = text.trim().ifEmpty { null }
+
+        /** The SHA-256 of [file], as 64 lowercase hex digits. */
+        fun sha256Hex(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            FileInputStream(file).use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            val hex = "0123456789abcdef"
+            return buildString(64) {
+                for (b in digest.digest()) {
+                    append(hex[(b.toInt() ushr 4) and 0x0F])
+                    append(hex[b.toInt() and 0x0F])
+                }
+            }
+        }
     }
 }
 

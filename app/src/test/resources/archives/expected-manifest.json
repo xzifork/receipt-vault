@@ -1,0 +1,11 @@
+{
+  "format": "receipt-vault-archive",
+  "format_version": 1,
+  "exported_at": "2026-12-02T14:03:12.345+01:00",
+  "app_version_name": "0.1.0-run61-1a2b3c4",
+  "app_version_code": 61,
+  "receipt_count": 2,
+  "trashed_receipt_count": 1,
+  "page_count": 2,
+  "image_bytes": 1834233
+}

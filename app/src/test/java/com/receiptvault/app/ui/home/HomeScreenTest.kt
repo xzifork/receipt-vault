@@ -230,6 +230,47 @@ class HomeScreenTest {
         composeRule.onAllNodesWithTag(HomeTestTags.MENU_TRASH).assertCountEquals(0)
     }
 
+    // --- Export and restore in the ⋮ menu (step 4) ---
+
+    @Test
+    fun moreOptions_exportBackupAndRestoreFromBackup_callBack() {
+        var exports = 0
+        var restores = 0
+        var trashClicks = 0
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                HomeScreen(
+                    receipts = emptyList(),
+                    isSaving = false,
+                    showScanHint = false,
+                    onScanClick = {},
+                    onImportClick = {},
+                    onScanHintConfirm = {},
+                    onScanHintDismiss = {},
+                    onTrashClick = { trashClicks++ },
+                    onExportClick = { exports++ },
+                    onRestoreClick = { restores++ },
+                )
+            }
+        }
+        composeRule.onNodeWithTag(HomeTestTags.MORE).performClick()
+        composeRule.onNodeWithText(string(R.string.home_menu_export)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.home_menu_restore)).assertIsDisplayed()
+        composeRule.onNodeWithTag(HomeTestTags.MENU_EXPORT).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, exports)
+        // The menu closed.
+        composeRule.onAllNodesWithTag(HomeTestTags.MENU_RESTORE).assertCountEquals(0)
+
+        composeRule.onNodeWithTag(HomeTestTags.MORE).performClick()
+        composeRule.onNodeWithTag(HomeTestTags.MENU_RESTORE).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, restores)
+        assertEquals(0, trashClicks)
+        assertEquals(1, exports)
+    }
+
     @Test
     fun theMovedToTrashMessage_hasNoActionButton() {
         val snackbarHostState = SnackbarHostState()

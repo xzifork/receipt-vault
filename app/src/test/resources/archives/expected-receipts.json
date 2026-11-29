@@ -1,0 +1,37 @@
+{
+  "receipts": [
+    {
+      "uuid": "3f2c0d6e-8b1a-4c1e-9f0a-2b7c5d4e1a90",
+      "source": "import",
+      "captured_at": "2026-11-20T18:41:07.000-05:00",
+      "added_at": "2026-11-28T13:03:12.345Z",
+      "updated_at": "2026-11-28T13:05:40.002Z",
+      "deleted_at": null,
+      "note": "Hardware store\nwarranty 2 years · Café \"Ünïcode\" 🧾\t\\",
+      "pages": [
+        {
+          "id": "a71e44d2-0c35-4f5b-8e0e-6d1f2b9c3e10",
+          "file": "receipts/3f2c0d6e-8b1a-4c1e-9f0a-2b7c5d4e1a90/1.jpg",
+          "bytes": 1834221,
+          "sha256": "9b74c9897bac770ffc029102a200c5de9b74c9897bac770ffc029102a200c5de"
+        },
+        {
+          "id": "0c35a71e-44d2-4f5b-8e0e-6d1f2b9c3e11",
+          "file": "receipts/3f2c0d6e-8b1a-4c1e-9f0a-2b7c5d4e1a90/2.png",
+          "bytes": 12,
+          "sha256": "00000000000000000000000000000000000000000000000000000000000000ff"
+        }
+      ]
+    },
+    {
+      "uuid": "8b1a3f2c-0d6e-4c1e-9f0a-2b7c5d4e1a91",
+      "source": "scan",
+      "captured_at": "2026-10-01T09:00:00.001Z",
+      "added_at": "2026-10-01T09:00:00.001Z",
+      "updated_at": "2026-10-01T09:00:00.001Z",
+      "deleted_at": "2026-11-25T08:00:00.000Z",
+      "note": null,
+      "pages": []
+    }
+  ]
+}

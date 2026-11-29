@@ -16,19 +16,11 @@ Nothing here is decided. Do not implement any of it; anything outside the produc
 - Long-press a receipt to enter multi-select, then act on the selection: move to trash (with a confirmation naming the receipt and page counts, as for one receipt); later maybe export selected, merge into one receipt, re-run OCR.
 - Owner preference: only after the trash feature exists. The trash exists since step ③c (the former "Trash / undo delete" idea became that step), so this idea can now be considered; moving receipts to the trash from the list (by multi-select or by a swipe) is not part of ③c.
 - Owner preference: swipe-to-delete was not wanted while delete was permanent. Since ③c a delete from the list would only move a receipt to the trash, but a swipe is still not planned; it needs the owner's decision like the rest of this idea.
-
-## Add a page to an existing receipt (not decided)
-
-- Add a scanned or imported page to a receipt that is already saved. Today a receipt's pages are fixed once it is saved (whole receipts only, owner decision); a missing page means deleting the receipt and saving it again.
+- Export selected receipts: not part of ④ (owner decision, 2026-11-29). It would need a mark for a partial backup in a later archive `format_version`.
 
 ## Duplicate import warning (not decided)
 
-- Warn when an imported image is already stored in the app, using a content hash per page. Needs a schema column (the hash) and a migration.
-
-## Share a single receipt (not decided)
-
-- Share one receipt's images through the Android share sheet, with a read-only `FileProvider` grant: no network and nothing written outside `filesDir`.
-- Out of the current scope; the owner says it is not urgent, because the app is a vault for now, not a bookkeeping tool.
+- Warn when an imported image is already stored in the app, using a content hash per page. Needs a schema column (the hash) and a migration; ④d adds a stored SHA-256 per page, which this could reuse.
 
 ## Maestro end-to-end tests (removed from the roadmap; not decided)
 
@@ -44,12 +36,20 @@ Nothing here is decided. Do not implement any of it; anything outside the produc
 
 - Choosing which of several picked images form which receipt. Today: one image is imported directly; several images are either combined into one receipt or imported as one receipt each.
 
+## Backup reminder (not planned)
+
+- A reminder to back up, for example "Last export 12 days ago, 5 receipts added since", formerly an input for step ④. Not planned (owner decision, 2026-11-29): there is no push to back up, so ④ shows no reminder and stores no last-export state.
+
+## Encrypted backups (not decided)
+
+- A password-protected backup archive. ④'s archive is not encrypted: anyone with the file can read every receipt and note, and the app says so when an export finishes.
+
 ## Desktop access (owner; not decided)
 
 Ways to view receipts on a computer:
 
-1. A static web viewer for exported archives (relies on step ④'s documented archive format).
-2. Automatic export to a synced folder.
+1. A static web viewer for exported archives (relies on step ④'s documented archive format: every field is described in the archive's own `README.txt`, from `app/src/main/assets/archive/README.txt`).
+2. Automatic export to a synced folder. It would need a persistable folder grant (step ④ takes none) and scheduled work (④ runs only while the app is open).
 3. A self-hosted Docker server paired with the phone via QR code, LAN by default.
 
 Option 3 needs network access, which would require relaxing hard constraint 1 at that time.

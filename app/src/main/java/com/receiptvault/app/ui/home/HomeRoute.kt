@@ -7,13 +7,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.receiptvault.app.R
+import com.receiptvault.app.ui.backup.BackupUi
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 
 /**
  * Connects [HomeViewModel], the document scanner and the photo picker to the stateless [HomeScreen]. The
  * [scanLauncher] and [importLauncher] are created by the caller with [rememberScanLauncher] and
  * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt; [onTrashClick] opens the
- * trash.
+ * trash. [backup] connects the ⋮ menu's "Export backup" and "Restore from backup" to the save and open screens; its
+ * messages (no app to show them) share the list's snackbar.
  *
  * [viewModel] is the activity-scoped instance, passed in explicitly: an instance created here with viewModel()
  * would be scoped to the navigation entry and would never see a scan or picker result delivered to the activity's
@@ -26,6 +29,7 @@ fun HomeRoute(
     importLauncher: ImportLauncher,
     onReceiptClick: (receiptId: Long) -> Unit,
     onTrashClick: () -> Unit,
+    backup: BackupUi? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -34,6 +38,11 @@ fun HomeRoute(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message.text(context.resources))
+        }
+    }
+    if (backup != null) {
+        LaunchedEffect(backup.viewModel) {
+            backup.viewModel.messages.collect { message -> snackbarHostState.showSnackbar(context.getString(message.text)) }
         }
     }
 
@@ -60,6 +69,14 @@ fun HomeRoute(
         scrollToReceiptUuid = state.scrollToReceiptUuid,
         onScrolledToReceipt = viewModel::onScrolledToReceipt,
         onTrashClick = onTrashClick,
+        onExportClick = {
+            if (backup != null && backup.viewModel.onExportClick()) {
+                backup.exportLauncher.launch(context.getString(R.string.export_file_name, backup.viewModel.exportTimestamp()))
+            }
+        },
+        onRestoreClick = {
+            if (backup != null && backup.viewModel.onRestoreClick()) backup.restoreLauncher.launch()
+        },
         snackbarHostState = snackbarHostState,
     )
 }
