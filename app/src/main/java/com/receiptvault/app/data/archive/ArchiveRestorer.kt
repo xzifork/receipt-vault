@@ -65,10 +65,10 @@ data class RestoreSummary(
         /** Every receipt of the backup was handled. */
         FINISHED,
 
-        /** Cancel in phase B: stopped after the current receipt; what was added is complete. */
+        /** Cancel in phase B (or a failed database): stopped after the current receipt; what was added is complete. */
         STOPPED,
 
-        /** Cancel before phase B: nothing on the phone changed. */
+        /** Cancel before anything was added or repaired: nothing on the phone changed. */
         CANCELLED,
     }
 }
@@ -162,6 +162,11 @@ class ArchiveRestorer(
             }
             try {
                 beforePhaseBForTest()
+                // Cancel that arrived after phase A read its last entry: nothing was changed yet.
+                if (cancel.isCancelled) {
+                    Log.i(TAG, "Restore cancelled before anything was committed")
+                    return@withContext RestoreSummary(RestoreSummary.Outcome.CANCELLED)
+                }
                 phaseB(run.items, cancel, report)
             } finally {
                 withContext(NonCancellable) { deleteStaging(run.items) }
@@ -219,6 +224,8 @@ class ArchiveRestorer(
             val item = items[entry.ref.receiptIndex]
             val position = entry.ref.pageIndex
             val page = entry.page
+            // A repair of a receipt on the phone is being staged from this entry.
+            var repairing = false
             try {
                 when {
                     entry.duplicate -> {
@@ -237,6 +244,7 @@ class ArchiveRestorer(
                         if (!stage(item, page, entry)) markDamaged(item, "page ${position + 1} is damaged in the backup")
                     }
                     item.action == Action.PRESENT && needsRepair(item, page) -> {
+                        repairing = true
                         item.seenPages += position
                         if (usableSpace() < page.bytes + ArchiveFormat.FREE_SPACE_HEADROOM_BYTES) {
                             Log.w(TAG, "Not enough space to repair page ${page.fileName} of ${item.uuid}")
@@ -257,15 +265,16 @@ class ArchiveRestorer(
             } catch (e: IOException) {
                 if (e is ArchiveStreamBrokenException) {
                     if (item.action == Action.ADD) markDamaged(item, "the backup ends inside page ${position + 1}")
+                    // The repair this entry was for cannot be made (its page is already counted as seen).
+                    if (repairing) item.failedRepairs++
                     Log.w(TAG, "The backup cannot be read further", e)
                     return
                 }
                 // Staging failed (for example a full storage): this receipt or repair is not restored.
                 Log.w(TAG, "Could not stage page ${position + 1} of ${item.uuid}", e)
-                when (item.action) {
-                    Action.ADD -> markDamaged(item, "page ${position + 1} could not be saved")
-                    Action.PRESENT -> item.failedRepairs++
-                    Action.EXPIRED -> Unit
+                when {
+                    item.action == Action.ADD -> markDamaged(item, "page ${position + 1} could not be saved")
+                    repairing -> item.failedRepairs++
                 }
             }
             onBytes()
@@ -287,13 +296,19 @@ class ArchiveRestorer(
             item.stagingCreated = true
         }
         val part = files.stagingPartFile(item.uuid, page.id)
-        val result = FileOutputStream(part).use { out ->
-            val result = entry.read(out)
-            if (result == PageReadResult.OK) {
-                out.flush()
-                out.fd.sync()
+        val result = try {
+            FileOutputStream(part).use { out ->
+                val result = entry.read(out)
+                if (result == PageReadResult.OK) {
+                    out.flush()
+                    out.fd.sync()
+                }
+                result
             }
-            result
+        } catch (e: Throwable) {
+            // A broken stream, Cancel or a write error inside the entry: nothing of it stays.
+            part.delete()
+            throw e
         }
         if (result != PageReadResult.OK) {
             Log.w(TAG, "Page ${page.fileName} of ${item.uuid} in the backup: $result")
@@ -360,11 +375,13 @@ class ArchiveRestorer(
         var failed = 0
         val planned = items.count { it.action == Action.ADD }
         var outcome = RestoreSummary.Outcome.FINISHED
+        var stoppedByCancel = false
         val total = items.size.toLong()
         report(RestoreProgress(RestorePhase.ADDING, 0, total), true)
         for ((index, item) in items.withIndex()) {
             if (cancel.isCancelled) {
                 outcome = RestoreSummary.Outcome.STOPPED
+                stoppedByCancel = true
                 break
             }
             if (repository.isDatabaseFailed()) {
@@ -415,6 +432,10 @@ class ArchiveRestorer(
                 }
             }
             report(RestoreProgress(RestorePhase.ADDING, index + 1L, total), false)
+        }
+        // Cancelled before any receipt was added or any page repaired: nothing on the phone changed.
+        if (stoppedByCancel && added == 0 && repaired == 0) {
+            outcome = RestoreSummary.Outcome.CANCELLED
         }
         val summary = RestoreSummary(outcome, added, addedToTrash, present, repaired, differing, expired, failed, planned)
         Log.i(TAG, "Restore: $summary")

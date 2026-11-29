@@ -117,6 +117,24 @@ object ArchiveJson {
             receipt.pages.map { it.id }.toSet().size == receipt.pages.size &&
             receipt.pages.all { ReceiptFiles.isCanonicalUuid(it.id) && it.bytes > 0 && ArchiveFormat.isSha256Hex(it.sha256) }
 
+    /** [text] with every unpaired surrogate replaced by U+FFFD (the replacement character); unchanged otherwise. */
+    fun replaceLoneSurrogates(text: String): String {
+        if (isWellFormedUtf16(text)) return text
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (Character.isHighSurrogate(c) && i + 1 < text.length && Character.isLowSurrogate(text[i + 1])) {
+                out.append(c).append(text[i + 1])
+                i += 2
+                continue
+            }
+            out.append(if (Character.isSurrogate(c)) '\uFFFD' else c)
+            i++
+        }
+        return out.toString()
+    }
+
     /** True when [text] has no unpaired surrogate. */
     fun isWellFormedUtf16(text: String): Boolean {
         var i = 0

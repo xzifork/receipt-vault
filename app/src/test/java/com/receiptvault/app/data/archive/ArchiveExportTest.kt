@@ -101,6 +101,24 @@ class ArchiveExportTest {
         return database.pagesOfReceipt(row.id).map { files.pageFile(uuid, it.fileName) }
     }
 
+    /** The empty document Android's save screen creates for a new file name. */
+    private fun createdBySaveScreen(name: String = "backup.zip") = docs.file(docs.uri(name)).writeBytes(ByteArray(0))
+
+    /** An earlier backup the owner chose to save over. */
+    private val oldBackup = ByteArray(200_000) { (it % 251).toByte() }
+
+    private fun assertLeftUntouched(result: ExportResult, code: String?, cancelled: Boolean = false) {
+        assertTrue(result.toString(), result is ExportResult.Failed)
+        result as ExportResult.Failed
+        assertEquals(code, result.code)
+        assertEquals(cancelled, result.cancelled)
+        assertTrue(result.fileUntouched)
+        assertFalse(result.fileDeleted)
+        assertTrue(docs.deleted.isEmpty())
+        assertEquals(0, docs.outputOpens)
+        assertArrayEquals(oldBackup, docs.file(docs.uri("backup.zip")).readBytes())
+    }
+
     private fun export(
         name: String = "backup.zip",
         cancel: CancelSignal = CancelSignal(),
@@ -314,16 +332,83 @@ class ArchiveExportTest {
     }
 
     @Test
-    fun cancelBeforeWriting_deletesTheDocumentTheSaveScreenCreated() = runTest {
+    fun cancelBeforeWriting_deletesTheEmptyDocumentTheSaveScreenCreated() = runTest {
         save(listOf(jpegBytes()))
-        docs.file(docs.uri("backup.zip")).writeBytes(ByteArray(0))
+        createdBySaveScreen()
         val cancel = CancelSignal().apply { cancel() }
 
         val result = export(cancel = cancel) as ExportResult.Failed
 
         assertTrue(result.cancelled)
         assertTrue(result.fileDeleted)
+        assertFalse(result.fileUntouched)
         assertEquals(0, docs.outputOpens)
+        assertFalse(docs.file(docs.uri("backup.zip")).exists())
+    }
+
+    @Test
+    fun cancelBeforeWriting_leavesAnEarlierBackupChosenToBeReplacedByteIdentical() = runTest {
+        save(listOf(jpegBytes()))
+        docs.file(docs.uri("backup.zip")).writeBytes(oldBackup)
+
+        assertLeftUntouched(export(cancel = CancelSignal().apply { cancel() }), code = null, cancelled = true)
+    }
+
+    @Test
+    fun cancelWhileReadingReceipts_leavesAnEarlierBackupByteIdentical() = runTest {
+        save(listOf(noisyJpegBytes()))
+        save(listOf(noisyJpegBytes()))
+        docs.file(docs.uri("backup.zip")).writeBytes(oldBackup)
+        val cancel = CancelSignal()
+        // Cancel during the first read of the page files ("Reading receipts…").
+        val exporter = ArchiveExporter(
+            repository = repo,
+            files = files,
+            documents = docs.documents,
+            clock = clock,
+            appVersionName = "test",
+            appVersionCode = 1,
+            readme = { ByteArray(0) },
+        )
+        val result = runBlocking {
+            exporter.export(docs.uri("backup.zip"), cancel) { progress ->
+                if (progress.phase == ExportPhase.READING) cancel.cancel()
+            }
+        }
+
+        assertLeftUntouched(result, code = null, cancelled = true)
+    }
+
+    @Test
+    fun failuresBeforeWriting_leaveAnEarlierBackupByteIdentical() = runTest {
+        save(listOf(jpegBytes()))
+        docs.file(docs.uri("backup.zip")).writeBytes(oldBackup)
+
+        // receipts.json above its limit: found by a dry run before the document is opened (and truncated).
+        assertLeftUntouched(export(exporter = exporter(receiptsJsonMaxBytes = 200)), ExportResult.CODE_TOO_LARGE)
+        // The README cannot be read.
+        val noReadme = ArchiveExporter(
+            repository = repo,
+            files = files,
+            documents = docs.documents,
+            clock = clock,
+            appVersionName = "test",
+            appVersionCode = 1,
+            readme = { throw java.io.IOException("asset missing") },
+        )
+        assertLeftUntouched(export(exporter = noReadme), ExportResult.CODE_OTHER)
+    }
+
+    @Test
+    fun aProviderWithoutSizes_leavesANeverOpenedDocumentAlone() = runTest {
+        save(listOf(jpegBytes()))
+        createdBySaveScreen()
+        docs.sizeKnown = false
+
+        val result = export(cancel = CancelSignal().apply { cancel() }) as ExportResult.Failed
+
+        assertTrue(result.fileUntouched)
+        assertTrue(docs.file(docs.uri("backup.zip")).exists())
     }
 
     // ---- Left out and counted, still saved ----
@@ -411,8 +496,57 @@ class ArchiveExportTest {
     @Test
     fun receiptsJsonAboveTheCap_failsWithExportTooLarge() = runTest {
         repeat(3) { save(listOf(jpegBytes())) }
+        createdBySaveScreen()
 
         assertFailedAndDeleted(export(exporter = exporter(receiptsJsonMaxBytes = 500)), ExportResult.CODE_TOO_LARGE)
+    }
+
+    @Test
+    fun aNoteWithAnUnpairedSurrogate_isExportedWithU_FFFD_andThePhonesNoteIsUntouched() = runTest {
+        val uuid = save(listOf(jpegBytes()))
+        repo.updateNote(database.findReceiptByUuid(uuid)!!.id, "Shop")
+        // A note as SQLite could hand back a lone surrogate (it cannot come from a keyboard).
+        val odd = object : DelegatingReceiptDao(database.receiptDao()) {
+            override suspend fun allReceiptsWithPages(): List<ReceiptWithPages> = real.allReceiptsWithPages().map {
+                it.copy(receipt = it.receipt.copy(note = "Shop \uD83E and \uDDFE café"))
+            }
+        }
+        val exporter = ArchiveExporter(
+            repository = ReceiptRepository(odd, files, context.contentResolver, clock),
+            files = files,
+            documents = docs.documents,
+            clock = clock,
+            appVersionName = "test",
+            appVersionCode = 1,
+            readme = { ByteArray(0) },
+        )
+
+        val result = export(exporter = exporter) as ExportResult.Saved
+
+        assertEquals(1, result.receiptCount)
+        assertEquals(1, result.pageCount)
+        assertEquals(0, result.skippedReceipts)
+        ArchiveReader().open(FileInputStream(docs.file(docs.uri("backup.zip"))), strict = true).use {
+            assertEquals("Shop \uFFFD and \uFFFD café", it.index.receipts.single().note)
+        }
+        assertEquals("Shop", database.findReceiptByUuid(uuid)!!.note)
+    }
+
+    @Test
+    fun aReceiptWithAnUnknownSource_isLeftOutAndCounted() = runTest {
+        val kept = save(listOf(jpegBytes()))
+        database.openHelper.writableDatabase.execSQL(
+            "INSERT INTO receipts (uuid, captured_at, captured_utc_offset_min, added_at, source, note, updated_at) " +
+                "VALUES ('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e', 1795000000000, 0, 1795000000000, 'camera', NULL, 1795000000000)",
+        )
+
+        val result = export() as ExportResult.Saved
+
+        assertEquals(1, result.receiptCount)
+        assertEquals(1, result.skippedReceipts)
+        ArchiveReader().open(FileInputStream(docs.file(docs.uri("backup.zip"))), strict = true).use {
+            assertEquals(listOf(kept), it.index.receipts.map { r -> r.uuid })
+        }
     }
 
     @Test
@@ -429,12 +563,19 @@ class ArchiveExportTest {
             appVersionCode = 1,
             readme = { ByteArray(0) },
         )
+        createdBySaveScreen()
 
         assertFailedAndDeleted(export(exporter = exporter), ExportResult.CODE_READ)
+
+        // The same failure with an earlier backup chosen to be replaced leaves it as it was.
+        docs.deleted.clear()
+        docs.file(docs.uri("backup.zip")).writeBytes(oldBackup)
+        assertLeftUntouched(export(exporter = exporter), ExportResult.CODE_READ)
     }
 
     @Test
     fun aClosedDatabase_failsWithExportRead_andIsNoCancellation() {
+        createdBySaveScreen()
         database.close()
 
         assertFailedAndDeleted(export(), ExportResult.CODE_READ)

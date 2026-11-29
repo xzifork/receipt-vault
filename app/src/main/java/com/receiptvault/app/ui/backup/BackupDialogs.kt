@@ -237,6 +237,7 @@ private fun exportNotSavedLines(state: BackupDialogState.ExportNotSaved): List<S
     add(stringResource(if (state.cancelled) R.string.export_cancelled else R.string.export_failed_message))
     add(
         when {
+            state.fileUntouched -> stringResource(R.string.export_failed_file_untouched)
             state.fileDeleted -> stringResource(R.string.export_failed_deleted)
             state.fileName != null -> stringResource(R.string.export_failed_file_left, state.fileName)
             else -> stringResource(R.string.export_failed_file_left_unnamed)
@@ -252,8 +253,9 @@ private fun restoreDoneLines(summary: RestoreSummary): List<String> = buildList 
             add(stringResource(R.string.restore_error_nothing_changed))
             return@buildList
         }
-        RestoreSummary.Outcome.STOPPED ->
+        RestoreSummary.Outcome.STOPPED -> if (summary.planned > 0) {
             add(pluralStringResource(R.plurals.restore_stopped_added, summary.planned, summary.added, summary.planned))
+        }
         RestoreSummary.Outcome.FINISHED -> add(
             if (summary.addedToTrash > 0) {
                 pluralStringResource(R.plurals.restore_done_added_trash, summary.added, summary.added, summary.addedToTrash)
@@ -269,7 +271,13 @@ private fun restoreDoneLines(summary: RestoreSummary): List<String> = buildList 
     if (summary.differing > 0) add(pluralStringResource(R.plurals.restore_done_differ, summary.differing, summary.differing))
     if (summary.expired > 0) add(pluralStringResource(R.plurals.restore_done_expired, summary.expired, summary.expired))
     if (summary.failed > 0) add(pluralStringResource(R.plurals.restore_done_failed, summary.failed, summary.failed))
-    if (summary.outcome == RestoreSummary.Outcome.STOPPED) add(stringResource(R.string.restore_stopped_message))
+    if (summary.outcome == RestoreSummary.Outcome.STOPPED) {
+        add(
+            stringResource(
+                if (summary.planned > 0) R.string.restore_stopped_message else R.string.restore_stopped_message_repairs,
+            ),
+        )
+    }
 }
 
 @Composable

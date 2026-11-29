@@ -207,6 +207,12 @@ class BackupDialogTest {
         assertText("The backup was cancelled. Nothing on this phone was changed.")
         assertText("If an unfinished file is left where you saved it, delete it: it is not a complete backup.")
         composeRule.onAllNodesWithText("Code:", substring = true).assertCountEquals(0)
+
+        // Stopped before anything was written: the chosen file (perhaps an earlier backup) is as it was.
+        state = BackupDialogState.ExportNotSaved(cancelled = true, code = null, fileDeleted = false, fileName = null, fileUntouched = true)
+        composeRule.waitForIdle()
+        assertText("The file you chose was not changed.")
+        composeRule.onAllNodesWithText("delete it", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -247,6 +253,16 @@ class BackupDialogTest {
         composeRule.waitForIdle()
         assertText("Restore cancelled")
         assertText("Nothing on this phone was changed.")
+
+        // Nothing was to be added (only repairs): no "0 of 0" line.
+        state = BackupDialogState.RestoreDone(
+            RestoreSummary(RestoreSummary.Outcome.STOPPED, present = 1, repairedPages = 1, planned = 0),
+        )
+        composeRule.waitForIdle()
+        assertText("Restore stopped")
+        composeRule.onAllNodesWithText("of 0", substring = true).assertCountEquals(0)
+        assertText("1 page repaired from the backup.")
+        assertText("Restore the same backup again to repair the rest.")
     }
 
     @Test

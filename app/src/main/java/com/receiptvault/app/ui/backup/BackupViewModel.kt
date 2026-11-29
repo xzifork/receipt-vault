@@ -82,6 +82,8 @@ sealed interface BackupDialogState {
         val code: String?,
         val fileDeleted: Boolean,
         val fileName: String?,
+        /** The chosen file was never opened for writing and is exactly as it was. */
+        val fileUntouched: Boolean = false,
     ) : BackupDialogState
 
     data class RestoreDone(val summary: RestoreSummary) : BackupDialogState
@@ -242,6 +244,7 @@ class BackupViewModel(
                 code = result.code,
                 fileDeleted = result.fileDeleted,
                 fileName = result.fileName,
+                fileUntouched = result.fileUntouched,
             )
         }
         is ArchiveJobState.RestoreFinished -> BackupDialogState.RestoreDone(state.summary)

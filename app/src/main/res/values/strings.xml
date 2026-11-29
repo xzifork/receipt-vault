@@ -190,6 +190,8 @@
     <string name="export_failed_message">Export again. Nothing on this phone was changed.</string>
     <string name="export_cancelled">The backup was cancelled. Nothing on this phone was changed.</string>
     <string name="export_failed_deleted">The unfinished file was deleted.</string>
+    <!-- The export stopped before it wrote anything to the chosen file (for example an earlier backup to replace). -->
+    <string name="export_failed_file_untouched">The file you chose was not changed.</string>
     <!-- %1$s: the file name the provider reports, for example "receipt-vault-backup-2026-12-02-1403.zip". -->
     <string name="export_failed_file_left">An unfinished file named %1$s may be left where you saved it. Delete it: it is not a complete backup.</string>
     <string name="export_failed_file_left_unnamed">If an unfinished file is left where you saved it, delete it: it is not a complete backup.</string>
@@ -254,6 +256,8 @@
         <item quantity="other">%1$d of %2$d receipts were added.</item>
     </plurals>
     <string name="restore_stopped_message">Restore the same backup again to add the rest.</string>
+    <!-- A restore that had nothing to add (only pages to repair) and was stopped by Cancel. -->
+    <string name="restore_stopped_message_repairs">Restore the same backup again to repair the rest.</string>
 
     <!-- A file that cannot be restored -->
     <string name="restore_error_title">Can\'t restore this file</string>

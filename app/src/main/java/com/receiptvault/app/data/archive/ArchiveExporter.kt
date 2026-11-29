@@ -45,13 +45,17 @@ sealed interface ExportResult {
 
     /**
      * Not saved: nothing on the phone changed. [code] identifies the failure for a report (null when [cancelled]).
-     * [fileDeleted] says whether the unfinished document was deleted; otherwise [fileName] names it, when known.
+     * [fileUntouched]: the export stopped before it opened the document for writing, and the document held something
+     * (or its size is unknown), so it was left exactly as it was (for example an earlier backup the owner chose to save
+     * over). Otherwise [fileDeleted] says whether the unfinished document was deleted, and [fileName] names it when the
+     * delete did not work.
      */
     data class Failed(
         val code: String?,
         val cancelled: Boolean,
         val fileDeleted: Boolean,
         val fileName: String?,
+        val fileUntouched: Boolean = false,
     ) : ExportResult
 
     companion object {
@@ -77,7 +81,10 @@ sealed interface ExportResult {
  * 4. Check: the whole document is read back: the same length and SHA-256 as written, and the restore reader (strict)
  *    finds exactly the written index and images.
  *
- * Any failure or Cancel deletes the unfinished document (best effort) and reports [ExportResult.Failed].
+ * Any failure or Cancel deletes the unfinished document (best effort) and reports [ExportResult.Failed]. A document that
+ * was never opened for writing is deleted only when it is empty (the one the save screen created); one that holds
+ * something, such as an earlier backup chosen to be replaced, stays exactly as it was. Every failure that can be known
+ * before writing (reading the receipts, the README, receipts.json's size limit) happens before the document is opened.
  */
 class ArchiveExporter(
     private val repository: ReceiptRepository,
@@ -202,11 +209,16 @@ class ArchiveExporter(
                 addedAtMillis = r.addedAt,
                 updatedAtMillis = r.updatedAt,
                 deletedAtMillis = r.deletedAt,
-                note = r.note,
+                note = r.note?.let { note ->
+                    // UTF-8 cannot encode a lone surrogate: the backup gets U+FFFD in its place; the phone's note stays.
+                    ArchiveJson.replaceLoneSurrogates(note).also {
+                        if (it != note) Log.w(TAG, "Receipt ${r.uuid}: its note has an unpaired surrogate; exported with U+FFFD")
+                    }
+                },
                 pages = emptyList(),
             )
             if (!ArchiveJson.isWritable(base)) {
-                Log.w(TAG, "Receipt row ${r.id} cannot be written in the archive format; leaving it out")
+                Log.w(TAG, "Receipt row ${r.id} (uuid '${r.uuid}', source '${r.source}') cannot be written in the archive format; leaving it out")
                 skipped++
                 continue
             }
@@ -288,6 +300,14 @@ class ArchiveExporter(
         val receipts = prepared.receipts.map { it.archive }
         val manifest = ArchiveManifest.of(receipts, exportedAt, appVersionName, appVersionCode)
         val readmeBytes = readme()
+        // receipts.json's size limit is checked before the document is opened (and so truncated): a dry run that only
+        // counts bytes.
+        try {
+            ArchiveJson.writeReceipts(CappedOutputStream(DiscardingOutputStream, receiptsJsonMaxBytes), receipts)
+        } catch (e: CappedOutputStream.TooLargeException) {
+            throw ExportFailure(ExportResult.CODE_TOO_LARGE, "receipts.json would exceed $receiptsJsonMaxBytes bytes", e)
+        }
+        cancel.check()
         val total = prepared.imageBytes
         var done = 0L
         report(ExportProgress(ExportPhase.WRITING, 0, total), true)
@@ -410,15 +430,38 @@ class ArchiveExporter(
         }
     }
 
-    /** After a failure or Cancel: close, delete the document (best effort, not cancellable), report. */
+    /**
+     * After a failure or Cancel (not cancellable): close, then delete the document (best effort), report. A document
+     * that was never opened for writing is deleted only when it is empty; otherwise it is left exactly as it was.
+     */
     private suspend fun cleanUp(uri: Uri, run: Run, code: String?, cancelled: Boolean): ExportResult.Failed =
         withContext(NonCancellable) {
-            run.output?.let { output ->
-                // Close the document itself; the ZIP writer's close would first write its central directory.
+            val output = run.output
+            if (output != null) {
+                // Close the document itself first, so the ZIP writer's close below (which would write its central
+                // directory) cannot reach it; that close only releases the writer's Deflater.
                 try {
                     output.raw.close()
                 } catch (e: Exception) {
                     Log.w(TAG, "Could not close the unfinished backup file", e)
+                }
+                runCatching { output.writer.close() }
+            } else {
+                val size = try {
+                    documents.size(uri)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not read the size of the chosen file", e)
+                    null
+                }
+                if (size != 0L) {
+                    Log.i(TAG, "The export stopped before writing; the chosen file ($size bytes) is left as it was")
+                    return@withContext ExportResult.Failed(
+                        code = code,
+                        cancelled = cancelled,
+                        fileDeleted = false,
+                        fileName = null,
+                        fileUntouched = true,
+                    )
                 }
             }
             val deleted = try {
@@ -457,6 +500,13 @@ class ArchiveExporter(
         block()
     } catch (e: IOException) {
         throw ExportFailure(ExportResult.CODE_CHANGED, "A page file could not be read again", e)
+    }
+
+    /** Discards everything (OutputStream.nullOutputStream() exists only from Android 13). */
+    private object DiscardingOutputStream : OutputStream() {
+        override fun write(b: Int) = Unit
+
+        override fun write(b: ByteArray, off: Int, len: Int) = Unit
     }
 
     /** Counts and hashes every byte written to the document. */

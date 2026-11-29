@@ -51,6 +51,10 @@ class TempDocuments {
     @Volatile
     var deletable = true
 
+    /** False: the provider reports no size. */
+    @Volatile
+    var sizeKnown = true
+
     /** False: writing does not truncate, like a provider whose "w" keeps old bytes after the end. */
     @Volatile
     var truncates = true
@@ -82,6 +86,7 @@ class TempDocuments {
             }
         },
         displayName = { uri -> uri.lastPathSegment },
+        size = { uri -> if (sizeKnown) file(uri).takeIf { it.exists() }?.length() else null },
     )
 
     fun cleanUp() {

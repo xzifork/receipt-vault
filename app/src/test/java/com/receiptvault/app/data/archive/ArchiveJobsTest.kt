@@ -166,6 +166,8 @@ class ArchiveJobsTest {
     @Test
     fun cancelDuringAnExport_reportsCancelling_thenNotSaved() {
         vault.scan(noisyJpegBytes(), noisyJpegBytes())
+        // The empty document Android's save screen creates.
+        vault.document("a.zip", ByteArray(0))
         holdExports()
         assertTrue(jobs.startExport(vault.docs.uri("a.zip")))
         await<ArchiveJobState.Exporting>()

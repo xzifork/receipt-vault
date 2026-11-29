@@ -142,6 +142,25 @@ class ArchiveRestoreRepairTest {
     }
 
     @Test
+    fun aBackupCutOffInsideANeededRepair_countsItAsNotRestored_andLeavesNoPart() {
+        val (uuid, _) = exported()
+        val phoneFile = vault.pageFiles(uuid)[0]
+        flipByte(phoneFile)
+        val damagedOnPhone = phoneFile.readBytes()
+        // Cut the backup inside page 1 (the large one), as an interrupted export leaves it.
+        val bytes = vault.docs.file(backup).readBytes()
+        val name = "receipts/$uuid/1.jpg"
+        val cut = String(bytes, Charsets.ISO_8859_1).indexOf(name) + name.length + 5_000
+        val truncated = vault.document("truncated.zip", bytes.copyOf(cut))
+
+        val summary = vault.restore(truncated)
+
+        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, present = 1, failed = 1), summary)
+        assertArrayEquals(damagedOnPhone, phoneFile.readBytes())
+        assertTrue(vault.stagingIsEmpty())
+    }
+
+    @Test
     fun aPageOnlyOneSideHas_isLeftAlone() {
         val uuid = vault.scan(jpegBytes(width = 61), jpegBytes(width = 62))
         val phonePages = vault.pageFiles(uuid)

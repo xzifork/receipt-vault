@@ -201,6 +201,50 @@ class ArchiveRestoreFailureTest {
     }
 
     @Test
+    fun cancelAfterPhaseAReadTheLastEntry_isCancelled_andNothingChanged() {
+        val cancel = CancelSignal()
+        vault.beforePhaseB = { cancel.cancel() }
+
+        val summary = vault.restore(backup, cancel)
+
+        assertEquals(RestoreSummary(RestoreSummary.Outcome.CANCELLED), summary)
+        assertTrue(vault.snapshot().isEmpty())
+        assertTrue(vault.stagingIsEmpty())
+        assertTrue(vault.files.receiptsRoot.list().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun cancelInPhaseB_withOnlyRepairsToDo_stopsAfterTheFirstRepair() {
+        // Every receipt of the backup is on the phone; two of them miss a page.
+        vault.restore(backup)
+        val damaged = listOf(uuids[0], uuids[2])
+        damaged.forEach { assertTrue(vault.pageFiles(it)[0].delete()) }
+        val cancel = CancelSignal()
+        vault.aroundCommit = { uuid, before -> if (uuid == uuids[0] && !before) cancel.cancel() }
+
+        val summary = vault.restore(backup, cancel)
+
+        assertEquals(RestoreSummary(RestoreSummary.Outcome.STOPPED, present = 1, repairedPages = 1, planned = 0), summary)
+        assertTrue(vault.pageFiles(uuids[0])[0].isFile)
+        assertFalse(vault.pageFiles(uuids[2])[0].exists())
+        assertTrue(vault.stagingIsEmpty())
+    }
+
+    @Test
+    fun cancelInPhaseB_beforeAnythingWasCommitted_isCancelled() {
+        // Only receipts already on the phone and intact: phase B commits nothing that changes the phone.
+        vault.restore(backup)
+        val rows = vault.snapshot()
+        val cancel = CancelSignal()
+        vault.aroundCommit = { uuid, before -> if (uuid == uuids[0] && !before) cancel.cancel() }
+
+        val summary = vault.restore(backup, cancel)
+
+        assertEquals(RestoreSummary(RestoreSummary.Outcome.CANCELLED, present = 1), summary)
+        assertEquals(rows, vault.snapshot())
+    }
+
+    @Test
     fun progressReportsBothPhases() {
         val phases = mutableListOf<RestoreProgress>()
 

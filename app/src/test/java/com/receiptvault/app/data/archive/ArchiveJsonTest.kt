@@ -113,6 +113,16 @@ class ArchiveJsonTest {
         assertTrue(ArchiveJson.isWritable(good.copy(pages = emptyList())))
     }
 
+    @Test
+    fun replaceLoneSurrogates_replacesOnlyUnpairedOnes() {
+        assertEquals("plain", ArchiveJson.replaceLoneSurrogates("plain"))
+        assertEquals("a \uD83E\uDDFE b", ArchiveJson.replaceLoneSurrogates("a \uD83E\uDDFE b"))
+        assertEquals("\uFFFDx", ArchiveJson.replaceLoneSurrogates("\uD83Ex"))
+        assertEquals("x\uFFFD", ArchiveJson.replaceLoneSurrogates("x\uDDFE"))
+        assertEquals("\uFFFD\uD83E\uDDFE\uFFFD", ArchiveJson.replaceLoneSurrogates("\uDDFE\uD83E\uDDFE\uD83E"))
+        assertTrue(ArchiveJson.isWellFormedUtf16(ArchiveJson.replaceLoneSurrogates("\uD83E\uD83E\uDDFE\uDDFE\uDDFE")))
+    }
+
     // ---- receipts.json reader ----
 
     private val valid get() = writtenReceipts()
