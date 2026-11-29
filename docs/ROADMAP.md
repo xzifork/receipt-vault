@@ -108,7 +108,6 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: ④b stays after ④ (owner decision).
     - Decided: ④b starts in a fresh session, so its design is not biased by earlier conversations (owner decision, 2026-11-29).
     - Decided: the first real release `0.1.0` is a git tag and a GitHub Release with the APK attached and short English notes (owner decision); it is made once V0 is complete, after ④d, not after ④b (owner decision, 2026-11-29).
-    - Open: how CI builds the release APK is not settled yet; it is settled when the first release is prepared.
     - Constraint (from ③c and ④): the common design also covers the trash screen, the receipt screen's trashed mode, the ⋮ menu's look (its placement is owner-approved) and the backup dialogs (progress, the restore question, the export result, the restore summary, the refusal).
     - Decided (owner feedback on ④): all texts are too long (owner decision). Dialogs get a title plus at most one or two short lines stating what happened or will happen and what the user can do; no reassurance lines such as 'Nothing on this phone was changed/deleted' (only the database-backup-failed safety screen may reassure). Applies to the backup dialogs and every other screen.
 
@@ -123,6 +122,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Every change to a receipt keeps its previous version, so any edit can be rolled back and an accidental delete is harmless
   - One PR, including a schema upgrade with an explicit `Migration`, a migration test and the pre-upgrade safety copy (hard constraint 8)
   - Notes for later:
+    - Open: how CI builds the release APK is not settled yet; it is settled when the first release is prepared.
     - Decided: ③'s "only whole receipts can be deleted" is superseded by ④d; version history makes deleting pages safe (owner decision, 2026-11-29).
     - Decided: ④d stores a SHA-256 per page when the page is saved, and the export compares every page against it, closing ④'s known gap (owner decision).
     - Decided: with version history, restore adds a backup's differing state of a receipt as an older version instead of only counting it, through a new archive `format_version` (owner decision).
