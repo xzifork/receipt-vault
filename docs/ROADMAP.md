@@ -116,7 +116,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - A receipt's images can be shared through the Android share sheet, with a read-only `FileProvider` grant: no network and nothing written outside `filesDir` (moved from `docs/IDEAS.md`)
   - Notes for later:
     - Decided: ④c comes after ④b (owner decision, 2026-11-29).
-    - Input: CLAUDE.md's product scope does not list sharing yet; the plan proposes the wording to the owner.
+    - Decided: CLAUDE.md's product scope lists sharing a receipt under "V0 additions" (owner decision, 2026-11-29; applied in the step-④ PR).
 
 - [ ] **④d Pages and version history** — plan mode (schema change)
   - Pages can be added to, deleted from and reordered within a saved receipt (moved from `docs/IDEAS.md`, "Add a page to an existing receipt")
@@ -131,7 +131,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: V0 is complete after ④d, and `0.1.0` is released then (owner decision, 2026-11-29).
     - Input (from ④): a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s page repair and leftover rules depend on it; the archive's column mapping, `format_version`, fixture archive and round-trip test are updated.
     - Input (from ③c): the migration test asserts that `deleted_at` is unchanged for every row, NULL included.
-    - Input: CLAUDE.md's product scope does not list page editing or version history yet; the plan proposes the wording to the owner.
+    - Decided: CLAUDE.md's product scope lists adding, deleting and reordering pages with a version history under "V0 additions" (owner decision, 2026-11-29; applied in the step-④ PR).
 
 - [ ] **⑤ Background OCR + line reconstruction** — plan mode
   - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode
