@@ -1,6 +1,6 @@
 # Ideas and TODO
 
-Nothing here is decided. Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` and, if it becomes work, in `docs/ROADMAP.md`.
+Nothing here is decided. Entries are ideas the owner raised or approved for recording; an idea whose origin is unclear is marked "(origin unclear; not approved)". Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` and, if it becomes work, in `docs/ROADMAP.md`.
 
 ## Multi-language support (owner)
 
@@ -13,12 +13,12 @@ Nothing here is decided. Do not implement any of it; anything outside the produc
 
 ## Batch operations on the list (not decided)
 
-- Long-press a receipt to enter multi-select, then act on the selection: move to trash (with a confirmation naming the receipt and page counts, as for one receipt); later maybe export selected, merge into one receipt, re-run OCR.
+- Long-press a receipt to enter multi-select, then act on the selection: move to trash (with a confirmation naming the receipt and page counts, as for one receipt); later maybe merge into one receipt or re-run OCR (origin unclear; not approved).
 - Owner preference: only after the trash feature exists. The trash exists since step ③c (the former "Trash / undo delete" idea became that step), so this idea can now be considered; moving receipts to the trash from the list (by multi-select or by a swipe) is not part of ③c.
 - Owner preference: swipe-to-delete was not wanted while delete was permanent. Since ③c a delete from the list would only move a receipt to the trash, but a swipe is still not planned; it needs the owner's decision like the rest of this idea.
 - Export selected receipts: not part of ④ (owner decision, 2026-11-29). It would need a mark for a partial backup in a later archive `format_version`.
 
-## Duplicate import warning (not decided)
+## Duplicate import warning (origin unclear; not approved)
 
 - Warn when an imported image is already stored in the app, using a content hash per page. Needs a schema column (the hash) and a migration; ④d adds a stored SHA-256 per page, which this could reuse.
 

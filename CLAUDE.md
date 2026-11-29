@@ -16,7 +16,7 @@
 | build or run tests locally in a cloud session | [docs/DEV-ENV.md](docs/DEV-ENV.md) |
 
 - Review subagents follow the same reading rules: a reviewer reads every doc the author of the diff had to read. When spawning one, the coordinator names the docs that apply.
-- Where things are recorded: progress in `docs/ROADMAP.md` plus the status line above; decisions in `docs/DECISIONS.md` (one line each, with the reason; owner decisions marked "(owner decision)"); undecided ideas in `docs/IDEAS.md`; step plans in `docs/plans/step-<id>-<slug>.md`.
+- Where things are recorded: progress in `docs/ROADMAP.md` plus the status line above; decisions in `docs/DECISIONS.md` (one line each, with the reason; owner decisions marked "(owner decision)"); undecided ideas the owner raised or approved for recording in `docs/IDEAS.md`; step plans in `docs/plans/step-<id>-<slug>.md`.
 
 ## Project in one sentence
 
@@ -117,6 +117,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - After pushing, confirm GitHub Actions is green (if red, fix it until green).
 - CI artifacts: `ReceiptVault-debug-runN-<sha>.apk` (not zipped, can be downloaded and installed directly on the phone) and `screenshots-runN-<sha>` (zip of screenshots).
 - Keep all progress and decisions in the repository docs (see "Required reading"), not in conversation memory.
+- Docs hold only approved content, because later agents read them as absolute truth: owner decisions, owner-approved plans (and those parts as implemented), facts about the merged code verified by independent reviews, and items approved by an independent plan or review subagent. Never write your own ideas, proposals or "inputs for later" into docs on your own; raise them with the owner (or have an independent reviewer approve them first). A plan draft starts with "Draft — not approved" until the owner approves it (owner decision).
 - Never record the owner's personal details (where they live, which receipts they have, etc.) anywhere in the repository: code, docs, commit messages or PR text.
 - If content that must not be in the repository gets committed, rewrite the branch history (amend or rebuild) instead of adding a fix commit on top. Never rewrite `main`.
 - As the last commit of a step's PR before merging: tick the step in `docs/ROADMAP.md` and update the status line at the top of this file (`main` is never pushed to directly).
@@ -126,6 +127,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - The main session acts as coordinator and does not write feature code directly. For each step, spawn a subagent to implement it (give it this CLAUDE.md, the step goal and the docs that apply), then a separate review subagent as described in Workflow.
 - A PR with nothing to verify on the phone (docs, license or tooling only; its "Manual test on device" section says "None") is squash-merged by the coordinator once CI is green and the review left nothing unresolved, then the owner is told (owner decision).
 - After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, tick the step (see Workflow), wait for CI to be green, squash-merge, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
+- When the coordinator is unsure about a decision, it may spawn an independent subagent given only the project background and goals (not its own conclusions or plan) to argue the options, then weigh the arguments; whether to use it is the coordinator's call (owner decision).
 - Steps marked "plan mode" in `docs/ROADMAP.md` start in plan mode: write the plan to `docs/plans/`, present it and wait for the owner's approval before implementing.
 - The roadmap is a plan, not a KPI: when a step turns out unreasonable, propose a roadmap change to the owner; change it only with approval.
 - This file was worked out together with the owner. When you see a way to improve it, propose the change to the owner with your reasoning. Never edit or deviate from these rules without the owner's approval; until approved, follow the current rules exactly.

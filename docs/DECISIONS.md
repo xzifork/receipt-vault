@@ -1,6 +1,6 @@
 # Decisions log
 
-One line per decision, with the reason. "(owner decision)" marks decisions the owner made; unmarked entries are coordinator decisions the owner accepted through the PR that recorded them. Standing rules that follow from these decisions live in CLAUDE.md; this file records why. To change a decision, propose it to the owner first.
+One line per decision, with the reason. "(owner decision)" marks decisions the owner made (or explicitly delegated to the coordinator, as noted); unmarked entries record how the merged code works and why; they were verified by independent reviews, not decided by the owner. Standing rules that follow from these decisions live in CLAUDE.md; this file records why. To change a decision, propose it to the owner first.
 
 ## Repository and workflow
 
@@ -20,6 +20,10 @@ One line per decision, with the reason. "(owner decision)" marks decisions the o
 - The roadmap is a plan, not a KPI: the coordinator proposes a change only when a step genuinely turns out unreasonable, and changes it only with owner approval (owner decision).
 - Each PR's "Manual test on device" lists only what must be checked on the owner's phone and cannot be verified by automated tests: no optional steps, no re-testing of features verified in earlier PRs, no smoke test; everything automated tests can cover is verified by the coordinator and subagents instead, because the owner's time on the phone is the scarcest resource and earlier flows are covered by Robolectric activity-level tests. Exception: a step that changes stored data (for example a schema upgrade) also lists explicit steps that check the existing receipts survived, because only the owner's real data can show that (owner decision, replacing the earlier "new-feature steps plus a short smoke test" format).
 - PRs with nothing to verify on the phone (docs, license, tooling only) are merged by the coordinator once CI is green and the review left nothing unresolved, and the owner is told afterwards, so the owner only spends time on what they can actually test (owner decision).
+- Docs contain only approved content: owner decisions, owner-approved plans (and those parts as implemented), facts about the merged code verified by independent reviews, and items approved by an independent plan or review subagent; agents never write their own ideas, proposals, suggested texts or "inputs for later" into docs on their own but raise them with the owner (or have an independent reviewer approve them first), and a plan draft carries "Draft — not approved" at the top until approved, because later agents read the docs as absolute truth (owner decision, 2026-11-29).
+- The owner's work is kept minimal: fewer PRs are preferred over splitting steps, and phone test rounds are kept as few and short as possible, because the owner's time is the scarcest resource; this is why ④d stays one PR (owner decision, 2026-11-29).
+- When the coordinator is unsure about a decision, it may spawn an independent subagent given only the project background and goals (not its own conclusions or plan) to argue the options, then weigh the arguments; using it is the coordinator's call. Reason: it avoids the coordinator's own bias; tried in step ④'s planning, where it added real research and new points (owner decision, 2026-11-29).
+- Step ④b (UI polish) starts in a fresh session, so its design is not biased by earlier conversations; therefore everything a later session needs is recorded in the repository docs before a PR is merged (owner decision, 2026-11-29).
 
 ## Roadmap
 
@@ -111,7 +115,7 @@ One line per decision, with the reason. "(owner decision)" marks decisions the o
 
 ## Backup archive
 
-Owner decisions from step ④'s plan (`docs/plans/step-4-zip-export-restore.md`, 2026-11-29), followed by the coordinator decisions of that plan (its section 14.1), recorded by the step-④ PR.
+Owner decisions from step ④'s plan (`docs/plans/step-4-zip-export-restore.md`, 2026-11-29), followed by the design that plan settled (its section 14.1) as implemented and reviewed in the step-④ PR.
 
 - There is no push to back up (no reminder); anything that simply helps the owner while exporting or restoring is welcome, such as the restore question's preview and the sizes in the progress dialogs (owner decision, clarified 2026-11-29).
 - There is no backup reminder: no "last export" line, no stored last-export time, no count of receipts added since, no banner and no notification; the idea is kept in `docs/IDEAS.md` as not planned (owner decision; plan Q1).
