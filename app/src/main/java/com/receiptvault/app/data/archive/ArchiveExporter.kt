@@ -130,8 +130,7 @@ class ArchiveExporter(
                     started.toEpochMilli(),
                     clock.zone.rules.getOffset(started).totalSeconds / 60,
                 )
-                var prepared: Prepared? = null
-                val written = repository.withPermanentDeletesPaused {
+                val (prepared, written) = repository.withPermanentDeletesPaused {
                     val snapshot = try {
                         repository.allReceiptsWithPages()
                     } catch (e: CancellationException) {
@@ -141,11 +140,11 @@ class ArchiveExporter(
                     } catch (e: Exception) {
                         throw ExportFailure(ExportResult.CODE_READ, "Could not read the receipts", e)
                     }
-                    prepared = preRead(snapshot, cancel, report)
-                    write(uri, run, prepared!!, exportedAt, cancel, report)
+                    val prepared = preRead(snapshot, cancel, report)
+                    prepared to write(uri, run, prepared, exportedAt, cancel, report)
                 }
                 val (length, sha256) = finishAndClose(run.output!!)
-                verify(uri, written, length, sha256, prepared!!.imageBytes, cancel, report)
+                verify(uri, written, length, sha256, prepared.imageBytes, cancel, report)
                 val receipts = written.receipts
                 Log.i(TAG, "Backup saved: ${receipts.size} receipts, $length bytes")
                 ExportResult.Saved(
@@ -153,8 +152,8 @@ class ArchiveExporter(
                     trashedCount = receipts.count { it.deletedAtMillis != null },
                     pageCount = receipts.sumOf { it.pages.size },
                     fileBytes = length,
-                    unreadablePages = prepared!!.unreadablePages,
-                    skippedReceipts = prepared!!.skippedReceipts,
+                    unreadablePages = prepared.unreadablePages,
+                    skippedReceipts = prepared.skippedReceipts,
                 )
             } catch (e: JobCancelledException) {
                 Log.i(TAG, "Export cancelled")

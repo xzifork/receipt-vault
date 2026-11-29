@@ -369,6 +369,24 @@ class ArchiveExportTest {
             val entry = session.nextImage()!!
             assertEquals("receipts/$intact/1.jpg", ArchiveFormat.pageEntryName(intact, 0, entry.page.extension))
         }
+
+        // The archive is restorable: on an empty phone both receipts come back with the pages the backup holds.
+        val emptyPhone = Room.inMemoryDatabaseBuilder(context, ReceiptDatabase::class.java).build()
+        try {
+            context.filesDir.listFiles()?.forEach { it.deleteRecursively() }
+            val restorer = ArchiveRestorer(
+                ReceiptRepository(emptyPhone.receiptDao(), files, context.contentResolver, clock),
+                files,
+                docs.documents,
+                clock,
+            )
+            val summary = runBlocking { restorer.restore(docs.uri("backup.zip"), CancelSignal()) {} }
+            assertEquals(2, summary.added)
+            assertEquals(0, summary.failed)
+            assertEquals(1, emptyPhone.pagesOfReceipt(emptyPhone.findReceiptByUuid(intact)!!.id).size)
+        } finally {
+            emptyPhone.close()
+        }
     }
 
     @Test
