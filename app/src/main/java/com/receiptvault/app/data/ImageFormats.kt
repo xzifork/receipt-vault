@@ -1,5 +1,8 @@
 package com.receiptvault.app.data
 
+import java.io.File
+import java.io.RandomAccessFile
+
 /**
  * The image formats a page may have (docs/plans/step-3a-gallery-import.md, section 4.2), each with the file
  * extension its page file gets. Once released, an extension is never removed: stored files and archives use it.
@@ -13,7 +16,8 @@ enum class ImageFormat(val extension: String) {
 
 /**
  * Detects a page's format from the first bytes of the file itself. The bytes are the single source of truth: the
- * MIME type a content provider reports is never trusted, and nothing is decoded here. Pure Kotlin (plain JUnit).
+ * MIME type a content provider reports is never trusted, and nothing is decoded here. Pure Kotlin (plain JUnit). Used by
+ * saves and by restore (docs/plans/step-4-zip-export-restore.md, section 5.3).
  */
 object ImageFormats {
     /** How many bytes of a file [detect] looks at (at most). */
@@ -39,6 +43,19 @@ object ImageFormats {
         isHeif(header) -> ImageFormat.HEIC
         else -> null
     }
+
+    /** Up to [HEADER_BYTES] bytes from the start of [file] (fewer if the file is shorter), for [detect]. */
+    fun readHeader(file: File): ByteArray =
+        RandomAccessFile(file, "r").use { raf ->
+            val buffer = ByteArray(HEADER_BYTES)
+            var filled = 0
+            while (filled < buffer.size) {
+                val read = raf.read(buffer, filled, buffer.size - filled)
+                if (read < 0) break
+                filled += read
+            }
+            buffer.copyOf(filled)
+        }
 
     /** `RIFF`, a 4-byte size, then `WEBP`. */
     private fun isWebp(header: ByteArray): Boolean =

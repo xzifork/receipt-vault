@@ -98,10 +98,28 @@ abstract class ReceiptDao {
     )
     abstract suspend fun findTrashedUpTo(cutoff: Long): List<TrashedRef>
 
-    /** Inserts the receipt and all its pages (in [pageFileNames] order) in one transaction; returns the row id. */
+    /**
+     * Every receipt (trash included) with all its pages, in local row-id order (the order they were added to this
+     * phone), read in one transaction, so all rows come from one point in time: the backup export's snapshot and the
+     * restore's comparison (docs/plans/step-4-zip-export-restore.md, section 4.2). The pages of each receipt are in no
+     * particular order.
+     */
+    @Transaction
+    @Query("SELECT * FROM receipts ORDER BY id")
+    abstract suspend fun allReceiptsWithPages(): List<ReceiptWithPages>
+
+    /** One receipt with its pages (in no particular order), by its uuid; null when there is none. */
+    @Transaction
+    @Query("SELECT * FROM receipts WHERE uuid = :uuid")
+    abstract suspend fun findWithPagesByUuid(uuid: String): ReceiptWithPages?
+
+    /**
+     * Inserts the receipt and all its pages (in [pageFileNames] order) in one transaction; returns the row id. A restored
+     * receipt may have no pages (its backup listed none); a new save always has at least one, which
+     * [ReceiptRepository.createReceipt] requires.
+     */
     @Transaction
     open suspend fun insertReceiptWithPages(receipt: ReceiptEntity, pageFileNames: List<String>): Long {
-        require(pageFileNames.isNotEmpty()) { "A receipt needs at least one page" }
         val receiptId = insertReceipt(receipt)
         insertPages(
             pageFileNames.mapIndexed { index, fileName ->

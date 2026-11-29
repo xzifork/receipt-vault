@@ -9,7 +9,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.RandomAccessFile
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -78,10 +77,20 @@ class ReceiptRepository(
 ) {
     /**
      * Serializes the operations that touch both files and rows (saves, permanent deletes, finishing interrupted
-     * deletes), so they never interleave their file steps. Note writes, moves to the trash and restores touch one
+     * deletes, committing a restored receipt or repairing its pages), so they never interleave their file steps. Note writes, moves to the trash and restores touch one
      * column and no files, and do not take it.
      */
     private val storageMutex = Mutex()
+
+    /**
+     * Pauses permanent deletes while a backup export reads and writes the files of its snapshot
+     * (docs/plans/step-4-zip-export-restore.md, section 4.2): only a permanent delete can remove files of a receipt that
+     * still has a row, so pausing permanent deletes and nothing else keeps every file of the snapshot in place. Lock
+     * order: this gate, then [storageMutex]; nothing takes them the other way round. Saves, note writes, moves to the
+     * trash and restores from the trash never take it, so they never wait for an export. A restore never takes it
+     * either (export and restore never run at the same time).
+     */
+    private val permanentDeleteGate = Mutex()
 
     fun observeReceiptList(): Flow<List<ReceiptListItem>> = dao.observeReceiptList()
 
@@ -93,6 +102,22 @@ class ReceiptRepository(
      * it is in the trash (`deleted_at`).
      */
     fun observeReceipt(id: Long): Flow<ReceiptWithPages?> = dao.observeReceiptWithPages(id)
+
+    /**
+     * Every receipt (trash included) with all its pages, in row-id order, read in one transaction (the export's snapshot
+     * and the restore's comparison). Throws [DatabaseFailedException] without a query once the database is failed.
+     */
+    suspend fun allReceiptsWithPages(): List<ReceiptWithPages> = withContext(ioDispatcher) {
+        if (isDatabaseFailed()) throw DatabaseFailedException()
+        dao.allReceiptsWithPages()
+    }
+
+    /**
+     * Runs [block] while permanent deletes are paused (a backup export, from before its snapshot until its last image is
+     * written). A permanent delete, including the 30-day purge, waits per receipt until [block] returns; nothing else
+     * waits. [block] must not delete permanently itself (the gate is not reentrant).
+     */
+    suspend fun <T> withPermanentDeletesPaused(block: suspend () -> T): T = permanentDeleteGate.withLock { block() }
 
     /**
      * Copies [sources] (one per page, in page order) into app-private storage and inserts the receipt.
@@ -180,7 +205,7 @@ class ReceiptRepository(
             if (part.length() <= 0L) throw IOException("Page $page is empty")
 
             // The format comes from the staged file's own bytes, never from the source's MIME type.
-            val format = ImageFormats.detect(readHeader(part))
+            val format = ImageFormats.detect(ImageFormats.readHeader(part))
                 ?: throw UnsupportedImageException("Page $page is not JPEG, PNG, WebP or HEIC")
             if (source == ReceiptSource.SCAN && format != ImageFormat.JPEG) {
                 throw UnsupportedImageException("Scanned page $page is $format, not JPEG")
@@ -341,7 +366,8 @@ class ReceiptRepository(
 
     /**
      * Deletes [targets] permanently: rows, page rows and every image file (hard constraint 6), each target on its own
-     * under the storage mutex (so a long batch blocks a save's commit for at most one receipt). A target is deleted
+     * under the storage mutex (so a long batch blocks a save's commit for at most one receipt). Each target first waits
+     * while a backup export has permanent deletes paused ([withPermanentDeletesPaused]). A target is deleted
      * only if it is still in the trash with exactly the `deleted_at` the caller saw; a receipt restored meanwhile
      * (or restored and moved to the trash again) is skipped with its files untouched, and so is one already gone.
      *
@@ -357,7 +383,7 @@ class ReceiptRepository(
         var failed = 0
         for (target in targets) {
             val outcome = try {
-                storageMutex.withLock { deletePermanentlyLocked(target) }
+                permanentDeleteGate.withLock { storageMutex.withLock { deletePermanentlyLocked(target) } }
             } catch (e: DatabaseFailedException) {
                 throw e
             } catch (e: CancellationException) {
@@ -581,19 +607,6 @@ class ReceiptRepository(
             BitmapFactory.decodeFile(file.path, options)
             return options.outWidth > 0 && options.outHeight > 0
         }
-
-        /** Up to [ImageFormats.HEADER_BYTES] bytes from the start of [file] (fewer if the file is shorter). */
-        private fun readHeader(file: File): ByteArray =
-            RandomAccessFile(file, "r").use { raf ->
-                val buffer = ByteArray(ImageFormats.HEADER_BYTES)
-                var filled = 0
-                while (filled < buffer.size) {
-                    val read = raf.read(buffer, filled, buffer.size - filled)
-                    if (read < 0) break
-                    filled += read
-                }
-                buffer.copyOf(filled)
-            }
 
         /** A note as stored: trimmed, and NULL when blank. */
         fun normalizeNote(text: String): String? = text.trim().ifEmpty { null }

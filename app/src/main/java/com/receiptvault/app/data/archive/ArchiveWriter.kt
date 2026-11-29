@@ -55,6 +55,11 @@ class ArchiveWriter(output: OutputStream, private val entryTimeMillis: Long) : A
         zip.finish()
     }
 
+    /** Flushes everything written so far through to [output]. */
+    fun flush() {
+        zip.flush()
+    }
+
     override fun close() {
         zip.close()
     }
