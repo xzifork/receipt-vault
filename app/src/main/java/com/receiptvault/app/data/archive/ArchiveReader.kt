@@ -26,6 +26,9 @@ enum class RestoreRefusal(val code: String) {
 
     /** Not enough free storage for what would be added. */
     NO_SPACE("restore-no-space"),
+
+    /** Anything else (for example the phone's own receipts could not be read); logged. */
+    OTHER("restore-other"),
 }
 
 /** The whole file is refused; nothing on the phone was changed. */
