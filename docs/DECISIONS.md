@@ -139,6 +139,7 @@ Owner decisions from step ④'s plan (`docs/plans/step-4-zip-export-restore.md`,
 
 ## Receipt screen and navigation
 
+- UI texts are short: a dialog has a title plus at most one or two short lines saying what happened or will happen and what the user can do; no reassurance lines such as "Nothing on this phone was changed", except on the database-backup-failed safety screen. Applied to every screen in ④b (owner decision).
 - Only whole receipts can be deleted; there is no single-page delete or page reordering (owner decision). Superseded by ④d (owner decision, 2026-11-29): pages can then be added, deleted and reordered, and version history makes deleting pages safe.
 - Navigation 3 (1.2.2) with entry-scoped ViewModels (`lifecycle-viewmodel-navigation3`) and `@Serializable` keys; the local `id` is used only as a navigation argument (never exported or used in file names). The back stack is created before the database check, so after process death it is restored on the first frame, and the receipt screen closes only when Room reports that the row does not exist, never on its initial state or a query failure; a failing receipt query sets the database status to FAILED, like a failing home-list query (step ③).
 - `HomeViewModel` stays activity-scoped and is passed explicitly into the list's navigation entry, because a second, entry-scoped instance would miss scan (and, from ③a, import) results delivered to the activity (step ③).

@@ -111,6 +111,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Input: how CI builds the release APK (for example its `versionName` without the run suffix) is settled when the first release is prepared.
     - Input (from ③c): the trash screen and the receipt screen's trashed mode get the common design; when the list is empty but the trash is not, the empty state could mention the trash; the ⋮ menu's look (its placement is owner-approved).
     - Input (from ④): the backup dialogs (progress, the restore question, the export result, the restore summary, the refusal) get the common design.
+    - Decided (owner feedback on ④): all texts are too long (owner decision). Dialogs get a title plus at most one or two short lines stating what happened or will happen and what the user can do; no reassurance lines such as 'Nothing on this phone was changed/deleted' (only the database-backup-failed safety screen may reassure). Applies to the backup dialogs and every other screen.
 
 - [ ] **④c Share a receipt** — plan mode
   - A receipt's images can be shared through the Android share sheet, with a read-only `FileProvider` grant: no network and nothing written outside `filesDir` (moved from `docs/IDEAS.md`)
