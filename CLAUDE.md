@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** ④c Share a receipt (with Save to gallery) done (PR #11). Next: a docs PR (`chore/owner-decision-labels`) that relabels existing entries in `docs/DECISIONS.md` and `docs/ROADMAP.md` by the new "(owner decision)" definition (see the top of `docs/DECISIONS.md`; show the owner the list first), then step ④d "Pages and version history" (plan mode) on branch `feat/4d-pages-version-history`.
+**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); the owner-decision relabel done (`chore/owner-decision-labels`). Next: step ④d "Pages and version history" (plan mode) on branch `feat/4d-pages-version-history`.
 
 ## Required reading
 
@@ -16,7 +16,7 @@
 | build or run tests locally in a cloud session | [docs/DEV-ENV.md](docs/DEV-ENV.md) |
 
 - Review subagents follow the same reading rules: a reviewer reads every doc the author of the diff had to read. When spawning one, the coordinator names the docs that apply.
-- Where things are recorded: progress in `docs/ROADMAP.md` plus the status line above; decisions in `docs/DECISIONS.md` (one line each, with the reason; owner decisions marked "(owner decision)"); undecided ideas the owner raised or approved for recording in `docs/IDEAS.md`; step plans in `docs/plans/step-<id>-<slug>.md`.
+- Where things are recorded: progress in `docs/ROADMAP.md` plus the status line above; decisions in `docs/DECISIONS.md` (one line each, with the reason; owner decisions marked "(owner decision)", what an agent proposed and the owner accepted marked "(approved by the owner)"); undecided ideas the owner raised or approved for recording in `docs/IDEAS.md`; step plans in `docs/plans/step-<id>-<slug>.md`.
 
 ## Project in one sentence
 

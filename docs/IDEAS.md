@@ -1,8 +1,8 @@
 # Ideas and TODO
 
-Nothing here is decided. Entries are ideas the owner raised or approved for recording; an idea whose origin is unclear is marked "(origin unclear; not approved)". Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` and, if it becomes work, in `docs/ROADMAP.md`.
+Nothing here is decided. Entries are the owner's ideas. Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` and, if it becomes work, in `docs/ROADMAP.md`.
 
-## Multi-language support (owner)
+## Multi-language support
 
 - Receipts in languages other than English: OCR models, extraction rules and search (including CJK search, moved here from step ⑦). More languages than CJK may be needed later.
 - Chinese is the first additional language to implement when multi-language work starts.
@@ -13,12 +13,12 @@ Nothing here is decided. Entries are ideas the owner raised or approved for reco
 
 ## Batch operations on the list (not decided)
 
-- Long-press a receipt to enter multi-select, then act on the selection: move to trash (with a confirmation naming the receipt and page counts, as for one receipt); later maybe (origin unclear; not approved): merge into one receipt or re-run OCR.
+- Long-press a receipt to enter multi-select, then act on the selection: move to trash (with a confirmation naming the receipt and page counts, as for one receipt); later maybe: merge into one receipt or re-run OCR.
 - Owner preference: only after the trash feature exists. The trash exists since step ③c (the former "Trash / undo delete" idea became that step), so this idea can now be considered; moving receipts to the trash from the list (by multi-select or by a swipe) is not part of ③c.
 - Owner preference: swipe-to-delete was not wanted while delete was permanent. Since ③c a delete from the list would only move a receipt to the trash, but a swipe is still not planned; it needs the owner's decision like the rest of this idea.
 - Export selected receipts: not part of ④ (owner decision, 2026-11-29). It would need a mark for a partial backup in a later archive `format_version`.
 
-## Duplicate import warning (origin unclear; not approved)
+## Duplicate import warning (not decided)
 
 - Warn when an imported image is already stored in the app, using a content hash per page. Needs a schema column (the hash) and a migration; ④d adds a stored SHA-256 per page, which this could reuse.
 
@@ -30,7 +30,7 @@ Nothing here is decided. Entries are ideas the owner raised or approved for reco
 
 ## Very long images (not decided)
 
-- Tiled decoding so very long images (e.g. a long scrolling screenshot of a digital receipt) stay readable when zoomed. Today the viewer decodes at most 4096 px on the long side, so such images are blurry when zoomed (accepted limitation in ③/③a, owner decision).
+- Tiled decoding so very long images (e.g. a long scrolling screenshot of a digital receipt) stay readable when zoomed. Today the viewer decodes at most 4096 px on the long side, so such images are blurry when zoomed (accepted limitation in ③/③a, approved by the owner).
 
 ## Flexible grouping on import (not decided)
 
@@ -44,15 +44,15 @@ Nothing here is decided. Entries are ideas the owner raised or approved for reco
 
 - A password-protected backup archive. ④'s archive is not encrypted: anyone with the file can read every receipt and note, and the app says so when an export finishes.
 
-## Incomplete export file (from the ④b UX review; not decided)
+## Incomplete export file (not decided)
 
-- When an export fails after the file was created, the app asks the user to delete `receipt-vault-backup-….zip` but does not say which folder it is in, and the incomplete file is named like a good backup, so it could be picked during a later restore. Restore already refuses a damaged file. Recorded with the owner's delegation to the coordinator (2026-11-30).
+- When an export fails after the file was created, the app asks the user to delete `receipt-vault-backup-….zip` but does not say which folder it is in, and the incomplete file is named like a good backup, so it could be picked during a later restore. Restore already refuses a damaged file.
 
-## Jumping to an older month (from the ④b UX review; not decided)
+## Jumping to an older month (not decided)
 
-- The list can only be scrolled; with hundreds of receipts, reaching last year takes many flings, more so at a large font size. Recorded with the owner's delegation to the coordinator (2026-11-30).
+- The list can only be scrolled; with hundreds of receipts, reaching last year takes many flings, more so at a large font size.
 
-## Desktop access (owner; not decided)
+## Desktop access (not decided)
 
 Ways to view receipts on a computer:
 
@@ -62,7 +62,7 @@ Ways to view receipts on a computer:
 
 Option 3 needs network access, which would require relaxing hard constraint 1 at that time.
 
-## Fall back to the time a receipt was added (owner; not decided)
+## Fall back to the time a receipt was added (not decided)
 
 - The list is sorted by the transaction date (hard constraint 4). When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery.
 - The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
