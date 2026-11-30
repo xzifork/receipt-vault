@@ -61,3 +61,9 @@ Ways to view receipts on a computer:
 3. A self-hosted Docker server paired with the phone via QR code, LAN by default.
 
 Option 3 needs network access, which would require relaxing hard constraint 1 at that time.
+
+## Fall back to the time a receipt was added (owner; not decided)
+
+- The list is sorted by the transaction date (hard constraint 4). When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery.
+- The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
+- To be decided in step ⑥'s plan, where the transaction date arrives; it changes hard constraint 4's fallback ("falling back to capture time").

@@ -34,7 +34,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Roborazzi screenshots of the receipt screen (docs/plans/step-4b-ui-polish.md, section 6.1): the viewer, the info
- * strip collapsed and expanded, the note editor and its states, the confirmations and the trashed mode, each in light
+ * strip collapsed and expanded (with "Edit note" and Share, step 4c), the note editor and its states, the
+ * confirmations, Share's questions (docs/plans/step-4c-share-receipt.md, section 7) and the trashed mode, each in light
  * and dark mode. Output goes to app/build/outputs/roborazzi/ and CI uploads it.
  *
  * Locale and time zone are fixed so the dates are deterministic. Pages come from Coil's preview handler (a drawn
@@ -88,6 +89,12 @@ class ReceiptDetailScreenshotTest {
         initialPage: Int = 0,
         trash: TrashedReceiptInfo? = null,
         showDeletePermanentlyDialog: Boolean = false,
+        sharePartialQuestion: SharePartialQuestion? = null,
+        showShareUnavailable: Boolean = false,
+        isSavingToGallery: Boolean = false,
+        saveQuestion: SaveQuestion? = null,
+        noSpaceToFree: Long? = null,
+        showSaveNoSpace: Boolean = false,
     ) = setScreen {
         ReceiptDetailScreen(
             receipt = receipt,
@@ -106,7 +113,12 @@ class ReceiptDetailScreenshotTest {
             trash = trash,
             showDeletePermanentlyDialog = showDeletePermanentlyDialog,
             initialPage = initialPage,
+            sharePartialQuestion = sharePartialQuestion,
+            showShareUnavailable = showShareUnavailable,
+            isSavingToGallery = isSavingToGallery,
+            saveQuestion = saveQuestion,
         )
+        if (showSaveNoSpace) GallerySaveNoSpaceDialog(bytesToFree = noSpaceToFree, onOk = {})
     }
 
     private fun capture(name: String) =
@@ -258,6 +270,100 @@ class ReceiptDetailScreenshotTest {
     fun detail_move_to_trash_dialog_dark() {
         detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
         captureScreen("detail_move_to_trash_dialog_dark")
+    }
+
+    // --- Share (step 4c) ---
+
+    /** Page 2 of 3 cannot be read: "Share 2 of 3 pages?", with page 1 as the thumbnail. */
+    @Test
+    fun detail_share_partial_dialog_light() {
+        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
+        captureScreen("detail_share_partial_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_share_partial_dialog_dark() {
+        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
+        captureScreen("detail_share_partial_dialog_dark")
+    }
+
+    /** Several unreadable pages: "Share 1 of 3 pages?" / "Pages 2 and 3 are missing." */
+    @Test
+    fun detail_share_partial_dialog_several_light() {
+        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2, 3), 3))
+        captureScreen("detail_share_partial_dialog_several_light")
+    }
+
+    @Test
+    fun detail_share_unavailable_dialog_light() {
+        detail(DetailSamples.scanTwoPages, showShareUnavailable = true)
+        captureScreen("detail_share_unavailable_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_share_unavailable_dialog_dark() {
+        detail(DetailSamples.scanTwoPages, showShareUnavailable = true)
+        captureScreen("detail_share_unavailable_dialog_dark")
+    }
+
+    // --- Save to gallery (step 4c, section 10) ---
+
+    /** "To gallery" while it saves: a spinner, disabled. The spinner turns forever, so the clock is paused. */
+    private fun saving(name: String) {
+        composeRule.mainClock.autoAdvance = false
+        detail(DetailSamples.scanTwoPages, isSavingToGallery = true)
+        composeRule.mainClock.advanceTimeBy(1_000)
+        capture(name)
+    }
+
+    @Test
+    fun detail_saving_to_gallery_light() = saving("detail_saving_to_gallery_light")
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_saving_to_gallery_dark() = saving("detail_saving_to_gallery_dark")
+
+    @Test
+    fun detail_save_question_dialog_light() {
+        detail(DetailSamples.scanTwoPages, saveQuestion = SaveQuestion(emptyList(), 2))
+        captureScreen("detail_save_question_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_save_question_dialog_dark() {
+        detail(DetailSamples.scanTwoPages, saveQuestion = SaveQuestion(emptyList(), 2))
+        captureScreen("detail_save_question_dialog_dark")
+    }
+
+    /** Page 2 of 3 cannot be read: "Save 2 of 3 pages to gallery?" / "Page 2 is missing." */
+    @Test
+    fun detail_save_partial_dialog_light() {
+        detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
+        captureScreen("detail_save_partial_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_save_partial_dialog_dark() {
+        detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
+        captureScreen("detail_save_partial_dialog_dark")
+    }
+
+    /** "Not enough space" / "Free 12 MB, then try again." */
+    @Test
+    fun detail_save_no_space_dialog_light() {
+        detail(DetailSamples.scanTwoPages, showSaveNoSpace = true, noSpaceToFree = 12_000_000)
+        captureScreen("detail_save_no_space_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_save_no_space_dialog_dark() {
+        detail(DetailSamples.scanTwoPages, showSaveNoSpace = true, noSpaceToFree = 12_000_000)
+        captureScreen("detail_save_no_space_dialog_dark")
     }
 
     // --- Trashed mode ---

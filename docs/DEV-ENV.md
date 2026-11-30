@@ -40,3 +40,7 @@ If the SDK cannot be installed, rely on GitHub Actions results and confirm CI is
   ```
 - After a failed download (for example HTTP 429), the configuration cache can replay the same failure on every later run without retrying the download. Delete `.gradle/configuration-cache/` (or run once with `--no-configuration-cache`) before retrying.
 - After deleting `app/build/outputs/roborazzi/`, the screenshots are only regenerated if the tests actually run. When Gradle considers the tests up to date, force them with `--rerun`, e.g. `./gradlew :app:testDebugUnitTest --rerun`.
+
+## Known test flakiness
+
+- `HomeViewModelTest` occasionally fails in a full local run with "Dispatchers.Main is used concurrently with setting it" (its tearDown's `resetMain` races another thread); it passes on rerun and has not failed on CI. Root cause not investigated yet (seen in the step-④c session, 2026-11-30).

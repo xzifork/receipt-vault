@@ -5,9 +5,11 @@ import android.content.Context
 import android.database.sqlite.SQLiteException
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.AppContainer
+import com.receiptvault.app.MainActivity
 import com.receiptvault.app.ReceiptVaultApp
 import com.receiptvault.app.testutil.DelegatingReceiptDao
 import com.receiptvault.app.testutil.MutableClock
@@ -26,6 +28,7 @@ import java.time.ZoneOffset
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -419,7 +422,8 @@ class TrashPurgeTest {
 
 /**
  * The real start path (as in DatabaseOpenFailureTest): an Application that prepares trashed receipts with their files
- * before the app's own container opens the database and purges.
+ * before the app's own container is created; MainActivity's first start then opens the database and purges (since step
+ * 4c the start-up work runs when the app's screen is first created, not when the application is created).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = TrashPurgeStartTest.PreparedApp::class)
@@ -438,8 +442,16 @@ class TrashPurgeStartTest {
     fun anAppStartedWithExpiredAndUnexpiredTrashedReceipts_deletesOnlyTheExpiredOnesAndTheirFiles() {
         val app = ApplicationProvider.getApplicationContext<PreparedApp>()
         val files = app.container.receiptFiles
-        // The whole start-up (open, finishing interrupted deletes, purge) has finished.
-        runBlocking { withTimeout(10_000) { app.startupJob!!.join() } }
+        // Creating the application started nothing: every trashed receipt is still there.
+        assertEquals(DatabaseStatus.OPENING, app.container.databaseStatus.value)
+        (EXPIRED + KEPT).forEach { uuid -> assertTrue("$uuid must keep its files", files.pageFile(uuid, PAGE).isFile) }
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var startupJob: Job? = null
+            scenario.onActivity { startupJob = it.startupJob }
+            // The whole start-up (open, finishing interrupted deletes, purge) has finished.
+            runBlocking { withTimeout(10_000) { startupJob!!.join() } }
+        }
         assertEquals(DatabaseStatus.READY, app.container.databaseStatus.value)
 
         EXPIRED.forEach { assertFalse("$it must be purged with its files", files.receiptDir(it).exists()) }

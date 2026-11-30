@@ -28,6 +28,8 @@ import com.receiptvault.app.ui.backup.BackupSurface
 import com.receiptvault.app.ui.detail.DetailSamples
 import com.receiptvault.app.ui.detail.ReceiptDetail
 import com.receiptvault.app.ui.detail.ReceiptDetailScreen
+import com.receiptvault.app.ui.detail.SaveQuestion
+import com.receiptvault.app.ui.detail.SharePartialQuestion
 import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
 import com.receiptvault.app.ui.home.HomeMessage
 import com.receiptvault.app.ui.home.HomeScreen
@@ -66,6 +68,9 @@ class FontScaleScreenshotTest {
          * high density so the images stay sharp. At font scale 2 the "when it does not fit" fallbacks show here.
          */
         const val NARROW_PHONE = "en-rUS-w320dp-h640dp-xxhdpi"
+
+        /** Narrower still: a small phone with Android's largest display size. */
+        const val TINY_PHONE = "en-rUS-w260dp-h560dp-xxhdpi"
     }
 
     @get:Rule
@@ -226,6 +231,8 @@ class FontScaleScreenshotTest {
         receipt: ReceiptDetail,
         expanded: Boolean = false,
         showMoveToTrashDialog: Boolean = false,
+        sharePartialQuestion: SharePartialQuestion? = null,
+        saveQuestion: SaveQuestion? = null,
     ) = setScreen {
         ReceiptDetailScreen(
             receipt = receipt,
@@ -241,10 +248,12 @@ class FontScaleScreenshotTest {
             onNoteSave = {},
             onNoteCancel = {},
             infoExpanded = expanded,
+            sharePartialQuestion = sharePartialQuestion,
+            saveQuestion = saveQuestion,
         )
     }
 
-    /** Collapsed: one time line, one note line and "Edit note"; "Move to trash" keeps its label. */
+    /** Collapsed: one time line, one note line, "Edit note" and Share; "Move to trash" keeps its label. */
     @Test
     fun font200_detail_collapsed() {
         detail(DetailSamples.scanTwoPages)
@@ -256,6 +265,48 @@ class FontScaleScreenshotTest {
     fun font200_detail_expanded() {
         detail(DetailSamples.importedWithLongNote.copy(note = DetailSamples.longNote), expanded = true)
         capture("font200_detail_expanded")
+    }
+
+    /**
+     * Step 4c: where "Edit note", "To gallery" and Share do not fit on one row at font scale 2, they stack in the row's
+     * order, all at the start.
+     */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_detail_collapsed() {
+        detail(DetailSamples.scanTwoPages)
+        capture("font200_narrow_detail_collapsed")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_detail_expanded() {
+        detail(DetailSamples.importedWithLongNote.copy(note = DetailSamples.longNote), expanded = true)
+        capture("font200_narrow_detail_expanded")
+    }
+
+    /** Narrower still (260 dp, a small phone with Android's largest display size): the same stack, nothing clipped. */
+    @Test
+    @Config(qualifiers = TINY_PHONE)
+    fun font200_tiny_detail_collapsed() {
+        detail(DetailSamples.scanTwoPages)
+        capture("font200_tiny_detail_collapsed")
+    }
+
+    /** "Share 2 of 3 pages?" at 200 % on a narrow phone: the texts wrap; the buttons stack only when they do not fit. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_share_partial_dialog() {
+        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
+        captureScreen("font200_narrow_share_partial_dialog")
+    }
+
+    /** "Save 2 of 3 pages to gallery?" at 200 % on a narrow phone: its three lines wrap; the buttons stay reachable. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_save_partial_dialog() {
+        detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
+        captureScreen("font200_narrow_save_partial_dialog")
     }
 
     /**

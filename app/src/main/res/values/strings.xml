@@ -105,7 +105,59 @@
     <!-- Banner once its 30 days are over and the app has not been restarted since. -->
     <string name="trashed_banner_soon">In the trash. Deleting soon.</string>
     <string name="delete_permanently">Delete permanently</string>
-    <string name="delete_permanently_failed">Couldn\'t delete the receipt.</string>
+    <string name="delete_permanently_failed">Couldn\'t delete the receipt. Try again.</string>
+
+    <!-- Sharing a receipt's images through Android's share sheet (step 4c). The names other apps see,
+         "receipt-2026-11-03-1910-page-1-of-3.jpg", are built in code and not translated. -->
+    <string name="detail_share">Share</string>
+    <!-- The share sheet's title; Android may not show it for images. -->
+    <string name="share_chooser_title">Share receipt</string>
+    <!-- Asked when some pages are missing or can't be read: %1$d the pages that are shared, %2$d all pages (quantity: %2$d). -->
+    <plurals name="share_partial_title">
+        <item quantity="one">Share %1$d of %2$d page?</item>
+        <item quantity="other">Share %1$d of %2$d pages?</item>
+    </plurals>
+    <!-- %s: the pages whose files are missing or can't be read, for example "2" or "2 and 3" (quantity: how many).
+         Not "can't be shown": a page this phone can't decode is still shared. -->
+    <plurals name="share_partial_message">
+        <item quantity="one">Page %s is missing.</item>
+        <item quantity="other">Pages %s are missing.</item>
+    </plurals>
+    <string name="share_partial_confirm">Share</string>
+    <string name="share_partial_cancel">Cancel</string>
+    <string name="share_no_images">No images to share.</string>
+    <string name="share_failed">Couldn\'t open the share sheet.</string>
+    <!-- No app on the phone can receive images: a dialog with OK. -->
+    <string name="share_unavailable_title">Can\'t share</string>
+    <string name="share_unavailable_message">No app on this phone can share images.</string>
+
+    <!-- Save to gallery (step 4c, plan section 10): a copy of the receipt's pages in the album "Receipt Vault". -->
+    <string name="detail_save_to_gallery">To gallery</string>
+    <!-- What TalkBack reads for the "To gallery" button. -->
+    <string name="detail_save_to_gallery_description">Save to gallery</string>
+    <!-- TalkBack's state of the "To gallery" button while it saves (it shows a spinner). -->
+    <string name="detail_save_to_gallery_saving">Saving…</string>
+    <!-- Asked before every save when every page can be read (quantity: the pages saved); the title is the whole question. -->
+    <plurals name="gallery_save_question_title">
+        <item quantity="one">Save %d page to gallery?</item>
+        <item quantity="other">Save %d pages to gallery?</item>
+    </plurals>
+    <!-- Asked when some pages are missing or can't be read: %1$d the pages saved, %2$d all pages (quantity: %2$d).
+         The line under it is share_partial_message ("Page 2 is missing."). -->
+    <plurals name="gallery_save_partial_title">
+        <item quantity="one">Save %1$d of %2$d page to gallery?</item>
+        <item quantity="other">Save %1$d of %2$d pages to gallery?</item>
+    </plurals>
+    <string name="gallery_save_confirm">Save</string>
+    <string name="gallery_save_cancel">Cancel</string>
+    <!-- "Folder": Google Photos lists it under "Photos on device" as a folder. -->
+    <string name="gallery_save_done">Saved to the Receipt Vault folder.</string>
+    <string name="gallery_save_no_images">No images to save.</string>
+    <string name="gallery_save_failed">Couldn\'t save to gallery. Try again.</string>
+    <!-- Not enough storage for the copies: a dialog with OK (the title alone when the amount is unknown). -->
+    <string name="gallery_save_no_space_title">Not enough space</string>
+    <!-- %1$s: how much more space the pages need, for example "12 MB". -->
+    <string name="gallery_save_no_space_free">Free %1$s, then try again.</string>
 
     <!-- Note editor (full screen) -->
     <string name="note_dialog_title">Note</string>
@@ -169,7 +221,7 @@
     <string name="trash_empty_message">Receipts you move to the trash stay here for 30 days. You can restore them until then.</string>
     <string name="trash_empty_action">Empty trash</string>
     <string name="receipt_restored">Receipt restored</string>
-    <string name="restore_failed">Couldn\'t restore the receipt.</string>
+    <string name="restore_failed">Couldn\'t restore the receipt. Try again.</string>
     <string name="receipt_already_deleted">Already deleted permanently</string>
 
     <!-- Empty-trash question -->

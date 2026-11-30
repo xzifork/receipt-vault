@@ -38,6 +38,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.data.DatabaseStatus
+import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.ui.backup.BackupRoute
 import com.receiptvault.app.ui.backup.BackupUi
 import com.receiptvault.app.ui.components.LocalScreenInert
@@ -135,6 +136,8 @@ fun MutableList<NavKey>.close(key: NavKey): Boolean {
  *   restored from the trash is handed to it as soon as the restore's result is known: a trash row's Restore reports
  *   it from the application-scope write (so also after the trash was left), a trashed receipt's screen when Room
  *   reports the receipt out of the trash. A receipt loses its mark only when its screen was really opened.
+ * - [galleryJobs] (step 4c): a save to the gallery runs in the application scope; its result is shown by the list or
+ *   the receipt screen, whichever is on top when it finishes.
  */
 @Composable
 fun AppContent(
@@ -148,6 +151,7 @@ fun AppContent(
     onCloseApp: () -> Unit,
     backStack: NavBackStack<NavKey> = rememberNavBackStack(HomeKey),
     backup: BackupUi? = null,
+    galleryJobs: GallerySaveJobs? = null,
 ) {
     var restoredNotice by rememberSaveable { mutableStateOf(false) }
     // Whether the receipt screen's info strip is expanded: one flag for every receipt opened from the list, so it holds
@@ -193,6 +197,7 @@ fun AppContent(
                                 onReceiptClick = { id -> backStack.openReceipt(id) },
                                 onTrashClick = { backStack.openTrash() },
                                 backup = backup,
+                                galleryJobs = galleryJobs,
                             )
                         }
                         entry<ReceiptDetailKey> { key ->
@@ -205,6 +210,7 @@ fun AppContent(
                                 onMovedToTrash = homeViewModel::onMovedToTrash,
                                 infoStripExpanded = infoStripExpanded,
                                 onInfoStripExpandedChange = { infoStripExpanded = it },
+                                galleryJobs = galleryJobs,
                             )
                         }
                         entry<TrashKey> { key ->
@@ -234,6 +240,7 @@ fun AppContent(
                                 },
                                 infoStripExpanded = trashedStripExpanded,
                                 onInfoStripExpandedChange = { trashedStripExpanded = it },
+                                galleryJobs = galleryJobs,
                             )
                         }
                     }),

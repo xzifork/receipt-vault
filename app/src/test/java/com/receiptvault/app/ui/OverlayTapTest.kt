@@ -116,7 +116,7 @@ class OverlayTapTest {
 
     @Test
     fun aMessagesCloseButton_stillDismissesIt() {
-        showTrashWithMessage("Couldn't restore the receipt.", withDismissAction = true)
+        showTrashWithMessage("Couldn't restore the receipt. Try again.", withDismissAction = true)
         composeRule.onNodeWithTag(AppSnackbarTestTags.DISMISS).performClick()
         composeRule.waitForIdle()
 

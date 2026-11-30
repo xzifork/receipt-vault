@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The one root of ReceiptShareProvider (step 4c): filesDir/receipts/, where the page images live. Nothing else in the
+  app's storage (the database, db-backups/, staging/, pending-deletes/, preferences, caches) has a URI. Never add
+  another root here.
+-->
+<paths>
+    <files-path
+        name="receipts"
+        path="receipts/" />
+</paths>
