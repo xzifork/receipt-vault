@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.net.Uri
 import android.os.Bundle
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,7 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -114,8 +117,8 @@ class NavigationTest {
         listWithOneReceipt(pages = 2)
 
         openTheReceipt()
-        composeRule.onNodeWithText(string(R.string.detail_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("Page 1 of 2")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("1 / 2")
 
         Espresso.pressBack()
         assertOnTheList()
@@ -187,12 +190,12 @@ class NavigationTest {
         openTheReceipt()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGER).performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("Page 2 of 3")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("2 / 3")
 
         recreate()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SCREEN), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("Page 2 of 3")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("2 / 3")
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
     }
 
@@ -218,6 +221,113 @@ class NavigationTest {
         assertOnTheList()
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_NOTE, useUnmergedTree = true)
             .assertTextEquals("Typed before rotation")
+    }
+
+    @Test
+    fun systemBackInTheNoteEditor_withAChange_asksDiscardChanges_andNeverLeavesTheReceipt() {
+        listWithOneReceipt(pages = 1)
+        openTheReceipt()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).performTextInput("Typed")
+
+        Espresso.pressBack()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_KEEP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Typed"))
+
+        Espresso.pressBack()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_CONFIRM).performClick()
+        composeRule.waitForIdle()
+        // Discard closed the editor only: the receipt screen is still there, its note untouched.
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SCREEN).assertIsDisplayed()
+        assertEquals(null, runBlocking { container.receiptRepository.observeReceiptList().first() }.single().note)
+
+        // Without the editor, Back leaves the receipt as before.
+        Espresso.pressBack()
+        assertOnTheList()
+    }
+
+    // --- The info strip remembers whether it was expanded (docs/plans/step-4b-ui-polish.md, section 2.4) ---
+
+    private fun stripSays(label: String) = SemanticsMatcher("strip click label \"$label\"") { node ->
+        node.config.getOrNull(SemanticsActions.OnClick)?.label == label
+    }
+
+    private fun assertStrip(expanded: Boolean) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.INFO_STRIP), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.INFO_STRIP)
+            .assert(stripSays(if (expanded) "Show less" else "Show details"))
+    }
+
+    private fun toggleTheStrip() {
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.INFO_STRIP).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun theExpandedStrip_carriesToTheNextReceipt_andAcrossRecreation() {
+        listWithOneReceipt(pages = 1)
+        saveReceipts(1, "second")
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().size == 2 }
+
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[0].performClick()
+        assertStrip(expanded = false)
+        toggleTheStrip()
+        assertStrip(expanded = true)
+        Espresso.pressBack()
+        assertOnTheListWithRows()
+
+        // Another receipt opens expanded.
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[1].performClick()
+        assertStrip(expanded = true)
+
+        recreate()
+        assertStrip(expanded = true)
+        recreateWithNewViewModels()
+        assertStrip(expanded = true)
+
+        // Collapsing is remembered too.
+        toggleTheStrip()
+        Espresso.pressBack()
+        assertOnTheListWithRows()
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().size == 2 }
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[0].performClick()
+        assertStrip(expanded = false)
+    }
+
+    @Test
+    fun aReceiptInTheTrash_opensCollapsed_evenWhenTheFlagIsExpanded_andExpandingItThereLeavesTheFlag() {
+        listWithOneReceipt(pages = 1)
+        receiptInTheTrash(pages = 1)
+
+        // The list's flag: collapsed. Expanding a trashed receipt's strip does not change it.
+        openTheTrash()
+        openTheTrashedReceipt()
+        assertStrip(expanded = false)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).assertIsDisplayed()
+        toggleTheStrip()
+        assertStrip(expanded = true)
+        Espresso.pressBack()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.SCREEN), timeoutMillis = 10_000)
+        Espresso.pressBack()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        openTheReceipt()
+        assertStrip(expanded = false)
+
+        // The list's flag: expanded. A trashed receipt still opens collapsed, with its banner and Restore.
+        toggleTheStrip()
+        assertStrip(expanded = true)
+        Espresso.pressBack()
+        assertOnTheList()
+        openTheTrash()
+        openTheTrashedReceipt()
+        assertStrip(expanded = false)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.TRASH_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).assertIsDisplayed()
     }
 
     @Test
@@ -317,9 +427,9 @@ class NavigationTest {
         openTheTrash()
         composeRule.onNodeWithTag(TrashTestTags.COUNT).assertTextEquals("1 receipt. ${string(R.string.trash_info)}")
         openTheTrashedReceipt()
-        composeRule.onNodeWithText("In the trash · Deleted permanently in 30 days").assertIsDisplayed()
+        composeRule.onNodeWithText("In the trash, 30 days left").assertIsDisplayed()
 
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).performClick()
 
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.receipt_restored)), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(TrashTestTags.SCREEN).assertIsDisplayed()
@@ -338,9 +448,9 @@ class NavigationTest {
         openTheTrash()
         openTheTrashedReceipt()
 
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performClick()
         composeRule.onNodeWithText(
-            "This receipt and its 3 pages will be removed from this phone. This cannot be undone.",
+            "This receipt and its 3 pages will be removed. This can't be undone.",
         ).assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_CONFIRM).performClick()
 
@@ -387,7 +497,7 @@ class NavigationTest {
         composeRule.onNodeWithTag(TrashTestTags.SCREEN).assertIsDisplayed()
 
         openTheTrashedReceipt()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performClick()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_DIALOG).assertIsDisplayed()
 
         recreate()
@@ -591,7 +701,7 @@ class NavigationTest {
         openTheTrash()
         openTheTrashedReceipt()
 
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.EMPTY_STATE), timeoutMillis = 10_000)
         Espresso.pressBack()
 

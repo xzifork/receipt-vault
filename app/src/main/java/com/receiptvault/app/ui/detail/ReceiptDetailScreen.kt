@@ -1,77 +1,99 @@
 package com.receiptvault.app.ui.detail
 
-import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.receiptvault.app.R
+import com.receiptvault.app.ui.components.AppBar
+import com.receiptvault.app.ui.components.AppButton
+import com.receiptvault.app.ui.components.AppButtonSize
+import com.receiptvault.app.ui.components.AppButtonStyle
+import com.receiptvault.app.ui.components.AppIconButton
+import com.receiptvault.app.ui.components.AppSnackbarHost
+import com.receiptvault.app.ui.components.ConfirmDialog
+import com.receiptvault.app.ui.components.ConfirmStyle
+import com.receiptvault.app.ui.components.ReceiptImage
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
 
 object ReceiptDetailTestTags {
     const val SCREEN = "detail_screen"
     const val BACK = "detail_back"
     const val MOVE_TO_TRASH = "detail_move_to_trash"
     const val PAGER = "detail_pager"
+
+    /** The "n / N" pill (TalkBack: "Page n of N"). */
     const val PAGE_LABEL = "detail_page_label"
     const val TIME_LINE = "detail_time_line"
     const val PAGE_UNAVAILABLE = "detail_page_unavailable"
+    const val INFO_STRIP = "detail_info_strip"
     const val NOTE = "detail_note"
     const val EDIT_NOTE = "detail_edit_note"
+
+    /** The full-screen note editor. */
     const val NOTE_DIALOG = "detail_note_dialog"
     const val NOTE_FIELD = "detail_note_field"
     const val NOTE_SAVE = "detail_note_save"
+
+    /** The editor's ✕. */
     const val NOTE_CANCEL = "detail_note_cancel"
     const val NOTE_ERROR = "detail_note_error"
+    const val DISCARD_DIALOG = "detail_discard_dialog"
+    const val DISCARD_CONFIRM = "detail_discard_confirm"
+    const val DISCARD_KEEP = "detail_discard_keep"
     const val MOVE_TO_TRASH_DIALOG = "detail_move_to_trash_dialog"
     const val MOVE_TO_TRASH_CONFIRM = "detail_move_to_trash_confirm"
     const val MOVE_TO_TRASH_CANCEL = "detail_move_to_trash_cancel"
@@ -84,37 +106,46 @@ object ReceiptDetailTestTags {
     const val DELETE_PERMANENTLY_CANCEL = "detail_delete_permanently_cancel"
 }
 
-/** The note dialog's state, or no dialog at all (null). */
+/** The note editor's state, or no editor at all (null). */
 @Immutable
-data class NoteDialogState(
+data class NoteEditorState(
     val text: String,
-    /** A write is running: Save, Cancel and Back are disabled. */
+    /** A write is running: ✕, Save and Back are disabled, Save says "Saving…" and the text cannot change. */
     val isSaving: Boolean,
-    /** The last write failed: "Could not save the note" is shown, with [text] still in the box. */
+    /** The last write failed: "Couldn't save the note." is shown, with [text] still in the field. */
     val showError: Boolean,
+    /** "Discard changes?" is asking (F2). */
+    val showDiscardQuestion: Boolean = false,
 )
 
+/** The page pill's colours: the same dark glass over the desk in light and dark mode, as in the design. */
+private val PillBackground = Color(red = 30, green = 31, blue = 33, alpha = 209)
+private val PillText = Color.White
+
 /**
- * The receipt screen: the pages (swipe between them, pinch or double-tap to zoom), the receipt's time lines ("Scanned
- * …", or "Photo taken …" and "Imported …"), and the note. Stateless; all events go to the caller.
+ * The receipt screen (docs/plans/step-4b-ui-polish.md, sections 1, 2.2 and 2.4): an app bar with Back only and the
+ * labelled "Move to trash" (or, in the trash, "Delete permanently" in red); the viewer, where the page lies on the
+ * desk colour with the edges of its neighbours peeking in at the sides and an "n / N" pill for several pages (swipe
+ * between pages at 1×, pinch or double-tap to zoom, [ZoomablePage]); and the [InfoStrip] below it. The note editor
+ * is a full-screen layer over the screen. Stateless; all events go to the caller.
  *
  * Two modes (docs/plans/step-3c-trash.md, section 6.3):
- * - [trash] null (opened from the list): the note can be edited, and the trash-can button asks before it moves the
+ * - [trash] null (opened from the list): the note can be edited, and "Move to trash" asks before it moves the
  *   receipt to the trash.
- * - [trash] set (opened from the trash): a banner with the days left, a "Moved to trash" line, the note read only,
- *   and "Restore" and "Delete permanently" (which asks first).
+ * - [trash] set (opened from the trash): the strip shows the red banner and Restore; the note is read only; "Delete
+ *   permanently" asks first.
  *
  * @param isWriting a move, restore or permanent delete is running: their buttons are disabled.
+ * @param infoExpanded whether the info strip is expanded; [onInfoExpandedChange] asks to change it.
  * @param initialPage the page shown first (the current page is saveable, so it survives rotation and process
  *   death); used by screenshots.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReceiptDetailScreen(
     receipt: ReceiptDetail,
     isWriting: Boolean,
     showMoveToTrashDialog: Boolean,
-    noteDialog: NoteDialogState?,
+    noteEditor: NoteEditorState?,
     onBack: () -> Unit,
     onMoveToTrashClick: () -> Unit,
     onMoveToTrashConfirm: () -> Unit,
@@ -124,6 +155,10 @@ fun ReceiptDetailScreen(
     onNoteSave: () -> Unit,
     onNoteCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    onDiscardKeepEditing: () -> Unit = {},
+    onDiscardConfirm: () -> Unit = {},
+    infoExpanded: Boolean = false,
+    onInfoExpandedChange: (Boolean) -> Unit = {},
     trash: TrashedReceiptInfo? = null,
     showDeletePermanentlyDialog: Boolean = false,
     onRestoreClick: () -> Unit = {},
@@ -133,364 +168,344 @@ fun ReceiptDetailScreen(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     initialPage: Int = 0,
 ) {
-    Scaffold(
-        modifier = modifier.testTag(ReceiptDetailTestTags.SCREEN),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.detail_title)) },
+    val colors = ReceiptVaultTheme.colors
+    val editor = noteEditor?.takeIf { trash == null }
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .testTag(ReceiptDetailTestTags.SCREEN),
+    ) {
+        val stripMaxHeight = maxHeight * 0.6f
+        Column(
+            Modifier
+                .fillMaxSize()
+                // Under the editor the screen is neither touched (the editor takes every touch) nor read by TalkBack.
+                .then(if (editor != null) Modifier.clearAndSetSemantics {} else Modifier),
+        ) {
+            AppBar(
+                title = null,
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag(ReceiptDetailTestTags.BACK)) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = stringResource(R.string.detail_back),
-                        )
-                    }
+                    AppIconButton(
+                        icon = R.drawable.ic_back,
+                        contentDescription = stringResource(R.string.detail_back),
+                        onClick = onBack,
+                        modifier = Modifier.testTag(ReceiptDetailTestTags.BACK),
+                    )
                 },
                 actions = {
                     if (trash == null) {
-                        IconButton(
+                        AppButton(
+                            text = stringResource(R.string.detail_move_to_trash),
                             onClick = onMoveToTrashClick,
+                            style = AppButtonStyle.InkOutlined,
+                            size = AppButtonSize.Small,
+                            icon = R.drawable.ic_bin_in,
                             enabled = !isWriting,
                             modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = stringResource(R.string.detail_move_to_trash),
-                            )
-                        }
+                        )
+                    } else {
+                        AppButton(
+                            text = stringResource(R.string.delete_permanently),
+                            onClick = onDeletePermanentlyClick,
+                            style = AppButtonStyle.RedText,
+                            size = AppButtonSize.Small,
+                            enabled = !isWriting,
+                            modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY),
+                        )
                     }
                 },
             )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { innerPadding ->
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            // The details below the page take at most half the height (scrollable), so the page stays visible
-            // in landscape too.
-            val detailsMaxHeight = maxHeight / 2
-            Column(Modifier.fillMaxSize()) {
-                if (trash != null) TrashBanner(trash)
-                val pagerState = rememberPagerState(initialPage = initialPage) { receipt.pages.size }
-                var currentPageZoomed by remember { mutableStateOf(false) }
-                HorizontalPager(
-                    state = pagerState,
-                    key = { index -> receipt.pages[index].key },
-                    beyondViewportPageCount = 0,
-                    // While zoomed, drags move the page instead of changing page.
-                    userScrollEnabled = !currentPageZoomed,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .testTag(ReceiptDetailTestTags.PAGER),
-                ) { index ->
-                    ZoomablePage(
-                        file = receipt.pages[index].file,
-                        contentDescription = stringResource(
-                            R.string.detail_page_label,
-                            index + 1,
-                            receipt.pages.size,
-                        ),
-                        isCurrent = index == pagerState.settledPage,
-                        onZoomedChange = { zoomed -> currentPageZoomed = zoomed },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ReceiptDetails(
-                    receipt = receipt,
-                    currentPage = pagerState.currentPage,
-                    trash = trash,
-                    isWriting = isWriting,
-                    onEditNoteClick = onEditNoteClick,
-                    onRestoreClick = onRestoreClick,
-                    onDeletePermanentlyClick = onDeletePermanentlyClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = detailsMaxHeight)
-                        .verticalScroll(rememberScrollState()),
-                )
-            }
+            Viewer(
+                receipt = receipt,
+                initialPage = initialPage,
+                snackbarHostState = snackbarHostState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+            InfoStrip(
+                receipt = receipt,
+                trash = trash,
+                expanded = infoExpanded,
+                onExpandedChange = onInfoExpandedChange,
+                isWriting = isWriting,
+                onEditNoteClick = onEditNoteClick,
+                onRestoreClick = onRestoreClick,
+                maxHeight = stripMaxHeight,
+            )
+        }
+        if (editor != null) {
+            NoteEditor(
+                state = editor,
+                onTextChange = onNoteTextChange,
+                onSave = onNoteSave,
+                onCancel = onNoteCancel,
+            )
         }
     }
     if (showMoveToTrashDialog && trash == null) {
-        MoveToTrashDialog(onConfirm = onMoveToTrashConfirm, onDismiss = onMoveToTrashDismiss)
+        ConfirmDialog(
+            title = stringResource(R.string.move_to_trash_dialog_title),
+            message = stringResource(R.string.move_to_trash_dialog_message),
+            confirmLabel = stringResource(R.string.move_to_trash_dialog_confirm),
+            dismissLabel = stringResource(R.string.delete_dialog_cancel),
+            onConfirm = onMoveToTrashConfirm,
+            onDismiss = onMoveToTrashDismiss,
+            // Reversible: the trash is the way back, so ink, not red.
+            confirmStyle = ConfirmStyle.Ink,
+            thumbnail = { DialogThumbnail(receipt) },
+            modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG),
+            confirmTag = ReceiptDetailTestTags.MOVE_TO_TRASH_CONFIRM,
+            dismissTag = ReceiptDetailTestTags.MOVE_TO_TRASH_CANCEL,
+        )
     }
     if (showDeletePermanentlyDialog && trash != null) {
-        DeletePermanentlyDialog(
-            storedPageCount = receipt.storedPageCount,
+        ConfirmDialog(
+            title = stringResource(R.string.delete_permanently_dialog_title),
+            message = if (receipt.storedPageCount > 0) {
+                pluralStringResource(R.plurals.delete_dialog_message, receipt.storedPageCount, receipt.storedPageCount)
+            } else {
+                stringResource(R.string.delete_dialog_message_no_pages)
+            },
+            confirmLabel = stringResource(R.string.delete_dialog_confirm),
+            dismissLabel = stringResource(R.string.delete_dialog_cancel),
             onConfirm = onDeletePermanentlyConfirm,
             onDismiss = onDeletePermanentlyDismiss,
+            confirmStyle = ConfirmStyle.Red,
+            thumbnail = { DialogThumbnail(receipt) },
+            modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_DIALOG),
+            confirmTag = ReceiptDetailTestTags.DELETE_PERMANENTLY_CONFIRM,
+            dismissTag = ReceiptDetailTestTags.DELETE_PERMANENTLY_CANCEL,
         )
     }
-    if (noteDialog != null && trash == null) {
-        NoteDialog(
-            state = noteDialog,
-            onTextChange = onNoteTextChange,
-            onSave = onNoteSave,
-            onCancel = onNoteCancel,
-        )
-    }
-}
-
-/** "In the trash · Deleted permanently in 12 days", below the top bar of a receipt in the trash. */
-@Composable
-private fun TrashBanner(trash: TrashedReceiptInfo) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(ReceiptDetailTestTags.TRASH_BANNER),
-    ) {
-        Text(
-            text = if (trash.daysLeft > 0) {
-                pluralStringResource(R.plurals.trashed_banner, trash.daysLeft, trash.daysLeft)
-            } else {
-                stringResource(R.string.trashed_banner_soon)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+    if (editor != null && editor.showDiscardQuestion) {
+        ConfirmDialog(
+            title = stringResource(R.string.discard_dialog_title),
+            message = stringResource(R.string.discard_dialog_message),
+            confirmLabel = stringResource(R.string.discard_dialog_confirm),
+            dismissLabel = stringResource(R.string.discard_dialog_keep),
+            onConfirm = onDiscardConfirm,
+            onDismiss = onDiscardKeepEditing,
+            // The typed text cannot be brought back.
+            confirmStyle = ConfirmStyle.Red,
+            modifier = Modifier.testTag(ReceiptDetailTestTags.DISCARD_DIALOG),
+            confirmTag = ReceiptDetailTestTags.DISCARD_CONFIRM,
+            dismissTag = ReceiptDetailTestTags.DISCARD_KEEP,
         )
     }
 }
 
-/** A date and time in the phone's own format, in the current time zone, as in the list. */
+/** The receipt's first page as the confirmation's 48 × 64 dp thumbnail ("No image" when it has none). */
 @Composable
-private fun formattedDateTime(millis: Long): String = DateUtils.formatDateTime(
-    LocalContext.current,
-    millis,
-    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
-        DateUtils.FORMAT_SHOW_TIME,
-)
+private fun DialogThumbnail(receipt: ReceiptDetail) {
+    ReceiptImage(file = receipt.pages.firstOrNull()?.file, modifier = Modifier.fillMaxSize())
+}
 
+/**
+ * The pages on the desk. Each page is inset from the sides, so the gutters can show that a neighbour exists (its
+ * paper edge peeks in) and a zoomed page stays clipped to its own bounds; page swipes work only at 1× (risk R6).
+ */
 @Composable
-private fun ReceiptDetails(
+private fun Viewer(
     receipt: ReceiptDetail,
-    currentPage: Int,
-    trash: TrashedReceiptInfo?,
-    isWriting: Boolean,
-    onEditNoteClick: () -> Unit,
-    onRestoreClick: () -> Unit,
-    onDeletePermanentlyClick: () -> Unit,
+    initialPage: Int,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                receipt.timeLines.forEach { line ->
-                    val label = when (line.kind) {
-                        TimeLine.Kind.SCANNED -> R.string.detail_scanned_at
-                        TimeLine.Kind.PHOTO_TAKEN -> R.string.detail_photo_taken_at
-                        TimeLine.Kind.IMPORTED -> R.string.detail_imported_at
-                    }
-                    Text(
-                        text = stringResource(label, formattedDateTime(line.millis)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag(ReceiptDetailTestTags.TIME_LINE),
-                    )
-                }
-                if (trash != null) {
-                    Text(
-                        text = stringResource(R.string.detail_moved_to_trash_at, formattedDateTime(trash.movedAtMillis)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag(ReceiptDetailTestTags.MOVED_TO_TRASH_LINE),
-                    )
-                }
-            }
-            if (receipt.pages.size > 1) {
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.detail_page_label, currentPage + 1, receipt.pages.size),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .testTag(ReceiptDetailTestTags.PAGE_LABEL)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
+    val colors = ReceiptVaultTheme.colors
+    val pageCount = receipt.pages.size
+    val pagerState = rememberPagerState(initialPage = initialPage) { pageCount }
+    var currentPageZoomed by remember { mutableStateOf(false) }
+    val several = pageCount > 1
+    Box(
+        modifier
+            .background(colors.desk)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) {
+        if (several) {
+            if (pagerState.currentPage > 0) Peek(Modifier.align(Alignment.CenterStart), start = true)
+            if (pagerState.currentPage < pageCount - 1) Peek(Modifier.align(Alignment.CenterEnd), start = false)
         }
-        if (receipt.note != null) {
-            Spacer(Modifier.size(12.dp))
-            Text(
-                text = receipt.note,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE),
+        HorizontalPager(
+            state = pagerState,
+            key = { index -> receipt.pages[index].key },
+            beyondViewportPageCount = 0,
+            // While zoomed, drags move the page instead of changing page.
+            userScrollEnabled = !currentPageZoomed,
+            contentPadding = PaddingValues(
+                start = PageGutter,
+                end = PageGutter,
+                top = 12.dp,
+                // Room for the pill, so it never covers the bottom of a page.
+                bottom = if (several) 44.dp else 12.dp,
+            ),
+            pageSpacing = PageGutter,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag(ReceiptDetailTestTags.PAGER),
+        ) { index ->
+            ZoomablePage(
+                file = receipt.pages[index].file,
+                contentDescription = stringResource(R.string.detail_page_label, index + 1, pageCount),
+                isCurrent = index == pagerState.settledPage,
+                onZoomedChange = { zoomed -> currentPageZoomed = zoomed },
+                modifier = Modifier.fillMaxSize(),
             )
         }
-        Spacer(Modifier.size(12.dp))
-        if (trash == null) {
-            OutlinedButton(
-                onClick = onEditNoteClick,
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_NOTE),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_edit),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize),
-                )
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(if (receipt.note == null) R.string.detail_add_note else R.string.detail_edit_note))
-            }
-        } else {
-            // In the trash the note is read only: no "Add note" or "Edit note".
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilledTonalButton(
-                    onClick = onRestoreClick,
-                    enabled = !isWriting,
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                    modifier = Modifier.testTag(ReceiptDetailTestTags.RESTORE),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_restore),
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize),
-                    )
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.trash_restore))
-                }
-                TextButton(
-                    onClick = onDeletePermanentlyClick,
-                    enabled = !isWriting,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY),
-                ) {
-                    Text(stringResource(R.string.delete_permanently))
-                }
-            }
+        if (several) {
+            PagePill(
+                current = pagerState.currentPage + 1,
+                count = pageCount,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp),
+            )
         }
+        AppSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 }
 
-/** "Move to trash?": the receipt can be restored from the trash for 30 days (owner decision, no Undo). */
+/** The space between a page and the viewer's side (and between two pages). */
+private val PageGutter = 16.dp
+
+/** A neighbouring page's paper edge, in the gutter on its side. Decorative. */
 @Composable
-private fun MoveToTrashDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG),
-        title = { Text(stringResource(R.string.move_to_trash_dialog_title)) },
-        text = { Text(stringResource(R.string.move_to_trash_dialog_message)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH_CONFIRM)) {
-                Text(stringResource(R.string.move_to_trash_dialog_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH_CANCEL)) {
-                Text(stringResource(R.string.delete_dialog_cancel))
-            }
-        },
+private fun Peek(modifier: Modifier, start: Boolean) {
+    val shape = if (start) {
+        RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)
+    } else {
+        RoundedCornerShape(topStart = 2.dp, bottomStart = 2.dp)
+    }
+    Box(
+        modifier
+            .width(8.dp)
+            .fillMaxHeight(0.6f)
+            .clip(shape)
+            .background(ReceiptVaultTheme.colors.paper.copy(alpha = 0.45f)),
     )
 }
 
-/** "Delete permanently?": the receipt and its pages are removed from the phone; this cannot be undone. */
+/** "1 / 2", announced as "Page 1 of 2" whenever it changes. */
 @Composable
-private fun DeletePermanentlyDialog(storedPageCount: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_DIALOG),
-        title = { Text(stringResource(R.string.delete_permanently_dialog_title)) },
-        text = {
-            Text(
-                if (storedPageCount > 0) {
-                    pluralStringResource(R.plurals.delete_dialog_message, storedPageCount, storedPageCount)
-                } else {
-                    stringResource(R.string.delete_dialog_message_no_pages)
-                },
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_CONFIRM),
-            ) {
-                Text(stringResource(R.string.delete_dialog_confirm))
+private fun PagePill(current: Int, count: Int, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.detail_page_label, current, count)
+    Text(
+        text = stringResource(R.string.detail_page_pill, current, count),
+        style = ReceiptVaultTheme.type.meta.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR_NUMBERS),
+        color = PillText,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(PillBackground)
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+            .semantics {
+                contentDescription = description
+                liveRegion = LiveRegionMode.Polite
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_CANCEL),
-            ) {
-                Text(stringResource(R.string.delete_dialog_cancel))
-            }
-        },
+            .testTag(ReceiptDetailTestTags.PAGE_LABEL),
     )
 }
 
 /**
- * The note dialog. A tap outside never closes it, so typed text is not lost by accident; Back and Cancel discard
- * the edit. While saving, Save, Cancel and Back are disabled and the text cannot change.
+ * The full-screen note editor (✕, "Note", Save): a layer over the receipt screen inside its navigation entry, with its
+ * own Back. ✕ and Back call [onCancel] (which asks "Discard changes?" when the text changed). While saving, ✕, Save
+ * and Back are disabled (Back is still taken, so it never leaves the screen), Save says "Saving…" and the text cannot
+ * change. A failed save keeps the text and shows "Couldn't save the note." under it.
  */
 @Composable
-private fun NoteDialog(
-    state: NoteDialogState,
+private fun NoteEditor(
+    state: NoteEditorState,
     onTextChange: (String) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = { if (!state.isSaving) onCancel() },
-        properties = DialogProperties(dismissOnBackPress = !state.isSaving, dismissOnClickOutside = false),
-        modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE_DIALOG),
-        title = { Text(stringResource(R.string.note_dialog_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.text,
-                    onValueChange = onTextChange,
-                    readOnly = state.isSaving,
-                    minLines = 3,
-                    maxLines = 8,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(ReceiptDetailTestTags.NOTE_FIELD),
+    val colors = ReceiptVaultTheme.colors
+    val type = ReceiptVaultTheme.type
+    val title = stringResource(R.string.note_dialog_title)
+    BackHandler { if (!state.isSaving) onCancel() }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            // Takes every touch, so nothing beneath reacts.
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+            .semantics { paneTitle = title }
+            .testTag(ReceiptDetailTestTags.NOTE_DIALOG),
+    ) {
+        AppBar(
+            title = title,
+            navigationIcon = {
+                AppIconButton(
+                    icon = R.drawable.ic_close,
+                    contentDescription = stringResource(R.string.note_dialog_cancel),
+                    onClick = onCancel,
+                    enabled = !state.isSaving,
+                    modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE_CANCEL),
                 )
-                if (state.showError) {
+            },
+            actions = {
+                AppButton(
+                    text = stringResource(if (state.isSaving) R.string.note_saving else R.string.note_dialog_save),
+                    onClick = onSave,
+                    style = AppButtonStyle.Accent,
+                    size = AppButtonSize.Small,
+                    enabled = !state.isSaving,
+                    modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE_SAVE),
+                )
+            },
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                // Above the keyboard and the navigation bar.
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val focusRequester = remember { FocusRequester() }
+            val inspection = LocalInspectionMode.current
+            // "Edit note" opens the keyboard at once (not in screenshots, where a blinking cursor is not wanted).
+            LaunchedEffect(Unit) { if (!inspection) focusRequester.requestFocus() }
+            val fieldShape = RoundedCornerShape(10.dp)
+            BasicTextField(
+                value = state.text,
+                onValueChange = onTextChange,
+                readOnly = state.isSaving,
+                textStyle = type.body.copy(color = colors.ink),
+                cursorBrush = SolidColor(colors.accent),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    .clip(fieldShape)
+                    .background(colors.surface)
+                    .border(2.dp, colors.accent, fieldShape)
+                    .padding(12.dp)
+                    .testTag(ReceiptDetailTestTags.NOTE_FIELD),
+            )
+            if (state.showError) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_alert),
+                        contentDescription = null,
+                        tint = colors.red,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .size(18.dp),
+                    )
                     Text(
                         text = stringResource(R.string.note_save_failed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        style = type.body.copy(fontWeight = FontWeight.Medium),
+                        color = colors.red,
                         modifier = Modifier
                             .testTag(ReceiptDetailTestTags.NOTE_ERROR)
-                            .semantics { liveRegion = LiveRegionMode.Polite },
+                            .semantics { liveRegion = LiveRegionMode.Assertive },
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onSave,
-                enabled = !state.isSaving,
-                modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE_SAVE),
-            ) {
-                Text(stringResource(R.string.note_dialog_save))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onCancel,
-                enabled = !state.isSaving,
-                modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE_CANCEL),
-            ) {
-                Text(stringResource(R.string.note_dialog_cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Preview(showBackground = true)
@@ -500,6 +515,7 @@ private fun ReceiptDetailScreenPreview() {
         ReceiptDetailScreen(
             receipt = ReceiptDetail(
                 id = 1,
+                uuid = "preview",
                 source = "import",
                 capturedAtMillis = 1_794_000_000_000,
                 addedAtMillis = 1_795_000_000_000,
@@ -510,7 +526,7 @@ private fun ReceiptDetailScreenPreview() {
             ),
             isWriting = false,
             showMoveToTrashDialog = false,
-            noteDialog = null,
+            noteEditor = null,
             onBack = {},
             onMoveToTrashClick = {},
             onMoveToTrashConfirm = {},

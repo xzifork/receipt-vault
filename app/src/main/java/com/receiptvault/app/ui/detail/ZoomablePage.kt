@@ -2,16 +2,20 @@ package com.receiptvault.app.ui.detail
 
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.TransformableState
 import androidx.compose.foundation.gestures.animateZoomBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,13 +30,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -42,6 +51,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import com.receiptvault.app.R
+import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -140,6 +150,8 @@ internal fun ZoomablePage(
             model = request,
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
+            // About 90 % brightness in dark mode, as every receipt image (plan, risk R8).
+            colorFilter = ReceiptVaultTheme.imageColorFilter,
             onSuccess = { state -> zoomState.imageSize = state.painter.intrinsicSize },
             onError = { failed = true },
             modifier = Modifier
@@ -155,27 +167,52 @@ internal fun ZoomablePage(
     }
 }
 
-/** A grey box with "This page can't be shown", for a page whose file is missing or unreadable. */
+/**
+ * "This page can't be shown." in a dashed frame on the screen background, centred on the desk (the design's
+ * "unavailable" page), for a page whose file is missing or unreadable.
+ */
 @Composable
 private fun PageUnavailable(modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(modifier = modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-        Box(
+    val colors = ReceiptVaultTheme.colors
+    val shape = RoundedCornerShape(4.dp)
+    Box(modifier = modifier.padding(16.dp), contentAlignment = Alignment.Center) {
+        Column(
             modifier = Modifier
+                .widthIn(max = 220.dp)
+                .heightIn(max = 300.dp)
                 .fillMaxSize()
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                // The outline keeps the box visible against the pager's background in light mode too.
-                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .background(colors.bg)
+                .drawBehind {
+                    val stroke = 1.5.dp.toPx()
+                    val corner = 4.dp.toPx()
+                    drawRoundRect(
+                        color = colors.fadedInk,
+                        topLeft = Offset(stroke / 2, stroke / 2),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = Stroke(
+                            width = stroke,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+                        ),
+                    )
+                }
+                .padding(16.dp)
                 .testTag(ReceiptDetailTestTags.PAGE_UNAVAILABLE),
-            contentAlignment = Alignment.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_broken_image),
+                contentDescription = null,
+                tint = colors.fadedInk,
+                modifier = Modifier.size(32.dp),
+            )
             Text(
                 text = stringResource(R.string.detail_page_unavailable),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = ReceiptVaultTheme.type.body,
+                color = colors.ink,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(16.dp),
             )
         }
     }

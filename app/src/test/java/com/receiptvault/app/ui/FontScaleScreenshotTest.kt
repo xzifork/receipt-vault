@@ -18,6 +18,9 @@ import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
 import com.receiptvault.app.testutil.ScreenshotSamples
 import com.receiptvault.app.testutil.fakeReceiptBitmap
+import com.receiptvault.app.ui.detail.DetailSamples
+import com.receiptvault.app.ui.detail.ReceiptDetail
+import com.receiptvault.app.ui.detail.ReceiptDetailScreen
 import com.receiptvault.app.ui.home.HomeScreen
 import com.receiptvault.app.ui.home.HomeScreenScreenshotTest
 import com.receiptvault.app.ui.home.ReceiptRow
@@ -156,6 +159,52 @@ class FontScaleScreenshotTest {
             )
         }
         capture("font200_trash_list")
+    }
+
+    private fun detail(
+        receipt: ReceiptDetail,
+        expanded: Boolean = false,
+        showMoveToTrashDialog: Boolean = false,
+    ) = setScreen {
+        ReceiptDetailScreen(
+            receipt = receipt,
+            isWriting = false,
+            showMoveToTrashDialog = showMoveToTrashDialog,
+            noteEditor = null,
+            onBack = {},
+            onMoveToTrashClick = {},
+            onMoveToTrashConfirm = {},
+            onMoveToTrashDismiss = {},
+            onEditNoteClick = {},
+            onNoteTextChange = {},
+            onNoteSave = {},
+            onNoteCancel = {},
+            infoExpanded = expanded,
+        )
+    }
+
+    /** Collapsed: one time line, one note line and "Edit note"; "Move to trash" keeps its label. */
+    @Test
+    fun font200_detail_collapsed() {
+        detail(DetailSamples.scanTwoPages)
+        capture("font200_detail_collapsed")
+    }
+
+    /** Expanded with a long note: the strip takes at most 60 % of the screen and its text scrolls; "Edit note" stays. */
+    @Test
+    fun font200_detail_expanded() {
+        detail(DetailSamples.importedWithLongNote.copy(note = DetailSamples.longNote), expanded = true)
+        capture("font200_detail_expanded")
+    }
+
+    /**
+     * What the dialog's fit rule produces on this 411 dp phone ("Cancel" and "Move to trash" may still fit side by
+     * side); the stacked case is proved on a narrow phone in ReceiptDetailScreenTest.
+     */
+    @Test
+    fun font200_move_to_trash_dialog() {
+        detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
+        captureScreen("font200_move_to_trash_dialog")
     }
 
     /** The content scrolls and "Close app" stays at the bottom. */

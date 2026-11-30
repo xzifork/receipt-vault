@@ -32,10 +32,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi screenshots of the receipt screen and its dialogs, in light and dark mode. Output goes to
- * app/build/outputs/roborazzi/ and CI uploads it.
+ * Roborazzi screenshots of the receipt screen (docs/plans/step-4b-ui-polish.md, section 6.1): the viewer, the info
+ * strip collapsed and expanded, the note editor and its states, the confirmations and the trashed mode, each in light
+ * and dark mode. Output goes to app/build/outputs/roborazzi/ and CI uploads it.
  *
- * Locale and time zone are fixed so the date is deterministic. Pages come from Coil's preview handler (a drawn
+ * Locale and time zone are fixed so the dates are deterministic. Pages come from Coil's preview handler (a drawn
  * receipt), so no image loading races the capture.
  */
 @RunWith(AndroidJUnit4::class)
@@ -64,59 +65,6 @@ class ReceiptDetailScreenshotTest {
         Locale.setDefault(defaultLocale)
     }
 
-    private val capturedAt = Instant.parse("2026-11-27T22:03:00Z").toEpochMilli()
-
-    private val singlePage = ReceiptDetail(
-        id = 1,
-        source = ReceiptSource.SCAN,
-        capturedAtMillis = capturedAt,
-        addedAtMillis = capturedAt,
-        timeLines = receiptTimeLines(ReceiptSource.SCAN, capturedAt, capturedAt),
-        note = null,
-        pages = listOf(DetailPage("0", File("page-a.jpg"))),
-        storedPageCount = 1,
-    )
-
-    private val multiPageWithNote = ReceiptDetail(
-        id = 2,
-        source = ReceiptSource.SCAN,
-        capturedAtMillis = capturedAt,
-        addedAtMillis = capturedAt,
-        timeLines = receiptTimeLines(ReceiptSource.SCAN, capturedAt, capturedAt),
-        note = "Team lunch after the quarterly planning meeting. Paid with the shared card; the receipt is needed " +
-            "for the expense report at the end of the month, together with the parking ticket and the taxi " +
-            "receipt from the same day. Ask the office manager whether the tip counts as well.",
-        pages = (0 until 3).map { DetailPage("$it", File("page-$it.jpg")) },
-        storedPageCount = 3,
-    )
-
-    private val pageUnavailable = ReceiptDetail(
-        id = 3,
-        source = ReceiptSource.SCAN,
-        capturedAtMillis = capturedAt,
-        addedAtMillis = capturedAt,
-        timeLines = receiptTimeLines(ReceiptSource.SCAN, capturedAt, capturedAt),
-        note = "Warranty until 2028",
-        pages = listOf(DetailPage("0", null), DetailPage("1", File("page-b.jpg"))),
-        storedPageCount = 2,
-    )
-
-    /** An imported photo with its own capture time: both time lines, a portrait page (step 3a). */
-    private val imported = ReceiptDetail(
-        id = 4,
-        source = ReceiptSource.IMPORT,
-        capturedAtMillis = Instant.parse("2026-11-04T02:22:00Z").toEpochMilli(),
-        addedAtMillis = capturedAt,
-        timeLines = receiptTimeLines(
-            ReceiptSource.IMPORT,
-            Instant.parse("2026-11-04T02:22:00Z").toEpochMilli(),
-            capturedAt,
-        ),
-        note = null,
-        pages = listOf(DetailPage("0", File("page-a.jpg"))),
-        storedPageCount = 1,
-    )
-
     @OptIn(ExperimentalCoilApi::class)
     private fun setScreen(content: @Composable () -> Unit) {
         val receiptImage = fakeReceiptBitmap(width = 900, height = 1600).asImage()
@@ -133,8 +81,9 @@ class ReceiptDetailScreenshotTest {
 
     private fun detail(
         receipt: ReceiptDetail,
+        expanded: Boolean = false,
         showMoveToTrashDialog: Boolean = false,
-        noteDialog: NoteDialogState? = null,
+        noteEditor: NoteEditorState? = null,
         initialPage: Int = 0,
         trash: TrashedReceiptInfo? = null,
         showDeletePermanentlyDialog: Boolean = false,
@@ -143,7 +92,7 @@ class ReceiptDetailScreenshotTest {
             receipt = receipt,
             isWriting = false,
             showMoveToTrashDialog = showMoveToTrashDialog,
-            noteDialog = noteDialog,
+            noteEditor = noteEditor,
             onBack = {},
             onMoveToTrashClick = {},
             onMoveToTrashConfirm = {},
@@ -152,17 +101,12 @@ class ReceiptDetailScreenshotTest {
             onNoteTextChange = {},
             onNoteSave = {},
             onNoteCancel = {},
+            infoExpanded = expanded,
             trash = trash,
             showDeletePermanentlyDialog = showDeletePermanentlyDialog,
             initialPage = initialPage,
         )
     }
-
-    /** Moved to the trash on 27 Nov 2026 at 14:03 (Los Angeles time), 12 days left. */
-    private val inTrash = TrashedReceiptInfo(
-        movedAtMillis = Instant.parse("2026-11-27T22:03:00Z").toEpochMilli(),
-        daysLeft = 12,
-    )
 
     private fun capture(name: String) =
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
@@ -171,127 +115,271 @@ class ReceiptDetailScreenshotTest {
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureScreen(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
 
-    private val draft = NoteDialogState(
-        text = "Lunch with the team\nPaid with the shared card",
-        isSaving = false,
-        showError = false,
-    )
+    // --- Active mode ---
+
+    @Test
+    fun detail_scan_collapsed_light() {
+        detail(DetailSamples.scanTwoPages)
+        capture("detail_scan_collapsed_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_scan_collapsed_dark() {
+        detail(DetailSamples.scanTwoPages)
+        capture("detail_scan_collapsed_dark")
+    }
+
+    @Test
+    fun detail_imported_expanded_light() {
+        detail(DetailSamples.importedWithLongNote, expanded = true)
+        capture("detail_imported_expanded_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_imported_expanded_dark() {
+        detail(DetailSamples.importedWithLongNote, expanded = true)
+        capture("detail_imported_expanded_dark")
+    }
 
     @Test
     fun detail_single_page_light() {
-        detail(singlePage)
+        detail(DetailSamples.singlePage)
         capture("detail_single_page_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
     fun detail_single_page_dark() {
-        detail(singlePage)
+        detail(DetailSamples.singlePage)
         capture("detail_single_page_dark")
     }
 
-    @Test
-    fun detail_multi_page_with_note_light() {
-        detail(multiPageWithNote, initialPage = 1)
-        capture("detail_multi_page_with_note_light")
-    }
-
-    @Test
-    @Config(qualifiers = "+night")
-    fun detail_multi_page_with_note_dark() {
-        detail(multiPageWithNote, initialPage = 1)
-        capture("detail_multi_page_with_note_dark")
-    }
-
+    /** Page 2 of 3 cannot be shown; the others still can. */
     @Test
     fun detail_page_unavailable_light() {
-        detail(pageUnavailable)
+        detail(DetailSamples.pageUnavailable, initialPage = 1)
         capture("detail_page_unavailable_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
     fun detail_page_unavailable_dark() {
-        detail(pageUnavailable)
+        detail(DetailSamples.pageUnavailable, initialPage = 1)
         capture("detail_page_unavailable_dark")
     }
 
+    /** A receipt without stored pages: one page that cannot be shown, no pill. */
     @Test
-    fun detail_imported_light() {
-        detail(imported)
-        capture("detail_imported_light")
+    fun detail_no_pages_light() {
+        detail(DetailSamples.noPages)
+        capture("detail_no_pages_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
-    fun detail_imported_dark() {
-        detail(imported)
-        capture("detail_imported_dark")
+    fun detail_no_pages_dark() {
+        detail(DetailSamples.noPages)
+        capture("detail_no_pages_dark")
+    }
+
+    // --- Note editor ---
+
+    private val draft = NoteEditorState(
+        text = "Kettle. Return by 12 Dec if it leaks.\nBox is in the hall cupboard",
+        isSaving = false,
+        showError = false,
+    )
+
+    @Test
+    fun detail_note_editor_light() {
+        detail(DetailSamples.scanTwoPages, noteEditor = draft)
+        capture("detail_note_editor_light")
     }
 
     @Test
+    @Config(qualifiers = "+night")
+    fun detail_note_editor_dark() {
+        detail(DetailSamples.scanTwoPages, noteEditor = draft)
+        capture("detail_note_editor_dark")
+    }
+
+    @Test
+    fun detail_note_editor_saving_light() {
+        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(isSaving = true))
+        capture("detail_note_editor_saving_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_note_editor_saving_dark() {
+        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(isSaving = true))
+        capture("detail_note_editor_saving_dark")
+    }
+
+    @Test
+    fun detail_note_editor_error_light() {
+        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(showError = true))
+        capture("detail_note_editor_error_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_note_editor_error_dark() {
+        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(showError = true))
+        capture("detail_note_editor_error_dark")
+    }
+
+    @Test
+    fun detail_discard_dialog_light() {
+        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(showDiscardQuestion = true))
+        captureScreen("detail_discard_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_discard_dialog_dark() {
+        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(showDiscardQuestion = true))
+        captureScreen("detail_discard_dialog_dark")
+    }
+
+    // --- Confirmations ---
+
+    @Test
     fun detail_move_to_trash_dialog_light() {
-        detail(multiPageWithNote, showMoveToTrashDialog = true)
+        detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
         captureScreen("detail_move_to_trash_dialog_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
     fun detail_move_to_trash_dialog_dark() {
-        detail(multiPageWithNote, showMoveToTrashDialog = true)
+        detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
         captureScreen("detail_move_to_trash_dialog_dark")
     }
 
-    /** A receipt opened from the trash: banner, "Moved to trash" line, read-only note, Restore and Delete permanently. */
+    // --- Trashed mode ---
+
     @Test
-    fun detail_trashed_light() {
-        detail(multiPageWithNote, trash = inTrash)
-        capture("detail_trashed_light")
+    fun detail_trashed_collapsed_light() {
+        detail(DetailSamples.trashed, trash = DetailSamples.inTrash)
+        capture("detail_trashed_collapsed_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
-    fun detail_trashed_dark() {
-        detail(multiPageWithNote, trash = inTrash)
-        capture("detail_trashed_dark")
+    fun detail_trashed_collapsed_dark() {
+        detail(DetailSamples.trashed, trash = DetailSamples.inTrash)
+        capture("detail_trashed_collapsed_dark")
+    }
+
+    @Test
+    fun detail_trashed_expanded_light() {
+        detail(DetailSamples.trashed, trash = DetailSamples.inTrash, expanded = true)
+        capture("detail_trashed_expanded_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_trashed_expanded_dark() {
+        detail(DetailSamples.trashed, trash = DetailSamples.inTrash, expanded = true)
+        capture("detail_trashed_expanded_dark")
+    }
+
+    @Test
+    fun detail_trashed_deleting_soon_light() {
+        detail(DetailSamples.trashed, trash = DetailSamples.inTrash.copy(daysLeft = 0))
+        capture("detail_trashed_deleting_soon_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_trashed_deleting_soon_dark() {
+        detail(DetailSamples.trashed, trash = DetailSamples.inTrash.copy(daysLeft = 0))
+        capture("detail_trashed_deleting_soon_dark")
     }
 
     @Test
     fun detail_delete_permanently_dialog_light() {
-        detail(multiPageWithNote, trash = inTrash, showDeletePermanentlyDialog = true)
+        detail(DetailSamples.trashed, trash = DetailSamples.inTrash, showDeletePermanentlyDialog = true)
         captureScreen("detail_delete_permanently_dialog_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
     fun detail_delete_permanently_dialog_dark() {
-        detail(multiPageWithNote, trash = inTrash, showDeletePermanentlyDialog = true)
+        detail(DetailSamples.trashed, trash = DetailSamples.inTrash, showDeletePermanentlyDialog = true)
         captureScreen("detail_delete_permanently_dialog_dark")
     }
+}
 
-    @Test
-    fun detail_note_dialog_light() {
-        detail(singlePage, noteDialog = draft)
-        captureScreen("detail_note_dialog_light")
-    }
+/**
+ * Sample receipts for the receipt screen's screenshots, shared with the 200 % set. Times are meant for the
+ * America/Los_Angeles time zone the tests set.
+ */
+internal object DetailSamples {
+    private fun millis(text: String) = Instant.parse(text).toEpochMilli()
 
-    @Test
-    @Config(qualifiers = "+night")
-    fun detail_note_dialog_dark() {
-        detail(singlePage, noteDialog = draft)
-        captureScreen("detail_note_dialog_dark")
-    }
+    private fun receipt(
+        id: Long,
+        source: String = ReceiptSource.SCAN,
+        capturedAt: Long = millis("2026-11-29T02:42:00Z"),
+        addedAt: Long = capturedAt,
+        note: String? = null,
+        pages: List<DetailPage>,
+        storedPageCount: Int = pages.size,
+    ) = ReceiptDetail(
+        id = id,
+        uuid = "uuid-$id",
+        source = source,
+        capturedAtMillis = capturedAt,
+        addedAtMillis = addedAt,
+        timeLines = receiptTimeLines(source, capturedAt, addedAt),
+        note = note,
+        pages = pages,
+        storedPageCount = storedPageCount,
+    )
 
-    @Test
-    fun detail_note_dialog_error_light() {
-        detail(singlePage, noteDialog = draft.copy(showError = true))
-        captureScreen("detail_note_dialog_error_light")
-    }
+    private fun files(count: Int) = (0 until count).map { DetailPage("$it", File("page-$it.jpg")) }
 
-    @Test
-    @Config(qualifiers = "+night")
-    fun detail_note_dialog_error_dark() {
-        detail(singlePage, noteDialog = draft.copy(showError = true))
-        captureScreen("detail_note_dialog_error_dark")
-    }
+    /** A scan with two pages and a note longer than one line. */
+    val scanTwoPages = receipt(id = 1, note = "Kettle. Return by 12 Dec if it leaks, with the box and the receipt", pages = files(2))
+
+    /** An imported photo with its own capture time (two time lines) and a long note. */
+    val importedWithLongNote = receipt(
+        id = 2,
+        source = ReceiptSource.IMPORT,
+        capturedAt = millis("2026-11-21T22:02:00Z"),
+        addedAt = millis("2026-11-22T18:15:00Z"),
+        note = "Paint and brushes for the hallway. Two tins left over, return unopened within 28 days.\n" +
+            "Colour code on the lid: 0502-Y. The shop also mixes the same colour again if the tins run out, as long " +
+            "as the receipt is kept. Ask for the trade discount next time.",
+        pages = files(1),
+    )
+
+    /** One page, no note: no pill, "Add note". */
+    val singlePage = receipt(id = 3, pages = files(1))
+
+    /** Three pages, the second cannot be shown. */
+    val pageUnavailable = receipt(
+        id = 4,
+        capturedAt = millis("2026-11-26T20:05:00Z"),
+        note = "Drill, 2-year warranty. Keep the box",
+        pages = listOf(DetailPage("0", File("page-0.jpg")), DetailPage("1", null), DetailPage("2", File("page-2.jpg"))),
+    )
+
+    /** No stored pages: one placeholder page. */
+    val noPages = receipt(id = 5, pages = listOf(DetailPage("no-pages", null)), storedPageCount = 0)
+
+    /** In the trash: two pages and a note. */
+    val trashed = receipt(id = 6, capturedAt = millis("2026-11-02T16:44:00Z"), note = "Duplicate scan", pages = files(2))
+
+    /** Moved to the trash on 10 Nov 2026 at 21:30 (Los Angeles time), 12 days left. */
+    val inTrash = TrashedReceiptInfo(movedAtMillis = millis("2026-11-11T05:30:00Z"), daysLeft = 12)
+
+    /** A note long enough to fill the expanded strip at 200 % font. */
+    val longNote = "Team lunch after the quarterly planning meeting. Paid with the shared card; the receipt is needed " +
+        "for the expense report at the end of the month, together with the parking ticket and the taxi receipt from " +
+        "the same day. Ask the office manager whether the tip counts as well."
 }

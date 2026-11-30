@@ -74,53 +74,66 @@
     <string name="import_picker_unavailable_message">No app on this phone can pick photos.</string>
 
     <!-- Receipt screen (detail) -->
-    <string name="detail_title">Receipt</string>
     <string name="detail_back">Back</string>
     <string name="detail_move_to_trash">Move to trash</string>
-    <!-- Which page is shown, for example "Page 2 of 3"; hidden for one-page receipts. -->
+    <!-- Each page's TalkBack label, for example "Page 2 of 3" (also "Page 1 of 1"); also the page pill's. -->
     <string name="detail_page_label">Page %1$d of %2$d</string>
-    <!-- The receipt's capture time, for example "Scanned Nov 27, 2026, 2:03 PM" (in the phone's date format). -->
-    <string name="detail_scanned_at">Scanned %1$s</string>
-    <!-- An imported photo's own capture time, for example "Photo taken Nov 3, 2026, 6:22 PM". -->
-    <string name="detail_photo_taken_at">Photo taken %1$s</string>
-    <!-- When a photo was imported into the app, for example "Imported Nov 27, 2026, 2:03 PM". -->
-    <string name="detail_imported_at">Imported %1$s</string>
-    <string name="detail_page_unavailable">This page can\'t be shown</string>
+    <!-- The pill at the bottom of the page for receipts with several pages, for example "2 / 3". -->
+    <string name="detail_page_pill">%1$d / %2$d</string>
+    <!-- Labels of the info strip's time lines; the date and time follow on the right in the phone's own format. -->
+    <string name="detail_scanned">Scanned</string>
+    <!-- An imported photo's own capture time. -->
+    <string name="detail_photo_taken">Photo taken</string>
+    <!-- When a photo was imported into the app. -->
+    <string name="detail_imported">Imported</string>
+    <string name="detail_page_unavailable">This page can\'t be shown.</string>
     <string name="detail_add_note">Add note</string>
     <string name="detail_edit_note">Edit note</string>
-    <string name="detail_move_to_trash_failed">Could not move the receipt to the trash</string>
-    <!-- When a receipt in the trash was moved there, for example "Moved to trash Nov 27, 2026, 2:03 PM". -->
-    <string name="detail_moved_to_trash_at">Moved to trash %1$s</string>
+    <!-- TalkBack's names for tapping the info strip: expand it, or collapse it again. -->
+    <string name="detail_show_details">Show details</string>
+    <string name="detail_show_less">Show less</string>
+    <string name="detail_move_to_trash_failed">Couldn\'t move to trash. Try again.</string>
+    <!-- When a receipt in the trash was moved there, for example "Moved Tue, Nov 10, 2026, 9:30 PM". -->
+    <string name="detail_moved_to_trash_at">Moved %1$s</string>
     <!-- Banner on a receipt in the trash. -->
     <plurals name="trashed_banner">
-        <item quantity="one">In the trash · Deleted permanently in %d day</item>
-        <item quantity="other">In the trash · Deleted permanently in %d days</item>
+        <item quantity="one">In the trash, %d day left</item>
+        <item quantity="other">In the trash, %d days left</item>
     </plurals>
     <!-- Banner once its 30 days are over and the app has not been restarted since. -->
-    <string name="trashed_banner_soon">In the trash · Deleted permanently soon</string>
+    <string name="trashed_banner_soon">In the trash. Deleting soon.</string>
     <string name="delete_permanently">Delete permanently</string>
-    <string name="delete_permanently_failed">Could not delete the receipt</string>
+    <string name="delete_permanently_failed">Couldn\'t delete the receipt.</string>
 
-    <!-- Note dialog -->
+    <!-- Note editor (full screen) -->
     <string name="note_dialog_title">Note</string>
     <string name="note_dialog_save">Save</string>
+    <!-- The Save button's label while the note is being saved. -->
+    <string name="note_saving">Saving…</string>
+    <!-- TalkBack's name for the editor's close (✕) button. -->
     <string name="note_dialog_cancel">Cancel</string>
-    <string name="note_save_failed">Could not save the note</string>
+    <string name="note_save_failed">Couldn\'t save the note.</string>
+
+    <!-- Asked when the note editor is left with changed text (F2) -->
+    <string name="discard_dialog_title">Discard changes?</string>
+    <string name="discard_dialog_message">Your edits to this note will be lost.</string>
+    <string name="discard_dialog_keep">Keep editing</string>
+    <string name="discard_dialog_confirm">Discard</string>
 
     <!-- Move-to-trash question -->
     <string name="move_to_trash_dialog_title">Move to trash?</string>
-    <string name="move_to_trash_dialog_message">You can restore this receipt from the trash for 30 days. After that it is deleted permanently.</string>
+    <string name="move_to_trash_dialog_message">You can restore it for 30 days.</string>
     <string name="move_to_trash_dialog_confirm">Move to trash</string>
 
     <!-- Delete-permanently question (a receipt in the trash) -->
     <string name="delete_permanently_dialog_title">Delete permanently?</string>
     <plurals name="delete_dialog_message">
-        <item quantity="one">This receipt and its page will be removed from this phone. This cannot be undone.</item>
-        <item quantity="other">This receipt and its %d pages will be removed from this phone. This cannot be undone.</item>
+        <item quantity="one">This receipt and its page will be removed. This can\'t be undone.</item>
+        <item quantity="other">This receipt and its %d pages will be removed. This can\'t be undone.</item>
     </plurals>
     <!-- Variant for a receipt without stored pages (should not happen). -->
-    <string name="delete_dialog_message_no_pages">This receipt will be removed from this phone. This cannot be undone.</string>
-    <string name="delete_dialog_confirm">Delete permanently</string>
+    <string name="delete_dialog_message_no_pages">This receipt will be removed. This can\'t be undone.</string>
+    <string name="delete_dialog_confirm">Delete</string>
     <!-- The Cancel button of every move-to-trash and delete question. -->
     <string name="delete_dialog_cancel">Cancel</string>
 

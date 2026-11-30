@@ -66,7 +66,11 @@ fun ConfirmDialog(
     AppDialog(onDismissRequest = onDismiss, title = title, modifier = modifier) {
         if (thumbnail != null) {
             Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.size(width = 48.dp, height = 64.dp)) { thumbnail() }
+                Box(
+                    Modifier
+                        .size(width = 48.dp, height = 64.dp)
+                        .testTag(DialogTestTags.THUMBNAIL),
+                ) { thumbnail() }
                 Spacer(Modifier.width(16.dp))
                 DialogTitle(title, Modifier.padding(top = 4.dp))
             }
@@ -132,6 +136,9 @@ object DialogTestTags {
     const val CONFIRM = "dialog_confirm"
     const val DISMISS = "dialog_dismiss"
     const val OK = "dialog_ok"
+
+    /** The box holding a confirmation's receipt thumbnail. */
+    const val THUMBNAIL = "dialog_thumbnail"
 }
 
 /**

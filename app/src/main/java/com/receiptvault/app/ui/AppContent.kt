@@ -116,6 +116,9 @@ fun AppContent(
     backup: BackupUi? = null,
 ) {
     var restoredNotice by rememberSaveable { mutableStateOf(false) }
+    // Whether the receipt screen's info strip is expanded: one flag for every receipt opened from the list, so it holds
+    // across receipts, rotation and a restored process (docs/plans/step-4b-ui-polish.md, section 2.4). UI state only.
+    var infoStripExpanded by rememberSaveable { mutableStateOf(false) }
     when (databaseStatus) {
         // Opening takes a moment on first start; show the plain background meanwhile.
         DatabaseStatus.OPENING -> Box(
@@ -149,6 +152,8 @@ fun AppContent(
                             ),
                             onClose = { backStack.close(key) },
                             onMovedToTrash = homeViewModel::onMovedToTrash,
+                            infoStripExpanded = infoStripExpanded,
+                            onInfoStripExpandedChange = { infoStripExpanded = it },
                         )
                     }
                     entry<TrashKey> { key ->
@@ -162,6 +167,9 @@ fun AppContent(
                         )
                     }
                     entry<TrashedReceiptKey> { key ->
+                        // A receipt in the trash always opens with its strip collapsed (banner and Restore in view) and
+                        // never changes the list's remembered flag; this entry's own flag survives rotation.
+                        var trashedStripExpanded by rememberSaveable { mutableStateOf(false) }
                         ReceiptDetailRoute(
                             viewModel = viewModel<ReceiptDetailViewModel>(
                                 factory = detailViewModelFactory(key.receiptId, DetailMode.TRASHED),
@@ -171,6 +179,8 @@ fun AppContent(
                                 restoredNotice = true
                                 uuid?.let(homeViewModel::onRestoredFromTrash)
                             },
+                            infoStripExpanded = trashedStripExpanded,
+                            onInfoStripExpandedChange = { trashedStripExpanded = it },
                         )
                     }
                 },

@@ -43,17 +43,17 @@ data class DetailPage(
     val file: File?,
 )
 
-/** One time line under the receipt's page, for example "Photo taken 3 Nov 2026, 18:22". */
+/** One time line in the receipt's info strip, for example "Photo taken" and "Tue, Nov 3, 2026, 6:22 PM". */
 @Immutable
 data class TimeLine(val kind: Kind, val millis: Long) {
     enum class Kind {
-        /** "Scanned <captured_at>". */
+        /** "Scanned" with <captured_at>. */
         SCANNED,
 
-        /** "Photo taken <captured_at>": an imported photo's own capture time. */
+        /** "Photo taken" with <captured_at>: an imported photo's own capture time. */
         PHOTO_TAKEN,
 
-        /** "Imported <added_at>". */
+        /** "Imported" with <added_at>. */
         IMPORTED,
     }
 }
@@ -78,11 +78,13 @@ fun receiptTimeLines(source: String, capturedAtMillis: Long, addedAtMillis: Long
 @Immutable
 data class ReceiptDetail(
     val id: Long,
+    /** The receipt's permanent identity (UI model only; F1, docs/plans/step-4b-ui-polish.md, section 3). */
+    val uuid: String,
     /** One of the [ReceiptSource] constants. */
     val source: String,
     val capturedAtMillis: Long,
     val addedAtMillis: Long,
-    /** What the screen shows under the page, from [receiptTimeLines]. */
+    /** What the info strip shows, from [receiptTimeLines]; the collapsed strip shows the first. */
     val timeLines: List<TimeLine>,
     val note: String?,
     /** The pages in page order; never empty (one placeholder page when the receipt has no stored pages). */
@@ -149,9 +151,11 @@ enum class WriteFailure { MOVE_TO_TRASH, RESTORE, DELETE_PERMANENTLY }
  * - Note writes, moves to the trash, restores and permanent deletes run in [writeScope] (application scope), so
  *   leaving the screen never cancels them; their outcome updates this view model's state directly (no one-shot event
  *   a rotation could lose).
- * - Whether a dialog is open, and the typed note draft, are kept in [savedStateHandle], so they survive rotation
- *   and process death. Whether a write is running, and whether it failed, live in memory only (a write cannot
- *   survive process death).
+ * - Whether a dialog or the note editor is open, the typed note draft, the note's text when the editor opened and
+ *   whether "Discard changes?" is asking (F2, docs/plans/step-4b-ui-polish.md, section 3) are kept in
+ *   [savedStateHandle], so they survive rotation and process death. Whether a write is running, and whether it
+ *   failed, live in memory only (a write cannot survive process death). None of it is stored data: the stored note
+ *   changes only through Save.
  *
  * All functions are called on the main thread.
  */
@@ -188,6 +192,10 @@ class ReceiptDetailViewModel(
     // Snapshot state (not a StateFlow), so the note text field reads and writes its text synchronously.
     private var noteDialogOpenState by mutableStateOf(savedStateHandle.get<Boolean>(KEY_NOTE_DIALOG_OPEN) ?: false)
     private var noteDraftState by mutableStateOf(savedStateHandle.get<String>(KEY_NOTE_DRAFT) ?: "")
+    private var noteOriginalState by mutableStateOf(savedStateHandle.get<String>(KEY_NOTE_ORIGINAL) ?: "")
+    private var discardDialogOpenState by mutableStateOf(
+        savedStateHandle.get<Boolean>(KEY_DISCARD_DIALOG_OPEN) ?: false,
+    )
     private var moveToTrashDialogOpenState by mutableStateOf(
         savedStateHandle.get<Boolean>(KEY_MOVE_TO_TRASH_DIALOG_OPEN) ?: false,
     )
@@ -195,7 +203,7 @@ class ReceiptDetailViewModel(
         savedStateHandle.get<Boolean>(KEY_DELETE_PERMANENTLY_DIALOG_OPEN) ?: false,
     )
 
-    /** Whether the note dialog is open. Saved state. */
+    /** Whether the full-screen note editor is open. Saved state. */
     var isNoteDialogOpen: Boolean
         get() = noteDialogOpenState
         private set(value) {
@@ -203,12 +211,28 @@ class ReceiptDetailViewModel(
             savedStateHandle[KEY_NOTE_DIALOG_OPEN] = value
         }
 
-    /** The text in the note dialog, updated on every keystroke. Saved state. */
+    /** The text in the note editor, updated on every keystroke. Saved state. */
     var noteDraft: String
         get() = noteDraftState
         private set(value) {
             noteDraftState = value
             savedStateHandle[KEY_NOTE_DRAFT] = value
+        }
+
+    /** The note's text when the editor opened, to tell whether the draft was changed (F2). Saved state. */
+    var noteOriginal: String
+        get() = noteOriginalState
+        private set(value) {
+            noteOriginalState = value
+            savedStateHandle[KEY_NOTE_ORIGINAL] = value
+        }
+
+    /** Whether "Discard changes?" is asking (F2). Saved state. */
+    var isDiscardDialogOpen: Boolean
+        get() = discardDialogOpenState
+        private set(value) {
+            discardDialogOpenState = value
+            savedStateHandle[KEY_DISCARD_DIALOG_OPEN] = value
         }
 
     /** Whether the move-to-trash question is open (opened from the list). Saved state. */
@@ -227,11 +251,11 @@ class ReceiptDetailViewModel(
             savedStateHandle[KEY_DELETE_PERMANENTLY_DIALOG_OPEN] = value
         }
 
-    /** A note write is running: the dialog's buttons and Back are disabled. */
+    /** A note write is running: the editor's ✕, Save and Back are disabled. */
     var isNoteSaving: Boolean by mutableStateOf(false)
         private set
 
-    /** The last note write failed: the dialog stays open with the draft and shows an error. */
+    /** The last note write failed: the editor stays open with the draft and shows an error. */
     var noteSaveFailed: Boolean by mutableStateOf(false)
         private set
 
@@ -249,14 +273,17 @@ class ReceiptDetailViewModel(
     var writeFailure: WriteFailure? by mutableStateOf(null)
         private set
 
-    /** "Add note" / "Edit note": opens the dialog with the current note. */
+    /** "Add note" / "Edit note": opens the editor with the current note. */
     fun onEditNoteClick() {
         // A note cannot change in the trash.
         if (mode != DetailMode.ACTIVE) return
         val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
         if (isNoteDialogOpen) return
-        noteDraft = receipt.note.orEmpty()
+        val text = receipt.note.orEmpty()
+        noteOriginal = text
+        noteDraft = text
         noteSaveFailed = false
+        isDiscardDialogOpen = false
         isNoteDialogOpen = true
     }
 
@@ -266,21 +293,45 @@ class ReceiptDetailViewModel(
         noteSaveFailed = false
     }
 
-    /** Cancel or Back: closes the dialog and discards the draft. Ignored while a write is running. */
+    /**
+     * ✕ or Back in the editor: with a changed draft ([noteHasChanges]) asks "Discard changes?" first (F2); otherwise
+     * closes the editor. Ignored while a write is running.
+     */
     fun onNoteCancel() {
-        if (isNoteSaving) return
+        if (!isNoteDialogOpen || isNoteSaving) return
+        if (noteHasChanges(original = noteOriginal, draft = noteDraft)) {
+            isDiscardDialogOpen = true
+        } else {
+            closeNoteEditor()
+        }
+    }
+
+    /** "Keep editing" (or Back or a tap outside the question): closes the question; the draft stays. */
+    fun onDiscardKeepEditing() {
+        isDiscardDialogOpen = false
+    }
+
+    /** "Discard": closes the editor and drops the draft. The stored note is never touched. */
+    fun onDiscardConfirm() {
+        if (!isDiscardDialogOpen || isNoteSaving) return
+        closeNoteEditor()
+    }
+
+    private fun closeNoteEditor() {
+        isDiscardDialogOpen = false
         isNoteDialogOpen = false
         noteDraft = ""
+        noteOriginal = ""
         noteSaveFailed = false
     }
 
     /**
-     * Save: stores the draft (trimmed; blank removes the note). The dialog stays open until the write finished:
+     * Save: stores the draft (trimmed; blank removes the note). The editor stays open until the write finished:
      * on success it closes; on failure it stays open with the draft and shows an error. If the receipt no longer
-     * exists or is in the trash (0 rows), the dialog closes and the screen closes through what Room reports.
+     * exists or is in the trash (0 rows), the editor closes and the screen closes through what Room reports.
      */
     fun onNoteSave() {
-        if (!isNoteDialogOpen || isNoteSaving) return
+        if (!isNoteDialogOpen || isNoteSaving || isDiscardDialogOpen) return
         val text = noteDraft
         isNoteSaving = true
         noteSaveFailed = false
@@ -288,15 +339,14 @@ class ReceiptDetailViewModel(
             val saved = runInWriteScope("Could not save the note") { repository.updateNote(receiptId, text) }
             isNoteSaving = false
             if (saved != null) {
-                isNoteDialogOpen = false
-                noteDraft = ""
+                closeNoteEditor()
             } else {
                 noteSaveFailed = true
             }
         }
     }
 
-    /** The trash-can button (opened from the list): asks first. */
+    /** "Move to trash" in the app bar (opened from the list): asks first. */
     fun onMoveToTrashClick() {
         if (mode != DetailMode.ACTIVE || isWriting) return
         isMoveToTrashDialogOpen = true
@@ -436,6 +486,7 @@ class ReceiptDetailViewModel(
         }
         return ReceiptDetail(
             id = receipt.id,
+            uuid = receipt.uuid,
             source = receipt.source,
             capturedAtMillis = receipt.capturedAt,
             addedAtMillis = receipt.addedAt,
@@ -466,6 +517,8 @@ class ReceiptDetailViewModel(
 
         internal const val KEY_NOTE_DIALOG_OPEN = "note_dialog_open"
         internal const val KEY_NOTE_DRAFT = "note_draft"
+        internal const val KEY_NOTE_ORIGINAL = "note_original"
+        internal const val KEY_DISCARD_DIALOG_OPEN = "discard_dialog_open"
         internal const val KEY_MOVE_TO_TRASH_DIALOG_OPEN = "move_to_trash_dialog_open"
         internal const val KEY_DELETE_PERMANENTLY_DIALOG_OPEN = "delete_permanently_dialog_open"
 

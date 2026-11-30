@@ -23,6 +23,9 @@ import com.receiptvault.app.R
  * failure. Before closing it calls [onMovedToTrash] (opened from the list, the receipt is now in the trash) or
  * [onRestored] (opened from the trash, the receipt is now out of it; with the receipt's uuid, for F1's "New" mark) once,
  * so the screen below shows the message.
+ *
+ * [infoStripExpanded] is whether the info strip is expanded; the caller keeps it (one remembered flag for every
+ * receipt opened from the list, and a separate one, starting collapsed, for a receipt opened from the trash).
  */
 @Composable
 fun ReceiptDetailRoute(
@@ -30,6 +33,8 @@ fun ReceiptDetailRoute(
     onClose: () -> Unit,
     onMovedToTrash: () -> Unit = {},
     onRestored: (uuid: String?) -> Unit = {},
+    infoStripExpanded: Boolean = false,
+    onInfoStripExpandedChange: (Boolean) -> Unit = {},
 ) {
     val content by viewModel.content.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
@@ -78,12 +83,14 @@ fun ReceiptDetailRoute(
         isWriting = viewModel.isWriting,
         showMoveToTrashDialog = viewModel.isMoveToTrashDialogOpen,
         showDeletePermanentlyDialog = viewModel.isDeletePermanentlyDialogOpen,
-        // Shown only once the receipt has loaded, so after process death the dialog reopens with its draft then.
-        noteDialog = if (viewModel.isNoteDialogOpen) {
-            NoteDialogState(
+        // Shown only once the receipt has loaded, so after process death the editor reopens with its draft (and its
+        // "Discard changes?" question) then.
+        noteEditor = if (viewModel.isNoteDialogOpen) {
+            NoteEditorState(
                 text = viewModel.noteDraft,
                 isSaving = viewModel.isNoteSaving,
                 showError = viewModel.noteSaveFailed,
+                showDiscardQuestion = viewModel.isDiscardDialogOpen,
             )
         } else {
             null
@@ -100,6 +107,10 @@ fun ReceiptDetailRoute(
         onNoteTextChange = viewModel::onNoteDraftChange,
         onNoteSave = viewModel::onNoteSave,
         onNoteCancel = viewModel::onNoteCancel,
+        onDiscardKeepEditing = viewModel::onDiscardKeepEditing,
+        onDiscardConfirm = viewModel::onDiscardConfirm,
+        infoExpanded = infoStripExpanded,
+        onInfoExpandedChange = onInfoStripExpandedChange,
         snackbarHostState = snackbarHostState,
     )
 }
