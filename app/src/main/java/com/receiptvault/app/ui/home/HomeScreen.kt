@@ -239,7 +239,7 @@ fun HomeScreen(
                 else -> ReceiptList(receipts, listState, onReceiptClick)
             }
             if (isSaving) {
-                val savingDescription = stringResource(R.string.home_saving)
+                val savingDescription = stringResource(R.string.home_saving_description)
                 LinearProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()

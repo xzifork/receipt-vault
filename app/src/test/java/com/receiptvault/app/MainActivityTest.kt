@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -233,10 +232,8 @@ class MainActivityTest {
     @Config(application = NoSpaceApp::class)
     fun aCopyWithoutEnoughSpace_showsTheBackupFailedScreenWithTheAmount_andSavesNoScanResult() {
         awaitBackupFailedScreen()
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextEquals(
-            "There is not enough free storage for the copy. Free up at least 15 MB, then close Receipt Vault " +
-                "and open it again.",
-        )
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP)
+            .assertTextEquals("Free 15 MB, then close and reopen the app.")
 
         // A scan result delivered now (to the activity's view model, as the scanner's launcher does) is not saved.
         val page = scannerOutputFile(composeRule.activity, "late_scan.jpg", jpegBytes())
@@ -265,14 +262,12 @@ class MainActivityTest {
     @Config(application = CopyFailsApp::class)
     fun aCopyThatFails_showsTheCode_andCloseFinishesTheTaskAndEndsTheProcess() {
         awaitBackupFailedScreen()
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextEquals(
-            "Close Receipt Vault and open it again. If this keeps happening, keep the app installed and report " +
-                "the problem with this code: copy-io",
-        )
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP)
+            .assertTextEquals("Close and reopen the app. If it keeps happening, report code copy-io.")
         val app = composeRule.activity.application as CopyFailsApp
         assertEquals(0, app.endProcessCalls)
 
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.CLOSE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.CLOSE).performClick()
         composeRule.waitForIdle()
 
         assertTrue("The task is finished", composeRule.activity.isFinishing)

@@ -113,7 +113,7 @@ class DatabaseOpenFailureTest {
 
         assertEquals(DatabaseStatus.FAILED, container.databaseStatus.value)
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.database_error_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.database_error_do_not_uninstall))
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.do_not_uninstall), substring = true)
             .assertIsDisplayed()
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.database_error_next_step))
             .assertIsDisplayed()

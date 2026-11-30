@@ -7,7 +7,11 @@
     <string name="home_empty">No receipts yet</string>
     <string name="home_scan">Scan</string>
     <string name="home_import">Import</string>
-    <string name="home_saving">Saving receipt</string>
+    <!-- Shown in the capture bar while a receipt is saving; TalkBack reads home_saving_description instead. -->
+    <string name="home_saving">Saving receipt…</string>
+    <string name="home_saving_description">Saving a receipt</string>
+    <!-- The tile drawn instead of a thumbnail when a receipt's first page is missing. -->
+    <string name="home_no_image">No image</string>
     <string name="home_more_options">More options</string>
     <string name="home_menu_trash">Trash</string>
     <string name="home_menu_export">Export backup</string>
@@ -270,18 +274,23 @@
     <string name="restore_error_other">Something went wrong while reading this file.</string>
     <string name="restore_error_nothing_changed">Nothing on this phone was changed.</string>
 
+    <!-- A failure whose fix lies outside the app: the dialog's only button. -->
+    <string name="blocking_ok">OK</string>
+
+    <!-- Both safety screens: their first line, "Don't uninstall the app. That deletes all receipts." (first sentence in bold). -->
+    <string name="do_not_uninstall">Don\'t uninstall the app.</string>
+    <string name="do_not_uninstall_reason">That deletes all receipts.</string>
+
     <!-- Database-error screen -->
-    <string name="database_error_title">Receipts could not be opened</string>
-    <string name="database_error_message">Receipt Vault could not open its receipts.</string>
-    <string name="database_error_do_not_uninstall">Do not uninstall the app: uninstalling deletes all receipts.</string>
-    <string name="database_error_next_step">Install the newest build. If that does not help, keep the app installed and report the problem.</string>
+    <string name="database_error_title">Receipts can\'t be opened</string>
+    <string name="database_error_next_step">Install the newest build. If that doesn\'t help, keep the app and report the problem.</string>
 
     <!-- Backup-failed screen: the safety copy before a database upgrade could not be made -->
-    <string name="database_backup_failed_title">Receipt Vault could not update safely</string>
-    <string name="database_backup_failed_message">Before updating its database, Receipt Vault makes a safety copy of it. The copy could not be made, so nothing was changed. Your receipts are safe.</string>
+    <string name="database_backup_failed_title">Couldn\'t make a safety copy</string>
+    <string name="database_backup_failed_message">Nothing was changed. Your receipts are safe.</string>
     <!-- %1$s: how much storage to free, for example "15 MB". -->
-    <string name="database_backup_failed_no_space">There is not enough free storage for the copy. Free up at least %1$s, then close Receipt Vault and open it again.</string>
+    <string name="database_backup_failed_no_space">Free %1$s, then close and reopen the app.</string>
     <!-- %1$s: a short code for a problem report, for example "copy-io" (an identifier; never translated). -->
-    <string name="database_backup_failed_other">Close Receipt Vault and open it again. If this keeps happening, keep the app installed and report the problem with this code: %1$s</string>
-    <string name="database_backup_failed_close">Close Receipt Vault</string>
+    <string name="database_backup_failed_other">Close and reopen the app. If it keeps happening, report code %1$s.</string>
+    <string name="database_backup_failed_close">Close app</string>
 </resources>

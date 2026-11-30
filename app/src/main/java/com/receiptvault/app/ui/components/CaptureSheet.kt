@@ -1,0 +1,221 @@
+package com.receiptvault.app.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.receiptvault.app.ui.theme.ReceiptVaultShapes
+import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+
+/**
+ * A bottom sheet in the design's style (docs/plans/step-4b-ui-polish.md, sections 2.1 and 2.5): the surface colour,
+ * 22 dp top corners, a grab handle, the theme's scrim, and its content padded above the navigation bar; the content
+ * scrolls when it is taller than the window. Used for the questions while capturing and for the Backup panel; the
+ * caller lays out the title, at most two lines and the buttons in thumb reach ([SheetTitle], [SheetText],
+ * [SheetButtons], [ChoiceTile], [SheetItem]).
+ *
+ * [dismissible] true: a swipe down, a tap on the scrim and Back all call [onDismissRequest].
+ * [dismissible] false (the photo question): the sheet refuses to hide, ignores the scrim and swipes, and only Back
+ * calls [onDismissRequest] (through a handler inside the sheet, which is its own window); the caller closes it by
+ * removing it from the composition.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CaptureSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissible: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = ReceiptVaultTheme.colors
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { dismissible || it != SheetValue.Hidden },
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        sheetState = sheetState,
+        sheetGesturesEnabled = dismissible,
+        shape = ReceiptVaultShapes.sheet,
+        containerColor = colors.surface,
+        contentColor = colors.ink,
+        tonalElevation = 0.dp,
+        scrimColor = colors.scrim,
+        dragHandle = { GrabHandle() },
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = dismissible,
+            shouldDismissOnClickOutside = dismissible,
+        ),
+    ) {
+        if (!dismissible) BackHandler(onBack = onDismissRequest)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun GrabHandle() {
+    Box(
+        Modifier
+            .padding(top = 12.dp, bottom = 16.dp)
+            .size(width = 36.dp, height = 4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(ReceiptVaultTheme.colors.hairline),
+    )
+}
+
+/** A sheet's title (19/25 700). */
+@Composable
+fun SheetTitle(text: String, modifier: Modifier = Modifier) {
+    DialogTitle(text, modifier.padding(bottom = 8.dp))
+}
+
+/** One of a sheet's at most two short lines. */
+@Composable
+fun SheetText(text: String, modifier: Modifier = Modifier) {
+    DialogMessage(text, modifier.padding(bottom = 8.dp))
+}
+
+/** A sheet's buttons, at the end of the sheet (the thumb's side), 8 dp apart. */
+@Composable
+fun SheetButtons(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/**
+ * A large choice on the tray colour (the photo question's "1 receipt, 5 pages" / "5 receipts"): an accent [icon], the
+ * [title] and a [detail] line. One click target; TalkBack reads title and detail.
+ */
+@Composable
+fun ChoiceTile(
+    @DrawableRes icon: Int,
+    title: String,
+    detail: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReceiptVaultTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(ReceiptVaultShapes.card)
+            .background(colors.tray)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = colors.accent, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text = title, style = ReceiptVaultTheme.type.captureButton, color = colors.ink)
+            Text(text = detail, style = ReceiptVaultTheme.type.meta, color = colors.fadedInk)
+        }
+    }
+}
+
+/**
+ * An action row of a sheet (the Backup panel's "Back up" / "Restore"): a 40 dp accent-wash icon tile, the [title]
+ * and a [detail] line, with a hairline above. One click target; disabled rows fade and ignore clicks.
+ */
+@Composable
+fun SheetItem(
+    @DrawableRes icon: Int,
+    title: String,
+    detail: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = ReceiptVaultTheme.colors
+    Column(modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(colors.hairline),
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(ReceiptVaultShapes.card)
+                    .background(colors.accentWash),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(icon),
+                    contentDescription = null,
+                    tint = if (enabled) colors.accent else colors.disabled,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = ReceiptVaultTheme.type.captureButton,
+                    color = if (enabled) colors.ink else colors.disabled,
+                )
+                Text(
+                    text = detail,
+                    style = ReceiptVaultTheme.type.meta,
+                    color = if (enabled) colors.fadedInk else colors.disabled,
+                )
+            }
+        }
+    }
+}
