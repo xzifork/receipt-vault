@@ -422,10 +422,9 @@ private fun SharePartialDialog(
 }
 
 /**
- * "Save 3 pages to gallery?" / "Other apps and photo backups can see the copies. Deleting the receipt won't delete
- * them." (docs/plans/step-4c-share-receipt.md, section 10.1, item 2), asked before every save; with unreadable pages
- * "Save 2 of 3 pages to gallery?" with "Page 2 is missing." above that line (the one question with three short lines,
- * because both warnings matter). The first page that is saved is its thumbnail; Cancel on the left, Save on the right.
+ * "Save 3 pages to gallery?" (docs/plans/step-4c-share-receipt.md, section 10.1, item 2), asked before every save, the
+ * title alone; with unreadable pages "Save 2 of 3 pages to gallery?" / "Page 2 is missing.". The first page that is
+ * saved is its thumbnail; Cancel on the left, Save on the right.
  */
 @Composable
 private fun SaveQuestionDialog(
@@ -436,16 +435,15 @@ private fun SaveQuestionDialog(
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val firstSaved = receipt.pages.filterIndexed { index, _ -> (index + 1) !in question.leftOut }.firstOrNull()
-    val warning = stringResource(R.string.gallery_save_question_message)
     val title: String
-    val message: String
+    val message: String?
     if (question.leftOut.isEmpty()) {
         title = pluralStringResource(R.plurals.gallery_save_question_title, question.savedCount, question.savedCount)
-        message = warning
+        message = null
     } else {
         val pages = ListFormatter.getInstance(locale).format(question.leftOut.map { String.format(locale, "%d", it) })
         title = pluralStringResource(R.plurals.gallery_save_partial_title, question.total, question.savedCount, question.total)
-        message = pluralStringResource(R.plurals.share_partial_message, question.leftOut.size, pages) + "\n" + warning
+        message = pluralStringResource(R.plurals.share_partial_message, question.leftOut.size, pages)
     }
     ConfirmDialog(
         title = title,

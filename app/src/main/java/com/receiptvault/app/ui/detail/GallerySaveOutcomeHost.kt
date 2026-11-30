@@ -112,19 +112,14 @@ private class GallerySaveMessage(override val message: String) : SnackbarVisuals
 }
 
 /**
- * "Not enough space" / "Free 12 MB, then try again." (how much more the pages need, when the free space is known;
- * otherwise "Free some space on your phone, then try again.") / OK, like restore's.
+ * "Not enough space" / "Free 12 MB." (how much more the pages need, when the free space is known; otherwise the title
+ * alone) / OK.
  */
 @Composable
 fun GallerySaveNoSpaceDialog(bytesToFree: Long?, onOk: () -> Unit) {
     val context = LocalContext.current
-    val message = if (bytesToFree != null) {
-        stringResource(
-            R.string.gallery_save_no_space_free,
-            Formatter.formatShortFileSize(context, roundUpToWholeMegabytes(bytesToFree)),
-        )
-    } else {
-        stringResource(R.string.gallery_save_no_space_message)
+    val message = bytesToFree?.let {
+        stringResource(R.string.gallery_save_no_space_free, Formatter.formatShortFileSize(context, roundUpToWholeMegabytes(it)))
     }
     BlockingDialog(
         title = stringResource(R.string.gallery_save_no_space_title),

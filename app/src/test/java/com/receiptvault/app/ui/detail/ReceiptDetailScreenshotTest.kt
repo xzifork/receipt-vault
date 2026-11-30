@@ -338,7 +338,7 @@ class ReceiptDetailScreenshotTest {
         captureScreen("detail_save_question_dialog_dark")
     }
 
-    /** Page 2 of 3 cannot be read: "Save 2 of 3 pages to gallery?" with the missing-page line and the warning. */
+    /** Page 2 of 3 cannot be read: "Save 2 of 3 pages to gallery?" / "Page 2 is missing." */
     @Test
     fun detail_save_partial_dialog_light() {
         detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
@@ -352,7 +352,7 @@ class ReceiptDetailScreenshotTest {
         captureScreen("detail_save_partial_dialog_dark")
     }
 
-    /** "Not enough space" / "Free 12 MB, then try again." */
+    /** "Not enough space" / "Free 12 MB." */
     @Test
     fun detail_save_no_space_dialog_light() {
         detail(DetailSamples.scanTwoPages, showSaveNoSpace = true, noSpaceToFree = 12_000_000)

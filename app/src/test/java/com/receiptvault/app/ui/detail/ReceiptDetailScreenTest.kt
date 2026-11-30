@@ -586,9 +586,9 @@ class ReceiptDetailScreenTest {
         setScreen(receipt(pages = 3), saveQuestion = SaveQuestion(emptyList(), 3))
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Save 3 pages to gallery?").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Other apps and photo backups can see the copies. Deleting the receipt won't delete them.",
-        ).assertIsDisplayed()
+        // The title is the whole question: no other line.
+        composeRule.onAllNodesWithText("gallery", substring = true).assertCountEquals(1)
+        composeRule.onAllNodesWithText("missing", substring = true).assertCountEquals(0)
         composeRule.onNodeWithTag(DialogTestTags.THUMBNAIL).assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CANCEL).assertTextEquals("Cancel")
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CONFIRM).assertTextEquals("Save").performClick()
@@ -601,10 +601,7 @@ class ReceiptDetailScreenTest {
     fun saveQuestion_onePage_andSeveralMissingPages() {
         setScreen(receipt(pages = 4), saveQuestion = SaveQuestion(listOf(2, 4), 4))
         composeRule.onNodeWithText("Save 2 of 4 pages to gallery?").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Pages 2 and 4 are missing.\nOther apps and photo backups can see the copies. Deleting the receipt won't " +
-                "delete them.",
-        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Pages 2 and 4 are missing.").assertIsDisplayed()
     }
 
     @Test
@@ -621,17 +618,18 @@ class ReceiptDetailScreenTest {
     }
 
     @Test
-    fun notEnoughSpace_saysHowMuchToFree_orToFreeSomeSpace_andOkCallsBack() {
+    fun notEnoughSpace_saysHowMuchToFree_orIsTheTitleAlone_andOkCallsBack() {
         var amount: Long? by mutableStateOf(12_000_000L)
         composeRule.setContent {
             ReceiptVaultTheme { GallerySaveNoSpaceDialog(bytesToFree = amount, onOk = { calls += "ok" }) }
         }
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
-        composeRule.onNodeWithText("Free 12 MB, then try again.").assertIsDisplayed()
+        composeRule.onNodeWithText("Free 12 MB.").assertIsDisplayed()
         amount = null
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Free some space on your phone, then try again.").assertIsDisplayed()
+        composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Free", substring = true).assertCountEquals(0)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_OK).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("ok"), calls)
@@ -677,7 +675,7 @@ class ReceiptDetailScreenTest {
         setScreen(showShareUnavailable = true)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Can't share").assertIsDisplayed()
-        composeRule.onNodeWithText("No app on this phone can share images.").assertIsDisplayed()
+        composeRule.onNodeWithText("No app can receive images.").assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_OK).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("shareUnavailableOk"), calls)

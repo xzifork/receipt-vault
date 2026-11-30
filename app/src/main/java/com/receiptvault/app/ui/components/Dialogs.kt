@@ -40,7 +40,8 @@ enum class ConfirmStyle { Ink, Red }
 
 /**
  * A centred confirmation (docs/plans/step-4b-ui-polish.md, section 2.5): an optional 48 × 64 dp receipt [thumbnail]
- * beside the [title] (Move to trash, Delete permanently), one [message] line, then the buttons side by side with
+ * beside the [title] (Move to trash, Delete permanently), one [message] line (none when null: the title is the whole
+ * question), then the buttons side by side with
  * [dismissLabel] on the left and [confirmLabel] on the right. When they do not fit side by side they stack, confirm
  * on top and dismiss at the bottom, so the button nearest the thumb is always the harmless one. A tap outside or Back
  * dismisses, as [onDismiss]. [enabled] false disables both buttons (while the action runs).
@@ -51,7 +52,7 @@ enum class ConfirmStyle { Ink, Red }
 @Composable
 fun ConfirmDialog(
     title: String,
-    message: String,
+    message: String?,
     confirmLabel: String,
     dismissLabel: String,
     onConfirm: () -> Unit,
@@ -74,12 +75,12 @@ fun ConfirmDialog(
                 Spacer(Modifier.width(16.dp))
                 DialogTitle(title, Modifier.padding(top = 4.dp))
             }
-            Spacer(Modifier.height(12.dp))
+            if (message != null) Spacer(Modifier.height(12.dp))
         } else {
             DialogTitle(title)
-            Spacer(Modifier.height(8.dp))
+            if (message != null) Spacer(Modifier.height(8.dp))
         }
-        DialogMessage(message)
+        if (message != null) DialogMessage(message)
         Spacer(Modifier.height(16.dp))
         DialogButtons(
             dismiss = {
@@ -106,20 +107,22 @@ fun ConfirmDialog(
 
 /**
  * A failure whose fix lies outside the app (F3: scanner not available, no photo picker, no app to save or open
- * files): [title], one [message] line and one "OK". OK, Back and a tap outside all call [onOk].
+ * files): [title], one [message] line (none when null) and one "OK". OK, Back and a tap outside all call [onOk].
  */
 @Composable
 fun BlockingDialog(
     title: String,
-    message: String,
+    message: String?,
     onOk: () -> Unit,
     modifier: Modifier = Modifier,
     okTag: String = DialogTestTags.OK,
 ) {
     AppDialog(onDismissRequest = onOk, title = title, modifier = modifier) {
         DialogTitle(title)
-        Spacer(Modifier.height(8.dp))
-        DialogMessage(message)
+        if (message != null) {
+            Spacer(Modifier.height(8.dp))
+            DialogMessage(message)
+        }
         Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             AppButton(

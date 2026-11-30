@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -128,8 +129,8 @@ class GallerySaveNavigationTest {
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG), timeoutMillis = 10_000)
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
-        // The free space is unknown in this app, so no amount.
-        composeRule.onNodeWithText("Free some space on your phone, then try again.").assertIsDisplayed()
+        // The free space is unknown in this app, so no amount: the title alone.
+        composeRule.onAllNodesWithText("Free", substring = true).assertCountEquals(0)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_OK).performClick()
         composeRule.waitForIdle()

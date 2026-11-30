@@ -6,6 +6,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -179,7 +181,13 @@ class ReceiptSaveToGalleryTest {
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CONFIRM).performClick()
     }
 
-    private val warning get() = string(R.string.gallery_save_question_message)
+    /** The question's text nodes inside its dialog (the title, and the missing-page line when there is one). */
+    private fun questionTexts(): List<String> = composeRule.onAllNodes(
+        androidx.compose.ui.test.hasAnyAncestor(hasTestTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG)),
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().flatMap { node ->
+        node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+    }
 
     @Test
     fun toGallery_isALabelledButton_thatTalkBackReadsAsSaveToGallery() {
@@ -199,7 +207,8 @@ class ReceiptSaveToGalleryTest {
         tapToGallery()
         waitForQuestion()
         composeRule.onNodeWithText("Save 3 pages to gallery?").assertIsDisplayed()
-        composeRule.onNodeWithText(warning).assertIsDisplayed()
+        // The title is the whole question.
+        assertEquals(setOf("Save 3 pages to gallery?", "Cancel", "Save"), questionTexts().toSet())
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CANCEL).performClick()
         composeRule.waitForIdle()
@@ -226,7 +235,7 @@ class ReceiptSaveToGalleryTest {
     }
 
     @Test
-    fun aMissingPage_asksSave2Of3_withBothLines_andSavesPages1And3() {
+    fun aMissingPage_asksSave2Of3_withTheMissingPageLine_andSavesPages1And3() {
         val receipt = save(pages = 3)
         assertTrue(receipt.pageFiles[1].delete())
         show(viewModel(receipt.id))
@@ -234,7 +243,8 @@ class ReceiptSaveToGalleryTest {
         tapToGallery()
         waitForQuestion()
         composeRule.onNodeWithText("Save 2 of 3 pages to gallery?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 2 is missing.\n$warning").assertIsDisplayed()
+        composeRule.onNodeWithText("Page 2 is missing.").assertIsDisplayed()
+        assertEquals(setOf("Save 2 of 3 pages to gallery?", "Page 2 is missing.", "Cancel", "Save"), questionTexts().toSet())
         confirmAfterTheGuard()
         waitForText(string(R.string.gallery_save_done))
         assertEquals(
@@ -254,7 +264,7 @@ class ReceiptSaveToGalleryTest {
         assertTrue(receipt.pageFiles[0].delete())
         confirmAfterTheGuard()
         waitForText("Save 1 of 2 pages to gallery?")
-        composeRule.onNodeWithText("Page 1 is missing.\n$warning").assertIsDisplayed()
+        composeRule.onNodeWithText("Page 1 is missing.").assertIsDisplayed()
         assertEquals(0, saved.size)
 
         confirmAfterTheGuard()
@@ -296,7 +306,7 @@ class ReceiptSaveToGalleryTest {
         confirmAfterTheGuard()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG), timeoutMillis = 10_000)
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
-        composeRule.onNodeWithText("Free 12 MB, then try again.").assertIsDisplayed()
+        composeRule.onNodeWithText("Free 12 MB.").assertIsDisplayed()
 
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_OK).performClick()
@@ -314,7 +324,9 @@ class ReceiptSaveToGalleryTest {
         waitForQuestion()
         confirmAfterTheGuard()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Free some space on your phone, then try again.").assertIsDisplayed()
+        // The amount is unknown: the title alone.
+        composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Free", substring = true).assertCountEquals(0)
     }
 
     @Test
