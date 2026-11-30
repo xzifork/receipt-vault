@@ -34,6 +34,21 @@
         </activity>
 
         <!--
+          Read-only sharing of receipt images through Android's share sheet (step 4c). Not exported: another app can
+          only read the pages one share granted it, never write or delete them. Its one root is filesDir/receipts/
+          (res/xml/share_paths.xml); ReceiptShareProvider also checks every mode and name itself.
+        -->
+        <provider
+            android:name=".data.ReceiptShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
+        <!--
           Unregister ML Kit's telemetry upload backend ("cct"), so telemetry events are dropped before they are
           stored or scheduled. Without it, the transport would schedule upload jobs with a network constraint,
           which Android rejects for apps targeting API 34+ that lack ACCESS_NETWORK_STATE. Scanning does not
