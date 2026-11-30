@@ -86,7 +86,7 @@ One line per decision, with the reason. "(owner decision)" marks only what the o
 
 - One picked image is imported directly; several picked images ask "Combine into one receipt" or "Import as N receipts" (plus Cancel); "Import as N receipts" creates one receipt per image, each all-or-nothing, and says how many were imported when some fail; there are never partial receipts; more flexible grouping is only an idea in `docs/IDEAS.md` (owner decision).
 - AVIF is not supported: accepted formats are JPEG, PNG, WebP and HEIC/HEIF; AVIF and anything else is rejected with a message naming the supported formats (owner decision).
-- An imported receipt's screen shows "Photo taken …" and "Imported …" (only "Imported …" when no photo time was found); with several combined photos the earliest valid photo time is `captured_at` (owner decision); after a save the list scrolls to the new receipt (coordinator decision; step ③a plan).
+- An imported receipt's screen shows "Photo taken …" and "Imported …" (only "Imported …" when no photo time was found); with several combined photos the earliest valid photo time is `captured_at`; after a save the list scrolls to the new receipt (owner decision).
 - Gallery import uses the Android photo picker (`PickMultipleVisualMedia`, images only, ordered selection), because it needs no permission and grants access only to the picked photos; no persistable URI grant is taken and the optional Play-services backport manifest entry is not added (the manifest stays unchanged; androidx falls back to Play services' picker or the document picker); a picker launch failure shows "No app is available to choose photos" instead of crashing (step ③a).
 - A pending multi-photo selection (the "Combine / Import as N" question) is kept only in memory: it survives rotation but not process death, because the picker's read grant lasts while `MainActivity`'s task exists; it may survive a background process kill (task in Recents, activity restored), but that cannot be relied on (removing the task, a force-stop or a reboot end it) (step ③a).
 - On Android 11, Back during a long multi-photo save can silently skip the photos not yet opened (Back finishes the root activity, which ends the read grant); accepted, because no data is lost (committed receipts are complete, staging is cleaned) and persistable grants are not used (step ③a, plan risk R6).
@@ -169,7 +169,7 @@ Decisions from step ④'s plan (`docs/plans/step-4-zip-export-restore.md`, 2026-
 
 ## Sharing
 
-Decisions from step ④c's plan (`docs/plans/step-4c-share-receipt.md`, 2026-11-30), each marked as an owner decision or approved by the owner.
+Decisions from step ④c's plan (`docs/plans/step-4c-share-receipt.md`, 2026-11-30), each marked as an owner decision or approved by the owner, followed by the design as implemented and reviewed in the step-④c PR.
 
 - Share sends every page of the receipt at once, because it is one tap and a receipt is one unit (approved by the owner, 2026-11-30; plan Q1).
 - Share sits in the receipt screen's info strip next to "Edit note", not in the top bar, because the strip is in thumb reach and a bare icon was not recognised for Backup in ④b (approved by the owner, 2026-11-30; plan Q2).

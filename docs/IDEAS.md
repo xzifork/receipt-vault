@@ -44,11 +44,11 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 
 - A password-protected backup archive. ④'s archive is not encrypted: anyone with the file can read every receipt and note, and the app says so when an export finishes.
 
-## Incomplete export file (from the ④b UX review; not decided)
+## Incomplete export file (not decided)
 
 - When an export fails after the file was created, the app asks the user to delete `receipt-vault-backup-….zip` but does not say which folder it is in, and the incomplete file is named like a good backup, so it could be picked during a later restore. Restore already refuses a damaged file.
 
-## Jumping to an older month (from the ④b UX review; not decided)
+## Jumping to an older month (not decided)
 
 - The list can only be scrolled; with hundreds of receipts, reaching last year takes many flings, more so at a large font size.
 
