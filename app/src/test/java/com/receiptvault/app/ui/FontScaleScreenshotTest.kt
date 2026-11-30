@@ -18,6 +18,9 @@ import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
 import com.receiptvault.app.testutil.ScreenshotSamples
 import com.receiptvault.app.testutil.fakeReceiptBitmap
+import com.receiptvault.app.ui.backup.BackupDialogState
+import com.receiptvault.app.ui.backup.BackupSamples
+import com.receiptvault.app.ui.backup.BackupSurface
 import com.receiptvault.app.ui.detail.DetailSamples
 import com.receiptvault.app.ui.detail.ReceiptDetail
 import com.receiptvault.app.ui.detail.ReceiptDetailScreen
@@ -41,7 +44,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The 200 % font set (docs/plans/step-4b-ui-polish.md, section 6.1), in light mode. The font scale is set through the
+ * The 200 % font set (docs/plans/step-4b-ui-polish.md, section 6.1), in light mode (the list also in dark). Every
+ * screen follows the "when it does not fit" rules (sections 2.5 and 2.8), not a fixed font scale: on this 411 dp phone
+ * some things still fit side by side at font scale 2, and that is correct. The font scale is set through the
  * configuration (`@Config(fontScale = 2f)`), not inside the composition, so dialogs and sheets, which are separate
  * windows, are scaled too.
  */
@@ -205,6 +210,28 @@ class FontScaleScreenshotTest {
     fun font200_move_to_trash_dialog() {
         detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
         captureScreen("font200_move_to_trash_dialog")
+    }
+
+    private fun backupSurface(state: BackupDialogState) =
+        setScreen { BackupSurface(state = state, onCancel = {}, onRestore = {}, onDismissQuestion = {}, onDone = {}) }
+
+    /** Numbers that do not fit beside their labels wrap below them, never cut; Cancel and Restore stay at the bottom. */
+    @Test
+    fun font200_restore_question() {
+        backupSurface(BackupSamples.restoreQuestion)
+        capture("font200_restore_question")
+    }
+
+    @Test
+    fun font200_export_done() {
+        backupSurface(BackupSamples.exportDone)
+        capture("font200_export_done")
+    }
+
+    @Test
+    fun font200_restore_done() {
+        backupSurface(BackupSamples.restoreDone)
+        capture("font200_restore_done")
     }
 
     /** The content scrolls and "Close app" stays at the bottom. */

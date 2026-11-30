@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -29,6 +31,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -37,6 +40,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.receiptvault.app.R
 import com.receiptvault.app.ui.theme.ReceiptVaultShapes
@@ -51,13 +57,17 @@ object JobSurfaceTestTags {
     const val TITLE = "job_surface_title"
     const val STAGES = "job_surface_stages"
     const val PROGRESS = "job_surface_progress"
+
+    /** The current stage's row (its label and its amount, merged into one TalkBack item). */
+    const val CURRENT_STAGE = "job_surface_current_stage"
 }
 
 /**
  * The full-screen surface of backup and restore (docs/plans/step-4b-ui-polish.md, section 2.5): the [title]
- * (24/30 700) with its [icon], then [content], which scrolls when it is taller than the window, then the
- * [bottomBar]'s buttons, which stay fixed at the bottom. It draws on the screen background and pads itself by the
- * safe-drawing insets. The caller decides the states, the cross-fade between them and keeping the screen on.
+ * (24/30 700) with its [icon], then [content], then [footer] (for example "Keep the app open…"), pushed to the bottom
+ * of the screen when there is room; content and footer scroll together when they are taller than the window (very
+ * large font). The [bottomBar]'s buttons stay fixed at the bottom. It draws on the screen background and pads itself
+ * by the safe-drawing insets. The caller decides the states, the cross-fade between them and keeping the screen on.
  */
 @Composable
 fun JobSurface(
@@ -65,6 +75,7 @@ fun JobSurface(
     @DrawableRes icon: Int,
     modifier: Modifier = Modifier,
     tone: JobTone = JobTone.Normal,
+    footer: @Composable ColumnScope.() -> Unit = {},
     bottomBar: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -76,41 +87,94 @@ fun JobSurface(
             .safeDrawingPadding()
             .testTag(JobSurfaceTestTags.SURFACE),
     ) {
-        Column(
+        BoxWithConstraints(
             Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 28.dp),
+                .fillMaxWidth(),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = null,
-                    tint = if (tone == JobTone.Problem) colors.red else colors.accent,
-                    modifier = Modifier.size(26.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = title,
-                    style = ReceiptVaultTheme.type.surfaceTitle,
-                    color = colors.ink,
-                    modifier = Modifier
-                        .semantics { heading() }
-                        .testTag(JobSurfaceTestTags.TITLE),
-                )
+            val viewport = maxHeight
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                // At least the viewport's height, so the weighted spacer pushes the footer to the bottom.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = viewport)
+                        .padding(start = 20.dp, end = 20.dp, top = 28.dp),
+                ) {
+                    // The icon sits on the title's first line, also when a large font wraps the title.
+                    val titleStyle = ReceiptVaultTheme.type.surfaceTitle
+                    Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(bottom = 12.dp)) {
+                        Icon(
+                            painter = painterResource(icon),
+                            contentDescription = null,
+                            tint = if (tone == JobTone.Problem) colors.red else colors.accent,
+                            modifier = Modifier
+                                .padding(top = firstLineInset(titleStyle.lineHeight, 26.dp))
+                                .size(26.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = title,
+                            style = titleStyle,
+                            color = colors.ink,
+                            modifier = Modifier
+                                .semantics { heading() }
+                                .testTag(JobSurfaceTestTags.TITLE),
+                        )
+                    }
+                    content()
+                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.weight(1f))
+                    footer()
+                }
             }
-            content()
-            Spacer(Modifier.height(12.dp))
         }
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 16.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = bottomBar,
         )
+    }
+}
+
+/**
+ * A surface's two bottom buttons: side by side with equal widths, [dismiss] on the left and [confirm] on the right,
+ * when both labels fit in half the width; otherwise stacked full-width, confirm on top and dismiss at the bottom (the
+ * button nearest the thumb is the harmless one).
+ */
+@Composable
+fun SurfaceButtons(dismiss: @Composable () -> Unit, confirm: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Layout(contents = listOf(dismiss, confirm), modifier = modifier.fillMaxWidth()) { (dismissList, confirmList), constraints ->
+        val dismissMeasurable = dismissList.single()
+        val confirmMeasurable = confirmList.single()
+        val width = constraints.maxWidth
+        val gap = 10.dp.roundToPx()
+        val half = (width - gap) / 2
+        val fits = dismissMeasurable.maxIntrinsicWidth(Constraints.Infinity) <= half &&
+            confirmMeasurable.maxIntrinsicWidth(Constraints.Infinity) <= half
+        if (fits) {
+            val dismissPlaceable = dismissMeasurable.measure(Constraints.fixedWidth(half))
+            val confirmPlaceable = confirmMeasurable.measure(Constraints.fixedWidth(half))
+            val height = maxOf(dismissPlaceable.height, confirmPlaceable.height)
+            layout(width, height) {
+                dismissPlaceable.placeRelative(0, (height - dismissPlaceable.height) / 2)
+                confirmPlaceable.placeRelative(width - half, (height - confirmPlaceable.height) / 2)
+            }
+        } else {
+            val confirmPlaceable = confirmMeasurable.measure(Constraints.fixedWidth(width))
+            val dismissPlaceable = dismissMeasurable.measure(Constraints.fixedWidth(width))
+            layout(width, confirmPlaceable.height + gap + dismissPlaceable.height) {
+                confirmPlaceable.placeRelative(0, 0)
+                dismissPlaceable.placeRelative(0, confirmPlaceable.height + gap)
+            }
+        }
     }
 }
 
@@ -180,6 +244,7 @@ fun StageList(stages: List<JobStage>, modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {}
+                    .let { if (stage.state == StageState.Current) it.testTag(JobSurfaceTestTags.CURRENT_STAGE) else it }
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -234,6 +299,16 @@ fun StageList(stages: List<JobStage>, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * How far down an icon of [iconSize] goes so it is centred on the first line of text with [lineHeight] beside it
+ * (which grows with the font size, while the icon keeps its size).
+ */
+@Composable
+private fun firstLineInset(lineHeight: TextUnit, iconSize: Dp): Dp {
+    val line = with(LocalDensity.current) { lineHeight.toDp() }
+    return ((line - iconSize) / 2).coerceAtLeast(0.dp)
+}
+
 /** A card on the surface colour with a faded [icon] and [text] in ink ("Keep the app open. Leaving may stop it."). */
 @Composable
 fun NoticeCard(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifier) {
@@ -247,7 +322,14 @@ fun NoticeCard(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifi
             .padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = colors.fadedInk, modifier = Modifier.size(20.dp))
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = colors.fadedInk,
+            modifier = Modifier
+                .padding(top = firstLineInset(ReceiptVaultTheme.type.body.lineHeight, 20.dp))
+                .size(20.dp),
+        )
         Spacer(Modifier.width(10.dp))
         Text(text = text, style = ReceiptVaultTheme.type.body, color = colors.ink, modifier = Modifier.weight(1f))
     }
@@ -263,7 +345,7 @@ fun JobLine(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifier)
             contentDescription = null,
             tint = colors.fadedInk,
             modifier = Modifier
-                .padding(top = 2.dp)
+                .padding(top = firstLineInset(ReceiptVaultTheme.type.body.lineHeight, 18.dp))
                 .size(18.dp),
         )
         Spacer(Modifier.width(8.dp))

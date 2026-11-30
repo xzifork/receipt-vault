@@ -123,7 +123,8 @@ private const val RECEIPT_TYPE = "receipt"
  *   through Cancel or Back ([onImportChoiceDismiss]).
  * @param scrollToReceiptUuid a newly saved receipt: once its row is in [items], the list scrolls to it (below its pinned
  *   month header) and then calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
- * @param backupEnabled false while a backup job or its result is showing: the panel's "Back up" and "Restore" are off.
+ * @param backupEnabled false while a backup job is not idle (running, its question or its result is showing): the
+ *   panel's "Back up" and "Restore" are off.
  * @param blockingProblem F3: a dialog with OK ([onBlockingProblemOk]) for a failure whose fix lies outside the app.
  * @param initialBackupPanelOpen whether the Backup panel starts open (it is saveable state); used by screenshots.
  */
@@ -487,7 +488,7 @@ private const val WIDEST_DAY = 28
 internal fun String.asOneLine(): String =
     lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
-/** "Backup": "Back up" and "Restore", each with one line; both off while a backup job or its result is showing. */
+/** "Backup": "Back up" and "Restore", each with one line; both off while a backup job is not idle. */
 @Composable
 private fun BackupPanel(enabled: Boolean, onBackUp: () -> Unit, onRestore: () -> Unit, onDismiss: () -> Unit) {
     CaptureSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(HomeTestTags.BACKUP_PANEL)) {

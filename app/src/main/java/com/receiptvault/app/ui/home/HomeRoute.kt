@@ -18,7 +18,8 @@ import com.receiptvault.app.ui.error.DatabaseErrorScreen
  * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt and returns whether it did
  * (a second tap while one opens is ignored), so only an opened receipt loses its "New" mark (F1); [onTrashClick] opens
  * the trash. [backup] connects the Backup panel's "Back up" and "Restore" to the save and open screens (both off while
- * a backup job or its result is showing); its messages (no app to show them) share the list's snackbar.
+ * a job is not idle: running, its question or its result is showing). When no app can show those screens, the job
+ * surface's route shows F3's dialog (BackupRoute), not the list.
  *
  * [viewModel] is the activity-scoped instance, passed in explicitly: an instance created here with viewModel()
  * would be scoped to the navigation entry and would never see a scan or picker result delivered to the activity's
@@ -36,16 +37,12 @@ fun HomeRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val backupDialog = backup?.viewModel?.dialog?.collectAsState()?.value
+    // Null exactly while the backup jobs are Idle.
+    val backupSurface = backup?.viewModel?.dialog?.collectAsState()?.value
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
             snackbarHostState.showSnackbar(message.text(context.resources))
-        }
-    }
-    if (backup != null) {
-        LaunchedEffect(backup.viewModel) {
-            backup.viewModel.messages.collect { message -> snackbarHostState.showSnackbar(context.getString(message.text)) }
         }
     }
 
@@ -84,7 +81,7 @@ fun HomeRoute(
         onRestoreClick = {
             if (backup != null && backup.viewModel.onRestoreClick()) backup.restoreLauncher.launch()
         },
-        backupEnabled = backup != null && backupDialog == null,
+        backupEnabled = backup != null && backupSurface == null,
         blockingProblem = state.blockingProblem,
         onBlockingProblemOk = viewModel::onBlockingProblemAcknowledged,
         snackbarHostState = snackbarHostState,

@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -95,8 +97,11 @@ fun MutableList<NavKey>.close(key: NavKey) {
  *   stack) and get a SavedStateHandle through the entry decorators.
  * - When a receipt opened from the trash closes because it was restored, a one-shot "restored" notice is kept in
  *   saveable state here until the trash shows "Receipt restored" (docs/plans/step-3c-trash.md, section 6.3).
- * - [backup] (step 4): the backup dialog is shown over every screen while READY; the list's Backup panel starts its
- *   flows.
+ * - [backup] (step 4; docs/plans/step-4b-ui-polish.md, section 2.1): while a backup job is not idle, its full-screen
+ *   job surface is drawn above NavDisplay (no navigation key: its state is the job's, held in the application scope).
+ *   It consumes every touch, and the screens beneath are cleared from the accessibility tree meanwhile; its
+ *   BackHandler is composed after NavDisplay's, so Back never reaches them (nor leaves the app from the list). The
+ *   list's Backup panel starts the flows; F3's dialogs (no app to save or open files) are shown by the same route.
  * - F1's "New" marks (docs/plans/step-4b-ui-polish.md, section 3) live in [homeViewModel]'s saved state. A receipt
  *   restored from the trash is handed to it as soon as the restore's result is known: a trash row's Restore reports
  *   it from the application-scope write (so also after the trash was left), a trashed receipt's screen when Room
@@ -127,8 +132,12 @@ fun AppContent(
                 .background(MaterialTheme.colorScheme.background),
         )
         DatabaseStatus.READY -> Box(Modifier.fillMaxSize()) {
+            // Null exactly while the backup jobs are Idle; otherwise the job surface covers the screens below.
+            val backupSurface = backup?.viewModel?.dialog?.collectAsStateWithLifecycle()?.value
             NavDisplay(
                 backStack = backStack,
+                // Hidden from TalkBack while the job surface covers them (they cannot be touched either).
+                modifier = if (backupSurface != null) Modifier.clearAndSetSemantics {} else Modifier,
                 onBack = { backStack.lastOrNull()?.let { backStack.close(it) } },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
@@ -185,8 +194,8 @@ fun AppContent(
                     }
                 },
             )
-            // Over every screen while a backup job or its result is showing; only while READY, so a database that
-            // fails during a restore shows the error screen instead.
+            // Over every screen while a backup job is not idle; only while READY, so a database that fails during a
+            // restore shows the error screen instead. Composed after NavDisplay, so its Back handler comes first.
             backup?.let { BackupRoute(it.viewModel) }
         }
         DatabaseStatus.FAILED -> DatabaseErrorScreen()
