@@ -29,12 +29,11 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.receiptvault.app.ui.theme.ReceiptVaultShapes
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import kotlinx.coroutines.launch
 
 /**
  * A bottom sheet in the design's style (docs/plans/step-4b-ui-polish.md, sections 2.1 and 2.5): the surface colour,
@@ -51,15 +51,15 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
  * capturing and for the Backup panel; the caller lays out the title, at most two lines and the buttons in thumb reach
  * ([SheetTitle], [SheetText], [SheetButtons], [ChoiceTile], [SheetItem]).
  *
- * [dismissible] true: a swipe down, a tap on the scrim and Back all call [onDismissRequest].
+ * [dismissible] true: a swipe down, a tap on the scrim and Back (also the back gesture) all call [onDismissRequest].
  * [dismissible] false (the photo question): the sheet refuses to hide, ignores the scrim and swipes, and only Back
  * calls [onDismissRequest] (through a handler inside the sheet, which is its own window); the caller closes it by
  * removing it from the composition.
  *
  * What you see is what you tap: for a moment after the sheet appears its content and its scrim ignore taps (the second
- * tap of the double tap that opened it neither presses an item nor closes it again); once it starts to slide away its
- * items no longer react and a touch no longer catches it; and when it is gone the screen beneath ignores taps for a
- * moment ([GuardTheScreenBeneathOnClose]).
+ * tap of the double tap that opened it neither presses an item nor closes it again), while Back closes it at once;
+ * once it starts to slide away its items no longer react and a touch no longer catches it; and when it is gone the
+ * screen beneath ignores taps for a moment ([GuardTheScreenBeneathOnClose]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,14 +73,8 @@ fun CaptureSheet(
     if (LocalScreenInert.current) return
     val colors = ReceiptVaultTheme.colors
     // Whether the sheet has been open for longer than the tap guard; until then a tap on the scrim does not close it.
-    var settled by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val start = withFrameMillis { it }
-        do {
-            val now = withFrameMillis { it }
-        } while (now - start < TAP_GUARD_MILLIS)
-        settled = true
-    }
+    // Only a tap on the scrim waits (Back closes the sheet at once).
+    val settled = rememberAppearGuardPassed()
     // Whether the sheet has accepted to hide (a tap on the scrim, Back, a swipe down): it is sliding away.
     var closing by remember { mutableStateOf(false) }
     // Fully expanded or hidden, never half open.
@@ -88,11 +82,12 @@ fun CaptureSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         confirmValueChange = { target ->
-            val accepted = target != SheetValue.Hidden || (dismissible && settled)
+            val accepted = target != SheetValue.Hidden || dismissible
             if (accepted) closing = target == SheetValue.Hidden
             accepted
         },
     )
+    val scope = rememberCoroutineScope()
     GuardTheScreenBeneathOnClose()
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -113,10 +108,19 @@ fun CaptureSheet(
         },
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = dismissible,
-            shouldDismissOnClickOutside = dismissible,
+            shouldDismissOnClickOutside = dismissible && settled,
         ),
     ) {
-        if (!dismissible) BackHandler(onBack = onDismissRequest)
+        if (!dismissible) {
+            BackHandler(onBack = onDismissRequest)
+        } else {
+            // Material's own Back (and back gesture) handling starts only once the sheet counts as visible, when it has
+            // slid in, and ignores Back until then; meanwhile this handler takes it, so Back closes the sheet at once.
+            BackHandler(enabled = !sheetState.isVisible && !closing) {
+                closing = true
+                scope.launch { sheetState.hide() }.invokeOnCompletion { if (!sheetState.isVisible) onDismissRequest() }
+            }
+        }
         Column(
             Modifier
                 .fillMaxWidth()

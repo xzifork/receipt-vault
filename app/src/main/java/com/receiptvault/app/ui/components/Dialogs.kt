@@ -145,9 +145,10 @@ object DialogTestTags {
  * The shared dialog frame: centred, 24 dp from the screen's sides (at most 560 dp wide), the surface colour with 16 dp
  * corners, the theme's scrim behind it. Its content scrolls when it is taller than the window (very large font).
  *
- * What you see is what you tap: the dialog's buttons ignore taps for a moment after it appears, and when it closes the
- * screen beneath does ([GuardTheScreenBeneathOnClose]); its window stops taking taps at once while its fade-out is
- * still drawn, so a tap aimed at the dialog would otherwise press the screen.
+ * What you see is what you tap: for a moment after the dialog appears its buttons ignore taps and a tap outside it
+ * does not close it (the second tap of the double tap that opened it; Back closes it at once), and when it closes the
+ * screen beneath ignores taps for a moment ([GuardTheScreenBeneathOnClose]); its window stops taking taps at once while
+ * its fade-out is still drawn, so a tap aimed at the dialog would otherwise press the screen.
  */
 @Composable
 fun AppDialog(
@@ -161,12 +162,13 @@ fun AppDialog(
     // A screen sliding away after Back (or being covered) takes no input; its dialog would stay on top and tappable.
     if (LocalScreenInert.current) return
     val colors = ReceiptVaultTheme.colors
+    val appearGuardPassed = rememberAppearGuardPassed()
     GuardTheScreenBeneathOnClose()
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
             dismissOnBackPress = dismissOnBackPress,
-            dismissOnClickOutside = dismissOnClickOutside,
+            dismissOnClickOutside = dismissOnClickOutside && appearGuardPassed,
             usePlatformDefaultWidth = false,
         ),
     ) {

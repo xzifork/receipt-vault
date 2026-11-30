@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -604,6 +605,47 @@ class ReceiptDetailScreenTest {
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_ERROR).assertTextEquals("Couldn't save the note.")
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Typed with care"))
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).assertIsEnabled()
+    }
+
+    @Test
+    fun theNoteEditor_ignoresATapRightAfterItOpened_andTakesOneAMomentLater() {
+        var editor by mutableStateOf<NoteEditorState?>(null)
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                ReceiptDetailScreen(
+                    receipt = receipt(),
+                    isWriting = false,
+                    showMoveToTrashDialog = false,
+                    noteEditor = editor,
+                    onBack = { calls += "back" },
+                    onMoveToTrashClick = { calls += "moveToTrash" },
+                    onMoveToTrashConfirm = {},
+                    onMoveToTrashDismiss = {},
+                    onEditNoteClick = { calls += "editNote" },
+                    onNoteTextChange = {},
+                    onNoteSave = { calls += "save" },
+                    onNoteCancel = { calls += "cancel" },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.runOnUiThread {
+            editor = NoteEditorState(text = "Lunch", isSaving = false, showError = false)
+            Snapshot.sendApplyNotifications()
+        }
+        repeat(8) { composeRule.mainClock.advanceTimeByFrame() }
+        // Save lies where "Move to trash" was, ✕ where Back was: a tap aimed at those a moment ago does nothing.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).performTouchInput { click() }
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_CANCEL).performTouchInput { click() }
+        repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+        assertEquals(emptyList<String>(), calls)
+
+        composeRule.mainClock.advanceTimeBy(400)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).performTouchInput { click() }
+        repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
+        assertEquals(listOf("save"), calls)
     }
 
     // --- Discard changes? (F2) ---

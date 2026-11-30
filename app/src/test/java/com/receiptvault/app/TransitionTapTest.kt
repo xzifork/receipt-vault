@@ -26,6 +26,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,7 +38,7 @@ import org.junit.runner.RunWith
  * list. The list's "Backup" and the trash's "Empty trash" sit at the same place in the app bar, so a tap there while the
  * trash slides away never asks to empty the trash, and one after the slide opens the Backup panel. A screen being
  * opened slides in above the list, which takes no tap meanwhile, and ignores taps for a moment after it appears (the tap
- * guard).
+ * guard); a screen returned to with Back has no such guard, also after a rotation.
  */
 @RunWith(AndroidJUnit4::class)
 class TransitionTapTest {
@@ -179,20 +180,55 @@ class TransitionTapTest {
 
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_ROW).performClick()
-        advanceFrames(3)
-        // The receipt screen slides in above the list, which takes no tap meanwhile, wherever it is still visible.
+        // About 160 ms later (a quick second tap, aimed at the list's Backup): the receipt screen sliding in from the
+        // right has come over the point, and its "Move to trash" is under the finger now.
+        var n = 0
+        while (n < 10 || count(ReceiptDetailTestTags.MOVE_TO_TRASH) == 0) {
+            check(n < 18) { "Not loaded within 18 frames" }
+            Thread.sleep(20)
+            advanceFrames(1)
+            n++
+        }
+        assertTrue(bounds(ReceiptDetailTestTags.MOVE_TO_TRASH).contains(backup))
         tapAt(backup)
         advanceFrames(3)
-        // The Backup panel opens neither now, in the list beneath, nor later, when the list is shown again.
+        // Neither the receipt screen just opened nor the list beneath it reacts: no question, no Backup panel.
+        assertEquals(0, count(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG))
         assertEquals(0, count(HomeTestTags.BACKUP_PANEL))
         composeRule.mainClock.autoAdvance = true
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SCREEN), timeoutMillis = 10_000)
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
         back()
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).assertCountEquals(0)
+    }
+
+    @Test
+    fun afterARotation_aTapOnTheListWhereTheTrashHasSlidAway_stillReachesTheList() {
+        awaitTheList()
+        saveReceipt("kept", toTrash = false)
+        saveReceipt("trashed", toTrash = true)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        val row = bounds(HomeTestTags.RECEIPT_ROW)
+        val point = Offset(row.left + 4f, row.center.y)
+        openTheTrashOverTheBackupButton()
+
+        // A rotation recreates the activity; the list beneath the trash is still one the user has seen.
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.EMPTY_TRASH), timeoutMillis = 10_000)
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+        back()
+        advanceFrames(slideFrames / 2)
+        tapAt(point)
+        composeRule.mainClock.autoAdvance = true
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SCREEN), timeoutMillis = 10_000)
+        assertEquals(1, trashCount())
     }
 
     // --- Predictive back: the gesture's preview, then commit or cancel ---

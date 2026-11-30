@@ -18,6 +18,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,6 +41,7 @@ import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.ui.backup.BackupRoute
 import com.receiptvault.app.ui.backup.BackupUi
 import com.receiptvault.app.ui.components.LocalScreenInert
+import com.receiptvault.app.ui.components.LocalTapGuard
 import com.receiptvault.app.ui.components.TapGuardBox
 import com.receiptvault.app.ui.detail.DetailMode
 import com.receiptvault.app.ui.detail.ReceiptDetailRoute
@@ -92,9 +95,14 @@ fun MutableList<NavKey>.openTrashedReceipt(receiptId: Long) {
     if (lastOrNull() == TrashKey) add(TrashedReceiptKey(receiptId))
 }
 
-/** Closes [key] only if it is still on top, so a write finishing while Back is pressed never pops twice. */
-fun MutableList<NavKey>.close(key: NavKey) {
-    if (size > 1 && lastOrNull() == key) removeAt(lastIndex)
+/**
+ * Closes [key] only if it is still on top, so a write finishing while Back is pressed never pops twice. Returns whether
+ * it closed.
+ */
+fun MutableList<NavKey>.close(key: NavKey): Boolean {
+    if (size <= 1 || lastOrNull() != key) return false
+    removeAt(lastIndex)
+    return true
 }
 
 /**
@@ -119,7 +127,10 @@ fun MutableList<NavKey>.close(key: NavKey) {
  * - What you see is what you tap, also while one screen replaces another: see [ScreenSlide] and
  *   [onlyTheTopScreenTakesInput]. The whole content sits in a [TapGuardBox] keyed on whether the job surface is shown,
  *   so the second tap of a double tap on the surface's last button never reaches the screen it uncovers (nor the
- *   surface a tap on the screen just opened); its handle is the one that F3's dialogs restart when they close.
+ *   surface a tap on the screen just opened); its handle is the one that F3's dialogs restart when they close, and
+ *   the one a receipt screen restarts when it closes because of what Room reports (moved to the trash, restored,
+ *   deleted), so the second tap of a double tap on the dialog's button that caused it never presses what the screen
+ *   returned to shows there (a user Back restarts nothing, see [onlyTheTopScreenTakesInput]).
  * - F1's "New" marks (docs/plans/step-4b-ui-polish.md, section 3) live in [homeViewModel]'s saved state. A receipt
  *   restored from the trash is handed to it as soon as the restore's result is known: a trash row's Restore reports
  *   it from the application-scope write (so also after the trash was left), a trashed receipt's screen when Room
@@ -142,8 +153,10 @@ fun AppContent(
     // Whether the receipt screen's info strip is expanded: one flag for every receipt opened from the list, so it holds
     // across receipts, rotation and a restored process (docs/plans/step-4b-ui-polish.md, section 2.4). UI state only.
     var infoStripExpanded by rememberSaveable { mutableStateOf(false) }
-    // The keys whose screen has been shown since it was put on the back stack (see [onlyTheTopScreenTakesInput]).
-    val shownKeys = remember { mutableSetOf<NavKey>() }
+    // The keys whose screen has been shown since it was put on the back stack (see [onlyTheTopScreenTakesInput]). Kept
+    // across rotation and a restored process (saved as their places in the back stack, which is restored first), so a
+    // screen returned to with Back afterwards is still known as shown.
+    val shownKeys = rememberSaveable(saver = shownKeysSaver(backStack)) { mutableSetOf<NavKey>() }
     when (databaseStatus) {
         // Opening takes a moment on first start; show the plain background meanwhile.
         DatabaseStatus.OPENING -> Box(
@@ -155,6 +168,10 @@ fun AppContent(
             // Null exactly while the backup jobs are Idle; otherwise the job surface covers the screens below.
             val backupSurface = backup?.viewModel?.dialog?.collectAsStateWithLifecycle()?.value
             TapGuardBox(Modifier.fillMaxSize(), key = backupSurface == null) {
+                val contentGuard = LocalTapGuard.current
+                // A receipt screen that closes because of what Room reports (not a user Back): the screen returned to
+                // ignores taps for a moment, like after any other change under the finger.
+                val closeAndGuard = { key: NavKey -> if (backStack.close(key)) contentGuard?.restart() }
                 NavDisplay(
                     backStack = backStack,
                     // Hidden from TalkBack while the job surface covers them (they cannot be touched either).
@@ -183,7 +200,8 @@ fun AppContent(
                                 viewModel = viewModel<ReceiptDetailViewModel>(
                                     factory = detailViewModelFactory(key.receiptId, DetailMode.ACTIVE),
                                 ),
-                                onClose = { backStack.close(key) },
+                                onBack = { backStack.close(key) },
+                                onClose = { closeAndGuard(key) },
                                 onMovedToTrash = homeViewModel::onMovedToTrash,
                                 infoStripExpanded = infoStripExpanded,
                                 onInfoStripExpandedChange = { infoStripExpanded = it },
@@ -208,7 +226,8 @@ fun AppContent(
                                 viewModel = viewModel<ReceiptDetailViewModel>(
                                     factory = detailViewModelFactory(key.receiptId, DetailMode.TRASHED),
                                 ),
-                                onClose = { backStack.close(key) },
+                                onBack = { backStack.close(key) },
+                                onClose = { closeAndGuard(key) },
                                 onRestored = { uuid ->
                                     restoredNotice = true
                                     uuid?.let(homeViewModel::onRestoredFromTrash)
@@ -274,7 +293,7 @@ private object ScreenSlide {
  *   but, like every screen, ignores taps for a moment after one of its dialogs, sheets or layers closes.
  *
  * [shownKeys] tells the two apart: a key is in it from the first time its screen is shown until it leaves the back
- * stack.
+ * stack, also across rotation and a restored process ([shownKeysSaver]).
  */
 private fun onlyTheTopScreenTakesInput(
     backStack: List<NavKey>,
@@ -286,7 +305,7 @@ private fun onlyTheTopScreenTakesInput(
         navEntry = entry,
         content = {
             val onTop = backStack.lastOrNull() == key
-            // Opened (or restored after the process was gone) rather than returned to with Back.
+            // Opened rather than returned to with Back (or shown again after rotation or a restored process).
             val opened = remember { key !in shownKeys }
             SideEffect { shownKeys += key }
             DisposableEffect(Unit) { onDispose { if (key !in backStack) shownKeys -= key } }
@@ -302,3 +321,13 @@ private fun onlyTheTopScreenTakesInput(
         },
     )
 }
+
+/**
+ * Saves [onlyTheTopScreenTakesInput]'s shown keys as their places in [backStack] (which is saved and restored on its
+ * own, before this), so no key needs serializing here. Keys no longer on the back stack (a screen sliding away) are
+ * dropped, as they would be once it is gone.
+ */
+private fun shownKeysSaver(backStack: List<NavKey>): Saver<MutableSet<NavKey>, Any> = listSaver(
+    save = { shown -> backStack.indices.filter { backStack[it] in shown } },
+    restore = { places -> places.mapNotNullTo(mutableSetOf()) { backStack.getOrNull(it) } },
+)
