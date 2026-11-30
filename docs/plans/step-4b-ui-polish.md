@@ -1,4 +1,4 @@
-**Status: approved by the owner (2026-11-30); not yet implemented.** Implementation starts in a new session on branch `feat/4b-ui-polish`.
+**Status: approved by the owner (2026-11-30); implemented on branch `feat/4b-ui-polish`.**
 
 # Step ④b "UI polish": plan
 
