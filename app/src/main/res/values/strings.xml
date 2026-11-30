@@ -151,12 +151,16 @@
     <string name="gallery_save_question_message">Other apps and photo backups can see the copies. Deleting the receipt won\'t delete them.</string>
     <string name="gallery_save_confirm">Save</string>
     <string name="gallery_save_cancel">Cancel</string>
-    <string name="gallery_save_done">Saved to the Receipt Vault album.</string>
+    <!-- "Folder": Google Photos lists it under "Photos on device" as a folder. -->
+    <string name="gallery_save_done">Saved to the Receipt Vault folder.</string>
     <string name="gallery_save_no_images">No images to save.</string>
     <string name="gallery_save_failed">Couldn\'t save to gallery.</string>
     <!-- Not enough storage for the copies: a dialog with OK. -->
     <string name="gallery_save_no_space_title">Not enough space</string>
+    <!-- When the free space is unknown. -->
     <string name="gallery_save_no_space_message">Free some space on your phone, then try again.</string>
+    <!-- %1$s: how much more space the pages need, for example "12 MB". -->
+    <string name="gallery_save_no_space_free">Free %1$s, then try again.</string>
 
     <!-- Note editor (full screen) -->
     <string name="note_dialog_title">Note</string>

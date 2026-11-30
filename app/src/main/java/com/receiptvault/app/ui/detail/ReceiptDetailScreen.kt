@@ -130,9 +130,9 @@ object ReceiptDetailTestTags {
     const val SAVE_CONFIRM = "detail_save_confirm"
     const val SAVE_CANCEL = "detail_save_cancel"
 
-    /** F3's "Not enough space" after Save to gallery. */
-    const val SAVE_NO_SPACE_DIALOG = "detail_save_no_space_dialog"
-    const val SAVE_NO_SPACE_OK = "detail_save_no_space_ok"
+    /** F3's "Not enough space" after Save to gallery ([GallerySaveOutcomeHost]). */
+    const val SAVE_NO_SPACE_DIALOG = GallerySaveTestTags.NO_SPACE_DIALOG
+    const val SAVE_NO_SPACE_OK = GallerySaveTestTags.NO_SPACE_OK
 }
 
 /** The note editor's state, or no editor at all (null). */
@@ -168,8 +168,9 @@ data class NoteEditorState(
  * @param sharePartialQuestion "Share 2 of 3 pages?" is asking (some pages cannot be read); its buttons are disabled
  *   while [isShareRechecking].
  * @param showShareUnavailable F3's "Can't share": no app on the phone can receive images.
- * @param saveQuestion "Save … to gallery?" is asking; [isSavingToGallery] shows progress on "To gallery";
- *   [showSaveNoSpace] is F3's "Not enough space".
+ * @param saveQuestion "Save … to gallery?" is asking.
+ * @param isSavingToGallery a save of this receipt to the gallery runs: "To gallery" shows progress, and "Move to
+ *   trash", Share and "Edit note" are disabled.
  */
 @Composable
 fun ReceiptDetailScreen(
@@ -210,8 +211,6 @@ fun ReceiptDetailScreen(
     saveQuestion: SaveQuestion? = null,
     onSaveConfirm: () -> Unit = {},
     onSaveDismiss: () -> Unit = {},
-    showSaveNoSpace: Boolean = false,
-    onSaveNoSpaceOk: () -> Unit = {},
 ) {
     val colors = ReceiptVaultTheme.colors
     val editor = noteEditor?.takeIf { trash == null }
@@ -246,7 +245,7 @@ fun ReceiptDetailScreen(
                             style = AppButtonStyle.InkOutlined,
                             size = AppButtonSize.Small,
                             icon = R.drawable.ic_bin_in,
-                            enabled = !isWriting,
+                            enabled = !isWriting && !isSavingToGallery,
                             modifier = Modifier.testTag(ReceiptDetailTestTags.MOVE_TO_TRASH),
                         )
                     } else {
@@ -358,15 +357,6 @@ fun ReceiptDetailScreen(
                 onDismiss = onSaveDismiss,
             )
         }
-    }
-    if (showSaveNoSpace && trash == null) {
-        BlockingDialog(
-            title = stringResource(R.string.gallery_save_no_space_title),
-            message = stringResource(R.string.gallery_save_no_space_message),
-            onOk = onSaveNoSpaceOk,
-            modifier = Modifier.testTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG),
-            okTag = ReceiptDetailTestTags.SAVE_NO_SPACE_OK,
-        )
     }
     if (editor != null && editor.showDiscardQuestion) {
         ConfirmDialog(

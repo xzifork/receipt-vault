@@ -11,7 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.receiptvault.app.R
+import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.ui.backup.BackupUi
+import com.receiptvault.app.ui.detail.GallerySaveOutcomeHost
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 
 /**
@@ -21,7 +23,8 @@ import com.receiptvault.app.ui.error.DatabaseErrorScreen
  * (a second tap while one opens is ignored), so only an opened receipt loses its "New" mark (F1); [onTrashClick] opens
  * the trash. [backup] connects the Backup panel's "Back up" and "Restore" to the save and open screens (both off while
  * a job is not idle: running, its question or its result is showing). When no app can show those screens, the job
- * surface's route shows F3's dialog (BackupRoute), not the list.
+ * surface's route shows F3's dialog (BackupRoute), not the list. A save to the gallery ([galleryJobs]) that finishes
+ * while the list is on top shows its message here.
  *
  * [viewModel] is the activity-scoped instance, passed in explicitly: an instance created here with viewModel()
  * would be scoped to the navigation entry and would never see a scan or picker result delivered to the activity's
@@ -35,6 +38,7 @@ fun HomeRoute(
     onReceiptClick: (receiptId: Long) -> Boolean,
     onTrashClick: () -> Unit,
     backup: BackupUi? = null,
+    galleryJobs: GallerySaveJobs? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -47,6 +51,9 @@ fun HomeRoute(
             snackbarHostState.showHomeMessage(message, context.resources)
         }
     }
+
+    // A save to the gallery that finished after its receipt screen was left (step 4c), shown while the list is on top.
+    GallerySaveOutcomeHost(galleryJobs, snackbarHostState)
 
     if (state.loadFailed) {
         // The list query failed after the database opened (logged by HomeViewModel under "HomeListLoad"). The view

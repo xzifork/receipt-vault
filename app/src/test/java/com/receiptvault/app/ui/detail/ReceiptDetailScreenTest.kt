@@ -49,6 +49,7 @@ import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
 import com.receiptvault.app.R
 import com.receiptvault.app.data.ReceiptDatabase
+import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
@@ -129,7 +130,6 @@ class ReceiptDetailScreenTest {
         showShareUnavailable: Boolean = false,
         isSavingToGallery: Boolean = false,
         saveQuestion: SaveQuestion? = null,
-        showSaveNoSpace: Boolean = false,
     ) {
         composeRule.setContent {
             ReceiptVaultTheme {
@@ -168,8 +168,6 @@ class ReceiptDetailScreenTest {
                     saveQuestion = saveQuestion,
                     onSaveConfirm = { calls += "saveConfirm" },
                     onSaveDismiss = { calls += "saveDismiss" },
-                    showSaveNoSpace = showSaveNoSpace,
-                    onSaveNoSpaceOk = { calls += "saveNoSpaceOk" },
                 )
             }
         }
@@ -481,14 +479,38 @@ class ReceiptDetailScreenTest {
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsDisplayed()
     }
 
-    /** Where the row does not fit (font scale 2 on a 320 dp phone), the buttons stack in the row's order. */
-    @Test
-    @Config(qualifiers = NARROW_PHONE, fontScale = 2f)
-    fun theButtons_stackInTheRowsOrder_whenTheyDoNotFit_atFontScale2() {
-        setScreen(receipt(note = "Lunch"))
-        assertStackedInTheRowsOrder(320f)
+    private fun assertTwoRows(screenWidth: Float) {
+        val edit = bounds(ReceiptDetailTestTags.EDIT_NOTE)
+        val gallery = bounds(ReceiptDetailTestTags.SAVE_TO_GALLERY)
+        val share = bounds(ReceiptDetailTestTags.SHARE)
+        assertTrue("To gallery and Share are on the row below Edit note", gallery.top >= edit.bottom && share.top >= edit.bottom)
+        assertTrue("To gallery and Share share their row", share.top < gallery.bottom && gallery.top < share.bottom)
+        assertTrue("Share is right of To gallery", share.left >= gallery.right)
+        // At the end, in thumb reach: Share ends where the one-row layout ends it, inside the screen.
+        assertTrue(share.right.value <= screenWidth)
+        assertTrue("Share is at the end", share.right.value > screenWidth - 24f)
+        assertTrue("Edit note is at the start", edit.left.value < 16f)
     }
 
+    /**
+     * Where the row does not fit (font scale 2), "Edit note" stays alone at the start and "To gallery" and Share go to a
+     * second row at the end.
+     */
+    @Test
+    @Config(qualifiers = NARROW_PHONE, fontScale = 2f)
+    fun toGalleryAndShare_moveToASecondRowAtTheEnd_whenTheRowDoesNotFit_atFontScale2() {
+        setScreen(receipt(note = "Lunch"))
+        assertTwoRows(320f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp", fontScale = 2f)
+    fun onA411dpPhone_atFontScale2_theButtonsTakeTwoRows() {
+        setScreen(receipt(note = "Lunch"))
+        assertTwoRows(411f)
+    }
+
+    /** Only where "To gallery" and Share do not fit side by side either (260 dp, font scale 2) do all three stack. */
     @Test
     @Config(qualifiers = "en-rUS-w260dp-h560dp", fontScale = 2f)
     fun theButtons_stackInTheRowsOrder_onA260dpScreen_atFontScale2() {
@@ -528,8 +550,35 @@ class ReceiptDetailScreenTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Saving…"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Save to gallery")))
         composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(1)
-        // Share and Edit note still work.
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsEnabled()
+        // "Move to trash", Share and "Edit note" wait for the save.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsNotEnabled()
+    }
+
+    /** The spinner takes the icon's place and width, so a running save never changes the row or stack layout. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE, fontScale = 2f)
+    fun aRunningSave_keepsEveryButtonWhereItWas() {
+        composeRule.mainClock.autoAdvance = false
+        var saving by mutableStateOf(false)
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                ReceiptDetailScreen(
+                    receipt = receipt(note = "Lunch"),
+                    isWriting = false, showMoveToTrashDialog = false, noteEditor = null, onBack = {},
+                    onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
+                    onEditNoteClick = {}, onNoteTextChange = {}, onNoteSave = {}, onNoteCancel = {},
+                    isSavingToGallery = saving,
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(500)
+        val tags = listOf(ReceiptDetailTestTags.EDIT_NOTE, ReceiptDetailTestTags.SAVE_TO_GALLERY, ReceiptDetailTestTags.SHARE)
+        val before = tags.map { bounds(it) }
+        saving = true
+        composeRule.mainClock.advanceTimeBy(500)
+        assertEquals(before, tags.map { bounds(it) })
     }
 
     @Test
@@ -572,14 +621,20 @@ class ReceiptDetailScreenTest {
     }
 
     @Test
-    fun notEnoughSpace_hasItsTextsAndOk() {
-        setScreen(showSaveNoSpace = true)
+    fun notEnoughSpace_saysHowMuchToFree_orToFreeSomeSpace_andOkCallsBack() {
+        var amount: Long? by mutableStateOf(12_000_000L)
+        composeRule.setContent {
+            ReceiptVaultTheme { GallerySaveNoSpaceDialog(bytesToFree = amount, onOk = { calls += "ok" }) }
+        }
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
+        composeRule.onNodeWithText("Free 12 MB, then try again.").assertIsDisplayed()
+        amount = null
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Free some space on your phone, then try again.").assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_OK).performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf("saveNoSpaceOk"), calls)
+        assertEquals(listOf("ok"), calls)
     }
 
     @Test
@@ -636,11 +691,9 @@ class ReceiptDetailScreenTest {
             sharePartialQuestion = SharePartialQuestion(listOf(2), 3),
             showShareUnavailable = true,
             saveQuestion = SaveQuestion(emptyList(), 3),
-            showSaveNoSpace = true,
         )
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG).assertCountEquals(0)
@@ -933,7 +986,7 @@ class ReceiptDetailScreenTest {
                 savedStateHandle = SavedStateHandle(),
                 writeScope = scope,
                 onLoadFailed = {},
-                saveToGallery = { GallerySaveResult.Failed },
+                galleryJobs = GallerySaveJobs(scope) { GallerySaveResult.Failed },
             )
             composeRule.setContent { ReceiptVaultTheme { ReceiptDetailRoute(viewModel = viewModel, onClose = { calls += "close" }) } }
             composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDIT_NOTE), timeoutMillis = 10_000)

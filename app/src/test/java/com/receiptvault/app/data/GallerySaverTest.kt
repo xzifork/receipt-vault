@@ -172,21 +172,41 @@ class GallerySaverTest {
             }
         }
 
-        assertEquals(GallerySaveResult.NoSpace, save(threePages()))
+        // The free space reading (1 TiB here) is not below the pages' size, so how much to free is unknown.
+        assertEquals(GallerySaveResult.NoSpace(null), save(threePages()))
 
         assertOnlyThisAttemptsItemsDeleted(listOf(earlier + 1, earlier + 2))
         assertEarlierCopyUntouched()
     }
 
     @Test
-    fun lessFreeSpaceThanThePages_isNoSpace_beforeAnythingIsInserted() {
+    fun lessFreeSpaceThanThePages_isNoSpace_withHowMuchToFree_beforeAnythingIsInserted() {
         val pages = threePages()
-        free = pages.sumOf { it.file.length() } - 1
+        free = pages.sumOf { it.file.length() } - 1_000
 
-        assertEquals(GallerySaveResult.NoSpace, save(pages))
+        assertEquals(GallerySaveResult.NoSpace(1_000), save(pages))
 
         assertEquals(emptyList<String>(), media.calls)
         assertEarlierCopyUntouched()
+    }
+
+    /** A free-space reading of 0 (or none, or one that fails) means "unknown", never "no space". */
+    @Test
+    fun anUnknownFreeSpace_doesNotStopTheSave() {
+        for (reading in listOf<() -> Long?>({ 0L }, { null }, { -1L }, { throw SecurityException("statfs") })) {
+            val saver = GallerySaver(context.contentResolver, { collection }, reading)
+            assertEquals(GallerySaveResult.Saved(3), runBlocking { saver.save(threePages()) })
+        }
+    }
+
+    @Test
+    fun anEnospcWithAnUnknownFreeSpace_isNoSpace_withoutAnAmount() {
+        free = 0
+        media.openForWrite = { ParcelFileDescriptor.open(File("/dev/full"), ParcelFileDescriptor.MODE_WRITE_ONLY) }
+
+        assertEquals(GallerySaveResult.NoSpace(null), save(threePages()))
+
+        assertOnlyThisAttemptsItemsDeleted(listOf(earlier + 1))
     }
 
     @Test
@@ -299,14 +319,45 @@ class GallerySaverTest {
         assertEarlierCopyUntouched()
     }
 
-    /** The delete guard: an insert result that is not exactly collection + positive id is never deleted on. */
+    /**
+     * The saver builds each item's URI itself (collection + the returned id), so a URI MediaStore spells differently
+     * (the `external` volume, or the `files` table) still saves, and every later call uses collection + id.
+     */
     @Test
-    fun anUnexpectedItemUri_isNeverDeletedOn_andTheCollectionNeverIs() {
+    fun aDifferentlySpelledItemUri_stillSaves_andEveryCallUsesCollectionPlusId() {
+        for (spelling in listOf("content://media/external/images/media/%d", "content://media/external_primary/file/%d")) {
+            media.calls.clear()
+            media.insertResult = { _, normal -> Uri.parse(spelling.format(ContentUris.parseId(normal))) }
+
+            assertEquals(GallerySaveResult.Saved(3), save(threePages()))
+
+            assertTrue(media.calls.filter { it.startsWith("update") }.size == 3)
+        }
+        ours().forEach { assertFalse(media.items.getValue(it).pending) }
+        assertTrue(media.deletes.isEmpty())
+    }
+
+    @Test
+    fun aDifferentlySpelledItemUri_isDeletedAsCollectionPlusId_whenTheSaveFails() {
+        media.insertResult = { n, normal ->
+            if (n == 3) null else Uri.parse("content://media/external/images/media/${ContentUris.parseId(normal)}")
+        }
+
+        assertEquals(GallerySaveResult.Failed, save(threePages()))
+
+        // Deleted as collection + id, never with the returned spelling, never with a selection.
+        assertOnlyThisAttemptsItemsDeleted(listOf(earlier + 1, earlier + 2))
+    }
+
+    /** The delete guard: an insert result without a positive `media` id fails the save and is never deleted on. */
+    @Test
+    fun anInsertResultWithoutAMediaId_failsTheSave_andTheCollectionIsNeverDeletedOn() {
         val strange = listOf(
             FakeMediaStore.COLLECTION,
             FakeMediaStore.COLLECTION.buildUpon().appendQueryParameter("x", "1").build(),
             Uri.parse("${FakeMediaStore.COLLECTION}/0"),
-            Uri.parse("content://media/external_primary/video/media/5"),
+            Uri.parse("${FakeMediaStore.COLLECTION}/abc"),
+            Uri.parse("content://com.example.other/images/5"),
         )
         for (uri in strange) {
             media.deletes.clear()
@@ -322,6 +373,18 @@ class GallerySaverTest {
             assertTrue(GallerySaver.isItemOf(FakeMediaStore.COLLECTION, deleted))
             assertTrue(earlier in media.items)
         }
+    }
+
+    @Test
+    fun itemUriOf_buildsCollectionPlusId_fromAnyMediaSpelling() {
+        val c = FakeMediaStore.COLLECTION
+        assertEquals(Uri.parse("$c/42"), GallerySaver.itemUriOf(c, Uri.parse("$c/42")))
+        assertEquals(Uri.parse("$c/42"), GallerySaver.itemUriOf(c, Uri.parse("content://media/external/images/media/42")))
+        assertEquals(Uri.parse("$c/42"), GallerySaver.itemUriOf(c, Uri.parse("content://media/external_primary/file/42")))
+        assertEquals(null, GallerySaver.itemUriOf(c, c))
+        assertEquals(null, GallerySaver.itemUriOf(c, Uri.parse("$c/0")))
+        assertEquals(null, GallerySaver.itemUriOf(c, Uri.parse("content://other/images/media/42")))
+        assertEquals(null, GallerySaver.itemUriOf(c, Uri.parse("file:///sdcard/42")))
     }
 
     @Test

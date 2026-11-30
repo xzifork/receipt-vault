@@ -28,8 +28,11 @@ sealed interface GallerySaveResult {
     /** Every page is in the gallery. */
     data class Saved(val count: Int) : GallerySaveResult
 
-    /** Not enough storage (free space checked first, or a write failed with ENOSPC); nothing of this attempt is left. */
-    data object NoSpace : GallerySaveResult
+    /**
+     * Not enough storage (free space checked first, or a write failed with ENOSPC); nothing of this attempt is left.
+     * [bytesToFree] is how much more space the pages need, when the free space is known; null otherwise.
+     */
+    data class NoSpace(val bytesToFree: Long?) : GallerySaveResult
 
     /** Any other failure; what this attempt wrote was deleted (best effort while publishing). */
     data object Failed : GallerySaveResult
@@ -53,12 +56,17 @@ sealed interface GallerySaveResult {
  * effort; one already published may stay, logged). A crash or process death leaves pending items, which Android removes
  * after about a week.
  *
+ * Item URIs: an insert must return a `media` URI with a positive id; the saver then builds the item's URI itself, the
+ * collection URI plus that id ([ContentUris.withAppendedId]), adds it to this attempt's list at once and uses only that
+ * URI to write, read back, publish and delete, so it never depends on how MediaStore spells the URI it returns.
+ *
  * Delete guard: only URIs from this attempt's own list of inserted items are ever deleted, each exactly the collection
  * URI plus a positive id, with no selection; the collection itself is never deleted on, so earlier copies are never
  * touched. The app keeps no record of gallery copies and never reads, changes or deletes one afterwards.
  *
  * @param imagesCollection the primary volume's images collection, or null when there is no primary volume.
- * @param freeBytes the primary volume's usable space, or null when unknown (then only ENOSPC reports "no space").
+ * @param freeBytes the primary volume's usable space; null, 0 or less counts as unknown (then only ENOSPC reports
+ *   "no space").
  */
 class GallerySaver(
     private val resolver: ContentResolver,
@@ -80,10 +88,10 @@ class GallerySaver(
             return@withContext GallerySaveResult.Failed
         }
         val needed = pages.sumOf { it.file.length() }
-        val free = freeBytes()
+        val free = knownFreeBytes()
         if (free != null && free < needed) {
             Log.w(TAG, "Not enough space: $free bytes free, $needed needed")
-            return@withContext GallerySaveResult.NoSpace
+            return@withContext GallerySaveResult.NoSpace(needed - free)
         }
         val inserted = mutableListOf<Uri>()
         try {
@@ -95,11 +103,9 @@ class GallerySaver(
                     put(MediaStore.MediaColumns.RELATIVE_PATH, RELATIVE_PATH)
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
-                val item = resolver.insert(collection, values) ?: throw IOException("The gallery refused page ${page.number}")
-                if (!isItemOf(collection, item)) {
-                    // Not an item URI this saver may delete; it stays pending (Android removes it after about a week).
-                    throw IOException("Unexpected item URI for page ${page.number}; left pending")
-                }
+                val returned = resolver.insert(collection, values) ?: throw IOException("The gallery refused page ${page.number}")
+                val item = itemUriOf(collection, returned)
+                    ?: throw IOException("The gallery returned $returned for page ${page.number}, not a media item")
                 inserted += item
                 val written = copy(page, item)
                 val readBack = sizeOf(item)
@@ -109,9 +115,23 @@ class GallerySaver(
             withContext(NonCancellable) { deleteOwn(collection, inserted) }
             if (e is CancellationException) throw e
             Log.w(TAG, "Save to gallery failed; this attempt's items were deleted", e)
-            return@withContext if (isNoSpace(e)) GallerySaveResult.NoSpace else GallerySaveResult.Failed
+            return@withContext if (isNoSpace(e)) noSpace(needed) else GallerySaveResult.Failed
         }
-        withContext(NonCancellable) { publish(collection, inserted) }
+        withContext(NonCancellable) { publish(collection, inserted, needed) }
+    }
+
+    /** The usable space when it can be read and is positive; null when unknown. */
+    private fun knownFreeBytes(): Long? = try {
+        freeBytes()?.takeIf { it > 0 }
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Could not read the free space", e)
+        null
+    }
+
+    /** "No space", with how much to free when the free space is known and below [needed]. */
+    private fun noSpace(needed: Long): GallerySaveResult.NoSpace {
+        val free = knownFreeBytes()
+        return GallerySaveResult.NoSpace(if (free != null && free < needed) needed - free else null)
     }
 
     /** Streams the stored file into [item]; returns the number of bytes, which must be the file's size. */
@@ -152,7 +172,7 @@ class GallerySaver(
     }
 
     /** `IS_PENDING = 0` for every item; on a failure, this attempt's items are deleted (best effort). */
-    private fun publish(collection: Uri, inserted: List<Uri>): GallerySaveResult = try {
+    private fun publish(collection: Uri, inserted: List<Uri>, needed: Long): GallerySaveResult = try {
         for (item in inserted) {
             val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             val updated = resolver.update(item, values, null, null)
@@ -162,7 +182,7 @@ class GallerySaver(
     } catch (e: Exception) {
         Log.e(TAG, "Publishing to the gallery failed; deleting this attempt's items (a published one may stay)", e)
         deleteOwn(collection, inserted)
-        if (isNoSpace(e)) GallerySaveResult.NoSpace else GallerySaveResult.Failed
+        if (isNoSpace(e)) noSpace(needed) else GallerySaveResult.Failed
     }
 
     /** Deletes this attempt's own items, each only if it is exactly an item of [collection]; never the collection. */
@@ -187,6 +207,20 @@ class GallerySaver(
 
         /** The album (folder) the copies go to (plan Q8 a). */
         const val RELATIVE_PATH = "Pictures/Receipt Vault"
+
+        /**
+         * The item URI for what an insert into [collection] [returned]: [collection] plus the returned id, when
+         * [returned] is a `media` URI with a positive id; null otherwise.
+         */
+        fun itemUriOf(collection: Uri, returned: Uri): Uri? {
+            if (returned.scheme != ContentResolver.SCHEME_CONTENT || returned.authority != MediaStore.AUTHORITY) return null
+            val id = try {
+                ContentUris.parseId(returned)
+            } catch (e: RuntimeException) {
+                return null
+            }
+            return if (id > 0) ContentUris.withAppendedId(collection, id) else null
+        }
 
         /** True when [item] is exactly [collection] plus one positive id: no query, no fragment, nothing else. */
         fun isItemOf(collection: Uri, item: Uri): Boolean {

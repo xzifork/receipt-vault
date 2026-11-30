@@ -28,6 +28,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.data.GalleryPage
+import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptEntity
@@ -44,12 +45,14 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -65,8 +68,10 @@ import org.junit.runner.RunWith
  * "To gallery" on the receipt screen with the real view model, files and database (docs/plans/step-4c-share-receipt.md,
  * sections 10.1 and 10.6); the gallery itself is a stand-in here (GallerySaverTest covers the MediaStore sequence): the
  * question every time (and its missing-page variant) and Cancel, "No images to save.", the result messages, "Not enough
- * space", progress while saving, leaving the screen cancels without a message, no button in the trash or without stored
- * pages, a double tap asks once, the question is saved state and its Save checks the files again.
+ * space" with how much to free, progress and the other actions disabled while saving (also on a screen opened again),
+ * leaving the screen does not stop the save (its result shows on the next screen), a save whose screen moved on while
+ * its files were checked does not start, no button in the trash or without stored pages, a double tap asks once, the
+ * question is saved state and its Save checks the files again.
  */
 @RunWith(AndroidJUnit4::class)
 class ReceiptSaveToGalleryTest {
@@ -86,6 +91,12 @@ class ReceiptSaveToGalleryTest {
     /** Every call of the stand-in gallery, and what it answers. */
     private val saved = mutableListOf<List<GalleryPage>>()
     private var answer: suspend (List<GalleryPage>) -> GallerySaveResult = { GallerySaveResult.Saved(it.size) }
+
+    /** The application-scoped saves, as in AppContainer. */
+    private val jobs = GallerySaveJobs(scope) { pages ->
+        saved += pages
+        answer(pages)
+    }
 
     @Before
     fun setUp() {
@@ -110,21 +121,23 @@ class ReceiptSaveToGalleryTest {
         Saved(id, database.pagesOfReceipt(id).map { files.pageFile(uuid, it.fileName) })
     }
 
-    private fun viewModel(id: Long, mode: DetailMode = DetailMode.ACTIVE, handle: SavedStateHandle = SavedStateHandle()) =
-        ReceiptDetailViewModel(
-            receiptId = id,
-            mode = mode,
-            repository = repository,
-            receiptFiles = files,
-            clock = clock,
-            savedStateHandle = handle,
-            writeScope = scope,
-            onLoadFailed = {},
-            saveToGallery = { pages ->
-                saved += pages
-                answer(pages)
-            },
-        )
+    private fun viewModel(
+        id: Long,
+        mode: DetailMode = DetailMode.ACTIVE,
+        handle: SavedStateHandle = SavedStateHandle(),
+        checkSharePages: (List<File?>) -> List<SharePageCheck> = { ShareRequest.checkPages(it) },
+    ) = ReceiptDetailViewModel(
+        receiptId = id,
+        mode = mode,
+        repository = repository,
+        receiptFiles = files,
+        clock = clock,
+        savedStateHandle = handle,
+        writeScope = scope,
+        onLoadFailed = {},
+        galleryJobs = jobs,
+        checkSharePages = checkSharePages,
+    )
 
     private var shown: ReceiptDetailViewModel? by mutableStateOf(null)
 
@@ -136,7 +149,9 @@ class ReceiptSaveToGalleryTest {
             contentSet = true
             composeRule.setContent {
                 ReceiptVaultTheme {
-                    shown?.let { current -> key(current) { ReceiptDetailRoute(viewModel = current, onClose = {}) } }
+                    shown?.let { current ->
+                        key(current) { ReceiptDetailRoute(viewModel = current, onClose = {}, galleryJobs = jobs) }
+                    }
                 }
             }
         }
@@ -272,25 +287,34 @@ class ReceiptSaveToGalleryTest {
     }
 
     @Test
-    fun notEnoughSpace_isADialog_okClosesIt_andItIsSavedState() {
-        answer = { GallerySaveResult.NoSpace }
-        val handle = SavedStateHandle()
-        val receipt = save(pages = 1)
-        val viewModel = viewModel(receipt.id, handle = handle)
-        show(viewModel)
+    fun notEnoughSpace_isADialog_sayingHowMuchToFree_andOkClosesIt() {
+        answer = { GallerySaveResult.NoSpace(12_000_000) }
+        show(viewModel(save(pages = 1).id))
 
         tapToGallery()
         waitForQuestion()
         confirmAfterTheGuard()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG), timeoutMillis = 10_000)
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
-        composeRule.onNodeWithText("Free some space on your phone, then try again.").assertIsDisplayed()
-        assertTrue(viewModel(receipt.id, handle = handle).isSaveNoSpaceOpen)
+        composeRule.onNodeWithText("Free 12 MB, then try again.").assertIsDisplayed()
 
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_OK).performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertCountEquals(0)
+        assertTrue(jobs.outcomes.value.isEmpty())
+    }
+
+    @Test
+    fun notEnoughSpace_withAnUnknownAmount_saysFreeSomeSpace() {
+        answer = { GallerySaveResult.NoSpace(null) }
+        show(viewModel(save(pages = 1).id))
+
+        tapToGallery()
+        waitForQuestion()
+        confirmAfterTheGuard()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG), timeoutMillis = 10_000)
+        composeRule.onNodeWithText("Free some space on your phone, then try again.").assertIsDisplayed()
     }
 
     @Test
@@ -314,9 +338,21 @@ class ReceiptSaveToGalleryTest {
             .assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Saving…"))
         composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(1)
-        // A tap now starts nothing.
-        composeRule.runOnUiThread { viewModel.onSaveToGalleryClick() }
+        // "Move to trash", Share and "Edit note" are disabled too, and their actions start nothing.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsNotEnabled()
+        composeRule.runOnUiThread {
+            viewModel.onSaveToGalleryClick()
+            viewModel.onMoveToTrashClick()
+            viewModel.onShareClick()
+            viewModel.onEditNoteClick()
+        }
         assertNull(viewModel.saveQuestion)
+        assertEquals(false, viewModel.isMoveToTrashDialogOpen)
+        assertEquals(false, viewModel.isNoteDialogOpen)
+        assertNull(viewModel.pendingShare)
+        assertEquals(false, viewModel.isShareCheckRunning)
 
         done.complete(GallerySaveResult.Saved(1))
         composeRule.mainClock.autoAdvance = true
@@ -325,16 +361,20 @@ class ReceiptSaveToGalleryTest {
         composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(0)
     }
 
+    /**
+     * Leaving the receipt screen (its view model is cleared) does not stop the save; a screen opened again shows the
+     * save running, with the other actions disabled, and the result when it finishes.
+     */
     @Test
-    fun leavingTheScreenWhileSaving_cancelsIt_withoutAMessage() {
+    fun leavingTheScreenWhileSaving_doesNotStopTheSave_andTheNextScreenShowsItsResult() {
+        val done = CompletableDeferred<GallerySaveResult>()
         val cancelled = AtomicBoolean(false)
-        val started = CompletableDeferred<Unit>()
         answer = {
-            started.complete(Unit)
             try {
-                awaitCancellation()
-            } finally {
+                done.await()
+            } catch (e: CancellationException) {
                 cancelled.set(true)
+                throw e
             }
         }
         val store = ViewModelStore()
@@ -347,16 +387,68 @@ class ReceiptSaveToGalleryTest {
         confirmAfterTheGuard()
         composeRule.waitUntil(10_000) {
             composeRule.waitForIdle()
-            started.isCompleted
+            saved.size == 1
         }
 
-        // Back: the screen leaves and its view model is cleared.
+        // Back: the screen leaves and its view model is cleared; the save goes on.
         show(null)
         composeRule.runOnUiThread { store.clear() }
-        composeRule.waitUntil(10_000) { cancelled.get() }
         composeRule.waitForIdle()
-        assertNull(viewModel.saveMessage)
-        assertEquals(false, viewModel.isSaveNoSpaceOpen)
+        assertEquals(setOf(id), jobs.running.value)
+        assertEquals(false, cancelled.get())
+
+        // The receipt opened again: the save still runs there.
+        val again = viewModel(id)
+        show(again)
+        assertTrue(again.isSavingToGallery)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertIsNotEnabled()
+
+        done.complete(GallerySaveResult.Saved(1))
+        waitForText(string(R.string.gallery_save_done))
+        assertEquals("Saved to the Receipt Vault folder.", string(R.string.gallery_save_done))
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            !again.isSavingToGallery
+        }
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsEnabled()
+        assertEquals(false, cancelled.get())
+    }
+
+    /** The question's Save checks the files; if the receipt left the screen meanwhile (moved to the trash), nothing starts. */
+    @Test
+    fun aConfirmedSave_doesNotStart_whenTheScreenMovedOnWhileItsFilesWereChecked() {
+        val receipt = save(pages = 1)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var checks = 0
+        val viewModel = viewModel(receipt.id, checkSharePages = { files ->
+            if (++checks == 2) {
+                entered.countDown()
+                assertTrue(release.await(10, TimeUnit.SECONDS))
+            }
+            ShareRequest.checkPages(files)
+        })
+        show(viewModel)
+        tapToGallery()
+        waitForQuestion()
+        confirmAfterTheGuard()
+        assertTrue(entered.await(10, TimeUnit.SECONDS))
+
+        runBlocking { assertTrue(repository.moveToTrash(receipt.id)) }
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            viewModel.content.value is DetailContent.Closed
+        }
+        release.countDown()
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            !viewModel.isSaveRunning
+        }
+
+        assertEquals(0, saved.size)
+        assertTrue(jobs.running.value.isEmpty())
+        assertTrue(jobs.outcomes.value.isEmpty())
     }
 
     @Test

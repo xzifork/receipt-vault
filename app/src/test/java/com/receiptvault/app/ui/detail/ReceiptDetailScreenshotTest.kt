@@ -93,6 +93,7 @@ class ReceiptDetailScreenshotTest {
         showShareUnavailable: Boolean = false,
         isSavingToGallery: Boolean = false,
         saveQuestion: SaveQuestion? = null,
+        noSpaceToFree: Long? = null,
         showSaveNoSpace: Boolean = false,
     ) = setScreen {
         ReceiptDetailScreen(
@@ -116,8 +117,8 @@ class ReceiptDetailScreenshotTest {
             showShareUnavailable = showShareUnavailable,
             isSavingToGallery = isSavingToGallery,
             saveQuestion = saveQuestion,
-            showSaveNoSpace = showSaveNoSpace,
         )
+        if (showSaveNoSpace) GallerySaveNoSpaceDialog(bytesToFree = noSpaceToFree, onOk = {})
     }
 
     private fun capture(name: String) =
@@ -351,16 +352,17 @@ class ReceiptDetailScreenshotTest {
         captureScreen("detail_save_partial_dialog_dark")
     }
 
+    /** "Not enough space" / "Free 12 MB, then try again." */
     @Test
     fun detail_save_no_space_dialog_light() {
-        detail(DetailSamples.scanTwoPages, showSaveNoSpace = true)
+        detail(DetailSamples.scanTwoPages, showSaveNoSpace = true, noSpaceToFree = 12_000_000)
         captureScreen("detail_save_no_space_dialog_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
     fun detail_save_no_space_dialog_dark() {
-        detail(DetailSamples.scanTwoPages, showSaveNoSpace = true)
+        detail(DetailSamples.scanTwoPages, showSaveNoSpace = true, noSpaceToFree = 12_000_000)
         captureScreen("detail_save_no_space_dialog_dark")
     }
 

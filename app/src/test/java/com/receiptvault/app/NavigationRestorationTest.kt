@@ -189,7 +189,7 @@ class NavigationRestorationTest {
                             clock = container.clock,
                             writeScope = container.appScope,
                             onLoadFailed = container::markDatabaseFailed,
-                            saveToGallery = container.gallerySaver::save,
+                            galleryJobs = container.galleryJobs,
                         )
                     },
                     trashViewModelFactory = {
