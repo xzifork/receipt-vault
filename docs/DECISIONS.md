@@ -166,6 +166,7 @@ Owner decisions from step ④'s plan (`docs/plans/step-4-zip-export-restore.md`,
 
 ## Build and signing
 
+- When Maven Central rate-limits a cloud session's builds (HTTP 429), the session uses Google's Maven Central mirror through a container-local Gradle init script (`docs/DEV-ENV.md`), never a change to the repository's build files, because the limit can last about a day and several sessions hit it (owner decision, 2026-11-30).
 - compileSdk is 37.2 because Compose 1.13 requires at least 37.1.
 - minSdk is 30 (Android 11), because devices older than Android 11 are rare and it removes special cases: HEIC decoding (`BitmapFactory` reads HEIC from Android 9), old SQLite versions (Android 11 ships SQLite 3.28) and the photo-picker fallback (Android 11+ phones get the system photo picker through Google system updates) (owner decision).
 - CI APKs are signed with a fixed key from GitHub Secrets instead of the committed debug keystore (①b), so every APK installs over the previous one. They stay debug builds (no extra build types or flavors); only the key changed. CI verifies the certificate fingerprint before uploading the APK, and missing secrets turn CI red instead of publishing a debug-signed APK.
