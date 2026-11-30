@@ -3,8 +3,10 @@
     <string name="app_name">Receipt Vault</string>
 
     <!-- Home screen -->
-    <string name="home_title">Receipts</string>
+    <string name="home_title">Receipt Vault</string>
     <string name="home_empty">No receipts yet</string>
+    <!-- The one hint line under "No receipts yet". -->
+    <string name="home_empty_hint">Scan a paper receipt, or import a screenshot or photo.</string>
     <string name="home_scan">Scan</string>
     <string name="home_import">Import</string>
     <!-- Shown in the capture bar while a receipt is saving; TalkBack reads home_saving_description instead. -->
@@ -12,10 +14,17 @@
     <string name="home_saving_description">Saving a receipt</string>
     <!-- The tile drawn instead of a thumbnail when a receipt's first page is missing. -->
     <string name="home_no_image">No image</string>
-    <string name="home_more_options">More options</string>
-    <string name="home_menu_trash">Trash</string>
-    <string name="home_menu_export">Export backup</string>
-    <string name="home_menu_restore">Restore from backup</string>
+    <!-- The app bar's trash icon (what TalkBack reads) and its labelled Backup button. -->
+    <string name="home_trash">Trash</string>
+    <string name="home_backup">Backup</string>
+    <!-- The tag on a receipt that came with the latest save or was just restored from the trash. -->
+    <string name="home_new_mark">New</string>
+    <!-- What TalkBack reads for a list row: %1$s the date and time ("Sat, Nov 28, 2026, 6:42 PM"), %2$s the pages. -->
+    <string name="home_row_description">Receipt, %1$s, %2$s</string>
+    <!-- The row's label followed by its note. -->
+    <string name="home_row_description_note">%1$s, note: %2$s</string>
+    <!-- The row's label for a receipt marked "New". -->
+    <string name="home_row_description_new">%1$s, new</string>
     <!-- Shown after a receipt was moved to the trash (no Undo: the trash is the way back). -->
     <string name="moved_to_trash">Moved to trash</string>
     <plurals name="receipt_page_count">
@@ -24,39 +33,45 @@
     </plurals>
 
     <!-- One-time hint before the first scan -->
-    <string name="scan_hint_title">Before your first scan</string>
-    <string name="scan_hint_message">The first scan needs an internet connection once, so Google Play services can download the document scanner. Receipt Vault itself never uses the network.</string>
-    <string name="scan_hint_ok">OK</string>
+    <string name="scan_hint_title">Your first scan needs internet once</string>
+    <string name="scan_hint_message">Google Play services downloads the scanner. Receipt Vault stays offline.</string>
+    <string name="scan_hint_retry">If the scanner closes right away, connect and try again.</string>
+    <string name="scan_hint_scan_now">Scan now</string>
+    <string name="scan_hint_not_now">Not now</string>
 
     <!-- Scan and save errors -->
-    <string name="scan_unavailable">Document scanner is not available. It needs an up-to-date Google Play services.</string>
-    <string name="save_failed">Could not save the receipt</string>
+    <string name="scan_unavailable_title">Scanner not available</string>
+    <string name="scan_unavailable_message">Update Google Play services, then try again.</string>
+    <string name="save_failed">Couldn\'t save the receipt.</string>
 
     <!-- Gallery import: the question when several photos were picked -->
     <plurals name="import_choice_title">
-        <item quantity="one">Import %d image</item>
-        <item quantity="other">Import %d images</item>
+        <item quantity="one">%d photo picked</item>
+        <item quantity="other">%d photos picked</item>
     </plurals>
-    <plurals name="import_choice_message">
-        <item quantity="one">Make one receipt with %d page, or one receipt per image?</item>
-        <item quantity="other">Make one receipt with %d pages, or one receipt per image?</item>
+    <plurals name="import_choice_combine">
+        <item quantity="one">1 receipt, %d page</item>
+        <item quantity="other">1 receipt, %d pages</item>
     </plurals>
-    <string name="import_choice_combine">Combine into one receipt</string>
+    <string name="import_choice_combine_detail">In the order you picked them</string>
     <plurals name="import_choice_separately">
-        <item quantity="one">Import as %d receipt</item>
-        <item quantity="other">Import as %d receipts</item>
+        <item quantity="one">%d receipt</item>
+        <item quantity="other">%d receipts</item>
     </plurals>
+    <string name="import_choice_separately_detail">One per photo</string>
     <string name="import_choice_cancel">Cancel</string>
 
     <!-- Gallery import errors -->
-    <string name="import_unsupported">Nothing was imported. Only JPEG, PNG, WebP and HEIC images are supported.</string>
-    <string name="import_failed">Import failed. Nothing was saved.</string>
-    <!-- "Import as N receipts" when some photos failed, for example "Imported 2 of 3 images. …" (quantity: the total). -->
+    <string name="import_unsupported">Nothing imported. Only JPEG, PNG, WebP and HEIC are supported.</string>
+    <string name="import_failed">Import failed. Try again.</string>
+    <!-- One receipt per photo when some photos failed, for example "3 of 5 photos imported. 2 couldn't be read …"
+         (quantity: the total; %3$d: the photos that failed). -->
     <plurals name="import_partial">
-        <item quantity="one">Imported %1$d of %2$d image. The others couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
-        <item quantity="other">Imported %1$d of %2$d images. The others couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
+        <item quantity="one">%1$d of %2$d photo imported. %3$d couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
+        <item quantity="other">%1$d of %2$d photos imported. %3$d couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
     </plurals>
-    <string name="import_picker_unavailable">No app is available to choose photos.</string>
+    <string name="import_picker_unavailable_title">No photo picker</string>
+    <string name="import_picker_unavailable_message">No app on this phone can pick photos.</string>
 
     <!-- Receipt screen (detail) -->
     <string name="detail_title">Receipt</string>
@@ -111,41 +126,56 @@
 
     <!-- Trash -->
     <string name="trash_title">Trash</string>
-    <string name="trash_info">Receipts in the trash are deleted permanently 30 days after they were moved here.</string>
+    <!-- The trash's header: the count in bold (trash_count), then trash_info. -->
+    <string name="trash_info">Each is deleted permanently 30 days after it was moved here.</string>
     <plurals name="trash_count">
-        <item quantity="one">%d receipt</item>
-        <item quantity="other">%d receipts</item>
+        <item quantity="one">%d receipt.</item>
+        <item quantity="other">%d receipts.</item>
     </plurals>
-    <plurals name="trash_days_left">
-        <item quantity="one">Deleted permanently in %d day</item>
-        <item quantity="other">Deleted permanently in %d days</item>
+    <!-- Under the big number of days left on a trash row. -->
+    <plurals name="trash_days_left_label">
+        <item quantity="one">day left</item>
+        <item quantity="other">days left</item>
     </plurals>
-    <string name="trash_deleted_soon">Deleted permanently soon</string>
+    <!-- What TalkBack reads for that number. -->
+    <plurals name="trash_days_left_description">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <string name="trash_deleted_soon">Deleting soon</string>
+    <!-- A trash row's second line: %1$s the time, %2$s the pages ("7:10 PM, 1 page"). -->
+    <string name="trash_row_time_pages">%1$s, %2$s</string>
     <string name="trash_restore">Restore</string>
     <!-- What TalkBack reads for a trash row's Restore button: %1$s is the receipt's date, as the row shows it. -->
-    <string name="trash_restore_description">Restore the receipt from %1$s</string>
-    <string name="trash_empty_title">Trash is empty</string>
-    <string name="trash_empty_message">Receipts you delete stay here for 30 days. You can restore them until then.</string>
+    <string name="trash_restore_description">Restore receipt from %1$s</string>
+    <string name="trash_empty_title">The trash is empty</string>
+    <string name="trash_empty_message">Deleted receipts stay here for 30 days. You can restore them until then.</string>
     <string name="trash_empty_action">Empty trash</string>
     <string name="receipt_restored">Receipt restored</string>
-    <string name="restore_failed">Could not restore the receipt</string>
-    <string name="receipt_already_deleted">This receipt was already deleted permanently</string>
+    <string name="restore_failed">Couldn\'t restore the receipt.</string>
+    <string name="receipt_already_deleted">Already deleted permanently</string>
 
     <!-- Empty-trash question -->
-    <string name="empty_trash_dialog_title">Empty trash?</string>
+    <string name="empty_trash_dialog_title">Empty the trash?</string>
     <plurals name="empty_trash_dialog_message">
-        <item quantity="one">The receipt in the trash will be removed from this phone. This cannot be undone.</item>
-        <item quantity="other">All %d receipts in the trash will be removed from this phone. This cannot be undone.</item>
+        <item quantity="one">This receipt will be removed. This can\'t be undone.</item>
+        <item quantity="other">All %d receipts will be removed. This can\'t be undone.</item>
     </plurals>
     <string name="empty_trash_dialog_confirm">Empty trash</string>
     <plurals name="empty_trash_failed">
-        <item quantity="one">Could not delete %d receipt. Try again.</item>
-        <item quantity="other">Could not delete %d receipts. Try again.</item>
+        <item quantity="one">Couldn\'t delete %d receipt. Try again.</item>
+        <item quantity="other">Couldn\'t delete %d receipts. Try again.</item>
     </plurals>
 
     <!-- Backup: export and restore (step 4). Sizes such as "1.2 GB" come from the phone's own formatter. -->
     <!-- The name the save screen suggests; %1$s is the local date and time, for example "2026-12-02-1403". -->
     <string name="export_file_name" translatable="false">receipt-vault-backup-%1$s.zip</string>
+    <!-- The list's Backup panel. -->
+    <string name="backup_panel_title">Backup</string>
+    <string name="backup_panel_back_up">Back up</string>
+    <string name="backup_panel_back_up_detail">One ZIP file of every receipt, including the trash. It isn\'t encrypted.</string>
+    <string name="backup_panel_restore">Restore</string>
+    <string name="backup_panel_restore_detail">Add receipts from a backup file.</string>
     <string name="export_picker_unavailable">No app is available to save files.</string>
     <string name="restore_picker_unavailable">No app is available to open files.</string>
     <string name="export_title">Exporting backup</string>

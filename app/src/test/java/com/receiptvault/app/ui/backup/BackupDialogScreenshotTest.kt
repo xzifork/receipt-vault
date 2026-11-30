@@ -17,9 +17,11 @@ import com.receiptvault.app.data.archive.RestoreRefusal
 import com.receiptvault.app.data.archive.RestoreSummary
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.home.HomeScreen
+import com.receiptvault.app.ui.home.receiptListItems
 import com.receiptvault.app.ui.home.ReceiptRow
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
+import java.time.ZoneId
 import java.time.Instant
 import java.util.Locale
 import java.util.TimeZone
@@ -77,7 +79,7 @@ class BackupDialogScreenshotTest {
             ) {
                 ReceiptVaultTheme {
                     HomeScreen(
-                        receipts = receipts,
+                        items = receiptListItems(receipts, ZoneId.systemDefault()),
                         isSaving = false,
                         showScanHint = false,
                         onScanClick = {},

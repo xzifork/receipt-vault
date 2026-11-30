@@ -4,6 +4,13 @@ import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteException
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -91,14 +98,17 @@ class TrashViewModelTest {
     ) = TrashViewModel(repository, files, clock, handle, writeScope, onLoadFailed = { loadFailures.incrementAndGet() })
 
     /** A receipt with [pages] pages and [note], moved to the trash at the clock's time; returns its id. */
-    private fun trashed(pages: Int = 1, note: String? = null): Long = runBlocking {
+    private fun trashed(pages: Int = 1, note: String? = null): Long = trashedWithUuid(pages, note).first
+
+    /** As [trashed], returning the id and the uuid. */
+    private fun trashedWithUuid(pages: Int = 1, note: String? = null): Pair<Long, String> = runBlocking {
         val repo = repository()
         val uris = (0 until pages).map { scannerOutputFile(context, "trash_vm_${counter++}.jpg", jpegBytes()) }
         val uuid = repo.createReceipt(uris, ReceiptSource.SCAN)
         val id = database.findReceiptByUuid(uuid)!!.id
         if (note != null) repo.updateNote(id, note)
         check(repo.moveToTrash(id))
-        id
+        id to uuid
     }
 
     private fun TrashViewModel.awaitRows(predicate: (List<TrashRow>) -> Boolean = { true }): List<TrashRow> =
@@ -149,14 +159,16 @@ class TrashViewModelTest {
     }
 
     @Test
-    fun restore_restored_saysReceiptRestored_andTheRowLeaves() {
-        val id = trashed()
+    fun restore_restored_saysReceiptRestored_theRowLeaves_andReportsTheUuid() {
+        val (id, uuid) = trashedWithUuid()
         val vm = viewModel()
-        vm.awaitRows { it.isNotEmpty() }
+        assertEquals(uuid, vm.awaitRows { it.isNotEmpty() }.single().uuid)
+        val reported = CopyOnWriteArrayList<String>()
 
-        vm.onRestore(id)
+        vm.onRestore(id) { reported += it }
 
         assertEquals(TrashMessage.Restored, vm.awaitMessage())
+        assertEquals(listOf(uuid), reported)
         assertEquals(context.getString(R.string.receipt_restored), TrashMessage.Restored.text(context.resources))
         vm.awaitRows { it.isEmpty() }
         assertTrue(vm.restoringIds.isEmpty())
@@ -168,10 +180,13 @@ class TrashViewModelTest {
         val vm = viewModel()
         val shown = vm.awaitRows { it.isNotEmpty() }.single()
         runBlocking { repository().deletePermanently(listOf(TrashedRef(id, shown.deletedAtMillis))) }
+        val reported = CopyOnWriteArrayList<String>()
 
-        vm.onRestore(id)
+        vm.onRestore(id) { reported += it }
 
         assertEquals(TrashMessage.AlreadyDeleted, vm.awaitMessage())
+        // Gone: nothing comes back to the list, so nothing is marked.
+        assertTrue(reported.isEmpty())
         assertEquals(
             context.getString(R.string.receipt_already_deleted),
             TrashMessage.AlreadyDeleted.text(context.resources),
@@ -190,13 +205,15 @@ class TrashViewModelTest {
         }
         val vm = viewModel(repository(dao))
         vm.awaitRows { it.isNotEmpty() }
+        val reported = CopyOnWriteArrayList<String>()
 
-        vm.onRestore(id)
+        vm.onRestore(id) { reported += it }
         assertEquals(setOf(id), vm.restoringIds)
-        vm.onRestore(id)
+        vm.onRestore(id) { reported += it }
         gate.countDown()
 
         assertEquals(TrashMessage.RestoreFailed, vm.awaitMessage())
+        assertTrue(reported.isEmpty())
         assertEquals(context.getString(R.string.restore_failed), TrashMessage.RestoreFailed.text(context.resources))
         assertTrue(vm.restoringIds.isEmpty())
         assertNull(runBlocking { withTimeoutOrNull(300) { vm.messages.first() } })
@@ -271,8 +288,8 @@ class TrashViewModelTest {
         vm.onEmptyTrashConfirm()
 
         assertEquals(TrashMessage.EmptyFailed(1), vm.awaitMessage())
-        assertEquals("Could not delete 1 receipt. Try again.", TrashMessage.EmptyFailed(1).text(context.resources))
-        assertEquals("Could not delete 2 receipts. Try again.", TrashMessage.EmptyFailed(2).text(context.resources))
+        assertEquals("Couldn't delete 1 receipt. Try again.", TrashMessage.EmptyFailed(1).text(context.resources))
+        assertEquals("Couldn't delete 2 receipts. Try again.", TrashMessage.EmptyFailed(2).text(context.resources))
         assertEquals(listOf(failing), vm.awaitRows { it.size == 1 }.map { it.id })
     }
 
@@ -302,5 +319,69 @@ class TrashViewModelTest {
 
         assertEquals(1, loadFailures.get())
         assertEquals(listOf<List<TrashRow>?>(null), seen.distinct())
+    }
+
+    // --- F1: a row's Restore reports the receipt for its "New" mark ---
+
+    @Test
+    fun aReceiptAlreadyRestoredElsewhere_isReportedToo() {
+        val (id, uuid) = trashedWithUuid()
+        val vm = viewModel()
+        vm.awaitRows { it.isNotEmpty() }
+        runBlocking { repository().restoreFromTrash(id) }
+        val reported = CopyOnWriteArrayList<String>()
+
+        vm.onRestore(id) { reported += it }
+
+        assertEquals(TrashMessage.Restored, vm.awaitMessage())
+        assertEquals(listOf(uuid), reported)
+    }
+
+    @Test
+    fun theReport_runsOnTheMainDispatcher_evenAfterTheScreensViewModelWasCleared() {
+        val (id, uuid) = trashedWithUuid()
+        val main = Executors.newSingleThreadExecutor { Thread(it, "test-main") }
+        Dispatchers.resetMain()
+        Dispatchers.setMain(main.asCoroutineDispatcher())
+        try {
+            val gate = CountDownLatch(1)
+            val dao = object : DelegatingReceiptDao(database.receiptDao()) {
+                override suspend fun restoreFromTrash(id: Long): Int {
+                    gate.await(10, TimeUnit.SECONDS)
+                    return super.restoreFromTrash(id)
+                }
+            }
+            val repository = repository(dao)
+            val store = ViewModelStore()
+            val vm = ViewModelProvider.create(
+                store,
+                viewModelFactory {
+                    initializer { TrashViewModel(repository, files, clock, SavedStateHandle(), writeScope, onLoadFailed = {}) }
+                },
+            )[TrashViewModel::class.java]
+            vm.awaitRows { it.isNotEmpty() }
+            val reported = CopyOnWriteArrayList<Pair<String, String>>()
+            val done = CountDownLatch(1)
+            runBlocking(Dispatchers.Main) {
+                vm.onRestore(id) {
+                    reported += it to Thread.currentThread().name
+                    done.countDown()
+                }
+            }
+
+            // The user leaves the trash before the result arrives.
+            runBlocking(Dispatchers.Main) { store.clear() }
+            gate.countDown()
+
+            assertTrue(done.await(10, TimeUnit.SECONDS))
+            assertEquals(listOf(uuid), reported.map { it.first })
+            // The thread's name carries a coroutine suffix in debug mode.
+            assertTrue(reported.single().second, reported.single().second.startsWith("test-main"))
+            assertTrue(runBlocking { repository.observeTrash().first() }.isEmpty())
+        } finally {
+            Dispatchers.resetMain()
+            Dispatchers.setMain(UnconfinedTestDispatcher())
+            main.shutdown()
+        }
     }
 }

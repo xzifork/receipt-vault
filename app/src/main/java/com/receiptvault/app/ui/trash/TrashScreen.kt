@@ -1,48 +1,65 @@
 package com.receiptvault.app.ui.trash
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.receiptvault.app.R
-import com.receiptvault.app.ui.home.ReceiptThumbnail
+import com.receiptvault.app.ui.components.AppBar
+import com.receiptvault.app.ui.components.AppButton
+import com.receiptvault.app.ui.components.AppButtonSize
+import com.receiptvault.app.ui.components.AppButtonStyle
+import com.receiptvault.app.ui.components.AppIconButton
+import com.receiptvault.app.ui.components.AppSnackbarHost
+import com.receiptvault.app.ui.components.ConfirmDialog
+import com.receiptvault.app.ui.components.ConfirmStyle
+import com.receiptvault.app.ui.components.ReceiptImage
 import com.receiptvault.app.ui.home.asOneLine
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
@@ -56,6 +73,7 @@ object TrashTestTags {
     const val ROW = "trash_row"
     const val ROW_NOTE = "trash_row_note"
     const val ROW_DAYS_LEFT = "trash_row_days_left"
+    const val ROW_DELETING_SOON = "trash_row_deleting_soon"
     const val RESTORE = "trash_restore"
     const val EMPTY_STATE = "trash_empty_state"
     const val EMPTY_DIALOG = "trash_empty_dialog"
@@ -64,16 +82,16 @@ object TrashTestTags {
 }
 
 /**
- * The trash (docs/plans/step-3c-trash.md, section 6.4): an explanation of the 30-day rule and the count, then one row
- * per receipt, most recently moved to the trash first, with the days left and a "Restore" button. "Empty trash" in the
- * top bar asks first and is hidden while the trash is empty. Tapping a row opens the receipt. Stateless; all events go
- * to the caller.
+ * The trash (docs/plans/step-4b-ui-polish.md, sections 1 and 2.3): "N receipts. Each is deleted permanently 30 days
+ * after it was moved here.", then one row per receipt, most recently moved to the trash first, with the days left on
+ * the left (red at 3 or fewer; a red warning and "Deleting soon" once the 30 days are over), the full date with year,
+ * the time and page count, one note line and a tonal Restore. "Empty trash" (red text in the app bar) asks first and is
+ * hidden while the trash is empty. Tapping a row opens the receipt. Stateless; all events go to the caller.
  *
  * @param rows the rows, or null while loading (nothing is shown then).
  * @param restoringIds rows whose restore is running (their Restore button is disabled).
  * @param isEmptying "Empty trash" is running (its action and every Restore button are disabled).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrashScreen(
     rows: List<TrashRow>?,
@@ -89,49 +107,68 @@ fun TrashScreen(
     modifier: Modifier = Modifier,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-    Scaffold(
-        modifier = modifier.testTag(TrashTestTags.SCREEN),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.trash_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.testTag(TrashTestTags.BACK)) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = stringResource(R.string.detail_back),
-                        )
-                    }
-                },
-                actions = {
-                    if (!rows.isNullOrEmpty()) {
-                        TextButton(
-                            onClick = onEmptyTrashClick,
-                            enabled = !isEmptying,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.testTag(TrashTestTags.EMPTY_TRASH),
-                        ) {
-                            Text(stringResource(R.string.trash_empty_action))
-                        }
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { innerPadding ->
+    val colors = ReceiptVaultTheme.colors
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .testTag(TrashTestTags.SCREEN),
+    ) {
+        AppBar(
+            title = stringResource(R.string.trash_title),
+            navigationIcon = {
+                AppIconButton(
+                    icon = R.drawable.ic_back,
+                    contentDescription = stringResource(R.string.detail_back),
+                    onClick = onBack,
+                    modifier = Modifier.testTag(TrashTestTags.BACK),
+                )
+            },
+            actions = {
+                if (!rows.isNullOrEmpty()) {
+                    AppButton(
+                        text = stringResource(R.string.trash_empty_action),
+                        onClick = onEmptyTrashClick,
+                        style = AppButtonStyle.RedText,
+                        size = AppButtonSize.Small,
+                        enabled = !isEmptying,
+                        modifier = Modifier.testTag(TrashTestTags.EMPTY_TRASH),
+                    )
+                }
+            },
+        )
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
             when {
                 rows == null -> Unit
                 rows.isEmpty() -> EmptyTrash(Modifier.align(Alignment.Center))
                 else -> TrashList(rows, restoringIds, isEmptying, onRowClick, onRestore)
             }
+            AppSnackbarHost(
+                snackbarHostState,
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            )
         }
     }
     if (showEmptyTrashDialog && !rows.isNullOrEmpty()) {
-        EmptyTrashDialog(count = rows.size, onConfirm = onEmptyTrashConfirm, onDismiss = onEmptyTrashDismiss)
+        ConfirmDialog(
+            title = stringResource(R.string.empty_trash_dialog_title),
+            message = pluralStringResource(R.plurals.empty_trash_dialog_message, rows.size, rows.size),
+            confirmLabel = stringResource(R.string.empty_trash_dialog_confirm),
+            dismissLabel = stringResource(R.string.delete_dialog_cancel),
+            onConfirm = onEmptyTrashConfirm,
+            onDismiss = onEmptyTrashDismiss,
+            confirmStyle = ConfirmStyle.Red,
+            modifier = Modifier.testTag(TrashTestTags.EMPTY_DIALOG),
+            confirmTag = TrashTestTags.EMPTY_DIALOG_CONFIRM,
+            dismissTag = TrashTestTags.EMPTY_DIALOG_CANCEL,
+        )
     }
 }
 
@@ -143,32 +180,37 @@ private fun TrashList(
     onRowClick: (Long) -> Unit,
     onRestore: (Long) -> Unit,
 ) {
+    val colors = ReceiptVaultTheme.colors
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag(TrashTestTags.LIST),
+        // The last row stays above the navigation bar.
+        contentPadding = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().let {
+            PaddingValues(bottom = it.calculateBottomPadding() + 8.dp)
+        },
     ) {
         item(key = "header") {
-            Column(
-                modifier = Modifier
+            val count = pluralStringResource(R.plurals.trash_count, rows.size, rows.size)
+            val info = stringResource(R.string.trash_info)
+            Box(
+                Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag(TrashTestTags.HEADER),
+                    .testTag(TrashTestTags.HEADER)
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
             ) {
+                // "3 receipts." in bold ink, then the 30-day rule.
                 Text(
-                    text = stringResource(R.string.trash_info),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = pluralStringResource(R.plurals.trash_count, rows.size, rows.size),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = colors.ink)) { append(count) }
+                        append(" ")
+                        append(info)
+                    },
+                    style = ReceiptVaultTheme.type.meta,
+                    color = colors.fadedInk,
                     modifier = Modifier.testTag(TrashTestTags.COUNT),
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         items(rows, key = { it.id }) { row ->
             TrashListRow(
@@ -177,67 +219,150 @@ private fun TrashList(
                 onClick = { onRowClick(row.id) },
                 onRestore = { onRestore(row.id) },
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
 
 @Composable
 private fun TrashListRow(row: TrashRow, restoreEnabled: Boolean, onClick: () -> Unit, onRestore: () -> Unit) {
+    val colors = ReceiptVaultTheme.colors
+    val type = ReceiptVaultTheme.type
     val context = LocalContext.current
-    // The receipt's date as in the list: the phone's own date and time format, in the current time zone.
-    val capturedAt = DateUtils.formatDateTime(
+    // The receipt's capture date and time (not when it was moved here), in the phone's own formats and time zone.
+    val date = DateUtils.formatDateTime(
         context,
         row.capturedAtMillis,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
-            DateUtils.FORMAT_SHOW_TIME,
+        DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or
+            DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
     )
-    ListItem(
-        modifier = Modifier
+    val time = DateUtils.formatDateTime(context, row.capturedAtMillis, DateUtils.FORMAT_SHOW_TIME)
+    val pages = pluralStringResource(R.plurals.receipt_page_count, row.pageCount, row.pageCount)
+    val urgency = trashUrgency(row.daysLeft)
+    Row(
+        Modifier
+            .fillMaxWidth()
             .clickable(onClick = onClick)
-            .testTag(TrashTestTags.ROW),
-        leadingContent = { ReceiptThumbnail(row.thumbnail) },
-        headlineContent = { Text(capturedAt) },
-        supportingContent = {
-            Column {
-                Text(pluralStringResource(R.plurals.receipt_page_count, row.pageCount, row.pageCount))
-                if (row.note != null) {
-                    Text(
-                        text = row.note.asOneLine(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag(TrashTestTags.ROW_NOTE),
-                    )
-                }
+            .testTag(TrashTestTags.ROW)
+            .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        DaysLeftStub(row.daysLeft, urgency)
+        Spacer(Modifier.width(8.dp))
+        ReceiptImage(
+            file = row.thumbnail,
+            modifier = Modifier
+                .size(width = 80.dp, height = 106.dp)
+                .clearAndSetSemantics {},
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = date,
+                style = type.rowTime.copy(fontSize = 14.sp),
+                color = colors.ink,
+            )
+            Text(
+                text = stringResource(R.string.trash_row_time_pages, time, pages),
+                style = type.meta,
+                color = colors.fadedInk,
+            )
+            val note = row.note?.asOneLine()?.takeIf { it.isNotEmpty() }
+            if (note != null) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (row.daysLeft > 0) {
-                        pluralStringResource(R.plurals.trash_days_left, row.daysLeft, row.daysLeft)
-                    } else {
-                        stringResource(R.string.trash_deleted_soon)
-                    },
-                    modifier = Modifier.testTag(TrashTestTags.ROW_DAYS_LEFT),
+                    text = note,
+                    style = type.meta,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(TrashTestTags.ROW_NOTE),
                 )
             }
-        },
-        trailingContent = {
-            // Text only, so the row's lines keep enough width on a narrow phone. Every row's button says "Restore", so
-            // accessibility services hear which receipt it restores.
-            val restoreDescription = stringResource(R.string.trash_restore_description, capturedAt)
-            TextButton(
+            if (urgency == TrashUrgency.DELETING_SOON) {
+                Text(
+                    text = stringResource(R.string.trash_deleted_soon),
+                    style = type.meta.copy(fontWeight = FontWeight.Medium),
+                    color = colors.red,
+                    modifier = Modifier.testTag(TrashTestTags.ROW_DELETING_SOON),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            // Every row's button says "Restore", so TalkBack also hears which receipt it restores.
+            val restoreDescription = stringResource(R.string.trash_restore_description, date)
+            AppButton(
+                text = stringResource(R.string.trash_restore),
                 onClick = onRestore,
+                style = AppButtonStyle.Tonal,
+                size = AppButtonSize.Small,
+                icon = R.drawable.ic_restore,
                 enabled = restoreEnabled,
                 modifier = Modifier
                     .testTag(TrashTestTags.RESTORE)
                     .semantics { contentDescription = restoreDescription },
-            ) {
-                Text(stringResource(R.string.trash_restore))
-            }
-        },
-    )
+            )
+        }
+    }
 }
+
+/**
+ * The days left: the number (22/24 700) with "days left" under it, red at 3 or fewer; once the 30 days are over, a red
+ * warning icon instead (the text column says "Deleting soon"). TalkBack reads "12 days left", or nothing for the icon.
+ */
+@Composable
+private fun DaysLeftStub(daysLeft: Int, urgency: TrashUrgency) {
+    val colors = ReceiptVaultTheme.colors
+    val type = ReceiptVaultTheme.type
+    val tint = if (urgency == TrashUrgency.NORMAL) colors.ink else colors.red
+    val labelTint = if (urgency == TrashUrgency.NORMAL) colors.fadedInk else colors.red
+    val description = pluralStringResource(R.plurals.trash_days_left_description, daysLeft, daysLeft)
+    // Every row's stub is as wide as the widest label ("days left"), at least 48 dp, so the thumbnails line up at
+    // any font size, also beside the warning icon.
+    val widestLabel = pluralStringResource(R.plurals.trash_days_left_label, LABEL_WIDTH_SAMPLE)
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val stubWidth = with(density) {
+        maxOf(48.dp, textMeasurer.measure(widestLabel, type.smallLabel, maxLines = 1).size.width.toDp() + 4.dp)
+    }
+    Column(
+        Modifier
+            .width(stubWidth)
+            .padding(top = 2.dp)
+            .testTag(TrashTestTags.ROW_DAYS_LEFT)
+            .then(
+                if (urgency == TrashUrgency.DELETING_SOON) {
+                    Modifier.clearAndSetSemantics {}
+                } else {
+                    Modifier.clearAndSetSemantics { contentDescription = description }
+                },
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (urgency == TrashUrgency.DELETING_SOON) {
+            Icon(
+                painter = painterResource(R.drawable.ic_alert),
+                contentDescription = null,
+                tint = colors.red,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(24.dp),
+            )
+        } else {
+            Text(text = "%d".format(daysLeft), style = type.dayStub, color = tint)
+            Text(
+                text = pluralStringResource(R.plurals.trash_days_left_label, daysLeft),
+                style = type.smallLabel,
+                color = labelTint,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** A count whose "days left" label is the plural one, for measuring the stub's width. */
+private const val LABEL_WIDTH_SAMPLE = 30
 
 @Composable
 private fun EmptyTrash(modifier: Modifier = Modifier) {
+    val colors = ReceiptVaultTheme.colors
     Column(
         modifier = modifier
             .padding(horizontal = 32.dp)
@@ -247,42 +372,17 @@ private fun EmptyTrash(modifier: Modifier = Modifier) {
     ) {
         Text(
             text = stringResource(R.string.trash_empty_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = ReceiptVaultTheme.type.dialogTitle,
+            color = colors.ink,
             textAlign = TextAlign.Center,
         )
         Text(
             text = stringResource(R.string.trash_empty_message),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = ReceiptVaultTheme.type.body,
+            color = colors.fadedInk,
             textAlign = TextAlign.Center,
         )
     }
-}
-
-/** "Empty trash?": every receipt shown is removed from the phone; this cannot be undone. */
-@Composable
-private fun EmptyTrashDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(TrashTestTags.EMPTY_DIALOG),
-        title = { Text(stringResource(R.string.empty_trash_dialog_title)) },
-        text = { Text(pluralStringResource(R.plurals.empty_trash_dialog_message, count, count)) },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier.testTag(TrashTestTags.EMPTY_DIALOG_CONFIRM),
-            ) {
-                Text(stringResource(R.string.empty_trash_dialog_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag(TrashTestTags.EMPTY_DIALOG_CANCEL)) {
-                Text(stringResource(R.string.delete_dialog_cancel))
-            }
-        },
-    )
 }
 
 @Preview(showBackground = true)
@@ -291,8 +391,8 @@ private fun TrashScreenPreview() {
     ReceiptVaultTheme {
         TrashScreen(
             rows = listOf(
-                TrashRow(2, 1_795_000_000_000, 1, null, "Lunch", 1_795_100_000_000, 30),
-                TrashRow(1, 1_794_900_000_000, 3, null, null, 1_793_000_000_000, 0),
+                TrashRow(2, 1_795_000_000_000, 1, null, "Lunch", 1_795_100_000_000, 30, "b"),
+                TrashRow(1, 1_794_900_000_000, 3, null, null, 1_793_000_000_000, 0, "a"),
             ),
             restoringIds = emptySet(),
             isEmptying = false,

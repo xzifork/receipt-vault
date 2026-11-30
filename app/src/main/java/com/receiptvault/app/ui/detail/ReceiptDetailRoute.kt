@@ -21,14 +21,15 @@ import com.receiptvault.app.R
  * [onClose] leaves the screen (back arrow, or Room reports a state this screen does not show). The screen closes on
  * its own only on what Room successfully reports ([DetailContent.Closed]), never while loading or after a query
  * failure. Before closing it calls [onMovedToTrash] (opened from the list, the receipt is now in the trash) or
- * [onRestored] (opened from the trash, the receipt is now out of it) once, so the screen below shows the message.
+ * [onRestored] (opened from the trash, the receipt is now out of it; with the receipt's uuid, for F1's "New" mark) once,
+ * so the screen below shows the message.
  */
 @Composable
 fun ReceiptDetailRoute(
     viewModel: ReceiptDetailViewModel,
     onClose: () -> Unit,
     onMovedToTrash: () -> Unit = {},
-    onRestored: () -> Unit = {},
+    onRestored: (uuid: String?) -> Unit = {},
 ) {
     val content by viewModel.content.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
@@ -38,7 +39,7 @@ fun ReceiptDetailRoute(
         val closed = content as? DetailContent.Closed ?: return@LaunchedEffect
         when (closed.reason) {
             CloseReason.MOVED_TO_TRASH -> currentOnMovedToTrash()
-            CloseReason.RESTORED -> currentOnRestored()
+            CloseReason.RESTORED -> currentOnRestored(viewModel.receiptUuid)
             CloseReason.GONE -> Unit
         }
         currentOnClose()

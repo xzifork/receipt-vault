@@ -166,6 +166,15 @@ class ReceiptDetailViewModel(
     private val onLoadFailed: () -> Unit,
 ) : ViewModel() {
 
+    /**
+     * The uuid of the receipt as Room last reported it (null before its first answer, or when there is no row). When
+     * the screen closes as [CloseReason.RESTORED], this is the receipt that left the trash, so the list can mark it
+     * "New" (F1, docs/plans/step-4b-ui-polish.md, section 3). Set off the main thread before [content] changes.
+     */
+    @Volatile
+    var receiptUuid: String? = null
+        private set
+
     val content: StateFlow<DetailContent> = repository.observeReceipt(receiptId)
         .map { row -> contentFor(row) }
         .flowOn(Dispatchers.IO)
@@ -395,6 +404,7 @@ class ReceiptDetailViewModel(
     /** The one place that decides what Room's answer means for this screen (the table in section 6.3). */
     private fun contentFor(row: ReceiptWithPages?): DetailContent {
         if (row == null) return DetailContent.Closed(CloseReason.GONE)
+        receiptUuid = row.receipt.uuid
         val deletedAt = row.receipt.deletedAt
         return when (mode) {
             DetailMode.ACTIVE ->

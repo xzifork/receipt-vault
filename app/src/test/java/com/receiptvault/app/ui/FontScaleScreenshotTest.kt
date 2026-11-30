@@ -2,11 +2,31 @@ package com.receiptvault.app.ui
 
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import coil3.annotation.ExperimentalCoilApi
+import coil3.asImage
+import coil3.compose.AsyncImagePreviewHandler
+import coil3.compose.LocalAsyncImagePreviewHandler
+import com.receiptvault.app.testutil.ScreenshotSamples
+import com.receiptvault.app.testutil.fakeReceiptBitmap
+import com.receiptvault.app.ui.home.HomeScreen
+import com.receiptvault.app.ui.home.HomeScreenScreenshotTest
+import com.receiptvault.app.ui.home.ReceiptRow
+import com.receiptvault.app.ui.home.receiptListItems
+import com.receiptvault.app.ui.trash.TrashScreen
+import java.time.ZoneId
+import java.util.Locale
+import java.util.TimeZone
+import org.junit.After
 import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
@@ -30,12 +50,113 @@ class FontScaleScreenshotTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private lateinit var defaultTimeZone: TimeZone
+    private lateinit var defaultLocale: Locale
+
     @Before
     fun setUp() {
+        defaultTimeZone = TimeZone.getDefault()
+        defaultLocale = Locale.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(HomeScreenScreenshotTest.SAMPLE_ZONE))
+        Locale.setDefault(Locale.US)
         composeRule.activity.enableEdgeToEdge()
     }
 
+    @After
+    fun tearDown() {
+        TimeZone.setDefault(defaultTimeZone)
+        Locale.setDefault(defaultLocale)
+    }
+
     private fun capture(name: String) = composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    /** Captures every window, so dialogs and sheets are included. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureScreen(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+
+    @OptIn(ExperimentalCoilApi::class)
+    private fun setScreen(content: @Composable () -> Unit) {
+        val receiptImage = fakeReceiptBitmap().asImage()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalInspectionMode provides true,
+                LocalAsyncImagePreviewHandler provides AsyncImagePreviewHandler { receiptImage },
+            ) {
+                ReceiptVaultTheme(content = content)
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun home(receipts: List<ReceiptRow>, importChoiceCount: Int? = null, backupPanelOpen: Boolean = false) =
+        setScreen {
+            HomeScreen(
+                items = receiptListItems(receipts, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
+                isSaving = false,
+                showScanHint = false,
+                onScanClick = {},
+                onImportClick = {},
+                onScanHintConfirm = {},
+                onScanHintDismiss = {},
+                importChoiceCount = importChoiceCount,
+                initialBackupPanelOpen = backupPanelOpen,
+            )
+        }
+
+    /**
+     * Rows grow in height (the thumbnail keeps its width, the note keeps two lines, the stub widens). The app-bar title
+     * and the capture bar follow the "when it does not fit" rules: on this 411 dp phone both may still fit.
+     */
+    @Test
+    fun font200_home_list() {
+        home(ScreenshotSamples.homeRows)
+        capture("font200_home_list")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun font200_home_list_dark() {
+        home(ScreenshotSamples.homeRows)
+        capture("font200_home_list_dark")
+    }
+
+    @Test
+    fun font200_home_empty() {
+        home(emptyList())
+        capture("font200_home_empty")
+    }
+
+    @Test
+    fun font200_home_import_choice() {
+        home(ScreenshotSamples.homeRows, importChoiceCount = 5)
+        captureScreen("font200_home_import_choice")
+    }
+
+    @Test
+    fun font200_backup_panel() {
+        home(ScreenshotSamples.homeRows, backupPanelOpen = true)
+        captureScreen("font200_backup_panel")
+    }
+
+    /** "Empty trash" keeps its label; the title "Trash" is left out only if it does not fit. */
+    @Test
+    fun font200_trash_list() {
+        setScreen {
+            TrashScreen(
+                rows = ScreenshotSamples.trashRows,
+                restoringIds = emptySet(),
+                isEmptying = false,
+                showEmptyTrashDialog = false,
+                onBack = {},
+                onRowClick = {},
+                onRestore = {},
+                onEmptyTrashClick = {},
+                onEmptyTrashConfirm = {},
+                onEmptyTrashDismiss = {},
+            )
+        }
+        capture("font200_trash_list")
+    }
 
     /** The content scrolls and "Close app" stays at the bottom. */
     @Test

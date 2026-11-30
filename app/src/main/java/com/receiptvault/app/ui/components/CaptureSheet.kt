@@ -85,7 +85,8 @@ fun CaptureSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                // 16 dp: the last row or button brings its own inner space (the design's ~25 dp in all).
+                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
             content = content,
         )
     }
@@ -174,7 +175,13 @@ fun SheetItem(
     enabled: Boolean = true,
 ) {
     val colors = ReceiptVaultTheme.colors
-    Column(modifier.fillMaxWidth()) {
+    // The whole item, hairline included, is the click target, so [modifier] (a test tag, for example) is on the
+    // clickable node and carries its enabled state.
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    ) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -184,7 +191,6 @@ fun SheetItem(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .heightIn(min = 56.dp)
                 .padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

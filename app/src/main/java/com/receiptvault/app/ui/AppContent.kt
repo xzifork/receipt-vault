@@ -48,7 +48,7 @@ data object HomeKey : NavKey
 @Serializable
 data class ReceiptDetailKey(val receiptId: Long) : NavKey
 
-/** The trash, opened from the list's ⋮ menu. */
+/** The trash, opened from the list's trash icon. */
 @Serializable
 data object TrashKey : NavKey
 
@@ -56,9 +56,14 @@ data object TrashKey : NavKey
 @Serializable
 data class TrashedReceiptKey(val receiptId: Long) : NavKey
 
-/** Opens receipt [receiptId], but only from the list: a second tap (or a tap during the transition) is ignored. */
-fun MutableList<NavKey>.openReceipt(receiptId: Long) {
-    if (lastOrNull() == HomeKey) add(ReceiptDetailKey(receiptId))
+/**
+ * Opens receipt [receiptId], but only from the list: a second tap (or a tap during the transition) is ignored.
+ * Returns whether the receipt screen was added, so only a receipt that really opened loses its "New" mark (F1).
+ */
+fun MutableList<NavKey>.openReceipt(receiptId: Long): Boolean {
+    if (lastOrNull() != HomeKey) return false
+    add(ReceiptDetailKey(receiptId))
+    return true
 }
 
 /** Opens the trash, but only from the list, so a double tap never stacks two trash screens. */
@@ -90,7 +95,12 @@ fun MutableList<NavKey>.close(key: NavKey) {
  *   stack) and get a SavedStateHandle through the entry decorators.
  * - When a receipt opened from the trash closes because it was restored, a one-shot "restored" notice is kept in
  *   saveable state here until the trash shows "Receipt restored" (docs/plans/step-3c-trash.md, section 6.3).
- * - [backup] (step 4): the backup dialog is shown over every screen while READY; the list's ⋮ menu starts its flows.
+ * - [backup] (step 4): the backup dialog is shown over every screen while READY; the list's Backup panel starts its
+ *   flows.
+ * - F1's "New" marks (docs/plans/step-4b-ui-polish.md, section 3) live in [homeViewModel]'s saved state. A receipt
+ *   restored from the trash is handed to it as soon as the restore's result is known: a trash row's Restore reports
+ *   it from the application-scope write (so also after the trash was left), a trashed receipt's screen when Room
+ *   reports the receipt out of the trash. A receipt loses its mark only when its screen was really opened.
  */
 @Composable
 fun AppContent(
@@ -148,6 +158,7 @@ fun AppContent(
                             onReceiptClick = { id -> backStack.openTrashedReceipt(id) },
                             showRestoredNotice = restoredNotice,
                             onRestoredNoticeShown = { restoredNotice = false },
+                            onRestored = homeViewModel::onRestoredFromTrash,
                         )
                     }
                     entry<TrashedReceiptKey> { key ->
@@ -156,7 +167,10 @@ fun AppContent(
                                 factory = detailViewModelFactory(key.receiptId, DetailMode.TRASHED),
                             ),
                             onClose = { backStack.close(key) },
-                            onRestored = { restoredNotice = true },
+                            onRestored = { uuid ->
+                                restoredNotice = true
+                                uuid?.let(homeViewModel::onRestoredFromTrash)
+                            },
                         )
                     }
                 },

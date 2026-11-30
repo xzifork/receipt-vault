@@ -40,6 +40,7 @@ import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.ui.AppContent
 import com.receiptvault.app.ui.HomeKey
+import com.receiptvault.app.ui.close
 import com.receiptvault.app.ui.ReceiptDetailKey
 import com.receiptvault.app.ui.TrashKey
 import com.receiptvault.app.ui.TrashedReceiptKey
@@ -56,6 +57,8 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.trash.TrashTestTags
 import com.receiptvault.app.ui.trash.TrashViewModel
 import java.time.Clock
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.cancel
@@ -96,6 +99,10 @@ class NavigationRestorationTest {
     private val detailQueries = AtomicInteger(0)
     private val failDetailQuery = AtomicBoolean(false)
 
+    /** When set, a restore from the trash through [repository] waits for it. */
+    @Volatile
+    private var restoreGate: CountDownLatch? = null
+
     /** Compositions after a restore see OPENING until this is cleared, as while the database opens. */
     private var holdRestoredCompositionsOpening by mutableStateOf(true)
     private lateinit var backStack: NavBackStack<NavKey>
@@ -121,6 +128,11 @@ class NavigationRestorationTest {
                 if (failDetailQuery.get()) throw SQLiteException("forced receipt query failure")
                 emitAll(real.observeReceiptWithPages(id))
             }
+
+            override suspend fun restoreFromTrash(id: Long): Int {
+                restoreGate?.await(10, TimeUnit.SECONDS)
+                return real.restoreFromTrash(id)
+            }
         }
         ReceiptRepository(
             dao = dao,
@@ -137,8 +149,10 @@ class NavigationRestorationTest {
         container.database.findReceiptByUuid(uuid)!!.id
     }
 
+    private lateinit var homeViewModel: HomeViewModel
+
     private fun setContent(tester: StateRestorationTester) {
-        val homeViewModel = HomeViewModel(
+        homeViewModel = HomeViewModel(
             repository = container.receiptRepository,
             receiptFiles = container.receiptFiles,
             preferences = container.preferences,
@@ -173,7 +187,15 @@ class NavigationRestorationTest {
                             onLoadFailed = container::markDatabaseFailed,
                         )
                     },
-                    trashViewModelFactory = { TrashViewModel.factory(container) },
+                    trashViewModelFactory = {
+                        TrashViewModel.factory(
+                            repository = repository,
+                            receiptFiles = container.receiptFiles,
+                            clock = container.clock,
+                            writeScope = container.appScope,
+                            onLoadFailed = container::markDatabaseFailed,
+                        )
+                    },
                     backupFailure = null,
                     onCloseApp = {},
                     backStack = backStack,
@@ -408,5 +430,47 @@ class NavigationRestorationTest {
         composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.moved_to_trash)), timeoutMillis = 10_000)
         assertEquals(listOf<NavKey>(HomeKey), backStack.toList())
         composeRule.onNodeWithTag(HomeTestTags.EMPTY).assertExists()
+    }
+
+    // --- F1: a restore from the trash marks the receipt "New" (docs/plans/step-4b-ui-polish.md, section 3) ---
+
+    @Test
+    fun aTrashRowsRestoreWhoseResultArrivesAfterLeavingTheTrash_stillMarksTheReceipt() {
+        val id = saveReceipt(pages = 1)
+        moveToTrash(id)
+        val uuid = runBlocking { container.receiptRepository.observeTrash().first() }.single().uuid
+        restoreGate = CountDownLatch(1)
+        setContent(StateRestorationTester(composeRule))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
+        composeRule.runOnUiThread { backStack.openTrash() }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.RESTORE), timeoutMillis = 10_000)
+
+        composeRule.onNodeWithTag(TrashTestTags.RESTORE).performClick()
+        // Back to the list while the restore is still running; the trash's view model is cleared.
+        composeRule.runOnUiThread { backStack.close(TrashKey) }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.EMPTY), timeoutMillis = 10_000)
+        assertEquals(listOf<NavKey>(HomeKey), backStack.toList())
+
+        restoreGate!!.countDown()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_NEW, useUnmergedTree = true).fetchSemanticsNodes().size == 1
+        }
+        assertEquals(listOf(uuid), homeViewModel.uiState.value.receipts.orEmpty().filter { it.isNew }.map { it.uuid })
+    }
+
+    @Test
+    fun aReceiptRestoredWhileItsTrashedScreenWasRestoredFromProcessDeath_isMarkedInTheList() {
+        val (_, id) = restoredTrashedReceiptWithItsQuestion()
+        runBlocking { container.receiptRepository.restoreFromTrash(id) }
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.receipt_restored)), timeoutMillis = 10_000)
+        composeRule.runOnUiThread { backStack.close(TrashKey) }
+
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_NEW, useUnmergedTree = true).fetchSemanticsNodes().size == 1
+        }
     }
 }

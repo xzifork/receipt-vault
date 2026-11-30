@@ -38,8 +38,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The backup flows in the real app (docs/plans/step-4-zip-export-restore.md, section 11): ⋮ → Export backup → the save
- * screen's document → progress → "Backup saved" → OK; ⋮ → Restore from backup → the open screen's document → the question
+ * The backup flows in the real app (docs/plans/step-4-zip-export-restore.md, section 11): Backup → Back up → the save
+ * screen's document → progress → "Backup saved" → OK; Backup → Restore → the open screen's document → the question
  * → Restore → the summary → the receipts in the list; a rotation during each dialog keeps it; a foreign file shows the
  * error dialog. Android's save and open screens do not exist under Robolectric, so their results are delivered to the
  * activity, as the photo picker's are in MainActivityTest.
@@ -73,8 +73,10 @@ class MainActivityBackupTest {
         container.receiptRepository.createReceipt(uris, ReceiptSource.SCAN)
     }
 
+    /** Opens the list's Backup panel and taps its item [tag] ("Back up" or "Restore"). */
     private fun menu(tag: String): Intent {
-        composeRule.onNodeWithTag(HomeTestTags.MORE).performClick()
+        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(tag), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(tag).performClick()
         composeRule.waitForIdle()
         val started = shadowOf(composeRule.activity).nextStartedActivityForResult
@@ -111,7 +113,7 @@ class MainActivityBackupTest {
             }
         }
 
-        val intent = menu(HomeTestTags.MENU_EXPORT)
+        val intent = menu(HomeTestTags.BACKUP_PANEL_BACK_UP)
 
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
         assertEquals("application/zip", intent.type)
@@ -162,7 +164,7 @@ class MainActivityBackupTest {
             composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().size == 1
         }
 
-        val intent = menu(HomeTestTags.MENU_RESTORE)
+        val intent = menu(HomeTestTags.BACKUP_PANEL_RESTORE)
 
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
         assertArrayEquals(RESTORE_MIME_TYPES, intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
@@ -202,7 +204,7 @@ class MainActivityBackupTest {
         saveReceipt(jpegBytes())
         app.docs.file(app.docs.uri("photos.zip")).writeBytes(ByteArray(500) { it.toByte() })
 
-        val intent = menu(HomeTestTags.MENU_RESTORE)
+        val intent = menu(HomeTestTags.BACKUP_PANEL_RESTORE)
         deliver(intent, "photos.zip")
 
         awaitText(string(R.string.restore_error_title))
@@ -222,8 +224,9 @@ class MainActivityBackupTest {
         // Strict like a real phone: an intent that no app resolves throws ActivityNotFoundException.
         shadowOf(composeRule.activity.application).checkActivities(true)
 
-        composeRule.onNodeWithTag(HomeTestTags.MORE).performClick()
-        composeRule.onNodeWithTag(HomeTestTags.MENU_EXPORT).performClick()
+        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.BACKUP_PANEL_BACK_UP), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_BACK_UP).performClick()
         awaitText(string(R.string.export_picker_unavailable))
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithTag(BackupTestTags.DIALOG).fetchSemanticsNodes().isEmpty()
