@@ -44,6 +44,14 @@ Nothing here is decided. Entries are ideas the owner raised or approved for reco
 
 - A password-protected backup archive. ④'s archive is not encrypted: anyone with the file can read every receipt and note, and the app says so when an export finishes.
 
+## Incomplete export file (from the ④b UX review; not decided)
+
+- When an export fails after the file was created, the app asks the user to delete `receipt-vault-backup-….zip` but does not say which folder it is in, and the incomplete file is named like a good backup, so it could be picked during a later restore. Restore already refuses a damaged file. Recorded with the owner's delegation to the coordinator (2026-11-30).
+
+## Jumping to an older month (from the ④b UX review; not decided)
+
+- The list can only be scrolled; with hundreds of receipts, reaching last year takes many flings, more so at a large font size. Recorded with the owner's delegation to the coordinator (2026-11-30).
+
 ## Desktop access (owner; not decided)
 
 Ways to view receipts on a computer:
