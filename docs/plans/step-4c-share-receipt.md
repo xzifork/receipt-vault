@@ -29,7 +29,7 @@ Examples use receipt B: scanned Tue, Nov 3, 2026, 7:10 PM, 3 pages.
 6. **A page that cannot be read** (its file is missing, is not a regular file, is empty or cannot be opened, checked when Share is tapped) is never shared silently. Before the share sheet, a dialog asks:
    - title "Share 2 of 3 pages?", line "Page 2 can't be read." (several: "Pages 2 and 3 can't be read."), buttons Cancel / Share.
    - Share sends the readable pages with their **original** page numbers in the names (`page-1-of-3`, `page-3-of-3`), so the recipient can see a page is missing.
-   - No readable page at all (also a receipt with no stored pages): a short message "No images to share." and no share sheet.
+   - No readable page at all: a short message "No images to share." and no share sheet. A receipt with no stored pages shows no Share button (changed after the implementation's UX review).
    - A page this phone cannot decode (the screen shows "This page can't be shown.") is still shared when its file exists: its bytes are the stored original and another app or computer may show it. This follows ④'s rule that a page is never dropped because of one phone's decoder (`docs/DECISIONS.md`, "Gallery import"), so ③a's header check is not used here.
 7. **The share sheet cannot be opened:** no app can receive images (practically impossible) → F3 blocking dialog "Can't share" / "No app on this phone can share images." / OK; any other failure to start it (for example a receipt with hundreds of pages exceeding Android's limit) → the short message "Couldn't open the share sheet.".
 8. **Receipt in the trash** (opened from the trash): no Share button (Q3). Restore it first.
@@ -185,69 +185,88 @@ No stored data changes in this step, so no survival check is needed.
 
 ## 10. Addendum: Save to gallery
 
-The owner asked to fold "Save to gallery" (recorded in `docs/IDEAS.md`) into ④c (2026-11-30), because on their phone the share sheet offers no way to save images on the phone, and accepted that this needs a narrow exception to hard constraint 2.
+The owner asked to fold "Save to gallery" (recorded in `docs/IDEAS.md`) into ④c (2026-11-30), because on their phone the share sheet offers no way to save images on the phone, and accepted that this needs a narrow exception to hard constraint 2. Revised after a plan review and a UX review (both opus, high).
 
 ### 10.1 What the owner will see
 
-1. **Receipt screen (opened from the list):** a **"Save"** button (download icon plus the word "Save") joins the strip's button row: "Edit note" on the left, "Save" and "Share" on the right (Q7). Same rules as Share: not in the trash, not for a receipt without stored pages; at sizes where the row does not fit, the buttons stack.
-2. **Tapping Save** copies every page of the receipt into the phone's gallery, into an album **"Receipt Vault"** (folder `Pictures/Receipt Vault`) (Q8), with the same names as sharing (`receipt-2026-11-03-1910-page-1-of-3.jpg`). The originals are copied byte for byte (JPEG, PNG, WebP or HEIC as stored).
-3. While it saves, Save is disabled; afterwards a short message: "Saved to gallery." (one page) / "Saved 3 pages to gallery.".
-4. **Unreadable pages:** the same question as sharing, worded for saving: "Save 2 of 3 pages?" / "Page 2 is missing." / Cancel, Save. No readable page: "No images to save.".
-5. **Failure** (storage full, the gallery refuses the file, a write or the check after it fails): "Couldn't save to gallery." Pages of this attempt already in the gallery stay; an unfinished one is removed (section 10.2).
+Example: receipt B, scanned Tue, Nov 3, 2026, 7:10 PM, 3 pages.
+
+1. **Receipt screen (opened from the list):** a **"To gallery"** button (download icon; TalkBack "Save to gallery") joins the strip's button row: "Edit note" on the left, "To gallery" and "Share" on the right (Q7). Same rules as Share: not in the trash, not shown for a receipt without stored pages; where the row does not fit, the buttons stack, in the same order as in the row.
+2. **Tapping it asks first** (Q10): "Save 3 pages to gallery?" / "Other apps and photo backups can see them. Deleting the receipt won't delete them." / Cancel, Save. With unreadable pages the same question says "Save 2 of 3 pages to gallery?" / "Page 2 is missing. Other apps and photo backups can see them." (the deletion line is dropped to keep two lines). No readable page: "No images to save." and no question.
+3. **Save** copies the pages into the album **"Receipt Vault"** (folder `Pictures/Receipt Vault`) (Q8), byte for byte as stored (Q11), with the same names as sharing (`receipt-2026-11-03-1910-page-1-of-3.jpg`), dated at the receipt's date in the gallery's timeline (Tue, Nov 3, 7:10 PM) (Q12).
+4. While it saves, the button shows a small progress indicator and is disabled; then the short message **"Saved to the Receipt Vault album."**.
+5. **All or nothing:** either every chosen page appears in the gallery or none does. A failure (storage full, the gallery refuses a file, a check fails) removes what this attempt wrote and says **"Couldn't save to gallery."**. Leaving the receipt screen while it saves cancels it the same way, without a message.
 6. **Saving the same receipt again** adds new copies; the gallery shows both (Android may add "(1)" to a name) (Q9).
-7. **The copies belong to the gallery**, not to Receipt Vault: deleting the receipt (trash or permanently) does not delete them, uninstalling the app does not delete them, a gallery app may back them up to the cloud, and other apps that can read photos can read them. The app keeps no record of what it saved and never reads, changes or deletes a gallery copy later.
+7. **The copies belong to the gallery**, not to Receipt Vault: deleting the receipt (trash or permanently), restoring a backup or uninstalling the app does not delete them; a gallery app may back them up to the cloud; apps that can read photos can read them. The app keeps no record of what it saved and never reads, changes or deletes a gallery copy afterwards.
 8. **No permission is asked**: from Android 10 an app can add its own images to the gallery without one. Works in airplane mode.
+9. Where to find them: Google Photos lists device folders under Library ("Photos on device"); other gallery apps show an album "Receipt Vault".
 
 ### 10.2 How it works
 
-- `MediaStore.Images.Media.getContentUri(VOLUME_EXTERNAL_PRIMARY)`, one insert per page with `DISPLAY_NAME`, `MIME_TYPE` (as in section 2), `RELATIVE_PATH = "Pictures/Receipt Vault"` and `IS_PENDING = 1`; the stored file is streamed into it; the written item is read back and compared by size and SHA-256 with the stored file; then `IS_PENDING = 0`. Any failure deletes only the pending item this attempt inserted (by its own URI) and stops; items already completed stay. No `DATE_TAKEN` is set (the gallery uses the image's own EXIF date when it has one, otherwise the save time).
-- Runs off the main thread, outside `storageMutex` (it only reads receipt files, like an export); a page file removed meanwhile (permanent delete) fails that page and the attempt.
-- The readable-page check, the name builder and the "N of M" question are shared with Share (`ShareRequest`).
+- The images collection of the primary volume (`MediaStore.Images.Media.getContentUri(VOLUME_EXTERNAL_PRIMARY)`); no primary volume counts as a failure.
+- For each chosen page in page order: insert with `DISPLAY_NAME`, `MIME_TYPE` (as in section 2), `RELATIVE_PATH = "Pictures/Receipt Vault"`, `DATE_TAKEN` = the receipt's `captured_at` (Q12; the implementer verifies the value survives on the phone, see 10.8) and `IS_PENDING = 1`; a null result is a failure; the stored file is streamed into the item and the stream closed; the item is read back in full and its size compared with the stored file's (size only, because Android may remove location data from what an app reads back, which would make a hash differ while the copy is correct).
+- Only when every page is written and checked: `IS_PENDING = 0` for each, then the message. Any failure or cancellation before that deletes every item this attempt inserted (in a `NonCancellable` block); a failure while publishing deletes them too (best effort; one already published may stay and is logged).
+- **Delete guard:** the saver deletes only item URIs it inserted in this attempt (a URI with an id, `ContentUris.parseId`), with no selection; it never deletes on the collection URI, so earlier copies the app saved can never be removed.
+- **Crash or process death mid-save** leaves pending items, which Android removes after about a week; nothing is shown in the gallery meanwhile. Accepted.
+- Runs in the receipt screen's view-model scope, off the main thread, outside `storageMutex` (it only reads receipt files, like an export); a page file removed meanwhile (permanent delete) fails the attempt.
+- The readable-page check, the name builder and the "N of M" logic are shared with Share (`ShareRequest`).
 - Nothing is written in `filesDir`, `cacheDir` or anywhere else; no new permission, no network.
 
 ### 10.3 Constraint and doc changes (with the owner's approval of section 10)
 
-- CLAUDE.md, hard constraint 2: "Never write to MediaStore, the gallery, or external storage. The only exceptions are the ZIP export the user starts, which writes the archive through SAF to the location the user picks, and Save to gallery, which writes a copy of one receipt's images to the gallery (`Pictures/Receipt Vault`) only when the user taps it; the originals stay in `filesDir`." (owner decision, 2026-11-30).
-- CLAUDE.md, product scope "V0 additions": "share one receipt's images through the Android share sheet (read-only `FileProvider` grant) or save a copy of them to the gallery".
-- `docs/DECISIONS.md`: the exception and its reason (owner decision); constraint 6 does not cover gallery copies, because they belong to the gallery once saved (owner decision); the design as implemented.
-- `docs/IDEAS.md`: the "Save to gallery" idea is removed (it became work); `docs/ROADMAP.md` ④c gains the criterion.
+CLAUDE.md, hard constraints (owner decision, 2026-11-30):
+
+- 2. "**The app's images live only in `filesDir`**. Never write to MediaStore, the gallery, or external storage. The only exceptions are the ZIP export the user starts, which writes the archive through SAF to the location the user picks, and Save to gallery, which writes a copy of one receipt's images to the gallery only when the user confirms it; the originals stay in `filesDir`."
+- 6. adds: "Copies the user saved to the gallery belong to the gallery and are not deleted with the receipt."
+- 7. "No cloud backup: … Off-device backups only go through the in-app ZIP export; copies the user saves to the gallery may be backed up by the gallery app."
+- Product scope, "V0 additions": "share one receipt's images through the Android share sheet (read-only `FileProvider` grant) or save a copy of them to the gallery".
+
+Also: `docs/DECISIONS.md` (the exception and its reasons as owner decisions, the design as implemented); `docs/IDEAS.md` (the idea is removed, it became work); `docs/ROADMAP.md` ④c (the criterion).
 
 ### 10.4 Strings (proposal)
 
 | Name | Text |
 |---|---|
-| `detail_save` | Save |
-| plurals `save_done` | Saved to gallery. / Saved %d pages to gallery. |
-| plurals `save_partial_title` (quantity: the total) | Save %1$d of %2$d page? / Save %1$d of %2$d pages? |
-| `save_partial_confirm` | Save |
+| `detail_save_to_gallery` | To gallery |
+| `detail_save_to_gallery_description` | Save to gallery (TalkBack) |
+| plurals `save_question_title` (quantity: the pages saved) | Save %d page to gallery? / Save %d pages to gallery? |
+| plurals `save_partial_title` (quantity: the total) | Save %1$d of %2$d page to gallery? / Save %1$d of %2$d pages to gallery? |
+| `save_question_message` | Other apps and photo backups can see them. Deleting the receipt won't delete them. |
+| plurals `save_partial_message` (quantity: unreadable pages) | Page %s is missing. Other apps and photo backups can see them. / Pages %s are missing. Other apps and photo backups can see them. |
+| `save_confirm` | Save |
+| `save_done` | Saved to the Receipt Vault album. |
 | `save_no_images` | No images to save. |
 | `save_failed` | Couldn't save to gallery. |
 
 ### 10.5 Risks
 
-- **R7 Copies outlive the receipt.** Intended (Q-free: it is what "save to gallery" means), stated in 10.1 item 7.
+- **R7 Copies outlive the receipt.** Intended; the question says so every time (10.1 items 2 and 7).
 - **R8 Gallery apps and HEIC.** Android 11+ shows HEIC; a gallery app may still not. Accepted.
-- **R9 Robolectric has no real MediaStore.** Tests use a fake provider registered for the MediaStore authority that records inserts, writes, updates and deletes; the real gallery is checked on the phone.
+- **R9 Robolectric has no real MediaStore.** Tests use a fake provider for the `media` authority (its bytes stored outside `filesDir` and `cacheDir`) that records inserts, values, writes, updates and deletes: it proves our call sequence, values and clean-up. Phone-only: the path and name rules, " (1)" renaming, location redaction on read-back, `DATE_TAKEN` kept, pending-item expiry, how the gallery lists the album (10.8).
 
 ### 10.6 Tests
 
 | Test | What it proves |
 |---|---|
-| `GallerySaverTest` (fake MediaStore provider) | One insert per readable page in page order with the right name, MIME type, `RELATIVE_PATH` and `IS_PENDING = 1`; bytes equal the stored file; `IS_PENDING = 0` only after the read-back matches; a failing write or read-back mismatch deletes exactly that pending item and keeps earlier completed ones; no insert when no page is readable; nothing written under `filesDir` or `cacheDir`. |
-| Receipt screen interaction | Save shows the "Save 2 of 3 pages?" question for a missing page, "No images to save.", "Saved 3 pages to gallery.", "Couldn't save to gallery."; Save disabled while saving; no Save in the trash or without stored pages; a double tap saves once. |
-| Manifest | Still no network permission and no storage permission. |
-| Screenshots | The strip with three buttons: light, dark, expanded, 200 % font at normal, narrow and tiny width; the save question light and dark. |
+| `GallerySaverTest` (fake MediaStore) | One insert per chosen page in page order with name, MIME type, `RELATIVE_PATH`, `DATE_TAKEN` and `IS_PENDING = 1`; bytes equal the stored file; `IS_PENDING = 0` for all only after all are written and checked; a failing insert (null), write or size check, and a cancellation, each delete exactly the items of this attempt; every delete is an item URI this attempt inserted, with no selection, never the collection; earlier copies in the fake are never touched; no primary volume → failure; nothing written under `filesDir` or `cacheDir`. |
+| Receipt screen interaction | The question (all pages / "Save 2 of 3 pages to gallery?" with the missing-page line) and Cancel; "No images to save."; "Saved to the Receipt Vault album."; "Couldn't save to gallery."; progress and disabled button while saving; leaving the screen cancels without a message; no button in the trash or without stored pages; a double tap asks once; the question survives rotation. |
+| Manifest | Still no network permission and no storage or media-location permission. |
+| Screenshots | The strip with three buttons: light, dark, expanded, saving; 200 % font at normal, narrow and tiny width; both questions light and dark. |
 
 ### 10.7 Files touched
 
-`ui/detail/` (`InfoStrip.kt`, `ReceiptDetailScreen.kt`, `ReceiptDetailRoute.kt`, `ReceiptDetailViewModel.kt`), a new `data/GallerySaver.kt`, `res/drawable/ic_save.xml`, `strings.xml`, tests and screenshots, CLAUDE.md, `docs/DECISIONS.md`, `docs/IDEAS.md`, `docs/ROADMAP.md`.
+`ui/detail/` (`InfoStrip.kt`, `ReceiptDetailScreen.kt`, `ReceiptDetailRoute.kt`, `ReceiptDetailViewModel.kt`, `ShareRequest.kt`), a new `data/GallerySaver.kt`, a new download icon in `res/drawable/`, `strings.xml`, tests and screenshots, CLAUDE.md, `docs/DECISIONS.md`, `docs/IDEAS.md`, `docs/ROADMAP.md`.
 
 ### 10.8 Manual test on device (added to the PR)
 
-3. Open a receipt with several pages, tap **Save**: "Saved N pages to gallery." appears; in the phone's gallery app an album "Receipt Vault" holds every page, and each opens and looks like the receipt.
+3. Open a **scanned** receipt with several pages, tap **To gallery**, then **Save**: "Saved to the Receipt Vault album." appears. In Google Photos, Library → "Photos on device" → "Receipt Vault" holds every page; each opens and looks like the receipt, and its date is the receipt's date, not today.
+4. Open an **imported** receipt (a gallery photo you imported), tap **To gallery**, then **Save**: it appears in the same album and opens.
 
 ### 10.9 Questions for the owner
 
-- **Q7 Where Save sits.** (a) A third button in the strip: "Edit note" left, "Save" and "Share" right (recommended: one tap, in thumb reach; the row stacks earlier at large font sizes). (b) Share first asks "Share… / Save to gallery" (one extra tap on every share).
-- **Q8 Album.** (a) An album "Receipt Vault" (`Pictures/Receipt Vault`) (recommended: receipts stay out of the camera roll's folders and are easy to find). (b) Straight into `Pictures`.
-- **Q9 Saving the same receipt again.** (a) Saves new copies each time (recommended: simple; the app keeps no record of gallery copies, which belong to the gallery). (b) The app remembers what it saved and skips it (needs stored state, and is wrong once you delete the copy in the gallery).
+- **Q7 Where the button sits.** (a) A third button in the strip: "Edit note" left, "To gallery" and "Share" right (recommended: one tap plus the question, in thumb reach; the row stacks earlier at large font sizes). (b) Share first asks "Share… / Save to gallery" (one extra step on every share).
+- **Q8 Album.** (a) An album "Receipt Vault" (`Pictures/Receipt Vault`) (recommended: receipts stay out of the camera folders and are easy to find or delete together). (b) Straight into `Pictures`.
+- **Q9 Saving the same receipt again.** (a) Saves new copies each time (recommended: simple; the app keeps no record of gallery copies). (b) The app remembers what it saved and skips it (stored state, and wrong once you delete the copy in the gallery).
+- **Q10 The question before saving.** (a) Every time (recommended: a copy leaving the vault can't be undone from the app, and it prevents a mis-tap next to Share). (b) Only the first time (stored state; a mis-tap later saves at once).
+- **Q11 Photo metadata in gallery copies.** (a) Copies are byte for byte, like sharing (recommended: scans have no location; photos imported through Android's photo picker normally have none either). (b) Remove location data from the copy (only possible for JPEG, PNG and WebP; HEIC would stay as it is).
+- **Q12 Date in the gallery.** (a) The receipt's date (recommended: an old receipt appears at its own date, scans and imports alike). (b) The day you saved it (scans) or the photo's own date (imports).
