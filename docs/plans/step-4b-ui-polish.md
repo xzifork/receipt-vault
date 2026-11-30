@@ -486,14 +486,14 @@ Then: the independent code review (opus, high; it receives `git diff main`, CLAU
 
 | # | Point | Smallest option | Decides |
 |---|---|---|---|
-| O5 | F1 marks live in saved state (design section 5): they survive rotation, backgrounding and a process killed in the background, but not removing the app from Recents, a force-stop or a reboot. `docs/DECISIONS.md` says "leaving the app does not clear it". | Saved state, as the design specifies (no stored data). The alternative, keeping the batch in `AppPreferences`, would survive everything but is new stored state. | owner (function / stored data) |
+| O5 | F1 marks live in saved state (design section 5): they survive rotation, backgrounding and a process killed in the background, but not removing the app from Recents, a force-stop or a reboot. `docs/DECISIONS.md` says "leaving the app does not clear it". | Saved state, as the design specifies (no stored data). The alternative, keeping the batch in `AppPreferences`, would survive everything but is new stored state. | **Decided (owner, 2026-11-30): saved state.** The mark is only a short-term aid; losing it after removal from Recents, a force-stop or a reboot is fine. |
 
 ### 10.2 Risks
 
 - **R1 Robolectric is not the phone.** Robolectric renders with its own font and without system bars or the real gesture navigation; the phone test (section 8) covers the font, the insets, real gestures and real photos.
 - **R2 Material 3 defaults differ from the design.** `AlertDialog` wraps its buttons with confirm below Cancel, which contradicts "confirm on top, Cancel at the bottom"; dialogs therefore use a custom `Dialog` layout. `ModalBottomSheet`'s "cannot be dismissed" needs `confirmValueChange`, the back-press property and a `BackHandler` together; interaction tests cover each way out.
 - **R3 Large test churn.** Most UI tests change; a removed assertion could weaken coverage. The code review checks that every behaviour an old test proved is still proved, and test tags of surviving elements keep their names.
-- **R4 F1 marks after the task is removed** (O5).
+- **R4 F1 marks after the task is removed** (O5): accepted by the owner; the mark is a short-term aid.
 - **R5 F4 touches export/restore code.** The change is a read-only count in `check()`; all archive tests stay unchanged and green, and part 4 runs at opus xhigh.
 - **R6 Pager peeks and zoom.** Showing neighbour edges narrows each page; the zoomed page stays clipped to its own bounds, and the swipe-only-at-1× rule is unchanged (`ZoomablePage` reused).
 - **R7 Grouping follows the current time zone.** Month headers and day stubs come from `captured_at` in the phone's current zone, as dates are shown today; after travelling, a receipt near midnight can move to the neighbouring day.
