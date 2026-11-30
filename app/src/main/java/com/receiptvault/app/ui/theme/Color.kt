@@ -40,6 +40,13 @@ data class ReceiptVaultColors(
     val desk: Color,
     /** Behind a receipt image. */
     val paper: Color,
+    /** A neighbouring page's edge peeking in at the viewer's side. */
+    val peek: Color,
+    /** The peek's 1 dp outline, so it stands out from the light desk (transparent in dark mode). */
+    val peekLine: Color,
+    /** The "n / N" page pill over the desk: the same dark glass in light and dark mode, as in the design. */
+    val pill: Color,
+    val pillText: Color,
     /** Behind dialogs and sheets. */
     val scrim: Color,
     val snackbar: Color,
@@ -67,6 +74,10 @@ internal val LightReceiptVaultColors = ReceiptVaultColors(
     redWash = Color(0xFFF7DEDB),
     desk = Color(0xFFD9DADC),
     paper = Color(0xFFFFFFFF),
+    peek = Color(0xFFFFFFFF),
+    peekLine = Color(0xFFB4B7BB),
+    pill = Color(red = 30, green = 31, blue = 33, alpha = 209),
+    pillText = Color(0xFFFFFFFF),
     scrim = Color(red = 20, green = 21, blue = 24, alpha = 128),
     snackbar = Color(0xFF1E1F21),
     snackbarText = Color(0xFFF2F3F3),
@@ -90,6 +101,10 @@ internal val DarkReceiptVaultColors = ReceiptVaultColors(
     redWash = Color(0xFF4A2422),
     desk = Color(0xFF2E2F33),
     paper = Color(0xFFFFFFFF),
+    peek = Color(0xFFFFFFFF).copy(alpha = 0.45f),
+    peekLine = Color.Transparent,
+    pill = Color(red = 30, green = 31, blue = 33, alpha = 209),
+    pillText = Color(0xFFFFFFFF),
     scrim = Color(red = 0, green = 0, blue = 0, alpha = 153),
     snackbar = Color(0xFF303135),
     snackbarText = Color(0xFFE8E8EA),

@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -117,10 +116,6 @@ data class NoteEditorState(
     /** "Discard changes?" is asking (F2). */
     val showDiscardQuestion: Boolean = false,
 )
-
-/** The page pill's colours: the same dark glass over the desk in light and dark mode, as in the design. */
-private val PillBackground = Color(red = 30, green = 31, blue = 33, alpha = 209)
-private val PillText = Color.White
 
 /**
  * The receipt screen (docs/plans/step-4b-ui-polish.md, sections 1, 2.2 and 2.4): an app bar with Back only and the
@@ -369,9 +364,13 @@ private fun Viewer(
 /** The space between a page and the viewer's side (and between two pages). */
 private val PageGutter = 16.dp
 
-/** A neighbouring page's paper edge, in the gutter on its side. Decorative. */
+/**
+ * A neighbouring page's paper edge, in the gutter on its side. Decorative. In light mode it is opaque paper with a
+ * hairline outline, so it stands out from the light desk; in dark mode it is faded paper without one.
+ */
 @Composable
 private fun Peek(modifier: Modifier, start: Boolean) {
+    val colors = ReceiptVaultTheme.colors
     val shape = if (start) {
         RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)
     } else {
@@ -382,7 +381,8 @@ private fun Peek(modifier: Modifier, start: Boolean) {
             .width(8.dp)
             .fillMaxHeight(0.6f)
             .clip(shape)
-            .background(ReceiptVaultTheme.colors.paper.copy(alpha = 0.45f)),
+            .background(colors.peek)
+            .border(1.dp, colors.peekLine, shape),
     )
 }
 
@@ -393,10 +393,10 @@ private fun PagePill(current: Int, count: Int, modifier: Modifier = Modifier) {
     Text(
         text = stringResource(R.string.detail_page_pill, current, count),
         style = ReceiptVaultTheme.type.meta.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = TABULAR_NUMBERS),
-        color = PillText,
+        color = ReceiptVaultTheme.colors.pillText,
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(PillBackground)
+            .background(ReceiptVaultTheme.colors.pill)
             .padding(horizontal = 10.dp, vertical = 3.dp)
             .semantics {
                 contentDescription = description
@@ -468,6 +468,10 @@ private fun NoteEditor(
             // "Edit note" opens the keyboard at once (not in screenshots, where a blinking cursor is not wanted).
             LaunchedEffect(Unit) { if (!inspection) focusRequester.requestFocus() }
             val fieldShape = RoundedCornerShape(10.dp)
+            // The value-based overload on purpose: the draft lives in the view model's saved state (it survives
+            // process death) and the view model decides which changes it takes. The TextFieldState overload would hold
+            // a second copy of the text in the composition that could drift from the draft.
+            @Suppress("DEPRECATION")
             BasicTextField(
                 value = state.text,
                 onValueChange = onTextChange,

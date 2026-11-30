@@ -2,6 +2,7 @@ package com.receiptvault.app.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +88,16 @@ class ThemeTokensTest {
     }
 
     @Test
+    fun theNeighbourPeek_standsOutFromTheDesk_inLight_andKeepsItsFadedLookInDark() {
+        // Light: opaque paper with an outline darker than the desk, so the edge is visible on the light desk.
+        assertEquals(1f, LightReceiptVaultColors.peek.alpha)
+        assertTrue(LightReceiptVaultColors.peekLine.luminance() < LightReceiptVaultColors.desk.luminance())
+        // Dark: unchanged, faded paper without an outline.
+        assertEquals(Color.White.copy(alpha = 0.45f), DarkReceiptVaultColors.peek)
+        assertEquals(Color.Transparent, DarkReceiptVaultColors.peekLine)
+    }
+
+    @Test
     fun imagesAreDimmedOnlyInDarkMode() {
         assertEquals(1f, LightReceiptVaultColors.imageDim)
         assertEquals(0.9f, DarkReceiptVaultColors.imageDim)
@@ -121,6 +132,8 @@ class ThemeTokensTest {
             "on red on red" to (c.onRed to c.red),
             "snackbar text on snackbar" to (c.snackbarText to c.snackbar),
             "bg on ink (ink-filled button)" to (c.bg to c.ink),
+            // The pill is translucent glass, so it is checked as it looks over the desk.
+            "pill text on pill over desk" to (c.pillText to c.pill.compositeOver(c.desk)),
         )
         pairs.forEach { (name, pair) ->
             val ratio = contrast(pair.first, pair.second)
@@ -137,7 +150,8 @@ class ThemeTokensTest {
 
     private fun tokenColors(c: ReceiptVaultColors) = listOf(
         c.bg, c.surface, c.tray, c.ink, c.fadedInk, c.hairline, c.accent, c.onAccent, c.accentWash, c.red, c.onRed,
-        c.redWash, c.desk, c.paper, c.scrim, c.snackbar, c.snackbarText, c.snackbarLine, c.disabled,
+        c.redWash, c.desk, c.paper, c.peek, c.peekLine, c.pill, c.pillText, c.scrim, c.snackbar, c.snackbarText,
+        c.snackbarLine, c.disabled,
     )
 
     private fun schemeColors(s: androidx.compose.material3.ColorScheme) = mapOf(

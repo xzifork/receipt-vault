@@ -27,7 +27,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +59,10 @@ fun CaptureSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = ReceiptVaultTheme.colors
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
+    // Fully expanded or hidden, never half open.
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         confirmValueChange = { dismissible || it != SheetValue.Hidden },
     )
     ModalBottomSheet(

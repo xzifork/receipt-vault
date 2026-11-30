@@ -175,6 +175,25 @@ class TrashViewModelTest {
     }
 
     @Test
+    fun restore_whoseReportThrows_stillSaysReceiptRestored() {
+        val (id, uuid) = trashedWithUuid()
+        val vm = viewModel()
+        vm.awaitRows { it.isNotEmpty() }
+        val reported = CopyOnWriteArrayList<String>()
+
+        vm.onRestore(id) { restoredUuid ->
+            reported += restoredUuid
+            throw IllegalStateException("forced")
+        }
+
+        // The callback failed after the restore succeeded: the result is the restore's, not "Couldn't restore".
+        assertEquals(TrashMessage.Restored, vm.awaitMessage())
+        assertEquals(listOf(uuid), reported)
+        vm.awaitRows { it.isEmpty() }
+        assertTrue(vm.restoringIds.isEmpty())
+    }
+
+    @Test
     fun restore_ofAReceiptDeletedPermanentlyMeanwhile_saysAlreadyDeletedPermanently() {
         val id = trashed()
         val vm = viewModel()

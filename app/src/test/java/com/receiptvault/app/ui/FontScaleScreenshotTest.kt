@@ -55,6 +55,14 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "en-rUS-" + RobolectricDeviceQualifiers.Pixel7, fontScale = 2f)
 class FontScaleScreenshotTest {
 
+    private companion object {
+        /**
+         * A narrow phone (the same 320 dp width as the narrow tests in HomeScreenTest and ReceiptDetailScreenTest), at a
+         * high density so the images stay sharp. At font scale 2 the "when it does not fit" fallbacks show here.
+         */
+        const val NARROW_PHONE = "en-rUS-w320dp-h640dp-xxhdpi"
+    }
+
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -128,6 +136,14 @@ class FontScaleScreenshotTest {
         capture("font200_home_list_dark")
     }
 
+    /** On a narrow phone the capture bar stacks (Import above, Scan at the bottom) and the title is left out. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_home_list() {
+        home(ScreenshotSamples.homeRows)
+        capture("font200_narrow_home_list")
+    }
+
     @Test
     fun font200_home_empty() {
         home(emptyList())
@@ -149,21 +165,31 @@ class FontScaleScreenshotTest {
     /** "Empty trash" keeps its label; the title "Trash" is left out only if it does not fit. */
     @Test
     fun font200_trash_list() {
-        setScreen {
-            TrashScreen(
-                rows = ScreenshotSamples.trashRows,
-                restoringIds = emptySet(),
-                isEmptying = false,
-                showEmptyTrashDialog = false,
-                onBack = {},
-                onRowClick = {},
-                onRestore = {},
-                onEmptyTrashClick = {},
-                onEmptyTrashConfirm = {},
-                onEmptyTrashDismiss = {},
-            )
-        }
+        trash()
         capture("font200_trash_list")
+    }
+
+    private fun trash() = setScreen {
+        TrashScreen(
+            rows = ScreenshotSamples.trashRows,
+            restoringIds = emptySet(),
+            isEmptying = false,
+            showEmptyTrashDialog = false,
+            onBack = {},
+            onRowClick = {},
+            onRestore = {},
+            onEmptyTrashClick = {},
+            onEmptyTrashConfirm = {},
+            onEmptyTrashDismiss = {},
+        )
+    }
+
+    /** On a narrow phone the title "Trash" does not fit beside "Empty trash": it is left out, the label is kept. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_trash_list() {
+        trash()
+        capture("font200_narrow_trash_list")
     }
 
     private fun detail(
@@ -212,6 +238,14 @@ class FontScaleScreenshotTest {
         captureScreen("font200_move_to_trash_dialog")
     }
 
+    /** On a narrow phone the buttons do not fit side by side: "Move to trash" on top, "Cancel" below it. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_move_to_trash_dialog() {
+        detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
+        captureScreen("font200_narrow_move_to_trash_dialog")
+    }
+
     private fun backupSurface(state: BackupDialogState) =
         setScreen { BackupSurface(state = state, onCancel = {}, onRestore = {}, onDismissQuestion = {}, onDone = {}) }
 
@@ -220,6 +254,14 @@ class FontScaleScreenshotTest {
     fun font200_restore_question() {
         backupSurface(BackupSamples.restoreQuestion)
         capture("font200_restore_question")
+    }
+
+    /** On a narrow phone "Restore" goes on top of "Cancel" when the two do not fit side by side. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_restore_question() {
+        backupSurface(BackupSamples.restoreQuestion)
+        capture("font200_narrow_restore_question")
     }
 
     @Test

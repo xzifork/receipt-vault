@@ -316,7 +316,7 @@ class BackupSurfaceTest {
             listOf(
                 "Made Sun, Nov 1, 2026, 9:05 PM",
                 "In the backup 1",
-                "Nothing to add. Every receipt is already here.",
+                "Nothing to add.",
                 "Already on this phone 1",
             ),
             rows(),
@@ -327,6 +327,23 @@ class BackupSurfaceTest {
         assertEquals(1, dismissals)
         assertEquals(0, backsBeneath)
         composeRule.onAllNodesWithTag(BackupTestTags.SURFACE).assertCountEquals(0)
+    }
+
+    @Test
+    fun theRestoreQuestion_whenEveryReceiptIsExpired_claimsNoneIsHere() {
+        show(question.copy(receiptCount = 2, toAdd = 0, present = 0, differing = 0, expired = 2, needed = null))
+
+        assertEquals(
+            listOf(
+                "Made Sun, Nov 1, 2026, 9:05 PM",
+                "In the backup 2",
+                "Nothing to add.",
+                "Skipped, expired in trash 2",
+            ),
+            rows(),
+        )
+        assertNoText("Receipts already here stay as they are.")
+        assertNoText("To add can include")
     }
 
     @Test

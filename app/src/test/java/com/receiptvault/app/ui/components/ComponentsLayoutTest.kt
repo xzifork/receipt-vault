@@ -3,8 +3,13 @@ package com.receiptvault.app.ui.components
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -154,6 +159,35 @@ class ComponentsLayoutTest {
         composeRule.onNodeWithText("No photo picker").assertIsDisplayed()
         composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
         assertEquals(1, oks)
+    }
+
+    @Test
+    fun segmentedProgressBar_reportsTheJobsProgress_determinateWhenKnown_indeterminateOtherwise() {
+        var stages by mutableStateOf(
+            listOf(
+                JobStage("Reading receipts", StageState.Done),
+                JobStage("Writing backup", StageState.Current, progress = 0.5f),
+                JobStage("Checking backup", StageState.Upcoming),
+            ),
+        )
+        composeRule.setContent { ReceiptVaultTheme { SegmentedProgressBar(stages) } }
+        val bar = composeRule.onNodeWithTag(JobSurfaceTestTags.PROGRESS)
+
+        // One stage done and half of the second: half of the job.
+        bar.assertRangeInfoEquals(ProgressBarRangeInfo(0.5f, 0f..1f))
+
+        stages = stages.map { if (it.state == StageState.Current) it.copy(progress = null) else it }
+        composeRule.waitForIdle()
+        bar.assertRangeInfoEquals(ProgressBarRangeInfo.Indeterminate)
+    }
+
+    @Test
+    fun jobProgress_countsEachStageAsAnEqualShare() {
+        assertEquals(null, jobProgress(emptyList()))
+        assertEquals(0f, jobProgress(listOf(JobStage("a", StageState.Current, progress = 0f), JobStage("b", StageState.Upcoming)))!!, 0.0001f)
+        assertEquals(0.75f, jobProgress(listOf(JobStage("a", StageState.Done), JobStage("b", StageState.Current, progress = 0.5f)))!!, 0.0001f)
+        assertEquals(1f, jobProgress(listOf(JobStage("a", StageState.Done), JobStage("b", StageState.Done)))!!, 0.0001f)
+        assertEquals(null, jobProgress(listOf(JobStage("a", StageState.Done), JobStage("b", StageState.Current))))
     }
 
     @Test

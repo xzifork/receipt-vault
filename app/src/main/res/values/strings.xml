@@ -257,8 +257,8 @@
 
     <!-- Restore question -->
     <string name="restore_confirm_title">Restore this backup?</string>
-    <!-- Replaces the "To add" row when every receipt of the backup is already on this phone (or skipped). -->
-    <string name="restore_confirm_nothing">Nothing to add. Every receipt is already here.</string>
+    <!-- Replaces the "To add" row when every receipt of the backup is already on this phone or skipped as expired; the rows below say which. -->
+    <string name="restore_confirm_nothing">Nothing to add.</string>
     <string name="restore_confirm_unchanged">Receipts already here stay as they are.</string>
     <string name="restore_confirm_deleted_since">To add can include receipts you deleted after this backup.</string>
     <string name="restore_confirm_action">Restore</string>

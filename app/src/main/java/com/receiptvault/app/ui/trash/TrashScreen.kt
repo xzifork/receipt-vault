@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.receiptvault.app.R
@@ -238,68 +240,109 @@ private fun TrashListRow(row: TrashRow, restoreEnabled: Boolean, onClick: () -> 
     val time = DateUtils.formatDateTime(context, row.capturedAtMillis, DateUtils.FORMAT_SHOW_TIME)
     val pages = pluralStringResource(R.plurals.receipt_page_count, row.pageCount, row.pageCount)
     val urgency = trashUrgency(row.daysLeft)
-    Row(
+    // Every row's button says "Restore", so TalkBack also hears which receipt it restores.
+    val restoreDescription = stringResource(R.string.trash_restore_description, date)
+    val restoreLabel = stringResource(R.string.trash_restore)
+    val stubWidth = rememberStubWidth()
+    val textMeasurer = rememberTextMeasurer()
+    val restoreButton = @Composable {
+        AppButton(
+            text = restoreLabel,
+            onClick = onRestore,
+            style = AppButtonStyle.Tonal,
+            size = AppButtonSize.Small,
+            icon = R.drawable.ic_restore,
+            enabled = restoreEnabled,
+            modifier = Modifier
+                .testTag(TrashTestTags.RESTORE)
+                .semantics { contentDescription = restoreDescription },
+        )
+    }
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag(TrashTestTags.ROW)
             .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
     ) {
-        DaysLeftStub(row.daysLeft, urgency)
-        Spacer(Modifier.width(8.dp))
-        ReceiptImage(
-            file = row.thumbnail,
-            modifier = Modifier
-                .size(width = 80.dp, height = 106.dp)
-                .clearAndSetSemantics {},
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = date,
-                style = type.rowTime.copy(fontSize = 14.sp),
-                color = colors.ink,
-            )
-            Text(
-                text = stringResource(R.string.trash_row_time_pages, time, pages),
-                style = type.meta,
-                color = colors.fadedInk,
-            )
-            val note = row.note?.asOneLine()?.takeIf { it.isNotEmpty() }
-            if (note != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = note,
-                    style = type.meta,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag(TrashTestTags.ROW_NOTE),
-                )
-            }
-            if (urgency == TrashUrgency.DELETING_SOON) {
-                Text(
-                    text = stringResource(R.string.trash_deleted_soon),
-                    style = type.meta.copy(fontWeight = FontWeight.Medium),
-                    color = colors.red,
-                    modifier = Modifier.testTag(TrashTestTags.ROW_DELETING_SOON),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            // Every row's button says "Restore", so TalkBack also hears which receipt it restores.
-            val restoreDescription = stringResource(R.string.trash_restore_description, date)
-            AppButton(
-                text = stringResource(R.string.trash_restore),
-                onClick = onRestore,
-                style = AppButtonStyle.Tonal,
-                size = AppButtonSize.Small,
-                icon = R.drawable.ic_restore,
-                enabled = restoreEnabled,
-                modifier = Modifier
-                    .testTag(TrashTestTags.RESTORE)
-                    .semantics { contentDescription = restoreDescription },
-            )
+        // The text column's width beside the stub and the thumbnail. At a very large font on a narrow phone
+        // "Restore" (12 dp sides, 18 dp icon, 8 dp gap and the label) does not fit there without breaking inside the
+        // word; the button then goes below the row, at its end, where it has the whole width.
+        val textColumnWidth = maxWidth - stubWidth - 8.dp - ThumbnailWidth - 12.dp
+        val restoreWidth = with(LocalDensity.current) {
+            12.dp + 18.dp + 8.dp + textMeasurer.measure(restoreLabel, type.button, maxLines = 1).size.width.toDp() + 12.dp
         }
+        val restoreBeside = restoreWidth <= textColumnWidth
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth()) {
+                DaysLeftStub(row.daysLeft, urgency, stubWidth)
+                Spacer(Modifier.width(8.dp))
+                ReceiptImage(
+                    file = row.thumbnail,
+                    modifier = Modifier
+                        .size(width = ThumbnailWidth, height = 106.dp)
+                        .clearAndSetSemantics {},
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = date,
+                        style = type.rowTime.copy(fontSize = 14.sp),
+                        color = colors.ink,
+                    )
+                    Text(
+                        text = stringResource(R.string.trash_row_time_pages, time, pages),
+                        style = type.meta,
+                        color = colors.fadedInk,
+                    )
+                    val note = row.note?.asOneLine()?.takeIf { it.isNotEmpty() }
+                    if (note != null) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = note,
+                            style = type.meta,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag(TrashTestTags.ROW_NOTE),
+                        )
+                    }
+                    if (urgency == TrashUrgency.DELETING_SOON) {
+                        Text(
+                            text = stringResource(R.string.trash_deleted_soon),
+                            style = type.meta.copy(fontWeight = FontWeight.Medium),
+                            color = colors.red,
+                            modifier = Modifier.testTag(TrashTestTags.ROW_DELETING_SOON),
+                        )
+                    }
+                    if (restoreBeside) {
+                        Spacer(Modifier.height(6.dp))
+                        restoreButton()
+                    }
+                }
+            }
+            if (!restoreBeside) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.align(Alignment.End)) { restoreButton() }
+            }
+        }
+    }
+}
+
+/** The trash row's thumbnail width (it keeps it at every font size). */
+private val ThumbnailWidth = 80.dp
+
+/**
+ * The days-left stub's width: every row's stub is as wide as the widest label ("days left"), at least 48 dp, so the
+ * thumbnails line up at any font size, also beside the warning icon.
+ */
+@Composable
+private fun rememberStubWidth(): Dp {
+    val widestLabel = pluralStringResource(R.plurals.trash_days_left_label, LABEL_WIDTH_SAMPLE)
+    val textMeasurer = rememberTextMeasurer()
+    val style = ReceiptVaultTheme.type.smallLabel
+    return with(LocalDensity.current) {
+        maxOf(48.dp, textMeasurer.measure(widestLabel, style, maxLines = 1).size.width.toDp() + 4.dp)
     }
 }
 
@@ -308,20 +351,12 @@ private fun TrashListRow(row: TrashRow, restoreEnabled: Boolean, onClick: () -> 
  * warning icon instead (the text column says "Deleting soon"). TalkBack reads "12 days left", or nothing for the icon.
  */
 @Composable
-private fun DaysLeftStub(daysLeft: Int, urgency: TrashUrgency) {
+private fun DaysLeftStub(daysLeft: Int, urgency: TrashUrgency, stubWidth: Dp) {
     val colors = ReceiptVaultTheme.colors
     val type = ReceiptVaultTheme.type
     val tint = if (urgency == TrashUrgency.NORMAL) colors.ink else colors.red
     val labelTint = if (urgency == TrashUrgency.NORMAL) colors.fadedInk else colors.red
     val description = pluralStringResource(R.plurals.trash_days_left_description, daysLeft, daysLeft)
-    // Every row's stub is as wide as the widest label ("days left"), at least 48 dp, so the thumbnails line up at
-    // any font size, also beside the warning icon.
-    val widestLabel = pluralStringResource(R.plurals.trash_days_left_label, LABEL_WIDTH_SAMPLE)
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val stubWidth = with(density) {
-        maxOf(48.dp, textMeasurer.measure(widestLabel, type.smallLabel, maxLines = 1).size.width.toDp() + 4.dp)
-    }
     Column(
         Modifier
             .width(stubWidth)

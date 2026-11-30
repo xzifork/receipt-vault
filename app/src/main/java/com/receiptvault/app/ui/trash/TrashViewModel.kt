@@ -170,14 +170,16 @@ class TrashViewModel(
         val uuid = shownUuids[id]
         restoringIds = restoringIds + id
         viewModelScope.launch {
-            val result = runInWriteScope("Could not restore receipt $id") {
-                repository.restoreFromTrash(id).also { result ->
+            val result = runInWriteScope(
+                failureMessage = "Could not restore receipt $id",
+                block = { repository.restoreFromTrash(id) },
+                afterSuccess = { result ->
                     val back = result == ReceiptRepository.RestoreResult.RESTORED ||
                         result == ReceiptRepository.RestoreResult.ALREADY_RESTORED
                     // SavedStateHandle.set is @MainThread; this block runs on the write scope's IO threads.
                     if (back && uuid != null) withContext(Dispatchers.Main) { onRestored(uuid) }
-                }
-            }
+                },
+            )
             restoringIds = restoringIds - id
             messageChannel.trySend(
                 when (result) {
@@ -231,10 +233,16 @@ class TrashViewModel(
     /**
      * Runs [block] in the application scope, so leaving the screen never cancels the write, and waits for it here.
      * Returns its result, or null if it failed. If this view model is cleared meanwhile, the outcome is dropped.
+     * [afterSuccess] then runs with the result in the same application-scope block; it is outside [block]'s failure
+     * handling, so a failure in it is only logged and never turns a successful write into a failed one.
      */
-    private suspend fun <T : Any> runInWriteScope(failureMessage: String, block: suspend () -> T): T? =
+    private suspend fun <T : Any> runInWriteScope(
+        failureMessage: String,
+        afterSuccess: suspend (T) -> Unit = {},
+        block: suspend () -> T,
+    ): T? =
         writeScope.async {
-            try {
+            val result = try {
                 block()
             } catch (e: CancellationException) {
                 throw e
@@ -242,6 +250,16 @@ class TrashViewModel(
                 Log.e(TAG, failureMessage, e)
                 null
             }
+            if (result != null) {
+                try {
+                    afterSuccess(result)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "A callback after a successful write failed", e)
+                }
+            }
+            result
         }.await()
 
     private fun TrashListItem.toRow(now: Long): TrashRow = TrashRow(

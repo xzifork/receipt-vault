@@ -35,7 +35,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -196,15 +198,19 @@ data class JobStage(
 
 /**
  * The segmented progress bar: one 6 dp segment per stage, 4 dp apart; done stages full, the current one filled to its
- * progress (or indeterminate), upcoming ones empty. Decorative: the stage list carries the text TalkBack reads.
+ * progress (or indeterminate), upcoming ones empty. The stage list carries the text TalkBack reads; the bar reports the
+ * job's progress as a whole ([jobProgress]): determinate while the current stage's amount is known, indeterminate
+ * while it is not.
  */
 @Composable
 fun SegmentedProgressBar(stages: List<JobStage>, modifier: Modifier = Modifier) {
     val colors = ReceiptVaultTheme.colors
+    val rangeInfo = jobProgress(stages)?.let { ProgressBarRangeInfo(it, 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate
     Row(
         modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 20.dp)
+            .semantics { progressBarRangeInfo = rangeInfo }
             .testTag(JobSurfaceTestTags.PROGRESS),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -226,6 +232,22 @@ fun SegmentedProgressBar(stages: List<JobStage>, modifier: Modifier = Modifier) 
             }
         }
     }
+}
+
+/**
+ * The job's progress from 0 to 1, with each stage an equal share: the done stages plus the current stage's
+ * [JobStage.progress]; null (indeterminate) while a current stage's amount is not known yet.
+ */
+internal fun jobProgress(stages: List<JobStage>): Float? {
+    if (stages.isEmpty()) return null
+    val current = stages.firstOrNull { it.state == StageState.Current }
+    val currentShare = when {
+        current == null -> 0f
+        current.progress == null -> return null
+        else -> current.progress.coerceIn(0f, 1f)
+    }
+    val done = stages.count { it.state == StageState.Done }
+    return ((done + currentShare) / stages.size).coerceIn(0f, 1f)
 }
 
 /**

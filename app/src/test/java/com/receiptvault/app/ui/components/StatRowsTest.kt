@@ -197,6 +197,27 @@ class StatRowsTest {
     }
 
     @Test
+    fun restoreQuestion_whenEveryReceiptIsExpired_showsNothingToAdd_andOnlyTheExpiredRow() {
+        val rows = statRows(
+            restoreQuestionLines(
+                question.copy(receiptCount = 2, toAdd = 0, present = 0, differing = 0, expired = 2, needed = null),
+                texts,
+            ),
+        )
+
+        // Nothing is on the phone, so no row may say so: "Skipped, expired in trash" explains the empty "To add".
+        assertEquals(
+            listOf(
+                row(StatLabel.MADE, "Sun, Nov 1, 2026, 9:05 PM"),
+                row(StatLabel.IN_BACKUP, "2"),
+                row(StatLabel.NOTHING_TO_ADD, ""),
+                row(StatLabel.EXPIRED, "2"),
+            ),
+            rows,
+        )
+    }
+
+    @Test
     fun restoreFinished_everyRow_inTheQuestionsOrder() {
         val summary = RestoreSummary(
             RestoreSummary.Outcome.FINISHED,

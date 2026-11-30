@@ -30,6 +30,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.robolectric.annotation.Config
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,6 +88,27 @@ class TrashScreenTest {
     )
 
     private fun time(millis: Long) = DateUtils.formatDateTime(composeRule.activity, millis, DateUtils.FORMAT_SHOW_TIME)
+
+    /** The distance from the first row's top to its Restore button's top. */
+    private fun restoreOffsetInFirstRow() =
+        composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().getUnclippedBoundsInRoot().top -
+            composeRule.onAllNodesWithTag(TrashTestTags.ROW).onFirst().getUnclippedBoundsInRoot().top
+
+    @Test
+    fun restore_sitsBesideTheThumbnail_atNormalFontSize() {
+        setTrash()
+        // Inside the row's 8 dp top padding plus the 106 dp thumbnail.
+        assertTrue(restoreOffsetInFirstRow() < 114.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f)
+    fun restore_goesBelowTheThumbnail_whenItDoesNotFitBesideIt_andStillRestores() {
+        setTrash()
+        assertTrue(restoreOffsetInFirstRow() >= 114.dp)
+        composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().performClick()
+        assertEquals(listOf("restore:3"), calls)
+    }
 
     @Test
     fun rows_showTheDateTimePagesNoteAndDaysLeft_andTheHeaderShowsTheCountAndTheExplanation() {

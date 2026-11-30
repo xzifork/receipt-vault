@@ -306,7 +306,7 @@ class BackupViewModel(
                         jobs = container.archiveJobs,
                         clock = container.clock,
                         // A no-break space keeps "250 MB" on one line.
-                        formatSize = { bytes -> Formatter.formatShortFileSize(appContext, bytes).replace(' ', ' ') },
+                        formatSize = { bytes -> Formatter.formatShortFileSize(appContext, bytes).replace(' ', '\u00A0') },
                         formatDateTime = { millis ->
                             DateUtils.formatDateTime(
                                 appContext,

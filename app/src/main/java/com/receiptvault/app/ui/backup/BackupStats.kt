@@ -66,7 +66,7 @@ fun exportSavedLines(state: BackupDialogState.ExportSaved, texts: StatTexts): Li
 )
 
 /**
- * The restore question (F4): when the backup was made, its receipts and "To add" always ("Nothing to add…" in its
+ * The restore question (F4): when the backup was made, its receipts and "To add" always ("Nothing to add." in its
  * place when there is none), then the non-zero ones of "Already on this phone" (with "Different, phone's kept") and
  * "Skipped, expired in trash", then the space the additions need with the free space.
  */
