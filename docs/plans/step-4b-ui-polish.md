@@ -501,6 +501,7 @@ Then: the independent code review (opus, high; it receives `git diff main`, CLAU
 - **R6 Pager peeks and zoom.** Showing neighbour edges narrows each page; the zoomed page stays clipped to its own bounds, and the swipe-only-at-1× rule is unchanged (`ZoomablePage` reused).
 - **R7 Grouping follows the current time zone.** Month headers and day stubs come from `captured_at` in the phone's current zone, as dates are shown today; after travelling, a receipt near midnight can move to the neighbouring day.
 - **R8 Dimmed images in dark mode** apply to the viewer too, as designed (about 90 % brightness); zoomed text is slightly darker.
+- **R10 Notes from the plan's final review for the implementer:** the trash row's `onRestored(uuid)` runs inside the application-scope block on `Dispatchers.IO` and must switch to the main thread before writing the `SavedStateHandle` (F1's main-thread rule); `invisibleToUser` is deprecated, so the job surface hides the content beneath with `hideFromAccessibility()` or `clearAndSetSemantics {}`.
 - **R9 Fonts without a 500 weight** fall back to the nearest weight on some phones; the design limited itself to 400/500/700 for this reason.
 
 ---
