@@ -199,7 +199,7 @@ class ComponentsScreenshotTest {
                 .fillMaxSize()
                 .background(ReceiptVaultTheme.colors.bg),
         )
-        BlockingDialog(title = "Scanner not available", message = "Update Google Play services, then try again.", onOk = {})
+        BlockingDialog(title = "Scanner not available", message = "Update Google Play services.", onOk = {})
     }
 
     @Composable

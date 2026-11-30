@@ -490,7 +490,7 @@ class BackupSurfaceTest {
             RestoreRefusal.NEWER to "It was made by a newer version. Install the newest version, then restore again.",
             RestoreRefusal.DAMAGED to "The file is damaged.",
             RestoreRefusal.UNREADABLE to "The file couldn't be read. If it's stored online, make it available and try again.",
-            RestoreRefusal.NO_SPACE to "Free 250 MB and try again.",
+            RestoreRefusal.NO_SPACE to "Free 250 MB.",
             RestoreRefusal.OTHER to "Something went wrong reading it.",
         )
         show(null)
@@ -519,7 +519,7 @@ class BackupSurfaceTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(BackupTestTags.SAVE_PICKER_UNAVAILABLE).assertIsDisplayed()
         assertText("No app can save files")
-        assertText("Install a file manager, then try again.")
+        assertText("Install a file manager.")
         composeRule.onNodeWithTag(DialogTestTags.OK).assertTextEquals("OK").performClick()
         assertEquals(1, acknowledged)
 
@@ -527,7 +527,7 @@ class BackupSurfaceTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(BackupTestTags.OPEN_PICKER_UNAVAILABLE).assertIsDisplayed()
         assertText("No app can open files")
-        assertText("Install a file manager, then try again.")
+        assertText("Install a file manager.")
         composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
         assertEquals(2, acknowledged)
     }
