@@ -134,6 +134,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Constraint (from ④): a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s page repair and leftover rules depend on it; the archive's column mapping, `format_version`, fixture archive and round-trip test are updated.
     - Constraint (from ③c): the migration test asserts that `deleted_at` is unchanged for every row, NULL included.
     - Decided: CLAUDE.md's product scope lists adding, deleting and reordering pages with a version history under "V0 additions" (owner decision, 2026-11-29; applied in the step-④ PR).
+    - Open (from ④b): a receipt's source (scanned or imported) and its times are receipt-level today; once pages can be added to a saved receipt, a receipt can mix scanned and imported pages added at different times, so the plan settles how the receipt screen shows source and times (for example per page, or through the version history) (owner decision, 2026-11-30).
 
 - [ ] **⑤ Background OCR + line reconstruction** — plan mode
   - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode
