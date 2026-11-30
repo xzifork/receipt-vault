@@ -1,6 +1,6 @@
 # Decisions log
 
-One line per decision, with the reason. "(owner decision)" marks decisions the owner made (or explicitly delegated to the coordinator, as noted); unmarked entries come from owner-approved plans or record how the merged code works and why (verified by independent reviews); the owner did not decide them directly. Standing rules that follow from these decisions live in CLAUDE.md; this file records why. To change a decision, propose it to the owner first.
+One line per decision, with the reason. "(owner decision)" marks only what the owner raised or decided themselves (or explicitly delegated to the coordinator, as noted); what an agent proposed and the owner accepted, including picking one of several offered options, is marked "(approved by the owner)" instead (owner decision, 2026-11-30; entries written before that date still use the older, looser marking until a docs PR relabels them after the owner has seen the list). Other unmarked entries come from owner-approved plans or record how the merged code works and why (verified by independent reviews); the owner did not decide them directly. Standing rules that follow from these decisions live in CLAUDE.md; this file records why. To change a decision, propose it to the owner first.
 
 ## Repository and workflow
 
@@ -27,6 +27,8 @@ One line per decision, with the reason. "(owner decision)" marks decisions the o
 - The owner's work is kept minimal: fewer PRs are preferred over splitting steps, and phone test rounds are kept as few and short as possible, because the owner's time is the scarcest resource; this is why ④d stays one PR (owner decision, 2026-11-29).
 - When the coordinator is unsure about a decision, it may spawn an independent subagent given only the project background and goals (not its own conclusions or plan) to argue the options, then weigh the arguments; for an important decision it may run a debate instead (several rounds with that subagent, or two subagents each arguing one side); using either is the coordinator's call. Reason: it avoids the coordinator's own bias; tried in step ④'s planning, where it added real research and new points (owner decision, 2026-11-29).
 - Step ④b (UI polish) starts in a fresh session, so its design is not biased by earlier conversations; therefore everything a later session needs is recorded in the repository docs before a PR is merged (owner decision, 2026-11-29).
+- Before recommending an option, the coordinator verifies the facts and the platform's usual convention and says what was checked, because a recommendation once rested on an unchecked assumption (the gallery date of saved images) (owner decision, 2026-11-30).
+- Implementation subagents work in their own git worktree, because their uncommitted work in the main working tree made the repository's uncommitted-changes hook fire after every coordinator turn, and each such turn sent the owner a notification (owner decision, 2026-11-30).
 
 ## Roadmap
 

@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** ④b UI polish done (PR #10). Next: step ④c "Share a receipt" (plan mode) on branch `feat/4c-share-receipt`.
+**Current:** ④c Share a receipt (with Save to gallery) done (PR #11). Next: a docs PR (`chore/owner-decision-labels`) that relabels existing entries in `docs/DECISIONS.md` and `docs/ROADMAP.md` by the new "(owner decision)" definition (see the top of `docs/DECISIONS.md`; show the owner the list first), then step ④d "Pages and version history" (plan mode) on branch `feat/4d-pages-version-history`.
 
 ## Required reading
 
@@ -131,6 +131,8 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - A PR with nothing to verify on the phone (docs, license or tooling only; its "Manual test on device" section says "None") is squash-merged by the coordinator once CI is green and the review left nothing unresolved, then the owner is told (owner decision).
 - After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, tick the step (see Workflow), wait for CI to be green, squash-merge, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
 - When the coordinator is unsure about a decision, it may spawn an independent subagent given only the project background and goals (not its own conclusions or plan) to argue the options, then weigh the arguments. For an important decision it may run a debate instead: several rounds between itself and that subagent, or between two subagents each arguing one side. Whether to use either is the coordinator's call (owner decision).
+- Before recommending an option to the owner, verify the facts and the platform's usual convention, and say what was checked (owner decision).
+- Implementation subagents work in their own git worktree (`isolation: "worktree"`) and push to the step's branch, so the main working tree stays clean while they work (owner decision).
 - Steps marked "plan mode" in `docs/ROADMAP.md` start in plan mode: write the plan to `docs/plans/`, present it and wait for the owner's approval before implementing.
 - The roadmap is a plan, not a KPI: when a step turns out unreasonable, propose a roadmap change to the owner; change it only with approval.
 - This file was worked out together with the owner. When you see a way to improve it, propose the change to the owner with your reasoning. Never edit or deviate from these rules without the owner's approval; until approved, follow the current rules exactly.

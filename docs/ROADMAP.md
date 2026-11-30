@@ -115,7 +115,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Constraint (from ③c and ④): the common design also covers the trash screen, the receipt screen's trashed mode, the ⋮ menu's look (its placement is owner-approved) and the backup dialogs (progress, the restore question, the export result, the restore summary, the refusal).
     - Decided (owner feedback on ④): all texts are too long (owner decision). Dialogs get a title plus at most one or two short lines stating what happened or will happen and what the user can do; no reassurance lines such as 'Nothing on this phone was changed/deleted' (only the database-backup-failed safety screen may reassure). Applies to the backup dialogs and every other screen.
 
-- [ ] **④c Share a receipt** — plan mode ([plans/step-4c-share-receipt.md](plans/step-4c-share-receipt.md), approved 2026-11-30)
+- [x] **④c Share a receipt** (PR #11) — plan mode ([plans/step-4c-share-receipt.md](plans/step-4c-share-receipt.md), approved 2026-11-30)
   - A receipt's images can be shared through the Android share sheet, with a read-only `FileProvider` grant: no network and nothing written outside `filesDir` (moved from `docs/IDEAS.md`)
   - A copy of a receipt's images can be saved to the gallery (album "Receipt Vault") when the user asks for it, after a question every time; all pages appear together or not at all as far as Android allows; no permission, no network (moved from `docs/IDEAS.md`; plan section 10)
   - Notes for later:
