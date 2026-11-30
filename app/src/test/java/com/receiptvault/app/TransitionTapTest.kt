@@ -31,10 +31,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * What you see is what you tap, also while one screen replaces another: a tap during a screen transition always
- * reaches the screen being shown, never the one that is leaving. The list's "Backup" and the trash's "Empty trash" sit
- * at the same place in the app bar, so a tap there right after leaving the trash must open the Backup panel and never
- * ask to empty the trash; and a tap right after opening a receipt never reaches the list beneath it.
+ * What you see is what you tap, also while one screen replaces another (screens slide horizontally): only the screen on
+ * top takes input. After Back, the screen being left slides out to the right above the list; a tap on the part of it
+ * still visible does nothing (it is inert), and a tap on the part of the list it has already uncovered reaches the
+ * list. The list's "Backup" and the trash's "Empty trash" sit at the same place in the app bar, so a tap there while the
+ * trash slides away never asks to empty the trash, and one after the slide opens the Backup panel. A screen being
+ * opened slides in above the list, which takes no tap meanwhile, and ignores taps for a moment after it appears (the tap
+ * guard).
  */
 @RunWith(AndroidJUnit4::class)
 class TransitionTapTest {
@@ -75,6 +78,9 @@ class TransitionTapTest {
         return overlap.center
     }
 
+    /** Frames in a 250 ms slide, and a few more. */
+    private val slideFrames = 20
+
     private fun tapAt(point: Offset) = composeRule.onRoot().performTouchInput { click(point) }
 
     private fun advanceFrames(frames: Int) = repeat(frames) { composeRule.mainClock.advanceTimeByFrame() }
@@ -83,6 +89,21 @@ class TransitionTapTest {
     private fun back() {
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
+    }
+
+    /**
+     * With the clock paused, right after leaving the trash: the tap on the trash still sliding away did nothing (neither
+     * its Empty trash nor the list's Backup beneath it); the same tap after the slide opens the Backup panel.
+     */
+    private fun assertTheTapDidNothing_andOneAfterTheSlideOpensTheBackupPanel(point: Offset, trashed: Int) {
+        assertEquals(0, count(TrashTestTags.EMPTY_DIALOG))
+        assertEquals(0, count(HomeTestTags.BACKUP_PANEL))
+        advanceFrames(slideFrames)
+        assertEquals(0, count(TrashTestTags.EMPTY_DIALOG))
+        assertEquals(0, count(HomeTestTags.BACKUP_PANEL))
+        tapAt(point)
+        advanceFrames(2)
+        assertTheTapOpenedTheBackupPanel(trashed)
     }
 
     /** Lets the transition finish and then asserts that the tap opened the Backup panel and emptied nothing. */
@@ -96,24 +117,24 @@ class TransitionTapTest {
     }
 
     @Test
-    fun aTapRightAfterLeavingTheTrash_opensTheBackupPanel_andNeverAsksToEmptyTheTrash() {
+    fun aTapOnTheTrashSlidingAway_neverAsksToEmptyTheTrash_andOneAfterTheSlideOpensTheBackupPanel() {
         awaitTheList()
         saveReceipt("first", toTrash = true)
         saveReceipt("second", toTrash = true)
         val point = openTheTrashOverTheBackupButton()
 
-        // Three frames (48 ms) into the list's 150 ms fade.
+        // Three frames (48 ms) into the trash's 250 ms slide: Empty trash has hardly moved.
         composeRule.mainClock.autoAdvance = false
         back()
         advanceFrames(3)
         tapAt(point)
         advanceFrames(3)
 
-        assertTheTapOpenedTheBackupPanel(trashed = 2)
+        assertTheTapDidNothing_andOneAfterTheSlideOpensTheBackupPanel(point, trashed = 2)
     }
 
     @Test
-    fun aTapOnTheFirstFrameAfterLeavingTheTrash_alsoReachesTheList() {
+    fun aTapOnTheFirstFrameAfterLeavingTheTrash_neverReachesTheTrash() {
         awaitTheList()
         saveReceipt("only", toTrash = true)
         val point = openTheTrashOverTheBackupButton()
@@ -124,7 +145,29 @@ class TransitionTapTest {
         tapAt(point)
         advanceFrames(1)
 
-        assertTheTapOpenedTheBackupPanel(trashed = 1)
+        assertTheTapDidNothing_andOneAfterTheSlideOpensTheBackupPanel(point, trashed = 1)
+    }
+
+    @Test
+    fun aTapOnTheListWhereTheTrashHasSlidAway_reachesTheList() {
+        awaitTheList()
+        saveReceipt("kept", toTrash = false)
+        saveReceipt("trashed", toTrash = true)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        val row = bounds(HomeTestTags.RECEIPT_ROW)
+        // The row's left edge, which the trash uncovers first.
+        val point = Offset(row.left + 4f, row.center.y)
+        openTheTrashOverTheBackupButton()
+
+        composeRule.mainClock.autoAdvance = false
+        back()
+        // Half the slide: the trash has moved well past the left edge.
+        advanceFrames(slideFrames / 2)
+        tapAt(point)
+        composeRule.mainClock.autoAdvance = true
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SCREEN), timeoutMillis = 10_000)
+        assertEquals(1, trashCount())
     }
 
     @Test
@@ -137,8 +180,7 @@ class TransitionTapTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_ROW).performClick()
         advanceFrames(3)
-        // Mid-fade: the list is still there, beneath the receipt screen fading in on top of it.
-        assertEquals(1, count(HomeTestTags.SCAN_FAB))
+        // The receipt screen slides in above the list, which takes no tap meanwhile, wherever it is still visible.
         tapAt(backup)
         advanceFrames(3)
         // The Backup panel opens neither now, in the list beneath, nor later, when the list is shown again.
@@ -176,8 +218,9 @@ class TransitionTapTest {
         backStarted()
         backProgressed(0.5f)
         composeRule.waitForIdle()
-        // The gesture's preview: the list beneath, the trash still on top of it.
-        assertEquals(1, count(HomeTestTags.SCAN_FAB))
+        // The gesture's preview: the trash on top of the list, the one screen that takes input (the list beneath is
+        // inert and hidden from TalkBack).
+        assertEquals(0, count(HomeTestTags.SCAN_FAB))
         assertEquals(1, count(TrashTestTags.SCREEN))
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
         composeRule.waitForIdle()
@@ -192,7 +235,7 @@ class TransitionTapTest {
     }
 
     @Test
-    fun aCompletedBackGesture_showsTheList_andATapRightAfterItOpensTheBackupPanel() {
+    fun aCompletedBackGesture_showsTheList_andATapOnTheTrashStillSlidingAwayDoesNothing() {
         awaitTheList()
         saveReceipt("gesture", toTrash = true)
         val point = openTheTrashOverTheBackupButton()
@@ -206,7 +249,7 @@ class TransitionTapTest {
         tapAt(point)
         advanceFrames(1)
 
-        assertTheTapOpenedTheBackupPanel(trashed = 1)
+        assertTheTapDidNothing_andOneAfterTheSlideOpensTheBackupPanel(point, trashed = 1)
         assertEquals(1, count(HomeTestTags.SCAN_FAB))
     }
 }

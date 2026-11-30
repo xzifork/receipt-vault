@@ -5,14 +5,18 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -34,6 +38,8 @@ import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.ui.backup.BackupRoute
 import com.receiptvault.app.ui.backup.BackupUi
+import com.receiptvault.app.ui.components.LocalScreenInert
+import com.receiptvault.app.ui.components.TapGuardBox
 import com.receiptvault.app.ui.detail.DetailMode
 import com.receiptvault.app.ui.detail.ReceiptDetailRoute
 import com.receiptvault.app.ui.detail.ReceiptDetailViewModel
@@ -110,8 +116,10 @@ fun MutableList<NavKey>.close(key: NavKey) {
  *   It consumes every touch, and the screens beneath are cleared from the accessibility tree meanwhile; its
  *   BackHandler is composed after NavDisplay's, so Back never reaches them (nor leaves the app from the list). The
  *   list's Backup panel starts the flows; F3's dialogs (no app to save or open files) are shown by the same route.
- * - What you see is what you tap, also while one screen replaces another: see [ScreenFade] and
- *   [shownOnlyWhileOnBackStack].
+ * - What you see is what you tap, also while one screen replaces another: see [ScreenSlide] and
+ *   [onlyTheTopScreenTakesInput]. The whole content sits in a [TapGuardBox] keyed on whether the job surface is shown,
+ *   so the second tap of a double tap on the surface's last button never reaches the screen it uncovers (nor the
+ *   surface a tap on the screen just opened); its handle is the one that F3's dialogs restart when they close.
  * - F1's "New" marks (docs/plans/step-4b-ui-polish.md, section 3) live in [homeViewModel]'s saved state. A receipt
  *   restored from the trash is handed to it as soon as the restore's result is known: a trash row's Restore reports
  *   it from the application-scope write (so also after the trash was left), a trashed receipt's screen when Room
@@ -134,6 +142,8 @@ fun AppContent(
     // Whether the receipt screen's info strip is expanded: one flag for every receipt opened from the list, so it holds
     // across receipts, rotation and a restored process (docs/plans/step-4b-ui-polish.md, section 2.4). UI state only.
     var infoStripExpanded by rememberSaveable { mutableStateOf(false) }
+    // The keys whose screen has been shown since it was put on the back stack (see [onlyTheTopScreenTakesInput]).
+    val shownKeys = remember { mutableSetOf<NavKey>() }
     when (databaseStatus) {
         // Opening takes a moment on first start; show the plain background meanwhile.
         DatabaseStatus.OPENING -> Box(
@@ -141,75 +151,78 @@ fun AppContent(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background),
         )
-        DatabaseStatus.READY -> Box(Modifier.fillMaxSize()) {
+        DatabaseStatus.READY -> {
             // Null exactly while the backup jobs are Idle; otherwise the job surface covers the screens below.
             val backupSurface = backup?.viewModel?.dialog?.collectAsStateWithLifecycle()?.value
-            NavDisplay(
-                backStack = backStack,
-                // Hidden from TalkBack while the job surface covers them (they cannot be touched either).
-                modifier = if (backupSurface != null) Modifier.clearAndSetSemantics {} else Modifier,
-                onBack = { backStack.lastOrNull()?.let { backStack.close(it) } },
-                transitionSpec = { ScreenFade.push() },
-                popTransitionSpec = { ScreenFade.pop() },
-                predictivePopTransitionSpec = { ScreenFade.predictivePop() },
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator(),
-                ),
-                entryProvider = shownOnlyWhileOnBackStack(backStack, entryProvider {
-                    entry<HomeKey> {
-                        HomeRoute(
-                            viewModel = homeViewModel,
-                            scanLauncher = scanLauncher,
-                            importLauncher = importLauncher,
-                            onReceiptClick = { id -> backStack.openReceipt(id) },
-                            onTrashClick = { backStack.openTrash() },
-                            backup = backup,
-                        )
-                    }
-                    entry<ReceiptDetailKey> { key ->
-                        ReceiptDetailRoute(
-                            viewModel = viewModel<ReceiptDetailViewModel>(
-                                factory = detailViewModelFactory(key.receiptId, DetailMode.ACTIVE),
-                            ),
-                            onClose = { backStack.close(key) },
-                            onMovedToTrash = homeViewModel::onMovedToTrash,
-                            infoStripExpanded = infoStripExpanded,
-                            onInfoStripExpandedChange = { infoStripExpanded = it },
-                        )
-                    }
-                    entry<TrashKey> { key ->
-                        TrashRoute(
-                            viewModel = viewModel<TrashViewModel>(factory = trashViewModelFactory()),
-                            onBack = { backStack.close(key) },
-                            onReceiptClick = { id -> backStack.openTrashedReceipt(id) },
-                            showRestoredNotice = restoredNotice,
-                            onRestoredNoticeShown = { restoredNotice = false },
-                            onRestored = homeViewModel::onRestoredFromTrash,
-                        )
-                    }
-                    entry<TrashedReceiptKey> { key ->
-                        // A receipt in the trash always opens with its strip collapsed (banner and Restore in view) and
-                        // never changes the list's remembered flag; this entry's own flag survives rotation.
-                        var trashedStripExpanded by rememberSaveable { mutableStateOf(false) }
-                        ReceiptDetailRoute(
-                            viewModel = viewModel<ReceiptDetailViewModel>(
-                                factory = detailViewModelFactory(key.receiptId, DetailMode.TRASHED),
-                            ),
-                            onClose = { backStack.close(key) },
-                            onRestored = { uuid ->
-                                restoredNotice = true
-                                uuid?.let(homeViewModel::onRestoredFromTrash)
-                            },
-                            infoStripExpanded = trashedStripExpanded,
-                            onInfoStripExpandedChange = { trashedStripExpanded = it },
-                        )
-                    }
-                }),
-            )
-            // Over every screen while a backup job is not idle; only while READY, so a database that fails during a
-            // restore shows the error screen instead. Composed after NavDisplay, so its Back handler comes first.
-            backup?.let { BackupRoute(it.viewModel) }
+            TapGuardBox(Modifier.fillMaxSize(), key = backupSurface == null) {
+                NavDisplay(
+                    backStack = backStack,
+                    // Hidden from TalkBack while the job surface covers them (they cannot be touched either).
+                    modifier = if (backupSurface != null) Modifier.clearAndSetSemantics {} else Modifier,
+                    onBack = { backStack.lastOrNull()?.let { backStack.close(it) } },
+                    transitionSpec = { ScreenSlide.push() },
+                    popTransitionSpec = { ScreenSlide.pop() },
+                    predictivePopTransitionSpec = { ScreenSlide.pop() },
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator(),
+                    ),
+                    entryProvider = onlyTheTopScreenTakesInput(backStack, shownKeys, entryProvider {
+                        entry<HomeKey> {
+                            HomeRoute(
+                                viewModel = homeViewModel,
+                                scanLauncher = scanLauncher,
+                                importLauncher = importLauncher,
+                                onReceiptClick = { id -> backStack.openReceipt(id) },
+                                onTrashClick = { backStack.openTrash() },
+                                backup = backup,
+                            )
+                        }
+                        entry<ReceiptDetailKey> { key ->
+                            ReceiptDetailRoute(
+                                viewModel = viewModel<ReceiptDetailViewModel>(
+                                    factory = detailViewModelFactory(key.receiptId, DetailMode.ACTIVE),
+                                ),
+                                onClose = { backStack.close(key) },
+                                onMovedToTrash = homeViewModel::onMovedToTrash,
+                                infoStripExpanded = infoStripExpanded,
+                                onInfoStripExpandedChange = { infoStripExpanded = it },
+                            )
+                        }
+                        entry<TrashKey> { key ->
+                            TrashRoute(
+                                viewModel = viewModel<TrashViewModel>(factory = trashViewModelFactory()),
+                                onBack = { backStack.close(key) },
+                                onReceiptClick = { id -> backStack.openTrashedReceipt(id) },
+                                showRestoredNotice = restoredNotice,
+                                onRestoredNoticeShown = { restoredNotice = false },
+                                onRestored = homeViewModel::onRestoredFromTrash,
+                            )
+                        }
+                        entry<TrashedReceiptKey> { key ->
+                            // A receipt in the trash always opens with its strip collapsed (banner and Restore in
+                            // view) and never changes the list's remembered flag; this entry's own flag survives
+                            // rotation.
+                            var trashedStripExpanded by rememberSaveable { mutableStateOf(false) }
+                            ReceiptDetailRoute(
+                                viewModel = viewModel<ReceiptDetailViewModel>(
+                                    factory = detailViewModelFactory(key.receiptId, DetailMode.TRASHED),
+                                ),
+                                onClose = { backStack.close(key) },
+                                onRestored = { uuid ->
+                                    restoredNotice = true
+                                    uuid?.let(homeViewModel::onRestoredFromTrash)
+                                },
+                                infoStripExpanded = trashedStripExpanded,
+                                onInfoStripExpandedChange = { trashedStripExpanded = it },
+                            )
+                        }
+                    }),
+                )
+                // Over every screen while a backup job is not idle; only while READY, so a database that fails during a
+                // restore shows the error screen instead. Composed after NavDisplay, so its Back handler comes first.
+                backup?.let { BackupRoute(it.viewModel) }
+            }
         }
         DatabaseStatus.FAILED -> DatabaseErrorScreen()
         DatabaseStatus.BACKUP_FAILED -> {
@@ -226,46 +239,65 @@ fun AppContent(
 }
 
 /**
- * The screen transitions (docs/plans/step-4b-ui-polish.md, section 2.1): a quick fade, so the moment in which two
- * screens are both partly visible is too short to aim a tap at.
+ * The screen transitions (docs/plans/step-4b-ui-polish.md, section 2.1): Android's horizontal slide, with opaque
+ * screens and no fade, so what is drawn where is what a tap there reaches.
+ * - Opening: the new screen slides in from the right, drawn above the one it covers, which stays still beneath it.
+ * - Back (a button, the system Back or a completed back gesture): the screen being left slides out to the right, drawn
+ *   above the screen returned to, which is there at once beneath it.
+ * - The back gesture's preview: the current screen follows the gesture with the same slide; a cancelled gesture brings
+ *   it back, a completed one continues as Back.
  *
- * NavDisplay decides the drawing order itself and ignores a transition's own z-index: a screen being opened is drawn
- * above the one it covers, but on Back the screen returned to is drawn beneath the one being left. So that a tap always
- * reaches the screen being shown, the screen being left on Back is gone at once ([shownOnlyWhileOnBackStack]).
+ * Only the top screen takes input ([onlyTheTopScreenTakesInput]): the covered one and the one sliding away ignore taps.
  */
-private object ScreenFade {
-    private const val MILLIS = 150
+private object ScreenSlide {
+    private const val MILLIS = 250
 
-    /** Opening: the new screen fades in on top; the one it covers stays beneath it until the fade ends. */
-    fun push() = ContentTransform(fadeIn(tween(MILLIS)), ExitTransition.None)
+    fun push() = ContentTransform(slideInHorizontally(tween(MILLIS)) { it }, ExitTransition.None)
 
-    /** Back: the screen being left is gone at once (see above); the one returned to fades in. */
-    fun pop() = ContentTransform(fadeIn(tween(MILLIS)), ExitTransition.None)
-
-    /**
-     * The back gesture's preview: the screen being left (still the current one, on top, and the one taps reach) fades
-     * with the gesture, showing the one beneath; a cancelled gesture brings it back, a completed one closes it at once.
-     */
-    fun predictivePop() = ContentTransform(EnterTransition.None, fadeOut(tween(MILLIS)))
+    fun pop() = ContentTransform(EnterTransition.None, slideOutHorizontally(tween(MILLIS)) { it })
 }
 
 /**
- * Wraps every screen of [provider] so it exists only while its key is on [backStack]. NavDisplay keeps a closed screen
- * (drawn above the screen returned to) until its transition ends; here it is gone at once instead, with its buttons,
- * dialogs and effects, so a button you can no longer see is never tappable. Each screen also takes every tap that lands
- * on it, so while a new screen fades in on top, no tap falls through to the screen beneath it.
+ * Wraps every screen of [provider] so that only the screen on top of [backStack] takes input, also while screens slide
+ * (docs/plans/step-4b-ui-polish.md, section 2.1):
+ * - The top screen takes every tap that lands on it (an empty pointer handler, as an opaque sheet would), so no tap
+ *   falls through to a screen beneath it.
+ * - Any other screen still drawn (the one being covered by a screen sliding in, the one sliding away after Back, the
+ *   one revealed by a back gesture's preview) is inert: it consumes every pointer event, so none of its buttons,
+ *   dialogs or actions can start; it is hidden from TalkBack; and its dialogs and sheets are not shown
+ *   ([LocalScreenInert]).
+ *   Navigation 3 kept a closed screen drawn above the list and tappable during its transition (leaving the trash and
+ *   tapping "Backup" hit the hidden "Empty trash"); here it is drawn but inert.
+ * - A screen that is opened sits in a tap guard ([TapGuardBox]): for a moment after it appears it ignores taps, so the
+ *   second tap of the double tap that opened it never presses what has just appeared under the finger. A screen
+ *   returned to with Back has no such guard (what it shows is where it was before, uncovered as the other slides away),
+ *   but, like every screen, ignores taps for a moment after one of its dialogs, sheets or layers closes.
+ *
+ * [shownKeys] tells the two apart: a key is in it from the first time its screen is shown until it leaves the back
+ * stack.
  */
-private fun shownOnlyWhileOnBackStack(
+private fun onlyTheTopScreenTakesInput(
     backStack: List<NavKey>,
+    shownKeys: MutableSet<NavKey>,
     provider: (NavKey) -> NavEntry<NavKey>,
 ): (NavKey) -> NavEntry<NavKey> = { key ->
     val entry = provider(key)
     NavEntry(
         navEntry = entry,
         content = {
-            if (key in backStack) {
-                // An empty pointer handler takes the taps the screen itself does not use, as an opaque sheet would.
-                Box(Modifier.pointerInput(Unit) {}) { entry.Content() }
+            val onTop = backStack.lastOrNull() == key
+            // Opened (or restored after the process was gone) rather than returned to with Back.
+            val opened = remember { key !in shownKeys }
+            SideEffect { shownKeys += key }
+            DisposableEffect(Unit) { onDispose { if (key !in backStack) shownKeys -= key } }
+            TapGuardBox(
+                modifier = Modifier
+                    .pointerInput(Unit) {}
+                    .then(if (onTop) Modifier else Modifier.clearAndSetSemantics {}),
+                guardOnAppear = opened,
+                blocked = !onTop,
+            ) {
+                CompositionLocalProvider(LocalScreenInert provides !onTop) { entry.Content() }
             }
         },
     )

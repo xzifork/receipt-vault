@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +59,8 @@ fun AppSnackbar(message: String, modifier: Modifier = Modifier, onDismiss: (() -
             .clip(ReceiptVaultShapes.snackbar)
             .background(colors.snackbar)
             .border(1.dp, colors.snackbarLine, ReceiptVaultShapes.snackbar)
+            // The whole message takes taps (only the ✕ uses them), so a tap on it never presses what is beneath.
+            .pointerInput(Unit) {}
             .padding(start = 16.dp, end = if (onDismiss != null) 0.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

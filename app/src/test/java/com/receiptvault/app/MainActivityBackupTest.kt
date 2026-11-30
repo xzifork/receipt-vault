@@ -455,4 +455,38 @@ class MainActivityBackupTest {
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_ROW).assertIsDisplayed()
         assertStillInTheApp()
     }
+
+    @Test
+    fun aDoubleTapOnDone_neverReachesTheCaptureBarBeneathIt() {
+        awaitHome()
+        saveReceipt(jpegBytes())
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        val captureBar = listOf(boundsOf(HomeTestTags.SCAN_FAB), boundsOf(HomeTestTags.IMPORT))
+        startHeldExport()
+        finishHeldExport()
+        val done = boundsOf(BackupTestTags.OK)
+        // Where Done and Scan or Import overlap: the second tap lands on the capture bar once the surface is gone.
+        val point = captureBar.map { it.intersect(done) }.first { !it.isEmpty }.center
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onRoot().performTouchInput { click(point) }
+        repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+        composeRule.onAllNodesWithTag(BackupTestTags.SURFACE).assertCountEquals(0)
+        composeRule.onRoot().performTouchInput { click(point) }
+        repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(ArchiveJobState.Idle, container.archiveJobs.state.value)
+        // Neither the scan hint (this is the first scan), nor the scanner, nor the photo picker.
+        composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
+        assertNull(shadowOf(composeRule.activity).nextStartedActivityForResult)
+
+        // A deliberate tap a moment later reaches the capture bar as usual.
+        composeRule.onRoot().performTouchInput { click(point) }
+        composeRule.waitForIdle()
+        val reached = composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).fetchSemanticsNodes().isNotEmpty() ||
+            shadowOf(composeRule.activity).nextStartedActivityForResult != null
+        assertTrue("The tap reached Scan or Import", reached)
+    }
 }

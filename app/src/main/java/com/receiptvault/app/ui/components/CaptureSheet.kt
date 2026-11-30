@@ -29,6 +29,12 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +55,11 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
  * [dismissible] false (the photo question): the sheet refuses to hide, ignores the scrim and swipes, and only Back
  * calls [onDismissRequest] (through a handler inside the sheet, which is its own window); the caller closes it by
  * removing it from the composition.
+ *
+ * What you see is what you tap: for a moment after the sheet appears its content and its scrim ignore taps (the second
+ * tap of the double tap that opened it neither presses an item nor closes it again); once it starts to slide away its
+ * items no longer react and a touch no longer catches it; and when it is gone the screen beneath ignores taps for a
+ * moment ([GuardTheScreenBeneathOnClose]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,18 +69,37 @@ fun CaptureSheet(
     dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // A screen sliding away after Back (or being covered) takes no input; its sheet would stay on top and tappable.
+    if (LocalScreenInert.current) return
     val colors = ReceiptVaultTheme.colors
+    // Whether the sheet has been open for longer than the tap guard; until then a tap on the scrim does not close it.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val start = withFrameMillis { it }
+        do {
+            val now = withFrameMillis { it }
+        } while (now - start < TAP_GUARD_MILLIS)
+        settled = true
+    }
+    // Whether the sheet has accepted to hide (a tap on the scrim, Back, a swipe down): it is sliding away.
+    var closing by remember { mutableStateOf(false) }
     // Fully expanded or hidden, never half open.
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        confirmValueChange = { dismissible || it != SheetValue.Hidden },
+        confirmValueChange = { target ->
+            val accepted = target != SheetValue.Hidden || (dismissible && settled)
+            if (accepted) closing = target == SheetValue.Hidden
+            accepted
+        },
     )
+    GuardTheScreenBeneathOnClose()
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
-        sheetGesturesEnabled = dismissible,
+        // Once it is sliding away, a touch no longer catches it (and brings it back) on its way out.
+        sheetGesturesEnabled = dismissible && !closing,
         shape = ReceiptVaultShapes.sheet,
         containerColor = colors.surface,
         contentColor = colors.ink,
@@ -90,6 +120,8 @@ fun CaptureSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                // Its items ignore taps for a moment after it appears, and for good once it is sliding away.
+                .tapGuard(blocked = closing || sheetState.targetValue == SheetValue.Hidden)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 // 16 dp: the last row or button brings its own inner space (the design's ~25 dp in all).
