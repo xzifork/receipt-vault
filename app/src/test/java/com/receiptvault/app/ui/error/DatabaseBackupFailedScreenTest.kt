@@ -7,7 +7,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.data.DatabaseBackupFailure
@@ -40,27 +39,24 @@ class DatabaseBackupFailedScreenTest {
     fun notEnoughSpace_saysHowMuchToFree_roundedUp_andNoCode() {
         setScreen(DatabaseBackupFailure(DatabaseBackupFailure.Reason.NO_SPACE, missingBytes = 14_200_000))
         composeRule.onNodeWithText(string(R.string.database_backup_failed_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.database_error_do_not_uninstall)).assertIsDisplayed()
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextEquals(
-            "There is not enough free storage for the copy. Free up at least 15 MB, then close Receipt Vault " +
-                "and open it again.",
-        )
+        composeRule.onNodeWithText(string(R.string.do_not_uninstall), substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.database_backup_failed_message)).assertIsDisplayed()
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP)
+            .assertTextEquals("Free 15 MB, then close and reopen the app.")
     }
 
     @Test
     fun anyOtherCause_showsTheCode_andNoStorageAdvice() {
         setScreen(DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_IO))
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextEquals(
-            "Close Receipt Vault and open it again. If this keeps happening, keep the app installed and report " +
-                "the problem with this code: copy-io",
-        )
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP)
+            .assertTextEquals("Close and reopen the app. If it keeps happening, report code copy-io.")
     }
 
     @Test
     fun closeButton_callsBack() {
         setScreen(DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_HASH))
-        // The screen scrolls when it is taller than the window.
-        composeRule.onNodeWithText(string(R.string.database_backup_failed_close)).performScrollTo().assertIsDisplayed()
+        // The button stays fixed at the bottom, outside the scrolling content.
+        composeRule.onNodeWithText(string(R.string.database_backup_failed_close)).assertIsDisplayed()
         composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.CLOSE).performClick()
         composeRule.waitForIdle()
         assertEquals(1, closes)

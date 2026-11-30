@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.receiptvault.app.data.DatabaseBackupFailure
+import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import org.junit.Before
 import org.junit.Rule
@@ -33,7 +34,7 @@ class DatabaseBackupFailedScreenshotTest {
     private fun shoot(failure: DatabaseBackupFailure, name: String) {
         composeRule.setContent { ReceiptVaultTheme { DatabaseBackupFailedScreen(failure = failure, onClose = {}) } }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
     }
 
     private val noSpace = DatabaseBackupFailure(DatabaseBackupFailure.Reason.NO_SPACE, missingBytes = 14_200_000)

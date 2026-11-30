@@ -95,7 +95,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Every dependency's license is checked for GPLv3 compatibility, and the result is recorded in `docs/DECISIONS.md`
   - CLAUDE.md's "no license yet" line is updated in this PR
 
-- [ ] **④b UI polish** — plan mode
+- [x] **④b UI polish** (PR #10) — plan mode ([plans/step-4b-ui-polish.md](plans/step-4b-ui-polish.md), approved 2026-11-30)
   - All V0 screens get one consistent visual design (colors, typography, spacing, list layout, empty states, detail layout)
   - The theme (colors, typography, spacing, shared component styles) and the list row layout are settled now, with slots reserved for merchant, total and OCR status, so later steps add content without a redesign
   - List rows are easier to identify: a larger thumbnail cropped from the top of the receipt, a date-only main line, and month section headers
@@ -105,7 +105,11 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Design options are shown to the owner as mockups before implementation
   - No new data features; light and dark screenshots updated for every screen
   - Notes for later:
+    - As implemented: the "Within Reach" design with fixed theme tokens and the system font; month headers, day stubs and top-cropped 80 × 106 dp thumbnails instead of a date-only line; Import/Scan in a bottom capture bar; a labelled "Backup" panel and a trash icon instead of the ⋮ menu; an info strip on the receipt screen that expands the note; one full-screen job surface for backup and restore; no empty merchant/total/OCR slots and no Scan/Import sub-labels in V0 (see `docs/DECISIONS.md`).
+    - As implemented: function changes F1–F4 ("New" marks, "Discard changes?", blocking dialogs for missing system screens, restore question counts that add up); no schema or archive change.
     - Decided: ④b stays after ④ (owner decision).
+    - Decided: ④b is a complete UI redesign from scratch: every part of the current UI, including the ⋮ menu placement and this step's own earlier ideas above, may be changed without a reason; every existing function stays, and changing a function needs an explanation; designer subagents work from CLAUDE.md, a reviewed list of the app's functions, the deliverable format and the official frontend-design skill text only, then debate and produce one final design (see `docs/DECISIONS.md`, "Roadmap") (owner decision, 2026-11-29).
+    - Decided: the app uses the phone's system font, so a font the user chose on their phone is not overridden (owner decision, 2026-11-29).
     - Decided: ④b starts in a fresh session, so its design is not biased by earlier conversations (owner decision, 2026-11-29).
     - Decided: the first real release `0.1.0` is a git tag and a GitHub Release with the APK attached and short English notes (owner decision); it is made once V0 is complete, after ④d, not after ④b (owner decision, 2026-11-29).
     - Constraint (from ③c and ④): the common design also covers the trash screen, the receipt screen's trashed mode, the ⋮ menu's look (its placement is owner-approved) and the backup dialogs (progress, the restore question, the export result, the restore summary, the refusal).
@@ -132,6 +136,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Constraint (from ④): a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s page repair and leftover rules depend on it; the archive's column mapping, `format_version`, fixture archive and round-trip test are updated.
     - Constraint (from ③c): the migration test asserts that `deleted_at` is unchanged for every row, NULL included.
     - Decided: CLAUDE.md's product scope lists adding, deleting and reordering pages with a version history under "V0 additions" (owner decision, 2026-11-29; applied in the step-④ PR).
+    - Open (from ④b): a receipt's source (scanned or imported) and its times are receipt-level today; once pages can be added to a saved receipt, a receipt can mix scanned and imported pages added at different times, so the plan settles how the receipt screen shows source and times (for example per page, or through the version history) (owner decision, 2026-11-30).
 
 - [ ] **⑤ Background OCR + line reconstruction** — plan mode
   - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode

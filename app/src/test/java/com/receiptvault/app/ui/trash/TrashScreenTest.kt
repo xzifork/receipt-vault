@@ -5,26 +5,39 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
+import com.receiptvault.app.ui.components.AppButtonTestTags
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** Interaction tests for the stateless [TrashScreen] and its question. */
 @RunWith(AndroidJUnit4::class)
@@ -38,9 +51,9 @@ class TrashScreenTest {
     private val calls = mutableListOf<String>()
 
     private val rows = listOf(
-        TrashRow(3, 1_795_771_500_000, 1, null, "Lunch\nwith the team", 1_795_900_000_000, 30),
-        TrashRow(2, 1_795_000_000_000, 3, null, null, 1_795_800_000_000, 1),
-        TrashRow(1, 1_794_000_000_000, 2, null, null, 1_793_000_000_000, 0),
+        TrashRow(3, 1_795_771_500_000, 1, null, "Lunch\nwith the team", 1_795_900_000_000, 30, "uuid-3"),
+        TrashRow(2, 1_795_000_000_000, 3, null, null, 1_795_800_000_000, 1, "uuid-2"),
+        TrashRow(1, 1_794_000_000_000, 2, null, null, 1_793_000_000_000, 0, "uuid-1"),
     )
 
     private fun setTrash(
@@ -67,42 +80,83 @@ class TrashScreenTest {
         }
     }
 
-    private fun formatted(millis: Long) = DateUtils.formatDateTime(
+    /** The row's date line: the full date with year, as the row shows it (and Restore's label names it). */
+    private fun date(millis: Long) = DateUtils.formatDateTime(
         composeRule.activity,
         millis,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
-            DateUtils.FORMAT_SHOW_TIME,
+        DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or
+            DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
     )
 
+    private fun time(millis: Long) = DateUtils.formatDateTime(composeRule.activity, millis, DateUtils.FORMAT_SHOW_TIME)
+
+    /** The distance from the first row's top to its Restore button's top. */
+    private fun restoreOffsetInFirstRow() =
+        composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().getUnclippedBoundsInRoot().top -
+            composeRule.onAllNodesWithTag(TrashTestTags.ROW).onFirst().getUnclippedBoundsInRoot().top
+
     @Test
-    fun rows_showTheDatePagesNoteAndDaysLeft_andTheHeaderShowsTheExplanationAndCount() {
+    fun restore_sitsBesideTheThumbnail_atNormalFontSize() {
+        setTrash()
+        // Inside the row's 8 dp top padding plus the 106 dp thumbnail.
+        assertTrue(restoreOffsetInFirstRow() < 114.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f)
+    fun restore_goesBelowTheThumbnail_whenItDoesNotFitBesideIt_andStillRestores() {
+        setTrash()
+        assertTrue(restoreOffsetInFirstRow() >= 114.dp)
+        composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().performClick()
+        assertEquals(listOf("restore:3"), calls)
+    }
+
+    @Test
+    fun rows_showTheDateTimePagesNoteAndDaysLeft_andTheHeaderShowsTheCountAndTheExplanation() {
         setTrash()
 
         composeRule.onNodeWithText(string(R.string.trash_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.trash_info)).assertIsDisplayed()
-        composeRule.onNodeWithTag(TrashTestTags.COUNT).assertTextEquals("3 receipts")
-        composeRule.onNodeWithText(formatted(1_795_771_500_000)).assertIsDisplayed()
-        composeRule.onNodeWithText("1 page").assertIsDisplayed()
+        composeRule.onNodeWithTag(TrashTestTags.COUNT, useUnmergedTree = true)
+            .assertTextEquals("3 receipts. Each is deleted permanently 30 days after it was moved here.")
+        composeRule.onNodeWithText(date(1_795_771_500_000)).assertIsDisplayed()
+        composeRule.onNodeWithText("${time(1_795_771_500_000)}, 1 page").assertIsDisplayed()
         composeRule.onNodeWithTag(TrashTestTags.ROW_NOTE, useUnmergedTree = true).assertTextEquals("Lunch with the team")
-        composeRule.onNodeWithText("Deleted permanently in 30 days").assertIsDisplayed()
-        composeRule.onNodeWithText("3 pages").assertExists()
-        composeRule.onNodeWithText("Deleted permanently in 1 day").assertExists()
+        val daysLeft = composeRule.onAllNodesWithTag(TrashTestTags.ROW_DAYS_LEFT, useUnmergedTree = true)
+        daysLeft[0].assertContentDescriptionEquals("30 days left").assertIsDisplayed()
+        composeRule.onNodeWithText("${time(1_795_000_000_000)}, 3 pages").assertExists()
+        daysLeft[1].assertContentDescriptionEquals("1 day left")
+        composeRule.onAllNodesWithTag(TrashTestTags.ROW_DELETING_SOON, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithTag(TrashTestTags.LIST).performScrollToNode(hasText(string(R.string.trash_deleted_soon)))
         composeRule.onNodeWithText(string(R.string.trash_deleted_soon)).assertIsDisplayed()
         composeRule.onAllNodesWithTag(TrashTestTags.EMPTY_STATE).assertCountEquals(0)
     }
 
     @Test
+    fun theDaysLeftStub_readsItsNumberOnly_theExpiredOneNothing_andTheThumbnailIsHidden() {
+        setTrash()
+        val daysLeft = composeRule.onAllNodesWithTag(TrashTestTags.ROW_DAYS_LEFT, useUnmergedTree = true)
+        daysLeft[0].assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+        composeRule.onNodeWithTag(TrashTestTags.LIST).performScrollToNode(hasText(string(R.string.trash_deleted_soon)))
+        composeRule.onAllNodesWithTag(TrashTestTags.ROW_DAYS_LEFT, useUnmergedTree = true).onLast()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+        // The row's merged label holds no "No image" text from the thumbnail.
+        composeRule.onAllNodesWithText(string(R.string.home_no_image), substring = true).assertCountEquals(0)
+    }
+
+    @Test
     fun oneReceipt_isCountedInTheSingular() {
         setTrash(rows = rows.take(1))
-        composeRule.onNodeWithTag(TrashTestTags.COUNT).assertTextEquals("1 receipt")
+        composeRule.onNodeWithTag(TrashTestTags.COUNT, useUnmergedTree = true)
+            .assertTextEquals("1 receipt. ${string(R.string.trash_info)}")
     }
 
     @Test
     fun restore_callsBackWithTheRowsId_andARowTapOpensIt_andBackGoesBack() {
         setTrash()
         composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().performClick()
-        composeRule.onAllNodesWithTag(TrashTestTags.ROW)[1].performClick()
+        // A tap on the row's left part (its days left), away from its Restore button.
+        composeRule.onAllNodesWithTag(TrashTestTags.ROW)[1].performTouchInput { click(percentOffset(0.05f, 0.5f)) }
         composeRule.onNodeWithTag(TrashTestTags.BACK).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("restore:3", "open:2", "back"), calls)
@@ -112,13 +166,31 @@ class TrashScreenTest {
     fun eachRestoreButton_namesItsReceiptForAccessibility() {
         setTrash()
         composeRule.onAllNodesWithTag(TrashTestTags.RESTORE)[1]
-            .assertContentDescriptionEquals("Restore the receipt from ${formatted(1_795_000_000_000)}")
+            .assertContentDescriptionEquals("Restore receipt from ${date(1_795_000_000_000)}")
     }
 
     @Test
     fun restore_isDisabledForARowBeingRestored() {
         setTrash(restoringIds = setOf(3L))
         composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().assertIsNotEnabled()
+    }
+
+    /** A running restore shows a spinner in its button; TalkBack hears "Restoring…"; the other rows do not change. */
+    @Test
+    fun restore_showsThatItIsRunning_onlyOnItsOwnRow() {
+        // The spinner turns forever; the clock is paused so the test does not wait on it.
+        composeRule.mainClock.autoAdvance = false
+        setTrash(restoringIds = setOf(3L))
+        val restoring = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.trash_restoring))
+        val buttons = composeRule.onAllNodesWithTag(TrashTestTags.RESTORE)
+        buttons.onFirst().assert(restoring)
+        buttons.onLast().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(1)
+        // The spinner is inside the running row's button.
+        val spinner = composeRule.onNodeWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val button = buttons.onFirst().getUnclippedBoundsInRoot()
+        assertTrue(spinner.top >= button.top && spinner.bottom <= button.bottom)
+        assertTrue(spinner.left >= button.left && spinner.right <= button.right)
     }
 
     @Test
@@ -152,9 +224,7 @@ class TrashScreenTest {
         composeRule.onNodeWithTag(TrashTestTags.EMPTY_TRASH).assertTextEquals(string(R.string.trash_empty_action))
             .performClick()
         composeRule.onNodeWithText(string(R.string.empty_trash_dialog_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "All 3 receipts in the trash will be removed from this phone. This cannot be undone.",
-        ).assertIsDisplayed()
+        composeRule.onNodeWithText("All 3 receipts will be removed. This can't be undone.").assertIsDisplayed()
 
         composeRule.onNodeWithTag(TrashTestTags.EMPTY_DIALOG_CANCEL).performClick()
         composeRule.waitForIdle()
@@ -170,9 +240,7 @@ class TrashScreenTest {
     @Test
     fun theQuestionForOneReceipt_usesTheSingular() {
         setTrash(rows = rows.take(1), showEmptyTrashDialog = true)
-        composeRule.onNodeWithText(
-            "The receipt in the trash will be removed from this phone. This cannot be undone.",
-        ).assertIsDisplayed()
+        composeRule.onNodeWithText("This receipt will be removed. This can't be undone.").assertIsDisplayed()
     }
 
     @Test

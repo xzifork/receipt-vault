@@ -2,6 +2,7 @@ package com.receiptvault.app.ui.backup
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.archive.ArchiveJobs
@@ -36,9 +37,10 @@ import org.robolectric.annotation.Config
 
 /**
  * The backup flows from the launchers' results (docs/plans/step-4-zip-export-restore.md, section 11): the save screen's
- * document starts an export; the open screen's document starts the pre-check, whose preview becomes the question; a
- * refusal becomes the error dialog with nothing written; Restore and Cancel; launch failures become messages; Back (no
- * document) does nothing.
+ * document starts an export; the open screen's document starts the pre-check, whose preview becomes the question with
+ * F4's counts; a refusal becomes the error result with nothing written; Restore and Cancel; Back (no document) does
+ * nothing. F3 (docs/plans/step-4b-ui-polish.md, section 3): a save or open screen that cannot be shown becomes a
+ * blocking problem in saved state (a dialog with OK, no message), which OK clears and a recreated view model keeps.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -64,13 +66,17 @@ class BackupViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(): BackupViewModel {
+    private fun viewModel(
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+        jobs: ArchiveJobs = ArchiveJobs(scope, vault.exporter(), vault.restorer()),
+    ): BackupViewModel {
         vault.usableSpace = { free }
         return BackupViewModel(
-            jobs = ArchiveJobs(scope, vault.exporter(), vault.restorer()),
+            jobs = jobs,
             clock = clock,
             formatSize = { "$it B" },
             formatDateTime = { "at $it" },
+            savedStateHandle = savedStateHandle,
         )
     }
 
@@ -133,7 +139,11 @@ class BackupViewModelTest {
         assertEquals("at ${Instant.parse("2026-12-02T13:03:00Z").toEpochMilli()}", question.backupDate)
         assertEquals(2, question.receiptCount)
         assertEquals(1, question.toAdd)
+        // F4: the receipt on the phone (whose note changed) and none expired; together they make the backup's 2.
+        assertEquals(1, question.present)
         assertEquals(1, question.differing)
+        assertEquals(0, question.expired)
+        assertEquals(question.receiptCount, question.toAdd + question.present + question.expired)
         assertEquals("${jpegBytes(width = 21).size} B", question.needed)
         assertEquals("$free B", question.free)
 
@@ -214,16 +224,66 @@ class BackupViewModelTest {
     }
 
     @Test
-    fun launchFailures_becomeMessages_andTheMenuWorksAgain() {
+    fun theQuestion_countsExpiredReceipts_andNeedsNoSpace_whenNothingIsToBeAdded() {
+        val present = vault.scan(jpegBytes(width = 30))
+        val expired = vault.scan(jpegBytes(width = 31))
+        vault.moveToTrash(expired)
+        vault.export()
+        vault.deletePermanently(expired)
+        clock.advance(Duration.ofDays(31))
         val vm = viewModel()
+
+        vm.onRestoreDocumentPicked(vault.docs.uri("backup.zip"))
+
+        val question = vm.await<BackupDialogState.RestoreQuestion>()
+        assertEquals(2, question.receiptCount)
+        assertEquals(0, question.toAdd)
+        assertEquals(1, question.present)
+        assertEquals(0, question.differing)
+        assertEquals(1, question.expired)
+        assertNull(question.needed)
+        assertEquals(listOf(present), vault.listUuids())
+    }
+
+    @Test
+    fun noSaveOrOpenScreen_becomesABlockingProblem_okClearsIt_andThePanelWorksAgain() {
+        val vm = viewModel()
+        assertNull(vm.blockingProblem.value)
+
         assertTrue(vm.onExportClick())
         vm.onExportPickerUnavailable()
+        assertEquals(BackupBlockingProblem.SAVE_PICKER_UNAVAILABLE, vm.blockingProblem.value)
+        // No job, no surface: only the dialog.
+        assertNull(vm.dialog.value)
+        vm.onBlockingProblemAcknowledged()
+        assertNull(vm.blockingProblem.value)
+
         assertTrue(vm.onRestoreClick())
         vm.onRestorePickerUnavailable()
+        assertEquals(BackupBlockingProblem.OPEN_PICKER_UNAVAILABLE, vm.blockingProblem.value)
+        vm.onBlockingProblemAcknowledged()
+        assertNull(vm.blockingProblem.value)
 
-        val messages = runBlocking { withTimeout(5_000) { listOf(vm.messages.first(), vm.messages.first()) } }
-
-        assertEquals(listOf(BackupMessage.EXPORT_PICKER_UNAVAILABLE, BackupMessage.RESTORE_PICKER_UNAVAILABLE), messages)
         assertTrue(vm.onExportClick())
+        assertEquals(0, vault.docs.outputOpens + vault.docs.inputOpens)
+    }
+
+    @Test
+    fun aBlockingProblem_survivesRecreation_fromSavedState() {
+        val handle = SavedStateHandle()
+        val jobs = ArchiveJobs(scope, vault.exporter(), vault.restorer())
+        val first = viewModel(handle, jobs)
+        assertTrue(first.onExportClick())
+        first.onExportPickerUnavailable()
+
+        // A new view model on the same saved state (rotation, or a process restored from the background).
+        val second = viewModel(handle, jobs)
+        assertEquals(BackupBlockingProblem.SAVE_PICKER_UNAVAILABLE, second.blockingProblem.value)
+        second.onBlockingProblemAcknowledged()
+        assertNull(viewModel(handle, jobs).blockingProblem.value)
+
+        second.onRestorePickerUnavailable()
+        assertEquals(BackupBlockingProblem.OPEN_PICKER_UNAVAILABLE, viewModel(handle, jobs).blockingProblem.value)
+        assertEquals(BackupBlockingProblem.OPEN_PICKER_UNAVAILABLE.name, handle.get<String>(BackupViewModel.KEY_BLOCKING_PROBLEM))
     }
 }

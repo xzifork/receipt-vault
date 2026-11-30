@@ -1,8 +1,11 @@
 package com.receiptvault.app.ui.home
 
+import android.content.res.Resources
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -14,9 +17,11 @@ import com.receiptvault.app.ui.error.DatabaseErrorScreen
 /**
  * Connects [HomeViewModel], the document scanner and the photo picker to the stateless [HomeScreen]. The
  * [scanLauncher] and [importLauncher] are created by the caller with [rememberScanLauncher] and
- * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt; [onTrashClick] opens the
- * trash. [backup] connects the ⋮ menu's "Export backup" and "Restore from backup" to the save and open screens; its
- * messages (no app to show them) share the list's snackbar.
+ * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt and returns whether it did
+ * (a second tap while one opens is ignored), so only an opened receipt loses its "New" mark (F1); [onTrashClick] opens
+ * the trash. [backup] connects the Backup panel's "Back up" and "Restore" to the save and open screens (both off while
+ * a job is not idle: running, its question or its result is showing). When no app can show those screens, the job
+ * surface's route shows F3's dialog (BackupRoute), not the list.
  *
  * [viewModel] is the activity-scoped instance, passed in explicitly: an instance created here with viewModel()
  * would be scoped to the navigation entry and would never see a scan or picker result delivered to the activity's
@@ -27,22 +32,19 @@ fun HomeRoute(
     viewModel: HomeViewModel,
     scanLauncher: ScanLauncher,
     importLauncher: ImportLauncher,
-    onReceiptClick: (receiptId: Long) -> Unit,
+    onReceiptClick: (receiptId: Long) -> Boolean,
     onTrashClick: () -> Unit,
     backup: BackupUi? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    // Null exactly while the backup jobs are Idle.
+    val backupSurface = backup?.viewModel?.dialog?.collectAsState()?.value
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
-            snackbarHostState.showSnackbar(message.text(context.resources))
-        }
-    }
-    if (backup != null) {
-        LaunchedEffect(backup.viewModel) {
-            backup.viewModel.messages.collect { message -> snackbarHostState.showSnackbar(context.getString(message.text)) }
+            snackbarHostState.showHomeMessage(message, context.resources)
         }
     }
 
@@ -54,14 +56,18 @@ fun HomeRoute(
         return
     }
     HomeScreen(
-        receipts = state.receipts,
+        items = state.listItems,
         isSaving = state.isSaving,
         showScanHint = state.showScanHint,
         onScanClick = { if (viewModel.onScanClick()) scanLauncher.launch() },
         onImportClick = { if (viewModel.onImportClick()) importLauncher.launch() },
         onScanHintConfirm = { if (viewModel.onScanHintConfirmed()) scanLauncher.launch() },
         onScanHintDismiss = viewModel::onScanHintDismissed,
-        onReceiptClick = onReceiptClick,
+        onReceiptClick = { id ->
+            if (onReceiptClick(id)) {
+                state.receipts?.firstOrNull { it.id == id }?.let { viewModel.onReceiptOpened(it.uuid) }
+            }
+        },
         importChoiceCount = state.importChoiceCount,
         onCombine = viewModel::onCombineChosen,
         onImportSeparately = viewModel::onImportSeparatelyChosen,
@@ -77,6 +83,22 @@ fun HomeRoute(
         onRestoreClick = {
             if (backup != null && backup.viewModel.onRestoreClick()) backup.restoreLauncher.launch()
         },
+        backupEnabled = backup != null && backupSurface == null,
+        blockingProblem = state.blockingProblem,
+        onBlockingProblemOk = viewModel::onBlockingProblemAcknowledged,
         snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * Shows [message] as a snackbar: a message that [stays until dismissed][HomeMessage.staysUntilDismissed] ("Couldn't
+ * save the receipt.", "3 of 5 photos imported…") has a ✕ and no time limit; every other one goes after a short time.
+ */
+internal suspend fun SnackbarHostState.showHomeMessage(message: HomeMessage, resources: Resources) {
+    val stays = message.staysUntilDismissed
+    showSnackbar(
+        message = message.text(resources),
+        withDismissAction = stays,
+        duration = if (stays) SnackbarDuration.Indefinite else SnackbarDuration.Short,
     )
 }

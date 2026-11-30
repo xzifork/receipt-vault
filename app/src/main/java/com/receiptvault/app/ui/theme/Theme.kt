@@ -2,100 +2,60 @@ package com.receiptvault.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 
-// Fixed brand colors (no Android 12 dynamic color) so screenshots are stable and the app looks the same on every device.
-// Every Material 3 color role is defined explicitly so nothing falls back to Material's default purple palette.
-// Palette: green primary, muted green-grey secondary, blue-grey tertiary, cool green-tinted neutrals.
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF1F6E5C),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFA8F2DB),
-    onPrimaryContainer = Color(0xFF002019),
-    inversePrimary = Color(0xFF8CD5BF),
-    secondary = Color(0xFF4B635B),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFCDE8DD),
-    onSecondaryContainer = Color(0xFF07201A),
-    tertiary = Color(0xFF416277),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFC5E7FF),
-    onTertiaryContainer = Color(0xFF001E2D),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFF7F9FC),
-    onBackground = Color(0xFF191C1B),
-    surface = Color(0xFFF7F9FC),
-    onSurface = Color(0xFF191C1B),
-    surfaceVariant = Color(0xFFDBE5E0),
-    onSurfaceVariant = Color(0xFF3F4945),
-    surfaceTint = Color(0xFF1F6E5C),
-    inverseSurface = Color(0xFF2D3130),
-    inverseOnSurface = Color(0xFFEEF1EF),
-    outline = Color(0xFF6F7975),
-    outlineVariant = Color(0xFFBFC9C4),
-    scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFFF7F9FC),
-    surfaceDim = Color(0xFFD7DBD9),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF1F4F3),
-    surfaceContainer = Color(0xFFEBEEED),
-    surfaceContainerHigh = Color(0xFFE5E9E7),
-    surfaceContainerHighest = Color(0xFFDFE3E1),
-)
+private val LocalReceiptVaultColors = staticCompositionLocalOf { LightReceiptVaultColors }
+private val LocalReceiptVaultType = staticCompositionLocalOf { DefaultReceiptVaultType }
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8CD5BF),
-    onPrimary = Color(0xFF00382D),
-    primaryContainer = Color(0xFF005144),
-    onPrimaryContainer = Color(0xFFA8F2DB),
-    inversePrimary = Color(0xFF1F6E5C),
-    secondary = Color(0xFFB2CCC2),
-    onSecondary = Color(0xFF1D352E),
-    secondaryContainer = Color(0xFF344C44),
-    onSecondaryContainer = Color(0xFFCDE8DD),
-    tertiary = Color(0xFFA9CBE3),
-    onTertiary = Color(0xFF0F3447),
-    tertiaryContainer = Color(0xFF294A5E),
-    onTertiaryContainer = Color(0xFFC5E7FF),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0F1416),
-    onBackground = Color(0xFFE0E3E1),
-    surface = Color(0xFF0F1416),
-    onSurface = Color(0xFFE0E3E1),
-    surfaceVariant = Color(0xFF3F4945),
-    onSurfaceVariant = Color(0xFFBFC9C4),
-    surfaceTint = Color(0xFF8CD5BF),
-    inverseSurface = Color(0xFFE0E3E1),
-    inverseOnSurface = Color(0xFF2D3130),
-    outline = Color(0xFF89938E),
-    outlineVariant = Color(0xFF3F4945),
-    scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF353A3C),
-    surfaceDim = Color(0xFF0F1416),
-    surfaceContainerLowest = Color(0xFF0A0F10),
-    surfaceContainerLow = Color(0xFF171C1E),
-    surfaceContainer = Color(0xFF1B2022),
-    surfaceContainerHigh = Color(0xFF252B2C),
-    surfaceContainerHighest = Color(0xFF303537),
-)
+private val LightColorScheme = LightReceiptVaultColors.toColorScheme(dark = false, inverseAccent = DarkReceiptVaultColors.accent)
+private val DarkColorScheme = DarkReceiptVaultColors.toColorScheme(dark = true, inverseAccent = LightReceiptVaultColors.accent)
+private val Typography = DefaultReceiptVaultType.toTypography()
 
-/** App theme; follows the system dark mode by default. */
+/**
+ * App theme ("Within Reach", docs/plans/step-4b-ui-polish.md, section 2.6): fixed colours (no dynamic colour), the
+ * phone's own font, light and dark following the system by default. Provides [ReceiptVaultTheme.colors] and
+ * [ReceiptVaultTheme.type], and the same tokens mapped onto Material 3's colour scheme, typography and shapes.
+ */
 @Composable
 fun ReceiptVaultTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        content = content,
-    )
+    val colors = if (darkTheme) DarkReceiptVaultColors else LightReceiptVaultColors
+    CompositionLocalProvider(
+        LocalReceiptVaultColors provides colors,
+        LocalReceiptVaultType provides DefaultReceiptVaultType,
+    ) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            typography = Typography,
+            shapes = ReceiptVaultMaterialShapes,
+            content = content,
+        )
+    }
 }
+
+/** The current theme's tokens. */
+object ReceiptVaultTheme {
+    val colors: ReceiptVaultColors
+        @Composable @ReadOnlyComposable get() = LocalReceiptVaultColors.current
+
+    val type: ReceiptVaultType
+        @Composable @ReadOnlyComposable get() = LocalReceiptVaultType.current
+
+    /**
+     * The colour filter for receipt images: none in light mode, about 90 % brightness in dark mode, so no large
+     * block of pure white glares on a dark screen.
+     */
+    val imageColorFilter: ColorFilter?
+        @Composable @ReadOnlyComposable get() = imageColorFilter(colors.imageDim)
+}
+
+/** A brightness filter for [dim] (1 = unchanged), or null when nothing changes. */
+internal fun imageColorFilter(dim: Float): ColorFilter? =
+    if (dim >= 1f) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToScale(dim, dim, dim, 1f) })

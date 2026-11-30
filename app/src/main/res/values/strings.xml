@@ -3,15 +3,28 @@
     <string name="app_name">Receipt Vault</string>
 
     <!-- Home screen -->
-    <string name="home_title">Receipts</string>
+    <string name="home_title">Receipt Vault</string>
     <string name="home_empty">No receipts yet</string>
+    <!-- The one hint line under "No receipts yet". -->
+    <string name="home_empty_hint">Scan a paper receipt, or import a screenshot or photo.</string>
     <string name="home_scan">Scan</string>
     <string name="home_import">Import</string>
-    <string name="home_saving">Saving receipt</string>
-    <string name="home_more_options">More options</string>
-    <string name="home_menu_trash">Trash</string>
-    <string name="home_menu_export">Export backup</string>
-    <string name="home_menu_restore">Restore from backup</string>
+    <!-- Shown in the capture bar while a receipt is saving; TalkBack reads home_saving_description instead. -->
+    <string name="home_saving">Saving receipt…</string>
+    <string name="home_saving_description">Saving a receipt</string>
+    <!-- The tile drawn instead of a thumbnail when a receipt's first page is missing. -->
+    <string name="home_no_image">No image</string>
+    <!-- The app bar's trash icon (what TalkBack reads) and its labelled Backup button. -->
+    <string name="home_trash">Trash</string>
+    <string name="home_backup">Backup</string>
+    <!-- The tag on a receipt that came with the latest save or was just restored from the trash. -->
+    <string name="home_new_mark">New</string>
+    <!-- What TalkBack reads for a list row: %1$s the date and time ("Sat, Nov 28, 2026, 6:42 PM"), %2$s the pages. -->
+    <string name="home_row_description">Receipt, %1$s, %2$s</string>
+    <!-- The row's label followed by its note. -->
+    <string name="home_row_description_note">%1$s, note: %2$s</string>
+    <!-- The row's label for a receipt marked "New". -->
+    <string name="home_row_description_new">%1$s, new</string>
     <!-- Shown after a receipt was moved to the trash (no Undo: the trash is the way back). -->
     <string name="moved_to_trash">Moved to trash</string>
     <plurals name="receipt_page_count">
@@ -20,268 +33,280 @@
     </plurals>
 
     <!-- One-time hint before the first scan -->
-    <string name="scan_hint_title">Before your first scan</string>
-    <string name="scan_hint_message">The first scan needs an internet connection once, so Google Play services can download the document scanner. Receipt Vault itself never uses the network.</string>
-    <string name="scan_hint_ok">OK</string>
+    <string name="scan_hint_title">Your first scan needs internet once</string>
+    <string name="scan_hint_message">Google Play services downloads the scanner. Receipt Vault stays offline.</string>
+    <string name="scan_hint_retry">If the scanner closes right away, connect and try again.</string>
+    <string name="scan_hint_scan_now">Scan now</string>
+    <string name="scan_hint_not_now">Not now</string>
 
     <!-- Scan and save errors -->
-    <string name="scan_unavailable">Document scanner is not available. It needs an up-to-date Google Play services.</string>
-    <string name="save_failed">Could not save the receipt</string>
+    <string name="scan_unavailable_title">Scanner not available</string>
+    <string name="scan_unavailable_message">Update Google Play services, then try again.</string>
+    <string name="save_failed">Couldn\'t save the receipt.</string>
+    <!-- TalkBack's name for the ✕ of a message that stays until it is dismissed ("Couldn't save the receipt."). -->
+    <string name="snackbar_dismiss">Dismiss</string>
 
     <!-- Gallery import: the question when several photos were picked -->
     <plurals name="import_choice_title">
-        <item quantity="one">Import %d image</item>
-        <item quantity="other">Import %d images</item>
+        <item quantity="one">%d photo picked</item>
+        <item quantity="other">%d photos picked</item>
     </plurals>
-    <plurals name="import_choice_message">
-        <item quantity="one">Make one receipt with %d page, or one receipt per image?</item>
-        <item quantity="other">Make one receipt with %d pages, or one receipt per image?</item>
+    <plurals name="import_choice_combine">
+        <item quantity="one">1 receipt, %d page</item>
+        <item quantity="other">1 receipt, %d pages</item>
     </plurals>
-    <string name="import_choice_combine">Combine into one receipt</string>
+    <string name="import_choice_combine_detail">In the order you picked them</string>
     <plurals name="import_choice_separately">
-        <item quantity="one">Import as %d receipt</item>
-        <item quantity="other">Import as %d receipts</item>
+        <item quantity="one">%d receipt</item>
+        <item quantity="other">%d receipts</item>
     </plurals>
+    <string name="import_choice_separately_detail">One per photo</string>
     <string name="import_choice_cancel">Cancel</string>
 
     <!-- Gallery import errors -->
-    <string name="import_unsupported">Nothing was imported. Only JPEG, PNG, WebP and HEIC images are supported.</string>
-    <string name="import_failed">Import failed. Nothing was saved.</string>
-    <!-- "Import as N receipts" when some photos failed, for example "Imported 2 of 3 images. …" (quantity: the total). -->
+    <string name="import_unsupported">Nothing imported. Only JPEG, PNG, WebP and HEIC are supported.</string>
+    <string name="import_failed">Import failed. Try again.</string>
+    <!-- One receipt per photo when some photos failed, for example "3 of 5 photos imported. 2 couldn't be read …"
+         (quantity: the total; %3$d: the photos that failed). -->
     <plurals name="import_partial">
-        <item quantity="one">Imported %1$d of %2$d image. The others couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
-        <item quantity="other">Imported %1$d of %2$d images. The others couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
+        <item quantity="one">%1$d of %2$d photo imported. %3$d couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
+        <item quantity="other">%1$d of %2$d photos imported. %3$d couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
     </plurals>
-    <string name="import_picker_unavailable">No app is available to choose photos.</string>
+    <string name="import_picker_unavailable_title">No photo picker</string>
+    <string name="import_picker_unavailable_message">No app on this phone can pick photos.</string>
 
     <!-- Receipt screen (detail) -->
-    <string name="detail_title">Receipt</string>
     <string name="detail_back">Back</string>
     <string name="detail_move_to_trash">Move to trash</string>
-    <!-- Which page is shown, for example "Page 2 of 3"; hidden for one-page receipts. -->
+    <!-- Each page's TalkBack label, for example "Page 2 of 3" (also "Page 1 of 1"); also the page pill's. -->
     <string name="detail_page_label">Page %1$d of %2$d</string>
-    <!-- The receipt's capture time, for example "Scanned Nov 27, 2026, 2:03 PM" (in the phone's date format). -->
-    <string name="detail_scanned_at">Scanned %1$s</string>
-    <!-- An imported photo's own capture time, for example "Photo taken Nov 3, 2026, 6:22 PM". -->
-    <string name="detail_photo_taken_at">Photo taken %1$s</string>
-    <!-- When a photo was imported into the app, for example "Imported Nov 27, 2026, 2:03 PM". -->
-    <string name="detail_imported_at">Imported %1$s</string>
-    <string name="detail_page_unavailable">This page can\'t be shown</string>
+    <!-- The pill at the bottom of the page for receipts with several pages, for example "2 / 3". -->
+    <string name="detail_page_pill">%1$d / %2$d</string>
+    <!-- Labels of the info strip's time lines; the date and time follow on the right in the phone's own format. -->
+    <string name="detail_scanned">Scanned</string>
+    <!-- An imported photo's own capture time. -->
+    <string name="detail_photo_taken">Photo taken</string>
+    <!-- When a photo was imported into the app. -->
+    <string name="detail_imported">Imported</string>
+    <string name="detail_page_unavailable">This page can\'t be shown.</string>
     <string name="detail_add_note">Add note</string>
     <string name="detail_edit_note">Edit note</string>
-    <string name="detail_move_to_trash_failed">Could not move the receipt to the trash</string>
-    <!-- When a receipt in the trash was moved there, for example "Moved to trash Nov 27, 2026, 2:03 PM". -->
-    <string name="detail_moved_to_trash_at">Moved to trash %1$s</string>
+    <!-- TalkBack's names for tapping the info strip: expand it, or collapse it again. -->
+    <string name="detail_show_details">Show details</string>
+    <string name="detail_show_less">Show less</string>
+    <string name="detail_move_to_trash_failed">Couldn\'t move to trash. Try again.</string>
+    <!-- When a receipt in the trash was moved there, for example "Moved Tue, Nov 10, 2026, 9:30 PM". -->
+    <string name="detail_moved_to_trash_at">Moved %1$s</string>
     <!-- Banner on a receipt in the trash. -->
     <plurals name="trashed_banner">
-        <item quantity="one">In the trash · Deleted permanently in %d day</item>
-        <item quantity="other">In the trash · Deleted permanently in %d days</item>
+        <item quantity="one">In the trash, %d day left</item>
+        <item quantity="other">In the trash, %d days left</item>
     </plurals>
     <!-- Banner once its 30 days are over and the app has not been restarted since. -->
-    <string name="trashed_banner_soon">In the trash · Deleted permanently soon</string>
+    <string name="trashed_banner_soon">In the trash. Deleting soon.</string>
     <string name="delete_permanently">Delete permanently</string>
-    <string name="delete_permanently_failed">Could not delete the receipt</string>
+    <string name="delete_permanently_failed">Couldn\'t delete the receipt.</string>
 
-    <!-- Note dialog -->
+    <!-- Note editor (full screen) -->
     <string name="note_dialog_title">Note</string>
     <string name="note_dialog_save">Save</string>
+    <!-- The Save button's label while the note is being saved. -->
+    <string name="note_saving">Saving…</string>
+    <!-- TalkBack's name for the editor's close (✕) button. -->
     <string name="note_dialog_cancel">Cancel</string>
-    <string name="note_save_failed">Could not save the note</string>
+    <string name="note_save_failed">Couldn\'t save the note.</string>
+
+    <!-- Asked when the note editor is left with changed text (F2) -->
+    <string name="discard_dialog_title">Discard changes?</string>
+    <string name="discard_dialog_message">Your edits to this note will be lost.</string>
+    <string name="discard_dialog_keep">Keep editing</string>
+    <string name="discard_dialog_confirm">Discard</string>
 
     <!-- Move-to-trash question -->
     <string name="move_to_trash_dialog_title">Move to trash?</string>
-    <string name="move_to_trash_dialog_message">You can restore this receipt from the trash for 30 days. After that it is deleted permanently.</string>
+    <string name="move_to_trash_dialog_message">You can restore it for 30 days.</string>
     <string name="move_to_trash_dialog_confirm">Move to trash</string>
 
     <!-- Delete-permanently question (a receipt in the trash) -->
     <string name="delete_permanently_dialog_title">Delete permanently?</string>
     <plurals name="delete_dialog_message">
-        <item quantity="one">This receipt and its page will be removed from this phone. This cannot be undone.</item>
-        <item quantity="other">This receipt and its %d pages will be removed from this phone. This cannot be undone.</item>
+        <item quantity="one">This receipt and its page will be removed. This can\'t be undone.</item>
+        <item quantity="other">This receipt and its %d pages will be removed. This can\'t be undone.</item>
     </plurals>
     <!-- Variant for a receipt without stored pages (should not happen). -->
-    <string name="delete_dialog_message_no_pages">This receipt will be removed from this phone. This cannot be undone.</string>
-    <string name="delete_dialog_confirm">Delete permanently</string>
+    <string name="delete_dialog_message_no_pages">This receipt will be removed. This can\'t be undone.</string>
+    <string name="delete_dialog_confirm">Delete</string>
     <!-- The Cancel button of every move-to-trash and delete question. -->
     <string name="delete_dialog_cancel">Cancel</string>
 
     <!-- Trash -->
     <string name="trash_title">Trash</string>
-    <string name="trash_info">Receipts in the trash are deleted permanently 30 days after they were moved here.</string>
+    <!-- The trash's header: the count in bold (trash_count), then trash_info. -->
+    <string name="trash_info">Each is deleted permanently 30 days after it was moved here.</string>
     <plurals name="trash_count">
-        <item quantity="one">%d receipt</item>
-        <item quantity="other">%d receipts</item>
+        <item quantity="one">%d receipt.</item>
+        <item quantity="other">%d receipts.</item>
     </plurals>
-    <plurals name="trash_days_left">
-        <item quantity="one">Deleted permanently in %d day</item>
-        <item quantity="other">Deleted permanently in %d days</item>
+    <!-- Under the big number of days left on a trash row. -->
+    <plurals name="trash_days_left_label">
+        <item quantity="one">day left</item>
+        <item quantity="other">days left</item>
     </plurals>
-    <string name="trash_deleted_soon">Deleted permanently soon</string>
+    <!-- What TalkBack reads for that number. -->
+    <plurals name="trash_days_left_description">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <string name="trash_deleted_soon">Deleting soon</string>
+    <!-- A trash row's second line: %1$s the time, %2$s the pages ("7:10 PM, 1 page"). -->
+    <string name="trash_row_time_pages">%1$s, %2$s</string>
     <string name="trash_restore">Restore</string>
     <!-- What TalkBack reads for a trash row's Restore button: %1$s is the receipt's date, as the row shows it. -->
-    <string name="trash_restore_description">Restore the receipt from %1$s</string>
-    <string name="trash_empty_title">Trash is empty</string>
-    <string name="trash_empty_message">Receipts you delete stay here for 30 days. You can restore them until then.</string>
+    <string name="trash_restore_description">Restore receipt from %1$s</string>
+    <!-- TalkBack's state of a row's Restore button while that restore runs (it shows a spinner). -->
+    <string name="trash_restoring">Restoring…</string>
+    <string name="trash_empty_title">The trash is empty</string>
+    <string name="trash_empty_message">Receipts you move to the trash stay here for 30 days. You can restore them until then.</string>
     <string name="trash_empty_action">Empty trash</string>
     <string name="receipt_restored">Receipt restored</string>
-    <string name="restore_failed">Could not restore the receipt</string>
-    <string name="receipt_already_deleted">This receipt was already deleted permanently</string>
+    <string name="restore_failed">Couldn\'t restore the receipt.</string>
+    <string name="receipt_already_deleted">Already deleted permanently</string>
 
     <!-- Empty-trash question -->
-    <string name="empty_trash_dialog_title">Empty trash?</string>
+    <string name="empty_trash_dialog_title">Empty the trash?</string>
     <plurals name="empty_trash_dialog_message">
-        <item quantity="one">The receipt in the trash will be removed from this phone. This cannot be undone.</item>
-        <item quantity="other">All %d receipts in the trash will be removed from this phone. This cannot be undone.</item>
+        <item quantity="one">This receipt will be removed. This can\'t be undone.</item>
+        <item quantity="other">All %d receipts will be removed. This can\'t be undone.</item>
     </plurals>
     <string name="empty_trash_dialog_confirm">Empty trash</string>
     <plurals name="empty_trash_failed">
-        <item quantity="one">Could not delete %d receipt. Try again.</item>
-        <item quantity="other">Could not delete %d receipts. Try again.</item>
+        <item quantity="one">Couldn\'t delete %d receipt. Try again.</item>
+        <item quantity="other">Couldn\'t delete %d receipts. Try again.</item>
     </plurals>
 
     <!-- Backup: export and restore (step 4). Sizes such as "1.2 GB" come from the phone's own formatter. -->
     <!-- The name the save screen suggests; %1$s is the local date and time, for example "2026-12-02-1403". -->
     <string name="export_file_name" translatable="false">receipt-vault-backup-%1$s.zip</string>
-    <string name="export_picker_unavailable">No app is available to save files.</string>
-    <string name="restore_picker_unavailable">No app is available to open files.</string>
-    <string name="export_title">Exporting backup</string>
-    <string name="restore_title">Restoring backup</string>
-    <string name="backup_phase_reading_receipts">Reading receipts…</string>
-    <string name="backup_phase_writing">Saving the backup file…</string>
-    <string name="backup_phase_verifying">Checking the saved file…</string>
-    <string name="backup_phase_reading_backup">Reading backup…</string>
-    <string name="backup_phase_checking">Checking the backup…</string>
-    <!-- Phase B of a restore: receipts of the backup done so far (quantity: the total). -->
-    <plurals name="backup_phase_adding">
-        <item quantity="one">Adding receipts… %1$d of %2$d</item>
-        <item quantity="other">Adding receipts… %1$d of %2$d</item>
+    <!-- The list's Backup panel. -->
+    <string name="backup_panel_title">Backup</string>
+    <string name="backup_panel_back_up">Back up</string>
+    <string name="backup_panel_back_up_detail">One ZIP file of every receipt, including the trash. It isn\'t encrypted.</string>
+    <string name="backup_panel_restore">Restore</string>
+    <string name="backup_panel_restore_detail">Add receipts from a backup file.</string>
+    <!-- No app can show Android's save or open screen: a dialog with OK. -->
+    <string name="export_picker_unavailable_title">No app can save files</string>
+    <string name="export_picker_unavailable_message">Install a file manager, then try again.</string>
+    <string name="restore_picker_unavailable_title">No app can open files</string>
+    <string name="restore_picker_unavailable_message">Install a file manager, then try again.</string>
+
+    <!-- The full-screen job surface: titles and numbered stages. -->
+    <string name="export_title">Backing up</string>
+    <string name="restore_title">Restoring</string>
+    <string name="backup_phase_reading_receipts">Reading receipts</string>
+    <string name="backup_phase_writing">Saving the backup file</string>
+    <string name="backup_phase_verifying">Checking the saved file</string>
+    <string name="backup_phase_reading_backup">Reading the backup</string>
+    <string name="backup_phase_checking">Checking the backup</string>
+    <string name="backup_phase_adding">Adding receipts</string>
+    <!-- Under "Adding receipts": receipts of the backup checked so far (quantity: the total), for example "Checked 57 of 214 receipts". Every receipt of the backup is walked; only the missing ones are added. -->
+    <plurals name="backup_progress_receipts">
+        <item quantity="one">Checked %1$d of %2$d receipt</item>
+        <item quantity="other">Checked %1$d of %2$d receipts</item>
     </plurals>
     <!-- For example "120 MB of 1.2 GB". -->
     <string name="backup_progress_size">%1$s of %2$s</string>
-    <string name="backup_keep_open">Keep the app open until it is done.</string>
+    <string name="backup_keep_open">Keep the app open. Leaving may stop it.</string>
     <string name="backup_cancel">Cancel</string>
     <string name="backup_cancelling">Cancelling…</string>
     <string name="backup_ok">OK</string>
+    <string name="backup_done">Done</string>
     <!-- %1$s: a short code for a problem report, for example "export-verify" (an identifier; never translated). -->
-    <string name="backup_error_code">Code: %1$s</string>
+    <string name="backup_problem_code">Problem code %1$s</string>
+
+    <!-- Result rows: a label on the left, a number on the right. The restore question and its result use the same labels. -->
+    <string name="stat_receipts">Receipts</string>
+    <string name="stat_in_trash">In the trash</string>
+    <string name="stat_pages">Pages</string>
+    <string name="stat_pages_unreadable">Pages left out, unreadable</string>
+    <string name="stat_receipts_unreadable">Receipts left out, unreadable</string>
+    <string name="stat_file_size">File size</string>
+    <!-- The restore question's first row; its value is when the backup was made. -->
+    <string name="stat_made">Made</string>
+    <string name="stat_in_backup">In the backup</string>
+    <string name="stat_to_add">To add</string>
+    <string name="stat_present">Already on this phone</string>
+    <string name="stat_differing">Different, phone\'s kept</string>
+    <string name="stat_expired">Skipped, expired in trash</string>
+    <string name="stat_space_needed">Space needed</string>
+    <string name="stat_free">Free</string>
+    <string name="stat_added">Added</string>
+    <!-- A stopped restore's "Added" value: receipts added of those it was going to add, for example "40 of 120". -->
+    <string name="stat_added_of">%1$d of %2$d</string>
+    <string name="stat_to_trash">Of these, in the trash</string>
+    <string name="stat_repaired">Pages repaired</string>
+    <string name="stat_failed">Couldn\'t be restored</string>
 
     <!-- Export result -->
-    <string name="export_done_title">Backup saved</string>
-    <plurals name="export_done_receipts">
-        <item quantity="one">%d receipt</item>
-        <item quantity="other">%d receipts</item>
-    </plurals>
-    <!-- How many of the saved receipts are in the trash, after the count: "120 receipts (3 in the trash)". -->
-    <string name="export_done_trashed">%1$s (%2$d in the trash)</string>
-    <!-- %1$s: the receipts ("120 receipts (3 in the trash)"), %2$s: the pages ("300 pages"), %3$s: the size ("1.2 GB"). -->
-    <string name="export_done_summary">%1$s, %2$s, %3$s.</string>
-    <string name="export_done_checked">The saved file was read back and checked.</string>
-    <string name="export_done_hint">Keep a copy somewhere other than this phone, such as a computer.</string>
-    <string name="export_not_encrypted">The backup is not encrypted: anyone with the file can see every receipt and note.</string>
-    <plurals name="export_done_unreadable">
-        <item quantity="one">%d page could not be read and is not in the backup.</item>
-        <item quantity="other">%d pages could not be read and are not in the backup.</item>
-    </plurals>
-    <plurals name="export_done_skipped_receipts">
-        <item quantity="one">%d receipt could not be read and is not in the backup.</item>
-        <item quantity="other">%d receipts could not be read and are not in the backup.</item>
-    </plurals>
+    <string name="export_done_title">Backup saved and checked</string>
+    <string name="export_not_encrypted">The file isn\'t encrypted. Anyone with it can see every receipt.</string>
     <string name="export_failed_title">Backup not saved</string>
-    <string name="export_failed_message">Export again. Nothing on this phone was changed.</string>
-    <string name="export_cancelled">The backup was cancelled. Nothing on this phone was changed.</string>
+    <string name="export_cancelled_title">Backup cancelled</string>
+    <string name="export_failed_message">Back up again.</string>
     <string name="export_failed_deleted">The unfinished file was deleted.</string>
     <!-- The export stopped before it wrote anything to the chosen file (for example an earlier backup to replace). -->
-    <string name="export_failed_file_untouched">The file you chose was not changed.</string>
+    <string name="export_failed_file_untouched">Your earlier file wasn\'t touched.</string>
     <!-- %1$s: the file name the provider reports, for example "receipt-vault-backup-2026-12-02-1403.zip". -->
-    <string name="export_failed_file_left">An unfinished file named %1$s may be left where you saved it. Delete it: it is not a complete backup.</string>
-    <string name="export_failed_file_left_unnamed">If an unfinished file is left where you saved it, delete it: it is not a complete backup.</string>
+    <string name="export_failed_file_left">Delete %1$s. It\'s incomplete.</string>
+    <string name="export_failed_file_left_unnamed">Delete the unfinished file.</string>
 
     <!-- Restore question -->
-    <string name="restore_confirm_title">Restore from this backup?</string>
-    <!-- %1$s: when the backup was made ("2 Dec 2026, 14:03", in the phone's format), %2$d: its receipts. -->
-    <plurals name="restore_confirm_backup">
-        <item quantity="one">Backup from %1$s · %2$d receipt.</item>
-        <item quantity="other">Backup from %1$s · %2$d receipts.</item>
-    </plurals>
-    <plurals name="restore_confirm_adds">
-        <item quantity="one">%d receipt is not on this phone and will be added. This can include receipts deleted after this backup was made.</item>
-        <item quantity="other">%d receipts are not on this phone and will be added. This can include receipts deleted after this backup was made.</item>
-    </plurals>
-    <string name="restore_confirm_nothing">Every receipt in this backup is already on this phone. Nothing will be added.</string>
-    <plurals name="restore_confirm_differ">
-        <item quantity="one">%d receipt on this phone differs from the backup; the phone\'s version will be kept.</item>
-        <item quantity="other">%d receipts on this phone differ from the backup; the phone\'s version will be kept.</item>
-    </plurals>
-    <string name="restore_confirm_unchanged">Receipts already on this phone keep their notes, dates and trash state; only missing or damaged pages are repaired from the backup. Nothing is deleted.</string>
-    <!-- %1$s: the storage the receipts to add need, %2$s: the free storage, for example "Needs 12 MB of storage; 3.4 GB is free." -->
-    <string name="restore_confirm_space">Needs %1$s of storage; %2$s is free.</string>
+    <string name="restore_confirm_title">Restore this backup?</string>
+    <!-- Replaces the "To add" row when every receipt of the backup is already on this phone or skipped as expired; the rows below say which. -->
+    <string name="restore_confirm_nothing">Nothing to add.</string>
+    <string name="restore_confirm_unchanged">Receipts already here stay as they are.</string>
+    <!-- Shown only when there are receipts to add; receipts moved to the trash after the backup are still on the phone and are not affected. -->
+    <string name="restore_confirm_deleted_since">Receipts you deleted permanently after this backup will be added back.</string>
     <string name="restore_confirm_action">Restore</string>
 
-    <!-- Restore summary -->
+    <!-- Restore result -->
     <string name="restore_done_title">Restore finished</string>
     <string name="restore_stopped_title">Restore stopped</string>
     <string name="restore_cancelled_title">Restore cancelled</string>
-    <plurals name="restore_done_added">
-        <item quantity="one">%d receipt added.</item>
-        <item quantity="other">%d receipts added.</item>
-    </plurals>
-    <!-- Receipts added, some of them to the trash (quantity: the receipts added). -->
-    <plurals name="restore_done_added_trash">
-        <item quantity="one">%1$d receipt added (to the trash).</item>
-        <item quantity="other">%1$d receipts added (%2$d of them to the trash).</item>
-    </plurals>
-    <plurals name="restore_done_present">
-        <item quantity="one">%d already on this phone.</item>
-        <item quantity="other">%d already on this phone.</item>
-    </plurals>
-    <plurals name="restore_done_repaired">
-        <item quantity="one">%d page repaired from the backup.</item>
-        <item quantity="other">%d pages repaired from the backup.</item>
-    </plurals>
-    <plurals name="restore_done_differ">
-        <item quantity="one">%d receipt differs from the backup; the phone\'s version was kept.</item>
-        <item quantity="other">%d receipts differ from the backup; the phone\'s version was kept.</item>
-    </plurals>
-    <plurals name="restore_done_expired">
-        <item quantity="one">%d not restored: deleted by the 30-day trash rule.</item>
-        <item quantity="other">%d not restored: deleted by the 30-day trash rule.</item>
-    </plurals>
-    <plurals name="restore_done_failed">
-        <item quantity="one">%d could not be restored (damaged in the backup, or could not be saved). Restore the same backup again to try it once more.</item>
-        <item quantity="other">%d could not be restored (damaged in the backup, or could not be saved). Restore the same backup again to try them once more.</item>
-    </plurals>
-    <!-- A restore stopped by Cancel: receipts added of those it was going to add (quantity: the latter). -->
-    <plurals name="restore_stopped_added">
-        <item quantity="one">%1$d of %2$d receipt was added.</item>
-        <item quantity="other">%1$d of %2$d receipts were added.</item>
-    </plurals>
+    <!-- Shown when some receipts or pages couldn't be restored. -->
+    <string name="restore_done_retry">Restore the same backup again to retry.</string>
     <string name="restore_stopped_message">Restore the same backup again to add the rest.</string>
     <!-- A restore that had nothing to add (only pages to repair) and was stopped by Cancel. -->
     <string name="restore_stopped_message_repairs">Restore the same backup again to repair the rest.</string>
 
     <!-- A file that cannot be restored -->
     <string name="restore_error_title">Can\'t restore this file</string>
-    <string name="restore_error_not_backup">This file is not a Receipt Vault backup.</string>
-    <string name="restore_error_newer">This backup was made by a newer version of Receipt Vault. Install the newest version, then restore it again.</string>
-    <string name="restore_error_damaged">This backup is damaged and cannot be restored.</string>
-    <string name="restore_error_unreadable">The file could not be read. If it is stored online, make sure it is available, then try again.</string>
+    <!-- The title for the no-space reason only. -->
+    <string name="restore_error_no_space_title">Not enough space</string>
+    <string name="restore_error_not_backup">This isn\'t a Receipt Vault backup.</string>
+    <string name="restore_error_newer">It was made by a newer version. Install the newest version, then restore again.</string>
+    <string name="restore_error_damaged">The file is damaged.</string>
+    <string name="restore_error_unreadable">The file couldn\'t be read. If it\'s stored online, make it available and try again.</string>
     <!-- %1$s: how much storage to free, for example "250 MB". -->
-    <string name="restore_error_no_space">There is not enough free storage. Free up at least %1$s, then try again.</string>
-    <string name="restore_error_other">Something went wrong while reading this file.</string>
-    <string name="restore_error_nothing_changed">Nothing on this phone was changed.</string>
+    <string name="restore_error_no_space">Free %1$s and try again.</string>
+    <string name="restore_error_other">Something went wrong reading it.</string>
+
+    <!-- A failure whose fix lies outside the app: the dialog's only button. -->
+    <string name="blocking_ok">OK</string>
+
+    <!-- Both safety screens: their first line, "Don't uninstall the app. That deletes all receipts." (first sentence in bold). -->
+    <string name="do_not_uninstall">Don\'t uninstall the app.</string>
+    <string name="do_not_uninstall_reason">That deletes all receipts.</string>
 
     <!-- Database-error screen -->
-    <string name="database_error_title">Receipts could not be opened</string>
-    <string name="database_error_message">Receipt Vault could not open its receipts.</string>
-    <string name="database_error_do_not_uninstall">Do not uninstall the app: uninstalling deletes all receipts.</string>
-    <string name="database_error_next_step">Install the newest build. If that does not help, keep the app installed and report the problem.</string>
+    <string name="database_error_title">Receipts can\'t be opened</string>
+    <string name="database_error_next_step">Install the newest build. If that doesn\'t help, keep the app and report the problem.</string>
 
     <!-- Backup-failed screen: the safety copy before a database upgrade could not be made -->
-    <string name="database_backup_failed_title">Receipt Vault could not update safely</string>
-    <string name="database_backup_failed_message">Before updating its database, Receipt Vault makes a safety copy of it. The copy could not be made, so nothing was changed. Your receipts are safe.</string>
+    <string name="database_backup_failed_title">Couldn\'t make a safety copy</string>
+    <string name="database_backup_failed_message">Nothing was changed. Your receipts are safe.</string>
     <!-- %1$s: how much storage to free, for example "15 MB". -->
-    <string name="database_backup_failed_no_space">There is not enough free storage for the copy. Free up at least %1$s, then close Receipt Vault and open it again.</string>
+    <string name="database_backup_failed_no_space">Free %1$s, then close and reopen the app.</string>
     <!-- %1$s: a short code for a problem report, for example "copy-io" (an identifier; never translated). -->
-    <string name="database_backup_failed_other">Close Receipt Vault and open it again. If this keeps happening, keep the app installed and report the problem with this code: %1$s</string>
-    <string name="database_backup_failed_close">Close Receipt Vault</string>
+    <string name="database_backup_failed_other">Close and reopen the app. If it keeps happening, report code %1$s.</string>
+    <string name="database_backup_failed_close">Close app</string>
 </resources>

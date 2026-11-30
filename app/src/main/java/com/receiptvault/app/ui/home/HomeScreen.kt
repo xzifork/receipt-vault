@@ -2,44 +2,33 @@ package com.receiptvault.app.ui.home
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,63 +36,101 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.receiptvault.app.R
+import com.receiptvault.app.ui.components.AppBar
+import com.receiptvault.app.ui.components.AppButton
+import com.receiptvault.app.ui.components.AppButtonSize
+import com.receiptvault.app.ui.components.AppButtonStyle
+import com.receiptvault.app.ui.components.AppIconButton
+import com.receiptvault.app.ui.components.AppSnackbarHost
+import com.receiptvault.app.ui.components.BlockingDialog
+import com.receiptvault.app.ui.components.CaptureBar
+import com.receiptvault.app.ui.components.CaptureBarTestTags
+import com.receiptvault.app.ui.components.CaptureSheet
+import com.receiptvault.app.ui.components.ChoiceTile
+import com.receiptvault.app.ui.components.ReceiptImage
+import com.receiptvault.app.ui.components.SheetButtons
+import com.receiptvault.app.ui.components.SheetItem
+import com.receiptvault.app.ui.components.SheetText
+import com.receiptvault.app.ui.components.SheetTitle
+import com.receiptvault.app.ui.theme.ReceiptVaultShapes
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
-import java.io.File
+import java.time.ZoneId
+import java.util.Locale
 
 object HomeTestTags {
-    const val SCAN_FAB = "home_scan_fab"
-    const val IMPORT = "home_import"
-    const val MORE = "home_more"
-    const val MENU_TRASH = "home_menu_trash"
-    const val MENU_EXPORT = "home_menu_export"
-    const val MENU_RESTORE = "home_menu_restore"
+    const val SCAN_FAB = CaptureBarTestTags.SCAN
+    const val IMPORT = CaptureBarTestTags.IMPORT
+    const val SAVING = CaptureBarTestTags.SAVING
+    const val TRASH = "home_trash"
+    const val BACKUP = "home_backup"
+    const val BACKUP_PANEL = "home_backup_panel"
+    const val BACKUP_PANEL_BACK_UP = "home_backup_back_up"
+    const val BACKUP_PANEL_RESTORE = "home_backup_restore"
     const val IMPORT_CHOICE = "home_import_choice"
     const val IMPORT_COMBINE = "home_import_combine"
     const val IMPORT_SEPARATELY = "home_import_separately"
     const val IMPORT_CANCEL = "home_import_cancel"
     const val EMPTY = "home_empty"
+    const val EMPTY_HINT = "home_empty_hint"
     const val LIST = "home_list"
+    const val MONTH_HEADER = "home_month_header"
     const val RECEIPT_ROW = "home_receipt_row"
+    const val DAY_STUB = "home_day_stub"
+    const val RECEIPT_THUMBNAIL = "home_receipt_thumbnail"
     const val RECEIPT_NOTE = "home_receipt_note"
-    const val SAVING = "home_saving"
+    const val RECEIPT_NEW = "home_receipt_new"
     const val SCAN_HINT = "home_scan_hint"
     const val SCAN_HINT_OK = "home_scan_hint_ok"
+    const val SCAN_HINT_NOT_NOW = "home_scan_hint_not_now"
+    const val SCANNER_UNAVAILABLE = "home_scanner_unavailable"
+    const val PICKER_UNAVAILABLE = "home_picker_unavailable"
 }
 
-/** Leaves room below the last row so the Scan button never covers it. */
-private val ListBottomPaddingForFab = 88.dp
+/** The lazy list's content type of a month header (also used to find its height). */
+private const val MONTH_HEADER_TYPE = "month"
+private const val RECEIPT_TYPE = "receipt"
 
 /**
- * Home screen: the receipt list (receipts in the trash are not in it), newest capture first. Tapping a row opens the
- * receipt. "Import" in the top bar opens the photo picker; "Scan" opens the document scanner; the ⋮ menu holds
- * "Export backup" ([onExportClick]), "Restore from backup" ([onRestoreClick]), a divider, then "Trash" ([onTrashClick]).
- * Stateless composable, apart from whether the ⋮ menu is open; all events are passed to the caller through callbacks.
+ * The list (docs/plans/step-4b-ui-polish.md, sections 1, 2.3 and 2.5): the app bar "Receipt Vault" with the trash icon
+ * ([onTrashClick]) and a labelled "Backup" that opens the Backup panel; the receipts (none in the trash), newest capture
+ * first, under sticky month headers, with day stubs; the capture bar at the bottom (Import, Scan, the saving line) and
+ * short messages just above it. Tapping a row opens the receipt. Stateless apart from whether the Backup panel is open
+ * (saveable); every event goes to the caller.
  *
- * @param receipts the rows to show, or null while they are loading (nothing is shown then).
- * @param importChoiceCount when not null, the "Combine / Import as N" question is shown for that many photos.
- * @param scrollToReceiptUuid a newly saved receipt: once its row is in [receipts], the list scrolls to it and then
- *   calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
- * @param initialMenuOpen whether the ⋮ menu starts open (it is saveable state); used by screenshots.
+ * @param items the list's items ([receiptListItems]), or null while they are loading (nothing is shown then).
+ * @param importChoiceCount when not null, the "N photos picked" question is shown for that many photos; it closes only
+ *   through Cancel or Back ([onImportChoiceDismiss]).
+ * @param scrollToReceiptUuid a newly saved receipt: once its row is in [items], the list scrolls to it (below its pinned
+ *   month header) and then calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
+ * @param backupEnabled false while a backup job is not idle (running, its question or its result is showing): the
+ *   panel's "Back up" and "Restore" are off.
+ * @param blockingProblem F3: a dialog with OK ([onBlockingProblemOk]) for a failure whose fix lies outside the app.
+ * @param initialBackupPanelOpen whether the Backup panel starts open (it is saveable state); used by screenshots.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    receipts: List<ReceiptRow>?,
+    items: List<HomeListItem>?,
     isSaving: Boolean,
     showScanHint: Boolean,
     onScanClick: () -> Unit,
@@ -121,280 +148,435 @@ fun HomeScreen(
     onTrashClick: () -> Unit = {},
     onExportClick: () -> Unit = {},
     onRestoreClick: () -> Unit = {},
+    backupEnabled: Boolean = true,
+    blockingProblem: HomeBlockingProblem? = null,
+    onBlockingProblemOk: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
-    initialMenuOpen: Boolean = false,
+    listState: LazyListState = rememberLazyListState(),
+    initialBackupPanelOpen: Boolean = false,
 ) {
-    var menuOpen by rememberSaveable { mutableStateOf(initialMenuOpen) }
-    val listState = rememberLazyListState()
+    var backupPanelOpen by rememberSaveable { mutableStateOf(initialBackupPanelOpen) }
+    val colors = ReceiptVaultTheme.colors
+    var monthHeaderHeight by remember { mutableIntStateOf(0) }
     val currentOnScrolledToReceipt by rememberUpdatedState(onScrolledToReceipt)
-    LaunchedEffect(scrollToReceiptUuid, receipts) {
+    LaunchedEffect(scrollToReceiptUuid, items) {
         val target = scrollToReceiptUuid ?: return@LaunchedEffect
         // Room's update with the new row arrives after the save returns: until then, the target just waits.
-        val index = receipts?.indexOfFirst { it.uuid == target } ?: -1
+        val index = items?.indexOfFirst { it is HomeListItem.Receipt && it.row.uuid == target } ?: -1
         if (index < 0) return@LaunchedEffect
-        listState.animateScrollToItem(index)
+        if (items?.getOrNull(index - 1) is HomeListItem.MonthHeader) {
+            // The first row of its month: its own header goes to the top, the row right below it.
+            listState.animateScrollToItem(index - 1)
+        } else {
+            // Leave the row below the month header that will be pinned over the top of the list.
+            val headerHeight = listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.contentType == MONTH_HEADER_TYPE }?.size ?: monthHeaderHeight
+            listState.animateScrollToItem(index, scrollOffset = -headerHeight)
+        }
         currentOnScrolledToReceipt(target)
     }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.home_title)) },
-                actions = {
-                    TextButton(
-                        onClick = onImportClick,
-                        contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
-                        modifier = Modifier.testTag(HomeTestTags.IMPORT),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_import),
-                            contentDescription = null,
-                            modifier = Modifier.size(ButtonDefaults.IconSize),
-                        )
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text(stringResource(R.string.home_import))
-                    }
-                    Box {
-                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag(HomeTestTags.MORE)) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_more_vert),
-                                contentDescription = stringResource(R.string.home_more_options),
-                            )
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.home_menu_export)) },
-                                leadingIcon = {
-                                    Icon(painter = painterResource(R.drawable.ic_backup), contentDescription = null)
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onExportClick()
-                                },
-                                modifier = Modifier.testTag(HomeTestTags.MENU_EXPORT),
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.home_menu_restore)) },
-                                leadingIcon = {
-                                    Icon(painter = painterResource(R.drawable.ic_backup_restore), contentDescription = null)
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onRestoreClick()
-                                },
-                                modifier = Modifier.testTag(HomeTestTags.MENU_RESTORE),
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.home_menu_trash)) },
-                                leadingIcon = {
-                                    Icon(painter = painterResource(R.drawable.ic_delete), contentDescription = null)
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onTrashClick()
-                                },
-                                modifier = Modifier.testTag(HomeTestTags.MENU_TRASH),
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            val scanLabel = stringResource(R.string.home_scan)
-            ExtendedFloatingActionButton(
-                onClick = onScanClick,
-                // Material 3 hides the button's icon and text from accessibility services, so the button itself
-                // carries the label TalkBack reads.
-                modifier = Modifier
-                    .testTag(HomeTestTags.SCAN_FAB)
-                    .semantics { contentDescription = scanLabel },
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_scan),
-                        contentDescription = null,
-                    )
-                },
-                text = { Text(scanLabel) },
-            )
-        },
-    ) { innerPadding ->
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(colors.bg),
+    ) {
+        AppBar(
+            title = stringResource(R.string.home_title),
+            actions = {
+                AppIconButton(
+                    icon = R.drawable.ic_trash,
+                    contentDescription = stringResource(R.string.home_trash),
+                    onClick = onTrashClick,
+                    modifier = Modifier.testTag(HomeTestTags.TRASH),
+                )
+                AppButton(
+                    text = stringResource(R.string.home_backup),
+                    onClick = { backupPanelOpen = true },
+                    style = AppButtonStyle.InkText,
+                    size = AppButtonSize.Small,
+                    icon = R.drawable.ic_backup,
+                    modifier = Modifier.testTag(HomeTestTags.BACKUP),
+                )
+            },
+        )
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         ) {
             when {
-                receipts == null -> Unit
-                receipts.isEmpty() -> Text(
-                    text = stringResource(R.string.home_empty),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .testTag(HomeTestTags.EMPTY),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                else -> ReceiptList(receipts, listState, onReceiptClick)
-            }
-            if (isSaving) {
-                val savingDescription = stringResource(R.string.home_saving)
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .testTag(HomeTestTags.SAVING)
-                        .semantics { contentDescription = savingDescription },
+                items == null -> Unit
+                items.isEmpty() -> EmptyList(Modifier.align(Alignment.Center))
+                else -> ReceiptList(
+                    items = items,
+                    listState = listState,
+                    onReceiptClick = onReceiptClick,
+                    onMonthHeaderMeasured = { monthHeaderHeight = it },
                 )
             }
+            AppSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
         }
+        CaptureBar(isSaving = isSaving, onImportClick = onImportClick, onScanClick = onScanClick)
+    }
+
+    if (backupPanelOpen) {
+        BackupPanel(
+            enabled = backupEnabled,
+            onBackUp = {
+                backupPanelOpen = false
+                onExportClick()
+            },
+            onRestore = {
+                backupPanelOpen = false
+                onRestoreClick()
+            },
+            onDismiss = { backupPanelOpen = false },
+        )
     }
     if (showScanHint) {
-        ScanHintDialog(onConfirm = onScanHintConfirm, onDismiss = onScanHintDismiss)
+        ScanHintSheet(onConfirm = onScanHintConfirm, onDismiss = onScanHintDismiss)
     }
     if (importChoiceCount != null) {
-        ImportChoiceDialog(
+        ImportChoiceSheet(
             count = importChoiceCount,
             onCombine = onCombine,
             onImportSeparately = onImportSeparately,
             onDismiss = onImportChoiceDismiss,
         )
     }
+    when (blockingProblem) {
+        HomeBlockingProblem.SCANNER_UNAVAILABLE -> BlockingDialog(
+            title = stringResource(R.string.scan_unavailable_title),
+            message = stringResource(R.string.scan_unavailable_message),
+            onOk = onBlockingProblemOk,
+            modifier = Modifier.testTag(HomeTestTags.SCANNER_UNAVAILABLE),
+        )
+        HomeBlockingProblem.PICKER_UNAVAILABLE -> BlockingDialog(
+            title = stringResource(R.string.import_picker_unavailable_title),
+            message = stringResource(R.string.import_picker_unavailable_message),
+            onOk = onBlockingProblemOk,
+            modifier = Modifier.testTag(HomeTestTags.PICKER_UNAVAILABLE),
+        )
+        null -> Unit
+    }
+}
+
+/** "No receipts yet" and one short hint line; no button (the capture bar is right below). */
+@Composable
+private fun EmptyList(modifier: Modifier = Modifier) {
+    val colors = ReceiptVaultTheme.colors
+    Column(
+        modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.home_empty),
+            style = ReceiptVaultTheme.type.dialogTitle,
+            color = colors.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag(HomeTestTags.EMPTY),
+        )
+        Text(
+            text = stringResource(R.string.home_empty_hint),
+            style = ReceiptVaultTheme.type.body,
+            color = colors.fadedInk,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.testTag(HomeTestTags.EMPTY_HINT),
+        )
+    }
 }
 
 @Composable
-private fun ReceiptList(receipts: List<ReceiptRow>, listState: LazyListState, onReceiptClick: (Long) -> Unit) {
+private fun ReceiptList(
+    items: List<HomeListItem>,
+    listState: LazyListState,
+    onReceiptClick: (Long) -> Unit,
+    onMonthHeaderMeasured: (heightPx: Int) -> Unit,
+) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag(HomeTestTags.LIST),
         state = listState,
-        contentPadding = PaddingValues(bottom = ListBottomPaddingForFab),
+        contentPadding = PaddingValues(bottom = 8.dp),
     ) {
-        items(receipts, key = { it.id }) { receipt ->
-            ReceiptListRow(receipt, onClick = { onReceiptClick(receipt.id) })
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        for (item in items) {
+            when (item) {
+                is HomeListItem.MonthHeader -> stickyHeader(key = item.key, contentType = MONTH_HEADER_TYPE) {
+                    MonthHeader(item, Modifier.onSizeChanged { onMonthHeaderMeasured(it.height) })
+                }
+                is HomeListItem.Receipt -> item(key = item.key, contentType = RECEIPT_TYPE) {
+                    ReceiptListRow(item, onClick = { onReceiptClick(item.row.id) })
+                }
+            }
         }
     }
 }
 
+/**
+ * "November 2026" in the phone's own month-and-year format, month in 700 and the year in 400. Hidden from TalkBack:
+ * every row's label already says its full date.
+ */
 @Composable
-private fun ReceiptListRow(receipt: ReceiptRow, onClick: () -> Unit) {
+private fun MonthHeader(item: HomeListItem.MonthHeader, modifier: Modifier = Modifier) {
+    val colors = ReceiptVaultTheme.colors
     val context = LocalContext.current
-    // The phone's own date and time format (including its 12/24-hour setting), in the current time zone.
-    val capturedAt = DateUtils.formatDateTime(
+    val label = DateUtils.formatDateTime(
         context,
-        receipt.capturedAtMillis,
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or
-            DateUtils.FORMAT_SHOW_TIME,
+        item.labelMillis,
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_SHOW_YEAR,
     )
-    ListItem(
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .testTag(HomeTestTags.RECEIPT_ROW),
-        leadingContent = { ReceiptThumbnail(receipt.thumbnail) },
-        supportingContent = {
-            Column {
-                Text(pluralStringResource(R.plurals.receipt_page_count, receipt.pageCount, receipt.pageCount))
-                if (receipt.note != null) {
-                    // One line, cut off with an ellipsis. Line breaks become spaces, so a note's first line is
-                    // never cut short just because a second line follows.
-                    Text(
-                        text = receipt.note.asOneLine(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag(HomeTestTags.RECEIPT_NOTE),
-                    )
-                }
-            }
-        },
-    ) {
-        Text(capturedAt)
+    val year = String.format(Locale.getDefault(), "%d", item.yearMonth.year)
+    val yearStart = label.lastIndexOf(year)
+    val text = buildAnnotatedString {
+        if (yearStart < 0) {
+            append(label)
+        } else {
+            append(label.substring(0, yearStart))
+            withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = colors.fadedInk)) { append(year) }
+            append(label.substring(yearStart + year.length))
+        }
     }
-}
-
-/** The note's lines joined with single spaces, for a one-line preview. */
-internal fun String.asOneLine(): String =
-    lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
-
-/** A receipt's first page, decoded from [file] into memory at thumbnail size; no thumbnail files are written. */
-@Composable
-internal fun ReceiptThumbnail(file: File?) {
-    val shape = RoundedCornerShape(6.dp)
-    AsyncImage(
-        model = file,
-        // Decorative: the row's text describes the receipt.
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(width = 48.dp, height = 64.dp)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-    )
-}
-
-@Composable
-private fun ScanHintDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(HomeTestTags.SCAN_HINT),
-        title = { Text(stringResource(R.string.scan_hint_title)) },
-        text = { Text(stringResource(R.string.scan_hint_message)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag(HomeTestTags.SCAN_HINT_OK)) {
-                Text(stringResource(R.string.scan_hint_ok))
-            }
-        },
+    Text(
+        text = text,
+        style = ReceiptVaultTheme.type.rowTime,
+        color = colors.ink,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(HomeTestTags.MONTH_HEADER)
+            .clearAndSetSemantics {}
+            .background(colors.bg)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
     )
 }
 
 /**
- * "Import 3 images": combine them into one receipt, import each as its own receipt, or cancel. The three buttons
- * are stacked and full-width, so long labels are never cut off. Back and Cancel drop the selection; a tap outside
- * does not, so a large selection is not lost by accident.
+ * One receipt: the day stub, the 80 × 106 dp thumbnail (from the top), then the time (and "New" when marked), the page
+ * count and up to two lines of the note. One click target, labelled for TalkBack "Receipt, ‹date, time›, ‹n pages›
+ * [, note: …][, new]"; the stub and the thumbnail are hidden from TalkBack.
  */
 @Composable
-private fun ImportChoiceDialog(count: Int, onCombine: () -> Unit, onImportSeparately: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(dismissOnClickOutside = false),
-        modifier = Modifier.testTag(HomeTestTags.IMPORT_CHOICE),
-        title = { Text(pluralStringResource(R.plurals.import_choice_title, count, count)) },
-        text = { Text(pluralStringResource(R.plurals.import_choice_message, count, count)) },
-        confirmButton = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = onCombine,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(HomeTestTags.IMPORT_COMBINE),
-                ) {
-                    Text(stringResource(R.string.import_choice_combine))
-                }
-                FilledTonalButton(
-                    onClick = onImportSeparately,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(HomeTestTags.IMPORT_SEPARATELY),
-                ) {
-                    Text(pluralStringResource(R.plurals.import_choice_separately, count, count))
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(HomeTestTags.IMPORT_CANCEL),
-                ) {
-                    Text(stringResource(R.string.import_choice_cancel))
+private fun ReceiptListRow(item: HomeListItem.Receipt, onClick: () -> Unit) {
+    val row = item.row
+    val colors = ReceiptVaultTheme.colors
+    val type = ReceiptVaultTheme.type
+    val context = LocalContext.current
+    // The phone's own date and time formats (including its 12/24-hour setting), in the current time zone.
+    val time = DateUtils.formatDateTime(context, row.capturedAtMillis, DateUtils.FORMAT_SHOW_TIME)
+    val fullDate = DateUtils.formatDateTime(
+        context,
+        row.capturedAtMillis,
+        DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or
+            DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
+    )
+    val pages = pluralStringResource(R.plurals.receipt_page_count, row.pageCount, row.pageCount)
+    // Line breaks become spaces, so a note's first line is never cut short just because a second line follows.
+    val note = row.note?.asOneLine()?.takeIf { it.isNotEmpty() }
+    var label = stringResource(R.string.home_row_description, fullDate, pages)
+    if (note != null) label = stringResource(R.string.home_row_description_note, label, note)
+    if (row.isNew) label = stringResource(R.string.home_row_description_new, label)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (row.isNew) {
+                    Modifier
+                        .background(colors.accentWash)
+                        .drawBehind { drawRect(colors.accent, size = Size(4.dp.toPx(), size.height)) }
+                } else {
+                    Modifier
+                },
+            )
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label }
+            .testTag(HomeTestTags.RECEIPT_ROW)
+            .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        DayStubColumn(item)
+        Spacer(Modifier.width(8.dp))
+        ReceiptImage(
+            file = row.thumbnail,
+            modifier = Modifier
+                .size(width = 80.dp, height = 106.dp)
+                .testTag(HomeTestTags.RECEIPT_THUMBNAIL)
+                .clearAndSetSemantics {},
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(text = time, style = type.rowTime, color = colors.ink)
+                if (row.isNew) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.home_new_mark),
+                        style = type.tag,
+                        color = colors.onAccent,
+                        modifier = Modifier
+                            .background(colors.accent, ReceiptVaultShapes.tag)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                            .testTag(HomeTestTags.RECEIPT_NEW),
+                    )
                 }
             }
-        },
-    )
+            Text(text = pages, style = type.meta, color = colors.fadedInk)
+            if (note != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = note,
+                    style = type.meta,
+                    color = colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(HomeTestTags.RECEIPT_NOTE),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The first receipt of a day: the day number (22/24 700) with the weekday under it. A later receipt of the same day:
+ * the day number again, light, so the date stays in view when the first row has scrolled away. At least 48 dp wide,
+ * wider with a large font. Hidden from TalkBack (the row's label has the date).
+ */
+@Composable
+private fun DayStubColumn(item: HomeListItem.Receipt) {
+    val colors = ReceiptVaultTheme.colors
+    val type = ReceiptVaultTheme.type
+    val day = String.format(Locale.getDefault(), "%d", item.dayOfMonth)
+    // Every row's stub has the width of the widest day number, at least 48 dp, so the thumbnails line up at any
+    // font size.
+    val textMeasurer = rememberTextMeasurer()
+    val widest = String.format(Locale.getDefault(), "%d", WIDEST_DAY)
+    val stubWidth = with(LocalDensity.current) {
+        maxOf(48.dp, textMeasurer.measure(widest, type.dayStub, maxLines = 1).size.width.toDp() + 4.dp)
+    }
+    Column(
+        Modifier
+            .width(stubWidth)
+            .padding(top = 2.dp)
+            .testTag(HomeTestTags.DAY_STUB)
+            .clearAndSetSemantics {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when (item.dayStub) {
+            DayStub.FIRST -> {
+                val weekday = DateUtils.formatDateTime(
+                    LocalContext.current,
+                    item.row.capturedAtMillis,
+                    DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY,
+                )
+                Text(text = day, style = type.dayStub, color = colors.ink)
+                Text(text = weekday, style = type.smallLabel, color = colors.fadedInk)
+            }
+            DayStub.CONTINUATION -> Text(
+                text = day,
+                style = type.rowTime.copy(fontWeight = FontWeight.Normal),
+                color = colors.fadedInk,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+/** The widest day number in tabular figures: any two digits. */
+private const val WIDEST_DAY = 28
+
+/** The note's lines joined with single spaces, for a short preview. */
+internal fun String.asOneLine(): String =
+    lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+
+/** "Backup": "Back up" and "Restore", each with one line; both off while a backup job is not idle. */
+@Composable
+private fun BackupPanel(enabled: Boolean, onBackUp: () -> Unit, onRestore: () -> Unit, onDismiss: () -> Unit) {
+    CaptureSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(HomeTestTags.BACKUP_PANEL)) {
+        SheetTitle(stringResource(R.string.backup_panel_title))
+        Spacer(Modifier.height(8.dp))
+        SheetItem(
+            icon = R.drawable.ic_up,
+            title = stringResource(R.string.backup_panel_back_up),
+            detail = stringResource(R.string.backup_panel_back_up_detail),
+            onClick = onBackUp,
+            enabled = enabled,
+            modifier = Modifier.testTag(HomeTestTags.BACKUP_PANEL_BACK_UP),
+        )
+        SheetItem(
+            icon = R.drawable.ic_down,
+            title = stringResource(R.string.backup_panel_restore),
+            detail = stringResource(R.string.backup_panel_restore_detail),
+            onClick = onRestore,
+            enabled = enabled,
+            modifier = Modifier.testTag(HomeTestTags.BACKUP_PANEL_RESTORE),
+        )
+    }
+}
+
+/**
+ * The one-time hint before the first scan. "Scan now" records it and starts the scanner; "Not now", Back, a swipe
+ * down and a tap on the scrim do not record it, so it shows again next time.
+ */
+@Composable
+private fun ScanHintSheet(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    CaptureSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(HomeTestTags.SCAN_HINT)) {
+        SheetTitle(stringResource(R.string.scan_hint_title))
+        SheetText(stringResource(R.string.scan_hint_message))
+        SheetText(stringResource(R.string.scan_hint_retry))
+        SheetButtons {
+            AppButton(
+                text = stringResource(R.string.scan_hint_not_now),
+                onClick = onDismiss,
+                style = AppButtonStyle.AccentText,
+                modifier = Modifier.testTag(HomeTestTags.SCAN_HINT_NOT_NOW),
+            )
+            AppButton(
+                text = stringResource(R.string.scan_hint_scan_now),
+                onClick = onConfirm,
+                style = AppButtonStyle.Accent,
+                modifier = Modifier.testTag(HomeTestTags.SCAN_HINT_OK),
+            )
+        }
+    }
+}
+
+/**
+ * "5 photos picked": one receipt with every photo as a page (in tap order), one receipt per photo, or Cancel. It
+ * cannot be closed by a tap on the scrim or a swipe, so a large selection is not lost by accident; Cancel and Back
+ * drop the selection.
+ */
+@Composable
+private fun ImportChoiceSheet(count: Int, onCombine: () -> Unit, onImportSeparately: () -> Unit, onDismiss: () -> Unit) {
+    CaptureSheet(
+        onDismissRequest = onDismiss,
+        dismissible = false,
+        modifier = Modifier.testTag(HomeTestTags.IMPORT_CHOICE),
+    ) {
+        SheetTitle(pluralStringResource(R.plurals.import_choice_title, count, count))
+        Spacer(Modifier.height(8.dp))
+        ChoiceTile(
+            icon = R.drawable.ic_pages,
+            title = pluralStringResource(R.plurals.import_choice_combine, count, count),
+            detail = stringResource(R.string.import_choice_combine_detail),
+            onClick = onCombine,
+            modifier = Modifier.testTag(HomeTestTags.IMPORT_COMBINE),
+        )
+        ChoiceTile(
+            icon = R.drawable.ic_split,
+            title = pluralStringResource(R.plurals.import_choice_separately, count, count),
+            detail = stringResource(R.string.import_choice_separately_detail),
+            onClick = onImportSeparately,
+            modifier = Modifier.testTag(HomeTestTags.IMPORT_SEPARATELY),
+        )
+        SheetButtons {
+            AppButton(
+                text = stringResource(R.string.import_choice_cancel),
+                onClick = onDismiss,
+                style = AppButtonStyle.AccentText,
+                modifier = Modifier.testTag(HomeTestTags.IMPORT_CANCEL),
+            )
+        }
+    }
 }
 
 @Preview(showBackground = true)
@@ -402,9 +584,12 @@ private fun ImportChoiceDialog(count: Int, onCombine: () -> Unit, onImportSepara
 private fun HomeScreenPreview() {
     ReceiptVaultTheme {
         HomeScreen(
-            receipts = listOf(
-                ReceiptRow(id = 2, uuid = "b", capturedAtMillis = 1_795_000_000_000, pageCount = 1, thumbnail = null, note = "Note"),
-                ReceiptRow(id = 1, uuid = "a", capturedAtMillis = 1_794_900_000_000, pageCount = 3, thumbnail = null),
+            items = receiptListItems(
+                listOf(
+                    ReceiptRow(id = 2, uuid = "b", capturedAtMillis = 1_795_000_000_000, pageCount = 1, thumbnail = null, note = "Note", isNew = true),
+                    ReceiptRow(id = 1, uuid = "a", capturedAtMillis = 1_794_900_000_000, pageCount = 3, thumbnail = null),
+                ),
+                ZoneId.systemDefault(),
             ),
             isSaving = true,
             showScanHint = false,

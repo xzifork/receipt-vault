@@ -14,13 +14,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.receiptvault.app.testutil.captureNotBlank
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Launcher icon previews for visually checking the icons: the regular adaptive icon (foreground + background
- * color, circle mask) and the monochrome themed-icon layer (tinted dark on a light circle, as the system does).
+ * Launcher icon previews for visually checking the icons: the regular adaptive icon (foreground on the
+ * `ic_launcher_background` colour, the theme's accent teal since step 4b, circle mask) and the monochrome themed-icon
+ * layer (tinted dark on a light circle, as the system does).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -28,32 +30,36 @@ class LauncherIconScreenshotTest {
 
     @Test
     fun launcher_icon() {
-        captureRoboImage("build/outputs/roborazzi/launcher_icon.png") {
-            Box(
-                Modifier
-                    .size(108.dp)
-                    .clip(CircleShape)
-                    .background(colorResource(R.color.ic_launcher_background)),
-            ) {
-                Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null)
+        captureNotBlank("launcher_icon") { path ->
+            captureRoboImage(path) {
+                Box(
+                    Modifier
+                        .size(108.dp)
+                        .clip(CircleShape)
+                        .background(colorResource(R.color.ic_launcher_background)),
+                ) {
+                    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null)
+                }
             }
         }
     }
 
     @Test
     fun launcher_icon_monochrome() {
-        captureRoboImage("build/outputs/roborazzi/launcher_icon_monochrome.png") {
-            Box(
-                Modifier
-                    .size(108.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
-            ) {
-                Image(
-                    painterResource(R.drawable.ic_launcher_monochrome),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(Color(0xFF1B2022)),
-                )
+        captureNotBlank("launcher_icon_monochrome") { path ->
+            captureRoboImage(path) {
+                Box(
+                    Modifier
+                        .size(108.dp)
+                        .clip(CircleShape)
+                        .background(Color.White),
+                ) {
+                    Image(
+                        painterResource(R.drawable.ic_launcher_monochrome),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(Color(0xFF1B2022)),
+                    )
+                }
             }
         }
     }

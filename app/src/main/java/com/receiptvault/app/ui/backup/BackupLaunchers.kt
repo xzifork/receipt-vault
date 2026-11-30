@@ -20,7 +20,7 @@ class RestoreLauncher internal constructor(private val start: () -> Unit) {
     fun launch() = start()
 }
 
-/** What the list's ⋮ menu needs for the backup flows: the activity-scoped view model and the two launchers. */
+/** What the list's Backup panel needs for the backup flows: the activity-scoped view model and the two launchers. */
 class BackupUi(val viewModel: BackupViewModel, val exportLauncher: ExportLauncher, val restoreLauncher: RestoreLauncher)
 
 /** What the open screen offers: ZIP files, also when a provider reports them as generic binary data. */

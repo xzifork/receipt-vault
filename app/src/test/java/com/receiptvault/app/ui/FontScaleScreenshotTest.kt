@@ -1,0 +1,320 @@
+package com.receiptvault.app.ui
+
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import coil3.annotation.ExperimentalCoilApi
+import coil3.asImage
+import coil3.compose.AsyncImagePreviewHandler
+import coil3.compose.LocalAsyncImagePreviewHandler
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.receiptvault.app.data.DatabaseBackupFailure
+import com.receiptvault.app.testutil.ScreenshotSamples
+import com.receiptvault.app.testutil.captureNotBlank
+import com.receiptvault.app.testutil.fakeReceiptBitmap
+import com.receiptvault.app.ui.backup.BackupDialogState
+import com.receiptvault.app.ui.backup.BackupSamples
+import com.receiptvault.app.ui.backup.BackupSurface
+import com.receiptvault.app.ui.detail.DetailSamples
+import com.receiptvault.app.ui.detail.ReceiptDetail
+import com.receiptvault.app.ui.detail.ReceiptDetailScreen
+import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
+import com.receiptvault.app.ui.home.HomeMessage
+import com.receiptvault.app.ui.home.HomeScreen
+import com.receiptvault.app.ui.home.HomeScreenScreenshotTest
+import com.receiptvault.app.ui.home.ReceiptRow
+import com.receiptvault.app.ui.home.receiptListItems
+import com.receiptvault.app.ui.home.showHomeMessage
+import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import com.receiptvault.app.ui.trash.TrashScreen
+import java.time.ZoneId
+import java.util.Locale
+import java.util.TimeZone
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The 200 % font set (docs/plans/step-4b-ui-polish.md, section 6.1), in light mode (the list also in dark). Every
+ * screen follows the "when it does not fit" rules (sections 2.5 and 2.8), not a fixed font scale: on this 411 dp phone
+ * some things still fit side by side at font scale 2, and that is correct. The font scale is set through the
+ * configuration (`@Config(fontScale = 2f)`), not inside the composition, so dialogs and sheets, which are separate
+ * windows, are scaled too.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rUS-" + RobolectricDeviceQualifiers.Pixel7, fontScale = 2f)
+class FontScaleScreenshotTest {
+
+    private companion object {
+        /**
+         * A narrow phone (the same 320 dp width as the narrow tests in HomeScreenTest and ReceiptDetailScreenTest), at a
+         * high density so the images stay sharp. At font scale 2 the "when it does not fit" fallbacks show here.
+         */
+        const val NARROW_PHONE = "en-rUS-w320dp-h640dp-xxhdpi"
+    }
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var defaultTimeZone: TimeZone
+    private lateinit var defaultLocale: Locale
+
+    @Before
+    fun setUp() {
+        defaultTimeZone = TimeZone.getDefault()
+        defaultLocale = Locale.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(HomeScreenScreenshotTest.SAMPLE_ZONE))
+        Locale.setDefault(Locale.US)
+        composeRule.activity.enableEdgeToEdge()
+    }
+
+    @After
+    fun tearDown() {
+        TimeZone.setDefault(defaultTimeZone)
+        Locale.setDefault(defaultLocale)
+    }
+
+    private fun capture(name: String) = captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
+
+    /** Captures every window, so dialogs and sheets are included. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureScreen(name: String) = captureNotBlank(name) { captureScreenRoboImage(it) }
+
+    @OptIn(ExperimentalCoilApi::class)
+    private fun setScreen(content: @Composable () -> Unit) {
+        val receiptImage = fakeReceiptBitmap().asImage()
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalInspectionMode provides true,
+                LocalAsyncImagePreviewHandler provides AsyncImagePreviewHandler { receiptImage },
+            ) {
+                ReceiptVaultTheme(content = content)
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun home(receipts: List<ReceiptRow>, importChoiceCount: Int? = null, backupPanelOpen: Boolean = false) =
+        setScreen {
+            HomeScreen(
+                items = receiptListItems(receipts, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
+                isSaving = false,
+                showScanHint = false,
+                onScanClick = {},
+                onImportClick = {},
+                onScanHintConfirm = {},
+                onScanHintDismiss = {},
+                importChoiceCount = importChoiceCount,
+                initialBackupPanelOpen = backupPanelOpen,
+            )
+        }
+
+    /**
+     * Rows grow in height (the thumbnail keeps its width, the note keeps two lines, the stub widens). The app-bar title
+     * and the capture bar follow the "when it does not fit" rules: on this 411 dp phone both may still fit.
+     */
+    @Test
+    fun font200_home_list() {
+        home(ScreenshotSamples.homeRows)
+        capture("font200_home_list")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun font200_home_list_dark() {
+        home(ScreenshotSamples.homeRows)
+        capture("font200_home_list_dark")
+    }
+
+    /** On a narrow phone the capture bar stacks (Import above, Scan at the bottom) and the title is left out. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_home_list() {
+        home(ScreenshotSamples.homeRows)
+        capture("font200_narrow_home_list")
+    }
+
+    /** "Couldn't save the receipt." stays until its ✕ is tapped; the ✕ keeps its 48 dp beside the wrapped text. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_home_save_failed() {
+        val snackbarHostState = SnackbarHostState()
+        val resources = composeRule.activity.resources
+        // The message has no time limit, so the clock is paused instead of waiting for it to go.
+        composeRule.mainClock.autoAdvance = false
+        setScreen {
+            HomeScreen(
+                items = receiptListItems(ScreenshotSamples.homeRows, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
+                isSaving = false,
+                showScanHint = false,
+                onScanClick = {},
+                onImportClick = {},
+                onScanHintConfirm = {},
+                onScanHintDismiss = {},
+                snackbarHostState = snackbarHostState,
+            )
+            LaunchedEffect(Unit) { snackbarHostState.showHomeMessage(HomeMessage.SaveFailed, resources) }
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        capture("font200_narrow_home_save_failed")
+    }
+
+    @Test
+    fun font200_home_empty() {
+        home(emptyList())
+        capture("font200_home_empty")
+    }
+
+    @Test
+    fun font200_home_import_choice() {
+        home(ScreenshotSamples.homeRows, importChoiceCount = 5)
+        captureScreen("font200_home_import_choice")
+    }
+
+    @Test
+    fun font200_backup_panel() {
+        home(ScreenshotSamples.homeRows, backupPanelOpen = true)
+        captureScreen("font200_backup_panel")
+    }
+
+    /** "Empty trash" keeps its label; the title "Trash" is left out only if it does not fit. */
+    @Test
+    fun font200_trash_list() {
+        trash()
+        capture("font200_trash_list")
+    }
+
+    private fun trash() = setScreen {
+        TrashScreen(
+            rows = ScreenshotSamples.trashRows,
+            restoringIds = emptySet(),
+            isEmptying = false,
+            showEmptyTrashDialog = false,
+            onBack = {},
+            onRowClick = {},
+            onRestore = {},
+            onEmptyTrashClick = {},
+            onEmptyTrashConfirm = {},
+            onEmptyTrashDismiss = {},
+        )
+    }
+
+    /** On a narrow phone the title "Trash" does not fit beside "Empty trash": it is left out, the label is kept. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_trash_list() {
+        trash()
+        capture("font200_narrow_trash_list")
+    }
+
+    private fun detail(
+        receipt: ReceiptDetail,
+        expanded: Boolean = false,
+        showMoveToTrashDialog: Boolean = false,
+    ) = setScreen {
+        ReceiptDetailScreen(
+            receipt = receipt,
+            isWriting = false,
+            showMoveToTrashDialog = showMoveToTrashDialog,
+            noteEditor = null,
+            onBack = {},
+            onMoveToTrashClick = {},
+            onMoveToTrashConfirm = {},
+            onMoveToTrashDismiss = {},
+            onEditNoteClick = {},
+            onNoteTextChange = {},
+            onNoteSave = {},
+            onNoteCancel = {},
+            infoExpanded = expanded,
+        )
+    }
+
+    /** Collapsed: one time line, one note line and "Edit note"; "Move to trash" keeps its label. */
+    @Test
+    fun font200_detail_collapsed() {
+        detail(DetailSamples.scanTwoPages)
+        capture("font200_detail_collapsed")
+    }
+
+    /** Expanded with a long note: the strip takes at most 60 % of the screen and its text scrolls; "Edit note" stays. */
+    @Test
+    fun font200_detail_expanded() {
+        detail(DetailSamples.importedWithLongNote.copy(note = DetailSamples.longNote), expanded = true)
+        capture("font200_detail_expanded")
+    }
+
+    /**
+     * What the dialog's fit rule produces on this 411 dp phone ("Cancel" and "Move to trash" may still fit side by
+     * side); the stacked case is proved on a narrow phone in ReceiptDetailScreenTest.
+     */
+    @Test
+    fun font200_move_to_trash_dialog() {
+        detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
+        captureScreen("font200_move_to_trash_dialog")
+    }
+
+    /** On a narrow phone the buttons do not fit side by side: "Move to trash" on top, "Cancel" below it. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_move_to_trash_dialog() {
+        detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
+        captureScreen("font200_narrow_move_to_trash_dialog")
+    }
+
+    private fun backupSurface(state: BackupDialogState) =
+        setScreen { BackupSurface(state = state, onCancel = {}, onRestore = {}, onDismissQuestion = {}, onDone = {}) }
+
+    /** Numbers that do not fit beside their labels wrap below them, never cut; Cancel and Restore stay at the bottom. */
+    @Test
+    fun font200_restore_question() {
+        backupSurface(BackupSamples.restoreQuestion)
+        capture("font200_restore_question")
+    }
+
+    /** On a narrow phone "Restore" goes on top of "Cancel" when the two do not fit side by side. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_restore_question() {
+        backupSurface(BackupSamples.restoreQuestion)
+        capture("font200_narrow_restore_question")
+    }
+
+    @Test
+    fun font200_export_done() {
+        backupSurface(BackupSamples.exportDone)
+        capture("font200_export_done")
+    }
+
+    @Test
+    fun font200_restore_done() {
+        backupSurface(BackupSamples.restoreDone)
+        capture("font200_restore_done")
+    }
+
+    /** The content scrolls and "Close app" stays at the bottom. */
+    @Test
+    fun font200_database_backup_failed() {
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                DatabaseBackupFailedScreen(DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_IO), onClose = {})
+            }
+        }
+        composeRule.waitForIdle()
+        capture("font200_database_backup_failed")
+    }
+}

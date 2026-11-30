@@ -18,17 +18,24 @@ import com.receiptvault.app.R
 /**
  * Connects [ReceiptDetailViewModel] to the stateless [ReceiptDetailScreen], in either mode.
  *
- * [onClose] leaves the screen (back arrow, or Room reports a state this screen does not show). The screen closes on
- * its own only on what Room successfully reports ([DetailContent.Closed]), never while loading or after a query
- * failure. Before closing it calls [onMovedToTrash] (opened from the list, the receipt is now in the trash) or
- * [onRestored] (opened from the trash, the receipt is now out of it) once, so the screen below shows the message.
+ * [onBack] leaves the screen with the app bar's back arrow (a user Back, like the system Back). [onClose] leaves it
+ * because Room reports a state this screen does not show: the screen closes on its own only on what Room successfully
+ * reports ([DetailContent.Closed]), never while loading or after a query failure. Before closing it calls
+ * [onMovedToTrash] (opened from the list, the receipt is now in the trash) or [onRestored] (opened from the trash, the
+ * receipt is now out of it; with the receipt's uuid, for F1's "New" mark) once, so the screen below shows the message.
+ *
+ * [infoStripExpanded] is whether the info strip is expanded; the caller keeps it (one remembered flag for every
+ * receipt opened from the list, and a separate one, starting collapsed, for a receipt opened from the trash).
  */
 @Composable
 fun ReceiptDetailRoute(
     viewModel: ReceiptDetailViewModel,
     onClose: () -> Unit,
     onMovedToTrash: () -> Unit = {},
-    onRestored: () -> Unit = {},
+    onRestored: (uuid: String?) -> Unit = {},
+    infoStripExpanded: Boolean = false,
+    onInfoStripExpandedChange: (Boolean) -> Unit = {},
+    onBack: () -> Unit = onClose,
 ) {
     val content by viewModel.content.collectAsStateWithLifecycle()
     val currentOnClose by rememberUpdatedState(onClose)
@@ -38,7 +45,7 @@ fun ReceiptDetailRoute(
         val closed = content as? DetailContent.Closed ?: return@LaunchedEffect
         when (closed.reason) {
             CloseReason.MOVED_TO_TRASH -> currentOnMovedToTrash()
-            CloseReason.RESTORED -> currentOnRestored()
+            CloseReason.RESTORED -> currentOnRestored(viewModel.receiptUuid)
             CloseReason.GONE -> Unit
         }
         currentOnClose()
@@ -77,17 +84,19 @@ fun ReceiptDetailRoute(
         isWriting = viewModel.isWriting,
         showMoveToTrashDialog = viewModel.isMoveToTrashDialogOpen,
         showDeletePermanentlyDialog = viewModel.isDeletePermanentlyDialogOpen,
-        // Shown only once the receipt has loaded, so after process death the dialog reopens with its draft then.
-        noteDialog = if (viewModel.isNoteDialogOpen) {
-            NoteDialogState(
+        // Shown only once the receipt has loaded, so after process death the editor reopens with its draft (and its
+        // "Discard changes?" question) then.
+        noteEditor = if (viewModel.isNoteDialogOpen) {
+            NoteEditorState(
                 text = viewModel.noteDraft,
                 isSaving = viewModel.isNoteSaving,
                 showError = viewModel.noteSaveFailed,
+                showDiscardQuestion = viewModel.isDiscardDialogOpen,
             )
         } else {
             null
         },
-        onBack = onClose,
+        onBack = onBack,
         onMoveToTrashClick = viewModel::onMoveToTrashClick,
         onMoveToTrashConfirm = viewModel::onMoveToTrashConfirm,
         onMoveToTrashDismiss = viewModel::onMoveToTrashDismiss,
@@ -99,6 +108,10 @@ fun ReceiptDetailRoute(
         onNoteTextChange = viewModel::onNoteDraftChange,
         onNoteSave = viewModel::onNoteSave,
         onNoteCancel = viewModel::onNoteCancel,
+        onDiscardKeepEditing = viewModel::onDiscardKeepEditing,
+        onDiscardConfirm = viewModel::onDiscardConfirm,
+        infoExpanded = infoStripExpanded,
+        onInfoExpandedChange = onInfoStripExpandedChange,
         snackbarHostState = snackbarHostState,
     )
 }

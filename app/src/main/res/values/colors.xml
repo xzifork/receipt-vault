@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="window_background">#FFF7F9FC</color>
-    <color name="ic_launcher_background">#FF1F6E5C</color>
+    <!-- The theme's bg token (ui/theme/Color.kt), shown before the activity draws. -->
+    <color name="window_background">#FFF2F3F3</color>
+    <!-- The launcher icon's background: the accent teal, so the icon matches the app. -->
+    <color name="ic_launcher_background">#FF0B6B70</color>
 </resources>

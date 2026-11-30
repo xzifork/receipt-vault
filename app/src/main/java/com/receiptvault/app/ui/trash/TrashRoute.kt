@@ -15,6 +15,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * [showRestoredNotice] is set when a receipt opened from the trash was restored there (its screen closed through
  * Room's report); this screen shows "Receipt restored" once it is on top again and clears the notice through
  * [onRestoredNoticeShown].
+ *
+ * [onRestored] gets the uuid of a receipt a row's Restore brought back (F1: the list marks it "New"); it is called
+ * from the application-scope write, on the main thread, even when this screen has been left meanwhile.
  */
 @Composable
 fun TrashRoute(
@@ -23,6 +26,7 @@ fun TrashRoute(
     onReceiptClick: (receiptId: Long) -> Unit,
     showRestoredNotice: Boolean,
     onRestoredNoticeShown: () -> Unit,
+    onRestored: (uuid: String) -> Unit = {},
 ) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -49,7 +53,7 @@ fun TrashRoute(
         showEmptyTrashDialog = viewModel.isEmptyTrashDialogOpen,
         onBack = onBack,
         onRowClick = onReceiptClick,
-        onRestore = viewModel::onRestore,
+        onRestore = { id -> viewModel.onRestore(id, onRestored) },
         onEmptyTrashClick = viewModel::onEmptyTrashClick,
         onEmptyTrashConfirm = viewModel::onEmptyTrashConfirm,
         onEmptyTrashDismiss = viewModel::onEmptyTrashDismiss,

@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,6 +31,7 @@ import com.receiptvault.app.testutil.registerContentUri
 import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.ui.error.DatabaseBackupFailedTestTags
 import com.receiptvault.app.ui.error.DatabaseErrorTestTags
+import com.receiptvault.app.ui.components.DialogTestTags
 import com.receiptvault.app.ui.home.HomeTestTags
 import com.receiptvault.app.ui.home.HomeViewModel
 import java.io.File
@@ -86,8 +86,13 @@ class MainActivityTest {
 
         assertTrue(container.preferences.scanHintShown)
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
-        // Robolectric has no Google Play services, so the scanner cannot start: a message instead of a crash.
-        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.scan_unavailable)), timeoutMillis = 10_000)
+        // Robolectric has no Google Play services, so the scanner cannot start: F3's dialog instead of a crash.
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.scan_unavailable_title)), timeoutMillis = 10_000)
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_message)).assertIsDisplayed()
+        composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(string(R.string.scan_unavailable_title)).fetchSemanticsNodes().isEmpty()
+        }
 
         // The hint is never shown again.
         composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).performClick()
@@ -137,12 +142,12 @@ class MainActivityTest {
             shadowOf(composeRule.activity).receiveResult(started.intent, Activity.RESULT_OK, result)
         }
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.IMPORT_CHOICE), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Import 2 images").assertIsDisplayed()
+        composeRule.onNodeWithText("2 photos picked").assertIsDisplayed()
 
         // Rotation: the question is still there.
         composeRule.activityRule.scenario.recreate()
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.IMPORT_CHOICE), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Import 2 images").assertIsDisplayed()
+        composeRule.onNodeWithText("2 photos picked").assertIsDisplayed()
 
         composeRule.onNodeWithTag(HomeTestTags.IMPORT_COMBINE).performClick()
 
@@ -157,21 +162,26 @@ class MainActivityTest {
     }
 
     @Test
-    fun noPickerApp_showsAMessage_andASecondTapTriesAgain() {
+    fun noPickerApp_showsTheNoPhotoPickerDialog_andAfterOkASecondTapTriesAgain() {
         awaitHome()
         // Strict like a real phone: an intent that no app resolves throws ActivityNotFoundException.
         shadowOf(composeRule.activity.application).checkActivities(true)
-        val message = string(R.string.import_picker_unavailable)
+        val title = string(R.string.import_picker_unavailable_title)
 
         composeRule.onNodeWithTag(HomeTestTags.IMPORT).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText(message), timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 10_000)
+        composeRule.onNodeWithText(string(R.string.import_picker_unavailable_message)).assertIsDisplayed()
+        // A dialog, not a message that goes away on its own.
+        composeRule.mainClock.advanceTimeBy(10_000)
+        composeRule.onNodeWithText(title).assertIsDisplayed()
+        composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(message).fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty()
         }
 
         // The guard was reset, so the next tap tries again (and fails the same way).
         composeRule.onNodeWithTag(HomeTestTags.IMPORT).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText(message), timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText(title), timeoutMillis = 10_000)
         assertTrue(runBlocking { container.receiptRepository.observeReceiptList().first() }.isEmpty())
     }
 
@@ -233,10 +243,8 @@ class MainActivityTest {
     @Config(application = NoSpaceApp::class)
     fun aCopyWithoutEnoughSpace_showsTheBackupFailedScreenWithTheAmount_andSavesNoScanResult() {
         awaitBackupFailedScreen()
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextEquals(
-            "There is not enough free storage for the copy. Free up at least 15 MB, then close Receipt Vault " +
-                "and open it again.",
-        )
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP)
+            .assertTextEquals("Free 15 MB, then close and reopen the app.")
 
         // A scan result delivered now (to the activity's view model, as the scanner's launcher does) is not saved.
         val page = scannerOutputFile(composeRule.activity, "late_scan.jpg", jpegBytes())
@@ -265,14 +273,12 @@ class MainActivityTest {
     @Config(application = CopyFailsApp::class)
     fun aCopyThatFails_showsTheCode_andCloseFinishesTheTaskAndEndsTheProcess() {
         awaitBackupFailedScreen()
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextEquals(
-            "Close Receipt Vault and open it again. If this keeps happening, keep the app installed and report " +
-                "the problem with this code: copy-io",
-        )
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP)
+            .assertTextEquals("Close and reopen the app. If it keeps happening, report code copy-io.")
         val app = composeRule.activity.application as CopyFailsApp
         assertEquals(0, app.endProcessCalls)
 
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.CLOSE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.CLOSE).performClick()
         composeRule.waitForIdle()
 
         assertTrue("The task is finished", composeRule.activity.isFinishing)

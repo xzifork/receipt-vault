@@ -24,13 +24,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/** What the restore question shows before anything changes (docs/plans/step-4-zip-export-restore.md, section 5.1). */
+/**
+ * What the restore question shows before anything changes (docs/plans/step-4-zip-export-restore.md, section 5.1).
+ * Every receipt of the backup is counted exactly once in [toAdd], [present] or [expired], so their sum is
+ * [receiptCount] (F4, docs/plans/step-4b-ui-polish.md, section 3).
+ */
 data class RestorePreview(
     val exportedAt: TimeCodec.ParsedTime,
     val receiptCount: Int,
     /** Not on the phone and not expired: will be added. */
     val toAdd: Int,
-    /** On the phone with values or pages that differ from the backup (the phone's version is kept). */
+    /** Already on the phone (same uuid): the phone's version is kept. */
+    val present: Int,
+    /** In the trash in the backup with their 30 days over, and not on the phone: will not be restored. */
+    val expired: Int,
+    /** Of [present]: on the phone with values or pages that differ from the backup (the phone's version is kept). */
     val differing: Int,
     /** The image bytes of the receipts that will be added. */
     val bytesNeeded: Long,
@@ -135,6 +143,8 @@ class ArchiveRestorer(
                 exportedAt = index.manifest.exportedAt,
                 receiptCount = index.receipts.size,
                 toAdd = items.count { it.action == Action.ADD },
+                present = items.count { it.action == Action.PRESENT },
+                expired = items.count { it.action == Action.EXPIRED },
                 differing = items.count { it.action == Action.PRESENT && differs(it.archive, it.phoneRow!!) },
                 bytesNeeded = needed,
                 bytesFree = free,

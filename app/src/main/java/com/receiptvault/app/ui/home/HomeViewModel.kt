@@ -5,8 +5,10 @@ import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -21,6 +23,7 @@ import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.UnsupportedImageException
 import java.io.File
 import java.io.IOException
+import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +41,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One row of the home list, ready to display. */
 @Immutable
@@ -51,11 +55,15 @@ data class ReceiptRow(
     val thumbnail: File?,
     /** The user's note, or null when there is none. */
     val note: String? = null,
+    /** F1: the receipt came with the latest arrival and has not been opened since ("New"). */
+    val isNew: Boolean = false,
 )
 
 data class HomeUiState(
     /** Null while the list is loading. */
     val receipts: List<ReceiptRow>? = null,
+    /** [receipts] grouped for display: month headers and day stubs ([receiptListItems]); null while loading. */
+    val listItems: List<HomeListItem>? = null,
     val isSaving: Boolean = false,
     val showScanHint: Boolean = false,
     /** The list could not be read from the database. */
@@ -64,14 +72,32 @@ data class HomeUiState(
     val importChoiceCount: Int? = null,
     /** A newly saved receipt the list scrolls to once its row is there; null: nothing to scroll to. */
     val scrollToReceiptUuid: String? = null,
+    /** F3: a failure whose fix lies outside the app, shown as a dialog with OK; null: none. */
+    val blockingProblem: HomeBlockingProblem? = null,
 )
+
+/**
+ * F3 (docs/plans/step-4b-ui-polish.md, section 3): Scan or Import cannot work because something outside the app is
+ * missing. Shown as a dialog with OK until [HomeViewModel.onBlockingProblemAcknowledged]; kept in saved state.
+ */
+enum class HomeBlockingProblem {
+    /** The document scanner cannot start (Google Play services missing or out of date). */
+    SCANNER_UNAVAILABLE,
+
+    /** No app can show a photo picker. */
+    PICKER_UNAVAILABLE,
+}
 
 /** One-shot messages, shown as a snackbar. */
 sealed interface HomeMessage {
+    /**
+     * True for a message that stays until the user dismisses it: a receipt (or some photos) were not saved, which the
+     * user must not miss at the till before throwing the paper away. Every other message disappears on its own.
+     */
+    val staysUntilDismissed: Boolean get() = this == SaveFailed || this is ImportedSome
+
     /** A message with fixed text. */
     sealed class Fixed(@param:StringRes val text: Int) : HomeMessage
-
-    data object ScannerUnavailable : Fixed(R.string.scan_unavailable)
 
     /** A scan could not be saved. */
     data object SaveFailed : Fixed(R.string.save_failed)
@@ -82,9 +108,6 @@ sealed interface HomeMessage {
     /** One photo or "Combine": any other failure (unreadable, revoked read grant, unreadable header, storage full). */
     data object ImportFailed : Fixed(R.string.import_failed)
 
-    /** No app can show a photo picker. */
-    data object PickerUnavailable : Fixed(R.string.import_picker_unavailable)
-
     /**
      * A receipt was moved to the trash (Room reported it there, so the receipt screen closed). No action button: there
      * is no Undo, the trash is the way back (owner decision, docs/plans/step-3c-trash.md, Q1).
@@ -92,18 +115,25 @@ sealed interface HomeMessage {
     data object MovedToTrash : Fixed(R.string.moved_to_trash)
 
     /** "Import as N receipts": only [imported] of [total] photos became receipts. */
-    data class ImportedSome(val imported: Int, val total: Int) : HomeMessage
+    data class ImportedSome(val imported: Int, val total: Int) : HomeMessage {
+        /** The photos that could not be imported. */
+        val failed: Int get() = total - imported
+    }
 }
 
 /** The text of [message] as the snackbar shows it. */
 fun HomeMessage.text(resources: Resources): String = when (this) {
     is HomeMessage.Fixed -> resources.getString(text)
-    is HomeMessage.ImportedSome -> resources.getQuantityString(R.plurals.import_partial, total, imported, total)
+    is HomeMessage.ImportedSome -> resources.getQuantityString(R.plurals.import_partial, total, imported, total, failed)
 }
 
 /**
  * Home screen logic. Saves run in [saveScope] (application scope, not viewModelScope), so leaving the screen
  * never cancels a save. All functions are called on the main thread.
+ *
+ * [savedStateHandle] (the activity's saved state) keeps F1's "New" marks ([KEY_NEW_MARKS]) and F3's blocking problem
+ * ([KEY_BLOCKING_PROBLEM]), so both survive rotation and a process killed in the background. [zone] is the time zone
+ * the list is grouped in (the phone's current one).
  *
  * [onListLoadFailed] is called when the list query fails after the database opened. In the app it sets the
  * database status to FAILED ([AppContainer.markDatabaseFailed]), so the error screen is shown and no save
@@ -115,6 +145,8 @@ class HomeViewModel(
     private val preferences: AppPreferences,
     private val saveScope: CoroutineScope,
     private val onListLoadFailed: () -> Unit,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
 
     private val savesInProgress = MutableStateFlow(0)
@@ -131,6 +163,16 @@ class HomeViewModel(
 
     /** The receipt the list scrolls to next; cleared only by [onScrolledToReceipt] or replaced by a newer save. */
     private val scrollTarget = MutableStateFlow<String?>(null)
+
+    /** F1: the latest arrival's receipts. Mirrors [KEY_NEW_MARKS]; written on the main thread only. */
+    private val newMarks = MutableStateFlow(NewMarks(savedStateHandle.get<ArrayList<String>>(KEY_NEW_MARKS).orEmpty()))
+
+    /** F3: mirrors [KEY_BLOCKING_PROBLEM]. */
+    private val blockingProblem = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_BLOCKING_PROBLEM)?.let { name ->
+            HomeBlockingProblem.entries.firstOrNull { it.name == name }
+        },
+    )
 
     /** True from a Scan tap that starts the scanner until its result (or failure) arrives. */
     private var scannerLaunchInProgress = false
@@ -158,15 +200,24 @@ class HomeViewModel(
             emit(ListState.Failed)
         }
 
+    private val baseState = combine(receipts, savesInProgress, scanHintVisible, pendingImport, scrollTarget) { list, saves, hint, pending, scroll ->
+        HomeUiState(
+            receipts = (list as? ListState.Loaded)?.rows,
+            isSaving = saves > 0,
+            showScanHint = hint,
+            loadFailed = list is ListState.Failed,
+            importChoiceCount = pending?.size,
+            scrollToReceiptUuid = scroll,
+        )
+    }
+
     val uiState: StateFlow<HomeUiState> =
-        combine(receipts, savesInProgress, scanHintVisible, pendingImport, scrollTarget) { list, saves, hint, pending, scroll ->
-            HomeUiState(
-                receipts = (list as? ListState.Loaded)?.rows,
-                isSaving = saves > 0,
-                showScanHint = hint,
-                loadFailed = list is ListState.Failed,
-                importChoiceCount = pending?.size,
-                scrollToReceiptUuid = scroll,
+        combine(baseState, newMarks, blockingProblem) { base, marks, problem ->
+            val rows = base.receipts?.map { row -> if (row.uuid in marks) row.copy(isNew = true) else row }
+            base.copy(
+                receipts = rows,
+                listItems = rows?.let { receiptListItems(it, zone()) },
+                blockingProblem = problem,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HomeUiState())
 
@@ -199,9 +250,15 @@ class HomeViewModel(
         scanHintVisible.value = false
     }
 
+    /** The scanner cannot start: F3's "Scanner not available" dialog, and Scan works again. */
     fun onScannerUnavailable() {
         scannerLaunchInProgress = false
-        messageChannel.trySend(HomeMessage.ScannerUnavailable)
+        setBlockingProblem(HomeBlockingProblem.SCANNER_UNAVAILABLE)
+    }
+
+    /** OK on a blocking problem's dialog: it closes. */
+    fun onBlockingProblemAcknowledged() {
+        setBlockingProblem(null)
     }
 
     /**
@@ -229,10 +286,10 @@ class HomeViewModel(
         return true
     }
 
-    /** The picker could not be opened (no app can show one): a message, and Import works again. */
+    /** The picker could not be opened (no app can show one): F3's "No photo picker" dialog, and Import works again. */
     fun onPickerUnavailable() {
         pickerLaunchInProgress = false
-        messageChannel.trySend(HomeMessage.PickerUnavailable)
+        setBlockingProblem(HomeBlockingProblem.PICKER_UNAVAILABLE)
     }
 
     /**
@@ -279,6 +336,21 @@ class HomeViewModel(
         messageChannel.trySend(HomeMessage.MovedToTrash)
     }
 
+    /**
+     * F1: the receipt [uuid] was opened (its screen was actually added to the back stack): its "New" mark goes away.
+     */
+    fun onReceiptOpened(uuid: String) {
+        setNewMarks(newMarks.value.remove(uuid))
+    }
+
+    /**
+     * F1: the receipt [uuid] was restored from the trash (by a trash row's Restore or on its own screen): it becomes
+     * the new batch. The list does not scroll to it. Main thread only (it writes saved state).
+     */
+    fun onRestoredFromTrash(uuid: String) {
+        setNewMarks(newMarks.value.replace(listOf(uuid)))
+    }
+
     /** The list scrolled to [uuid]. Clears the target only if it is still [uuid] (a newer save keeps its own). */
     fun onScrolledToReceipt(uuid: String) {
         scrollTarget.compareAndSet(uuid, null)
@@ -299,7 +371,8 @@ class HomeViewModel(
         savesInProgress.update { it + 1 }
         saveScope.launch {
             try {
-                scrollTarget.value = repository.createReceipt(uris, source)
+                val uuid = repository.createReceipt(uris, source)
+                arrived(listOf(uuid))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -334,7 +407,7 @@ class HomeViewModel(
                         Log.e(TAG, "Could not import photo ${index + 1} of ${uris.size}", e)
                     }
                 }
-                created.firstOrNull()?.let { scrollTarget.value = it }
+                arrived(created)
                 if (created.size < uris.size && !repository.isDatabaseFailed()) {
                     messageChannel.trySend(HomeMessage.ImportedSome(imported = created.size, total = uris.size))
                 }
@@ -342,6 +415,30 @@ class HomeViewModel(
                 savesInProgress.update { it - 1 }
             }
         }
+    }
+
+    /**
+     * A save ended having created [created] (in tap order): the list scrolls to the first one and they become F1's
+     * batch, together and on the main thread, because [SavedStateHandle.set] must run there. Nothing created: neither
+     * changes.
+     */
+    private suspend fun arrived(created: List<String>) {
+        if (created.isEmpty()) return
+        withContext(Dispatchers.Main) {
+            setNewMarks(newMarks.value.replace(created))
+            scrollTarget.value = created.first()
+        }
+    }
+
+    private fun setNewMarks(marks: NewMarks) {
+        if (marks == newMarks.value) return
+        savedStateHandle[KEY_NEW_MARKS] = ArrayList(marks.uuids)
+        newMarks.value = marks
+    }
+
+    private fun setBlockingProblem(problem: HomeBlockingProblem?) {
+        savedStateHandle[KEY_BLOCKING_PROBLEM] = problem?.name
+        blockingProblem.value = problem
     }
 
     /** The message for a failed save of one receipt, or null when the database is FAILED (its screen shows). */
@@ -382,6 +479,12 @@ class HomeViewModel(
         private const val LIST_LOAD_TAG = "HomeListLoad"
         private const val STOP_TIMEOUT_MS = 5_000L
 
+        /** Saved-state key of F1's batch: the uuids of the latest arrival. */
+        internal const val KEY_NEW_MARKS = "new_marks"
+
+        /** Saved-state key of F3's blocking problem (a [HomeBlockingProblem] name). */
+        internal const val KEY_BLOCKING_PROBLEM = "blocking_problem"
+
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 HomeViewModel(
@@ -390,6 +493,7 @@ class HomeViewModel(
                     preferences = container.preferences,
                     saveScope = container.appScope,
                     onListLoadFailed = container::markDatabaseFailed,
+                    savedStateHandle = createSavedStateHandle(),
                 )
             }
         }

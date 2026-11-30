@@ -227,6 +227,7 @@ class ReceiptDetailViewModelTest {
         val receipt = vm.awaitLoaded()
 
         assertEquals(5L, receipt.id)
+        assertEquals(uuid, receipt.uuid)
         assertEquals(1795767000000L, receipt.capturedAtMillis)
         assertEquals("Lunch", receipt.note)
         assertEquals(3, receipt.storedPageCount)
@@ -336,7 +337,7 @@ class ReceiptDetailViewModelTest {
     // --- Notes ---
 
     @Test
-    fun noteDialog_opensWithTheCurrentNote_keepsTheDraftInSavedState_andCancelDiscardsIt() {
+    fun noteEditor_opensWithTheCurrentNote_keepsTheDraftAndOriginalInSavedState_andCancelWithoutAChangeCloses() {
         val (id, uuid) = saveReceipt()
         runBlocking { repository().updateNote(id, "Old note") }
         val handle = SavedStateHandle()
@@ -346,17 +347,135 @@ class ReceiptDetailViewModelTest {
         vm.onEditNoteClick()
         assertTrue(vm.isNoteDialogOpen)
         assertEquals("Old note", vm.noteDraft)
+        assertEquals("Old note", vm.noteOriginal)
+        assertEquals("Old note", handle.get<String>(ReceiptDetailViewModel.KEY_NOTE_ORIGINAL))
 
         vm.onNoteDraftChange("Old note, edited")
         assertEquals("Old note, edited", vm.noteDraft)
         assertEquals(true, handle.get<Boolean>(ReceiptDetailViewModel.KEY_NOTE_DIALOG_OPEN))
         assertEquals("Old note, edited", handle.get<String>(ReceiptDetailViewModel.KEY_NOTE_DRAFT))
 
+        // Typed back to the original: no change, so ✕ / Back closes at once.
+        vm.onNoteDraftChange("Old note")
         vm.onNoteCancel()
+        assertFalse(vm.isDiscardDialogOpen)
         assertFalse(vm.isNoteDialogOpen)
         assertEquals("", vm.noteDraft)
         assertEquals(false, handle.get<Boolean>(ReceiptDetailViewModel.KEY_NOTE_DIALOG_OPEN))
         assertEquals("Old note", database.findReceiptByUuid(uuid)!!.note)
+    }
+
+    // --- Discard changes? (F2) ---
+
+    @Test
+    fun cancelWithAChange_asksFirst_keepEditingKeepsTheDraft() {
+        val (id, uuid) = saveReceipt()
+        val handle = SavedStateHandle()
+        val vm = viewModel(id, savedStateHandle = handle)
+        vm.awaitLoaded()
+        vm.onEditNoteClick()
+        vm.onNoteDraftChange("Typed")
+
+        vm.onNoteCancel()
+        assertTrue(vm.isDiscardDialogOpen)
+        assertTrue(vm.isNoteDialogOpen)
+        assertEquals(true, handle.get<Boolean>(ReceiptDetailViewModel.KEY_DISCARD_DIALOG_OPEN))
+
+        vm.onDiscardKeepEditing()
+        assertFalse(vm.isDiscardDialogOpen)
+        assertTrue(vm.isNoteDialogOpen)
+        assertEquals("Typed", vm.noteDraft)
+        assertEquals(false, handle.get<Boolean>(ReceiptDetailViewModel.KEY_DISCARD_DIALOG_OPEN))
+        assertNull(database.findReceiptByUuid(uuid)!!.note)
+    }
+
+    @Test
+    fun discard_closesTheEditor_dropsTheDraft_andLeavesTheStoredNote() {
+        val (id, uuid) = saveReceipt()
+        runBlocking { repository().updateNote(id, "Stored") }
+        val vm = viewModel(id)
+        vm.awaitContent { (it as? DetailContent.Loaded)?.receipt?.note == "Stored" }
+        vm.onEditNoteClick()
+        vm.onNoteDraftChange("Stored, but edited")
+        vm.onNoteCancel()
+
+        vm.onDiscardConfirm()
+
+        assertFalse(vm.isNoteDialogOpen)
+        assertFalse(vm.isDiscardDialogOpen)
+        assertEquals("", vm.noteDraft)
+        assertEquals("Stored", database.findReceiptByUuid(uuid)!!.note)
+        // Opening again starts from the stored note.
+        vm.onEditNoteClick()
+        assertEquals("Stored", vm.noteDraft)
+        assertFalse(vm.isDiscardDialogOpen)
+    }
+
+    @Test
+    fun aWhitespaceOnlyEdit_countsAsAChange() {
+        val (id, _) = saveReceipt()
+        val vm = viewModel(id)
+        vm.awaitLoaded()
+        vm.onEditNoteClick()
+        vm.onNoteDraftChange(" ")
+        vm.onNoteCancel()
+        assertTrue(vm.isDiscardDialogOpen)
+    }
+
+    @Test
+    fun theQuestionAndTheOriginal_surviveRecreationFromSavedState() {
+        val (id, uuid) = saveReceipt()
+        runBlocking { repository().updateNote(id, "Original") }
+        val handle = SavedStateHandle()
+        val first = viewModel(id, savedStateHandle = handle)
+        first.awaitContent { (it as? DetailContent.Loaded)?.receipt?.note == "Original" }
+        first.onEditNoteClick()
+        first.onNoteDraftChange("Original plus")
+        first.onNoteCancel()
+
+        // Process death: a new view model on the restored SavedStateHandle.
+        val restored = viewModel(id, savedStateHandle = SavedStateHandle(handle.keys().associateWith { handle.get<Any>(it) }))
+        assertTrue(restored.isNoteDialogOpen)
+        assertTrue(restored.isDiscardDialogOpen)
+        assertEquals("Original plus", restored.noteDraft)
+        assertEquals("Original", restored.noteOriginal)
+
+        // Keep editing, back to the original text: no change any more, so ✕ closes without asking.
+        restored.onDiscardKeepEditing()
+        restored.onNoteDraftChange("Original")
+        restored.onNoteCancel()
+        assertFalse(restored.isDiscardDialogOpen)
+        assertFalse(restored.isNoteDialogOpen)
+        assertEquals("Original", database.findReceiptByUuid(uuid)!!.note)
+    }
+
+    @Test
+    fun whileSaving_cancelAndDiscardAreIgnored() {
+        val (id, uuid) = saveReceipt()
+        val gate = CountDownLatch(1)
+        val dao = object : DelegatingReceiptDao(database.receiptDao()) {
+            override suspend fun updateNote(id: Long, note: String?, updatedAt: Long): Int {
+                gate.await(10, TimeUnit.SECONDS)
+                return real.updateNote(id, note, updatedAt)
+            }
+        }
+        val vm = viewModel(id, repository(dao))
+        vm.awaitLoaded()
+        vm.onEditNoteClick()
+        vm.onNoteDraftChange("Saving this")
+        vm.onNoteSave()
+        assertTrue(vm.isNoteSaving)
+
+        vm.onNoteCancel()
+        assertFalse(vm.isDiscardDialogOpen)
+        vm.onDiscardConfirm()
+        assertTrue(vm.isNoteDialogOpen)
+        assertEquals("Saving this", vm.noteDraft)
+
+        gate.countDown()
+        awaitTrue("the editor closes") { !vm.isNoteDialogOpen }
+        assertEquals("Saving this", database.findReceiptByUuid(uuid)!!.note)
+        assertFalse(vm.isDiscardDialogOpen)
     }
 
     @Test
@@ -492,6 +611,8 @@ class ReceiptDetailViewModelTest {
             mapOf(
                 ReceiptDetailViewModel.KEY_NOTE_DIALOG_OPEN to true,
                 ReceiptDetailViewModel.KEY_NOTE_DRAFT to "Typed before process death",
+                ReceiptDetailViewModel.KEY_NOTE_ORIGINAL to "Before",
+                ReceiptDetailViewModel.KEY_DISCARD_DIALOG_OPEN to true,
                 ReceiptDetailViewModel.KEY_MOVE_TO_TRASH_DIALOG_OPEN to true,
                 ReceiptDetailViewModel.KEY_DELETE_PERMANENTLY_DIALOG_OPEN to true,
             ),
@@ -500,6 +621,8 @@ class ReceiptDetailViewModelTest {
 
         assertTrue(vm.isNoteDialogOpen)
         assertEquals("Typed before process death", vm.noteDraft)
+        assertEquals("Before", vm.noteOriginal)
+        assertTrue(vm.isDiscardDialogOpen)
         assertTrue(vm.isMoveToTrashDialogOpen)
         assertTrue(vm.isDeletePermanentlyDialogOpen)
         assertFalse(vm.isNoteSaving)

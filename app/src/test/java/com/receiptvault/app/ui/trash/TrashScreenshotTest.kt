@@ -2,8 +2,10 @@ package com.receiptvault.app.ui.trash
 
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -16,10 +18,11 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.receiptvault.app.R
+import com.receiptvault.app.testutil.ScreenshotSamples
+import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
-import java.io.File
-import java.time.Instant
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.After
@@ -31,7 +34,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi screenshots of the trash (with receipts, empty, and the "Empty trash" question), in light and dark mode.
+ * Roborazzi screenshots of the trash (docs/plans/step-4b-ui-polish.md, section 6.1): with receipts, empty, the "Empty
+ * trash" question for several and for one, a row whose Restore runs, and "Receipt restored", in light and dark mode.
  * Locale and time zone are fixed so the dates are deterministic; thumbnails come from Coil's preview handler.
  */
 @RunWith(AndroidJUnit4::class)
@@ -60,17 +64,7 @@ class TrashScreenshotTest {
         Locale.setDefault(defaultLocale)
     }
 
-    private fun millis(text: String) = Instant.parse(text).toEpochMilli()
-
-    /** 30 days left with a long note; 1 day left with several pages; and one whose 30 days are over ("soon"). */
-    private val rows = listOf(
-        TrashRow(
-            3, millis("2026-11-27T22:41:00Z"), 1, File("receipt-a.jpg"),
-            "Team lunch after the quarterly planning meeting, paid with the shared card", millis("2026-11-28T09:00:00Z"), 30,
-        ),
-        TrashRow(2, millis("2026-11-01T17:05:00Z"), 3, File("receipt-b.jpg"), null, millis("2026-10-30T12:00:00Z"), 1),
-        TrashRow(1, millis("2026-10-19T03:12:00Z"), 2, File("receipt-c.jpg"), "Warranty\nuntil 2028", millis("2026-10-28T08:00:00Z"), 0),
-    )
+    private val rows = ScreenshotSamples.trashRows
 
     @OptIn(ExperimentalCoilApi::class)
     private fun setScreen(content: @Composable () -> Unit) {
@@ -86,10 +80,15 @@ class TrashScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    private fun trash(rows: List<TrashRow>, showEmptyTrashDialog: Boolean = false) = setScreen {
+    private fun trash(
+        rows: List<TrashRow>,
+        showEmptyTrashDialog: Boolean = false,
+        restoringIds: Set<Long> = emptySet(),
+        snackbarHostState: SnackbarHostState = SnackbarHostState(),
+    ) = setScreen {
         TrashScreen(
             rows = rows,
-            restoringIds = emptySet(),
+            restoringIds = restoringIds,
             isEmptying = false,
             showEmptyTrashDialog = showEmptyTrashDialog,
             onBack = {},
@@ -98,51 +97,104 @@ class TrashScreenshotTest {
             onEmptyTrashClick = {},
             onEmptyTrashConfirm = {},
             onEmptyTrashDismiss = {},
+            snackbarHostState = snackbarHostState,
         )
     }
 
-    private fun capture(name: String) = composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    private fun capture(name: String) = captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
 
     /** Captures every window, so dialogs are included. */
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun captureScreen(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun captureScreen(name: String) = captureNotBlank(name) { captureScreenRoboImage(it) }
+
+    private fun lightAndDark(name: String, night: Boolean, screen: Boolean = false, show: () -> Unit) {
+        show()
+        val file = name + if (night) "_dark" else "_light"
+        if (screen) captureScreen(file) else capture(file)
+    }
 
     @Test
-    fun trash_list_light() {
-        trash(rows)
-        capture("trash_list_light")
-    }
+    fun trash_list_light() = lightAndDark("trash_list", night = false) { trash(rows) }
 
     @Test
     @Config(qualifiers = "+night")
-    fun trash_list_dark() {
-        trash(rows)
-        capture("trash_list_dark")
-    }
+    fun trash_list_dark() = lightAndDark("trash_list", night = true) { trash(rows) }
 
     @Test
-    fun trash_empty_light() {
-        trash(emptyList())
-        capture("trash_empty_light")
-    }
+    fun trash_empty_light() = lightAndDark("trash_empty", night = false) { trash(emptyList()) }
 
     @Test
     @Config(qualifiers = "+night")
-    fun trash_empty_dark() {
-        trash(emptyList())
-        capture("trash_empty_dark")
-    }
+    fun trash_empty_dark() = lightAndDark("trash_empty", night = true) { trash(emptyList()) }
 
     @Test
-    fun trash_empty_dialog_light() {
+    fun trash_empty_dialog_light() = lightAndDark("trash_empty_dialog", night = false, screen = true) {
         trash(rows, showEmptyTrashDialog = true)
-        captureScreen("trash_empty_dialog_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
-    fun trash_empty_dialog_dark() {
+    fun trash_empty_dialog_dark() = lightAndDark("trash_empty_dialog", night = true, screen = true) {
         trash(rows, showEmptyTrashDialog = true)
-        captureScreen("trash_empty_dialog_dark")
     }
+
+    @Test
+    fun trash_empty_dialog_one_light() = lightAndDark("trash_empty_dialog_one", night = false, screen = true) {
+        trash(rows.take(1), showEmptyTrashDialog = true)
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun trash_empty_dialog_one_dark() = lightAndDark("trash_empty_dialog_one", night = true, screen = true) {
+        trash(rows.take(1), showEmptyTrashDialog = true)
+    }
+
+    /** One row's Restore is running: its button is disabled and shows a spinner. */
+    private fun restoring(night: Boolean) = lightAndDark("trash_row_restoring", night = night) {
+        // The spinner turns forever: the clock is paused and advanced by a fixed time, so the image is the same in
+        // every run.
+        composeRule.mainClock.autoAdvance = false
+        trash(rows, restoringIds = setOf(rows[1].id))
+        composeRule.mainClock.advanceTimeBy(1_000)
+    }
+
+    @Test
+    fun trash_row_restoring_light() = restoring(night = false)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun trash_row_restoring_dark() = restoring(night = true)
+
+    /** "Receipt restored" after a row's Restore; the row has left the trash. */
+    private fun restoredMessage(night: Boolean) {
+        val snackbarHostState = SnackbarHostState()
+        val text = composeRule.activity.getString(R.string.receipt_restored)
+        // The clock is paused, so the message is captured after its fade-in and before its 4 seconds are over.
+        composeRule.mainClock.autoAdvance = false
+        setScreen {
+            TrashScreen(
+                rows = rows.drop(1),
+                restoringIds = emptySet(),
+                isEmptying = false,
+                showEmptyTrashDialog = false,
+                onBack = {},
+                onRowClick = {},
+                onRestore = {},
+                onEmptyTrashClick = {},
+                onEmptyTrashConfirm = {},
+                onEmptyTrashDismiss = {},
+                snackbarHostState = snackbarHostState,
+            )
+            LaunchedEffect(Unit) { snackbarHostState.showSnackbar(text) }
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        capture("trash_restored_message_" + if (night) "dark" else "light")
+    }
+
+    @Test
+    fun trash_restored_message_light() = restoredMessage(night = false)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun trash_restored_message_dark() = restoredMessage(night = true)
 }

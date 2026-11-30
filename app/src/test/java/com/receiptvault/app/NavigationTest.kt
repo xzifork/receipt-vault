@@ -1,11 +1,19 @@
 package com.receiptvault.app
 
+import android.app.Activity
+import android.app.Application
 import android.net.Uri
+import android.os.Bundle
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,8 +21,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -47,6 +58,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -54,9 +66,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Navigation in the real app: list → receipt → back, the list's ⋮ → trash → a receipt in the trash, the double-tap
- * guards, what survives activity recreation (rotation), the messages after moving to the trash and restoring, and
- * that the list keeps the activity-scoped HomeViewModel.
+ * Navigation in the real app: list → receipt → back, the list's trash icon → trash → a receipt in the trash, the
+ * double-tap guards, what survives activity recreation (rotation), the messages after moving to the trash and
+ * restoring, that the list keeps the activity-scoped HomeViewModel, and F1's "New" marks across all of it.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationTest {
@@ -105,8 +117,8 @@ class NavigationTest {
         listWithOneReceipt(pages = 2)
 
         openTheReceipt()
-        composeRule.onNodeWithText(string(R.string.detail_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("Page 1 of 2")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("1 / 2")
 
         Espresso.pressBack()
         assertOnTheList()
@@ -142,8 +154,9 @@ class NavigationTest {
     @Test
     fun backStackHelpers_openOnlyFromTheList_andCloseOnlyTheTopScreen() {
         val backStack = NavBackStack<NavKey>(HomeKey)
-        backStack.openReceipt(5)
-        backStack.openReceipt(6)
+        // openReceipt says whether it opened, so only an opened receipt loses its "New" mark (F1).
+        assertTrue(backStack.openReceipt(5))
+        assertFalse(backStack.openReceipt(6))
         assertEquals(listOf(HomeKey, ReceiptDetailKey(5)), backStack.toList())
 
         // A stale close (the receipt screen is no longer on top) does nothing; the list is never closed.
@@ -177,12 +190,12 @@ class NavigationTest {
         openTheReceipt()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGER).performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("Page 2 of 3")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("2 / 3")
 
         recreate()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SCREEN), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("Page 2 of 3")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("2 / 3")
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
     }
 
@@ -208,6 +221,113 @@ class NavigationTest {
         assertOnTheList()
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_NOTE, useUnmergedTree = true)
             .assertTextEquals("Typed before rotation")
+    }
+
+    @Test
+    fun systemBackInTheNoteEditor_withAChange_asksDiscardChanges_andNeverLeavesTheReceipt() {
+        listWithOneReceipt(pages = 1)
+        openTheReceipt()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).performTextInput("Typed")
+
+        Espresso.pressBack()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_KEEP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Typed"))
+
+        Espresso.pressBack()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_CONFIRM).performClick()
+        composeRule.waitForIdle()
+        // Discard closed the editor only: the receipt screen is still there, its note untouched.
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SCREEN).assertIsDisplayed()
+        assertEquals(null, runBlocking { container.receiptRepository.observeReceiptList().first() }.single().note)
+
+        // Without the editor, Back leaves the receipt as before.
+        Espresso.pressBack()
+        assertOnTheList()
+    }
+
+    // --- The info strip remembers whether it was expanded (docs/plans/step-4b-ui-polish.md, section 2.4) ---
+
+    private fun stripSays(label: String) = SemanticsMatcher("strip click label \"$label\"") { node ->
+        node.config.getOrNull(SemanticsActions.OnClick)?.label == label
+    }
+
+    private fun assertStrip(expanded: Boolean) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.INFO_STRIP), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.INFO_STRIP)
+            .assert(stripSays(if (expanded) "Show less" else "Show details"))
+    }
+
+    private fun toggleTheStrip() {
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.INFO_STRIP).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun theExpandedStrip_carriesToTheNextReceipt_andAcrossRecreation() {
+        listWithOneReceipt(pages = 1)
+        saveReceipts(1, "second")
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().size == 2 }
+
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[0].performClick()
+        assertStrip(expanded = false)
+        toggleTheStrip()
+        assertStrip(expanded = true)
+        Espresso.pressBack()
+        assertOnTheListWithRows()
+
+        // Another receipt opens expanded.
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[1].performClick()
+        assertStrip(expanded = true)
+
+        recreate()
+        assertStrip(expanded = true)
+        recreateWithNewViewModels()
+        assertStrip(expanded = true)
+
+        // Collapsing is remembered too.
+        toggleTheStrip()
+        Espresso.pressBack()
+        assertOnTheListWithRows()
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().size == 2 }
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[0].performClick()
+        assertStrip(expanded = false)
+    }
+
+    @Test
+    fun aReceiptInTheTrash_opensCollapsed_evenWhenTheFlagIsExpanded_andExpandingItThereLeavesTheFlag() {
+        listWithOneReceipt(pages = 1)
+        receiptInTheTrash(pages = 1)
+
+        // The list's flag: collapsed. Expanding a trashed receipt's strip does not change it.
+        openTheTrash()
+        openTheTrashedReceipt()
+        assertStrip(expanded = false)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).assertIsDisplayed()
+        toggleTheStrip()
+        assertStrip(expanded = true)
+        Espresso.pressBack()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.SCREEN), timeoutMillis = 10_000)
+        Espresso.pressBack()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        openTheReceipt()
+        assertStrip(expanded = false)
+
+        // The list's flag: expanded. A trashed receipt still opens collapsed, with its banner and Restore.
+        toggleTheStrip()
+        assertStrip(expanded = true)
+        Espresso.pressBack()
+        assertOnTheList()
+        openTheTrash()
+        openTheTrashedReceipt()
+        assertStrip(expanded = false)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.TRASH_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).assertIsDisplayed()
     }
 
     @Test
@@ -289,14 +409,14 @@ class NavigationTest {
 
     private fun openTheTrash() {
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(HomeTestTags.MORE).performClick()
-        composeRule.onNodeWithTag(HomeTestTags.MENU_TRASH).performClick()
+        composeRule.onNodeWithTag(HomeTestTags.TRASH).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.SCREEN), timeoutMillis = 10_000)
     }
 
     private fun openTheTrashedReceipt() {
         composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.ROW), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(TrashTestTags.ROW).performClick()
+        // A tap on the row's left part (its days left), away from its Restore button.
+        composeRule.onNodeWithTag(TrashTestTags.ROW).performTouchInput { click(percentOffset(0.05f, 0.5f)) }
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.TRASH_BANNER), timeoutMillis = 10_000)
     }
 
@@ -305,11 +425,11 @@ class NavigationTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
         val uuid = receiptInTheTrash(pages = 2)
         openTheTrash()
-        composeRule.onNodeWithTag(TrashTestTags.COUNT).assertTextEquals("1 receipt")
+        composeRule.onNodeWithTag(TrashTestTags.COUNT).assertTextEquals("1 receipt. ${string(R.string.trash_info)}")
         openTheTrashedReceipt()
-        composeRule.onNodeWithText("In the trash · Deleted permanently in 30 days").assertIsDisplayed()
+        composeRule.onNodeWithText("In the trash, 30 days left").assertIsDisplayed()
 
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).performClick()
 
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.receipt_restored)), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(TrashTestTags.SCREEN).assertIsDisplayed()
@@ -328,9 +448,9 @@ class NavigationTest {
         openTheTrash()
         openTheTrashedReceipt()
 
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performClick()
         composeRule.onNodeWithText(
-            "This receipt and its 3 pages will be removed from this phone. This cannot be undone.",
+            "This receipt and its 3 pages will be removed. This can't be undone.",
         ).assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_CONFIRM).performClick()
 
@@ -349,9 +469,7 @@ class NavigationTest {
         composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(TrashTestTags.ROW).fetchSemanticsNodes().size == 2 }
 
         composeRule.onNodeWithTag(TrashTestTags.EMPTY_TRASH).performClick()
-        composeRule.onNodeWithText(
-            "All 2 receipts in the trash will be removed from this phone. This cannot be undone.",
-        ).assertIsDisplayed()
+        composeRule.onNodeWithText("All 2 receipts will be removed. This can't be undone.").assertIsDisplayed()
         composeRule.onNodeWithTag(TrashTestTags.EMPTY_DIALOG_CONFIRM).performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.EMPTY_STATE), timeoutMillis = 10_000)
@@ -379,7 +497,7 @@ class NavigationTest {
         composeRule.onNodeWithTag(TrashTestTags.SCREEN).assertIsDisplayed()
 
         openTheTrashedReceipt()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performClick()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_DIALOG).assertIsDisplayed()
 
         recreate()
@@ -408,8 +526,8 @@ class NavigationTest {
 
         composeRule.mainClock.autoAdvance = false
         val row = composeRule.onNodeWithTag(TrashTestTags.ROW)
-        row.performClick()
-        row.performClick()
+        row.performTouchInput { click(percentOffset(0.05f, 0.5f)) }
+        row.performTouchInput { click(percentOffset(0.05f, 0.5f)) }
         composeRule.mainClock.autoAdvance = true
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.TRASH_BANNER), timeoutMillis = 10_000)
 
@@ -449,5 +567,192 @@ class NavigationTest {
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.save_failed)), timeoutMillis = 10_000)
         composeRule.onAllNodesWithTag(HomeTestTags.SAVING).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).onFirst().assertIsDisplayed()
+    }
+
+    // --- F1: "New" marks (docs/plans/step-4b-ui-polish.md, section 3) ---
+
+    private val activityHomeViewModel: HomeViewModel
+        get() = ViewModelProvider(composeRule.activity, HomeViewModel.factory(container))[HomeViewModel::class.java]
+
+    /** A scan result delivered to the activity's HomeViewModel, as the scanner's result launcher does. */
+    private fun scanThroughTheApp(name: String): String {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
+        val before = runBlocking { container.receiptRepository.observeReceiptList().first() }.map { it.uuid }.toSet()
+        val page = scannerOutputFile(composeRule.activity, "$name.jpg", jpegBytes())
+        val viewModel = activityHomeViewModel
+        composeRule.runOnUiThread { viewModel.onScanFinished(listOf(page)) }
+        var created: String? = null
+        composeRule.waitUntil(10_000) {
+            created = runBlocking { container.receiptRepository.observeReceiptList().first() }
+                .map { it.uuid }.firstOrNull { it !in before }
+            created != null
+        }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(HomeTestTags.SAVING, useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
+        return created!!
+    }
+
+    /** How many rows show "New" right now. */
+    private fun markedRows(): Int {
+        composeRule.waitForIdle()
+        return composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_NEW, useUnmergedTree = true).fetchSemanticsNodes().size
+    }
+
+    private fun awaitMarkedRows(count: Int) {
+        composeRule.waitUntil(10_000) { markedRows() == count }
+    }
+
+    @Test
+    fun aScannedReceiptStaysMarked_throughTheTrashAndBackup_untilItIsOpened() {
+        scanThroughTheApp("marked")
+        awaitMarkedRows(1)
+
+        // Opening the trash and going back keeps the mark.
+        openTheTrash()
+        Espresso.pressBack()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        assertEquals(1, markedRows())
+
+        // Opening the Backup panel and closing it keeps the mark.
+        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.BACKUP_PANEL), timeoutMillis = 10_000)
+        Espresso.pressBack()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(1, markedRows())
+
+        // Opening the receipt clears it.
+        openTheReceipt()
+        Espresso.pressBack()
+        assertOnTheList()
+        assertEquals(0, markedRows())
+    }
+
+    @Test
+    fun aSecondTapOnAnotherRowWhileTheFirstOpens_doesNotClearItsMark() {
+        // Two scans: only the newest (the list's first row) is marked, as the second arrival replaced the batch.
+        scanThroughTheApp("first")
+        val marked = scanThroughTheApp("second")
+        awaitMarkedRows(1)
+        assertEquals(marked, runBlocking { container.receiptRepository.observeReceiptList().first() }.first().uuid)
+
+        // Two taps before any frame is drawn: the unmarked row opens, then the marked row's tap is ignored.
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[1].performClick()
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[0].performClick()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SCREEN), timeoutMillis = 10_000)
+
+        // The ignored tap on the marked row did not clear its mark.
+        Espresso.pressBack()
+        assertOnTheListWithRows()
+        assertEquals(1, markedRows())
+    }
+
+    private fun assertOnTheListWithRows() {
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SCREEN).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).assertIsDisplayed()
+    }
+
+    /** [count] receipts saved directly (newest last), so the list is longer than the screen. */
+    private fun saveReceipts(count: Int, name: String) = runBlocking {
+        repeat(count) { i ->
+            container.receiptRepository.createReceipt(
+                listOf(scannerOutputFile(composeRule.activity, "${name}_$i.jpg", jpegBytes())),
+                ReceiptSource.SCAN,
+            )
+        }
+    }
+
+    private fun rowOf(uuid: String) = runBlocking { container.receiptRepository.observeReceiptList().first() }
+        .single { it.uuid == uuid }
+
+    @Test
+    fun aReceiptRestoredFromATrashRow_isMarkedInTheList_andTheListDoesNotScrollToIt() {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
+        // The oldest receipt, so it is at the bottom of a list longer than the screen.
+        val restored = receiptInTheTrash(pages = 1, name = "oldest")
+        saveReceipts(12, "newer")
+        openTheTrash()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.RESTORE), timeoutMillis = 10_000)
+
+        composeRule.onNodeWithTag(TrashTestTags.RESTORE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.EMPTY_STATE), timeoutMillis = 10_000)
+        Espresso.pressBack()
+
+        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().isNotEmpty() }
+        // Still at the top: the restored receipt (the oldest) is not scrolled into view.
+        assertEquals(0, markedRows())
+        val restoredRow = hasContentDescription(", new", substring = true)
+        composeRule.onNodeWithTag(HomeTestTags.LIST).performScrollToNode(restoredRow)
+        composeRule.onNode(restoredRow).assertIsDisplayed()
+        assertEquals(1, markedRows())
+        assertEquals(restored, rowOf(restored).uuid)
+    }
+
+    @Test
+    fun aReceiptRestoredOnItsOwnScreen_isMarkedInTheList() {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
+        receiptInTheTrash(pages = 1)
+        openTheTrash()
+        openTheTrashedReceipt()
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.EMPTY_STATE), timeoutMillis = 10_000)
+        Espresso.pressBack()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        awaitMarkedRows(1)
+    }
+
+    /** Recreates the activity as after process death: the saved state is restored, but every view model is new. */
+    private fun recreateWithNewViewModels() {
+        val app = composeRule.activity.application
+        val clearOnDestroy = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityDestroyed(activity: Activity) {
+                // The retained store is handed to the new activity: emptied here, it brings no view model along.
+                if (activity is MainActivity) activity.viewModelStore.clear()
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        }
+        val before = activityHomeViewModel
+        app.registerActivityLifecycleCallbacks(clearOnDestroy)
+        try {
+            recreate()
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(clearOnDestroy)
+        }
+        assertTrue("A new HomeViewModel after the restore", activityHomeViewModel !== before)
+    }
+
+    @Test
+    fun marks_surviveARotation_andARestoreFromSavedStateWithNewViewModels() {
+        scanThroughTheApp("survives")
+        awaitMarkedRows(1)
+        val viewModel = activityHomeViewModel
+
+        recreate()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        assertTrue(activityHomeViewModel === viewModel)
+        awaitMarkedRows(1)
+
+        recreateWithNewViewModels()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        awaitMarkedRows(1)
+
+        // And opening it still clears it.
+        openTheReceipt()
+        Espresso.pressBack()
+        assertOnTheList()
+        assertEquals(0, markedRows())
     }
 }

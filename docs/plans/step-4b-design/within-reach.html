@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Within Reach</title>
+<style>
+:root{
+  --pg-bg:#F2F3F3;--pg-surface:#FFFFFF;--pg-surface2:#E6E7E8;--pg-ink:#1E1F21;--pg-ink2:#5C5F64;--pg-line:#D5D7DA;
+  --pg-acc:#0B6B70;--pg-acc-soft:#D3ECEC;--pg-red:#B3261E;--pg-red-soft:#F7DEDB;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+  --pg-bg:#1B1C1E;--pg-surface:#242528;--pg-surface2:#303135;--pg-ink:#E8E8EA;--pg-ink2:#A9ABB0;--pg-line:#3A3B40;
+  --pg-acc:#7CD2CF;--pg-acc-soft:#1E4446;--pg-red:#FF8A80;--pg-red-soft:#4A2422;
+}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--pg-bg);color:var(--pg-ink);font-family:system-ui,Roboto,sans-serif;font-size:16px;line-height:1.7;-webkit-text-size-adjust:100%;overflow-wrap:break-word}
+main{max-width:1080px;margin:0 auto;padding:0 16px 96px}
+h1,h2,h3,h4{line-height:1.25;margin:0}
+p{max-width:40em;margin:0 0 12px}
+.muted{color:var(--pg-ink2)}
+section.s{padding-top:64px}
+h2.sec{font-size:28px;font-weight:700;margin:0 0 14px;letter-spacing:-.01em}
+h3.sub{font-size:20px;font-weight:700;margin:40px 0 8px}
+:focus-visible{outline:2px solid var(--pg-acc);outline-offset:2px}
+code{font-size:.9em}
+.chg{display:inline-block;font-size:12.5px;font-weight:700;line-height:1.4;padding:1px 8px;border-radius:6px;background:var(--pg-red-soft);color:var(--pg-red);margin-right:6px;vertical-align:1px;white-space:nowrap}
+.from{display:inline-block;font-size:12.5px;font-weight:500;padding:0 7px;border-radius:6px;background:var(--pg-surface2);color:var(--pg-ink2);margin-right:4px;white-space:nowrap}
+
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:48px;align-items:center;padding-top:48px}
+@media (max-width:780px){.hero{grid-template-columns:minmax(0,1fr);gap:28px}}
+.hero h1{font-size:clamp(44px,12vw,76px);font-weight:800;letter-spacing:-.035em;line-height:1}
+.hero .zh{font-size:20px;font-weight:500;margin:14px 0 22px;color:var(--pg-ink2)}
+.motto{font-size:21px;font-weight:700;margin:0 0 12px;line-height:1.45;max-width:24em}
+.reach{position:relative;width:270px;height:470px;margin:0 auto;border-radius:34px;background:var(--pg-surface);box-shadow:0 0 0 1px var(--pg-line);overflow:hidden}
+.reach .zone{position:absolute;right:-150px;bottom:-150px;width:440px;height:440px;border-radius:50%;background:var(--pg-acc-soft)}
+.reach .zone2{position:absolute;right:-60px;bottom:-60px;width:250px;height:250px;border-radius:50%;background:var(--pg-acc-soft);filter:brightness(.96)}
+.rc-chip{position:absolute;font-size:12.5px;font-weight:500;line-height:1.2;padding:6px 10px;border-radius:10px;white-space:nowrap;font-family:system-ui,Roboto,sans-serif}
+.rc-chip.a{background:var(--pg-acc);color:var(--pg-surface)}
+.rc-chip.t{background:var(--pg-surface2);color:var(--pg-ink)}
+.rc-chip.k{box-shadow:inset 0 0 0 1.5px var(--pg-ink);color:var(--pg-ink);background:var(--pg-surface)}
+.rc-chip.r{box-shadow:inset 0 0 0 1.5px var(--pg-red);color:var(--pg-red);background:var(--pg-surface)}
+.reach .cap{position:absolute;left:16px;top:16px;font-size:12px;color:var(--pg-ink2);max-width:150px;line-height:1.4}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13.5px;color:var(--pg-ink2);margin-top:12px;justify-content:center}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px 32px;margin-top:16px}
+.tier div{border-top:3px solid var(--pg-line);padding-top:10px}
+.tier b{display:block;font-size:17px;margin-bottom:4px}
+.tier .k1{border-color:var(--pg-acc)}.tier .k2{border-color:var(--pg-ink)}.tier .k3{border-color:var(--pg-red)}
+ol.dec,ul.plain{padding-left:1.3em;max-width:44em}
+ol.dec li,ul.plain li{margin-bottom:9px}
+
+/* mockup layout */
+.pair{display:flex;flex-wrap:wrap;gap:20px 28px}
+@media (max-width:700px){.pair{justify-content:center}}
+figure.shot{margin:0 0 44px}
+figure.shot figcaption{max-width:44em;margin:0 0 14px}
+figure.shot figcaption b{font-size:17px}
+.phone{width:300px;height:620px;border-radius:38px;padding:8px;background:#2A2B2E;flex:none;box-shadow:0 0 0 1px var(--pg-line)}
+.phlabel{font-size:13px;color:var(--pg-ink2);text-align:center;margin-top:6px}
+
+/* ===== in-app themes ===== */
+.t-light{--bg:#F2F3F3;--surface:#FFFFFF;--surface2:#E6E7E8;--ink:#1E1F21;--ink2:#5C5F64;--line:#D5D7DA;--acc:#0B6B70;--on-acc:#FFFFFF;--acc-soft:#D3ECEC;--red:#B3261E;--on-red:#FFFFFF;--red-soft:#F7DEDB;--paper:#FFFFFF;--print:#4A4C50;--desk:#D9DADC;--scrim:rgba(20,21,24,.5);--snack:#1E1F21;--snack-ink:#F2F3F3;--snack-line:transparent;--disabled:#9EA0A5;--imgf:none}
+.t-dark{--bg:#1B1C1E;--surface:#242528;--surface2:#303135;--ink:#E8E8EA;--ink2:#A9ABB0;--line:#3A3B40;--acc:#7CD2CF;--on-acc:#00363A;--acc-soft:#1E4446;--red:#FF8A80;--on-red:#3B0907;--red-soft:#4A2422;--paper:#FFFFFF;--print:#4A4C50;--desk:#2E2F33;--scrim:rgba(0,0,0,.6);--snack:#303135;--snack-ink:#E8E8EA;--snack-line:#4A4B50;--disabled:#62646A;--imgf:brightness(.9)}
+.screen{position:relative;width:100%;height:100%;border-radius:30px;overflow:hidden;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;font-size:14px;line-height:1.4;font-family:system-ui,Roboto,sans-serif}
+.sb{height:26px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 20px;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.sbi{width:20px;height:10px;border:1.5px solid currentColor;border-radius:3px;position:relative;opacity:.8}
+.sbi::after{content:"";position:absolute;left:1px;top:1px;bottom:1px;width:65%;background:currentColor;border-radius:1px}
+.body{flex:1;position:relative;display:flex;flex-direction:column;overflow:hidden;min-height:0}
+.nav{height:18px;flex:none;display:flex;align-items:center;justify-content:center}
+.nav i{width:96px;height:4px;border-radius:2px;background:var(--ink);opacity:.45}
+.nav.surf{background:var(--surface)}
+.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s{width:16px;height:16px}.ic.m{width:18px;height:18px}.ic.l{width:30px;height:30px}
+.ab{height:54px;flex:none;display:flex;align-items:center;padding:0 4px 0 14px;gap:0}
+.ab.bk{padding-left:4px}
+.ab .t{flex:1;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:42px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--ink);flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;padding:0 18px;border-radius:12px;font-weight:500;font-size:14px;white-space:nowrap}
+.btn.fill{background:var(--acc);color:var(--on-acc)}
+.btn.ton{background:var(--surface2);color:var(--ink)}
+.btn.txt{color:var(--acc);padding:0 12px}
+.btn.red{background:var(--red);color:var(--on-red)}
+.btn.redo{box-shadow:inset 0 0 0 1.5px var(--red);color:var(--red)}
+.btn.redt{color:var(--red);padding:0 10px}
+.btn.inkf{background:var(--ink);color:var(--bg)}
+.btn.inkt{color:var(--ink);padding:0 10px 0 8px;gap:6px;box-shadow:inset 0 0 0 1.5px var(--line)}
+.btn.inkb{color:var(--ink);padding:0 8px;gap:6px}
+.btn.sm{height:36px;padding:0 12px;border-radius:10px;font-size:13px}
+.btn.wide{width:100%}
+.btn.off{color:var(--disabled)}
+
+/* capture bar */
+.cap{flex:none;background:var(--surface);border-top:1px solid var(--line);padding:10px 12px 8px;position:relative}
+.pline{position:absolute;left:0;right:0;top:-1px;height:3px;overflow:hidden;background:var(--acc-soft)}
+.pline i{position:absolute;top:0;bottom:0;left:-40%;width:40%;background:var(--acc);animation:feed 1.4s linear infinite}
+@keyframes feed{to{left:100%}}
+@media (prefers-reduced-motion:reduce){.pline i{animation:none;left:30%}}
+.capnote{font-size:12.5px;color:var(--ink2);margin:0 2px 8px;font-weight:500}
+.caprow{display:flex;gap:10px}
+.caprow .btn{height:50px;border-radius:14px;font-size:15px}
+.caprow .grow{flex:1}
+
+/* list */
+.area{flex:1;position:relative;overflow:hidden;min-height:0}
+.mh{position:sticky;top:0;background:var(--bg);font-size:15px;font-weight:700;padding:6px 16px 6px;z-index:1}
+.mh span{font-weight:400;color:var(--ink2)}
+.row{display:flex;gap:10px;padding:8px 12px 8px 6px;position:relative}
+.row.mk{background:var(--acc-soft)}
+.row.mk::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--acc)}
+.stub{width:40px;flex:none;text-align:center;padding-top:2px}
+.stub b{display:block;font-size:22px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+.stub small{display:block;font-size:11px;color:var(--ink2);font-weight:500}
+.stub.days b{font-size:22px}
+.stub.cont b{font-size:16px;font-weight:400;color:var(--ink2);padding-top:2px}
+.stub.urg b,.stub.urg small{color:var(--red)}
+.stub .soon{font-size:13px;font-weight:700;color:var(--red);display:block;padding-top:4px}
+.th{position:relative;width:66px;height:88px;border-radius:2px;overflow:hidden;flex:none;background:var(--paper);box-shadow:0 0 0 1px var(--line)}
+.th > *{filter:var(--imgf)}
+.tx{flex:1;min-width:0;padding-top:1px}
+.tt{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px}
+.sub{font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.n{font-size:13px;line-height:1.38;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px}
+.newtag{font-size:11px;font-weight:700;color:var(--on-acc);background:var(--acc);border-radius:6px;padding:1px 6px;line-height:1.4}
+.noimg{position:absolute;inset:0;background:repeating-linear-gradient(135deg,var(--surface2) 0 5px,var(--bg) 5px 10px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--ink2);font-size:10.5px;font-weight:500;text-align:center;line-height:1.15}
+.noimg .ic{width:16px;height:16px}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink2);font-size:17px;font-weight:500;text-align:center;padding:0 30px}
+
+/* receipt art */
+.rc{position:absolute;inset:0;background:var(--paper);padding:8px 7px;display:flex;flex-direction:column;gap:3px}
+.rc i{display:block;height:2px;border-radius:1px;background:var(--print);opacity:.5;flex:none}
+.rc .h{height:4px;opacity:.9;margin:1px auto 1px}
+.rc .c{margin:0 auto;opacity:.38}
+.rc .gap{height:2px;background:none}
+.rc .r{display:flex;justify-content:space-between;flex:none}
+.rc .rule{height:0;background:none;border-top:1.5px dashed var(--print);opacity:.3;margin:1px 0}
+.rc .tot i{height:3px;opacity:.85}
+.rc.L{padding:16px 14px;gap:7px}
+.rc.L i{height:4px}.rc.L .h{height:8px}.rc.L .tot i{height:5px}
+.ph{position:absolute;inset:0;background:var(--tb)}
+.ph .rc{inset:8% 10% -20% 12%;transform:rotate(-3deg);box-shadow:0 2px 6px rgba(0,0,0,.35)}
+
+/* snackbar */
+.snack{position:absolute;left:10px;right:10px;bottom:10px;background:var(--snack);color:var(--snack-ink);border-radius:10px;padding:11px 14px;font-size:13.5px;line-height:1.42;box-shadow:0 6px 18px rgba(0,0,0,.28),inset 0 0 0 1px var(--snack-line);z-index:3}
+
+/* overlays */
+.ov{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;padding:20px;z-index:8}
+.ov.bot{align-items:flex-end;padding:0}
+.dlg{background:var(--surface);border-radius:16px;padding:20px 20px 12px;width:100%;color:var(--ink);box-shadow:0 12px 32px rgba(0,0,0,.3)}
+.dlg h4{font-size:19px;font-weight:700;margin:0 0 8px;line-height:1.3}
+.dlg p{margin:0 0 6px;font-size:14px;line-height:1.5;color:var(--ink2)}
+.dlg .acts{display:flex;justify-content:flex-end;gap:6px;margin:14px -6px 0;flex-wrap:wrap}
+.dlg .withimg{display:flex;gap:14px;align-items:flex-start}
+.dlg .withimg .th{width:48px;height:64px}
+.sheet{background:var(--surface);border-radius:22px 22px 0 0;padding:10px 18px 30px;width:100%;color:var(--ink)}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 16px}
+.sheet h4{font-size:20px;font-weight:700;margin:0 0 8px;line-height:1.3}
+.sheet p{font-size:14px;color:var(--ink2);line-height:1.5;margin:0 0 8px}
+.sheet .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.choice{display:flex;gap:12px;align-items:center;padding:13px 12px;border-radius:12px;background:var(--surface2);margin-bottom:8px}
+.choice b{display:block;font-size:15px;font-weight:500}
+.choice small{display:block;font-size:12.5px;color:var(--ink2)}
+.choice .ic{color:var(--acc)}
+.srow{display:flex;gap:14px;padding:14px 0;align-items:center;border-top:1px solid var(--line)}
+.srow .cb{width:40px;height:40px;border-radius:12px;background:var(--acc-soft);color:var(--acc);display:grid;place-items:center;flex:none}
+.srow b{display:block;font-size:15px;font-weight:500}
+.srow small{display:block;font-size:12.5px;color:var(--ink2);line-height:1.4}
+
+/* detail */
+.viewer{flex:1;background:var(--desk);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0}
+.pagei{position:relative;width:176px;height:318px;box-shadow:0 8px 22px rgba(0,0,0,.25);border-radius:2px;overflow:hidden}
+.pagei > *{filter:var(--imgf)}
+.viewer.short .pagei{width:120px;height:200px}
+.viewer.mid .pagei{width:160px;height:290px}
+.pill{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(30,31,33,.82);color:#FFFFFF;font-size:12px;font-weight:500;border-radius:10px;padding:3px 10px;font-variant-numeric:tabular-nums}
+.peek{position:absolute;top:50%;width:8px;height:240px;margin-top:-120px;background:var(--paper);opacity:.45}
+.peek.r{right:0}.peek.l{left:0}
+.unav{width:180px;height:250px;border:1.5px dashed var(--ink2);border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--ink);text-align:center;padding:18px;font-size:13.5px;line-height:1.45;background:var(--bg)}
+.unav .ic{color:var(--ink2)}
+.strip{flex:none;background:var(--surface);padding:6px 16px 12px;border-top:1px solid var(--line)}
+.handle{width:32px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px}
+.strip .sl{flex:1;min-width:0}
+.strip .chev{width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--ink2);background:var(--surface2);flex:none}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-size:13.5px}
+.kv span{color:var(--ink2)}
+.kv b{font-weight:500;font-variant-numeric:tabular-nums;text-align:right}
+.n1{font-size:14px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nfull{font-size:14px;line-height:1.5;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.na{margin:4px -10px 0;display:flex}
+.banner{background:var(--red-soft);border-radius:8px;padding:9px 12px;margin-bottom:8px;font-size:13px;line-height:1.4}
+.banner b{display:block;font-size:14px;font-weight:700;color:var(--red)}
+.banner span{color:var(--ink)}
+.stack2{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+
+/* full-screen surfaces */
+.full{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;padding:26px 20px 16px;z-index:6}
+.jt{font-size:24px;font-weight:700;margin:0 0 6px;line-height:1.25;display:flex;gap:10px;align-items:center}
+.jt .ic{color:var(--acc)}
+.jt.bad .ic{color:var(--red)}
+.js{font-size:13.5px;color:var(--ink2);margin:0 0 14px;line-height:1.5}
+.bar3{display:flex;gap:4px;margin:8px 0 18px}
+.bar3 i{flex:1;height:6px;border-radius:3px;background:var(--surface2);position:relative;overflow:hidden}
+.bar3 i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);background:var(--acc)}
+.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+.steps li{display:flex;gap:12px;padding:8px 0;color:var(--ink2);align-items:flex-start;font-size:14.5px;line-height:1.35}
+.steps li::before{counter-increment:s;content:counter(s);width:24px;height:24px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--line);display:grid;place-items:center;font-size:12px;font-weight:500;flex:none}
+.steps li.done::before{content:"\2713";background:var(--surface2);box-shadow:none;color:var(--ink)}
+.steps li.cur{color:var(--ink);font-weight:500}
+.steps li.cur::before{background:var(--acc);box-shadow:none;color:var(--on-acc)}
+.steps small{display:block;font-size:12.5px;color:var(--ink2);font-weight:400;font-variant-numeric:tabular-nums;margin-top:2px}
+.keep{margin-top:auto;display:flex;gap:10px;font-size:13.5px;color:var(--ink);padding:12px;border-radius:10px;background:var(--surface);line-height:1.45;margin-bottom:12px}
+.keep .ic{color:var(--ink2)}
+.rows{background:var(--surface);border-radius:12px;padding:8px 14px;margin:6px 0 12px}
+.ln{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:5px 0;font-variant-numeric:tabular-nums;line-height:1.35}
+.ln + .ln{border-top:1px solid var(--line)}
+.ln b{font-weight:700;text-align:right;white-space:nowrap}
+.ln.sub{border-top:0;padding-top:0}
+.ln.sub span{padding-left:16px;color:var(--ink2)}.ln.sub b{font-weight:500;color:var(--ink2)}
+.ln.w span,.ln.w b{color:var(--red)}
+.say{font-size:14px;line-height:1.5;margin:0 0 8px;display:flex;gap:8px}
+.say .ic{color:var(--ink2);margin-top:2px}
+.code{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;background:var(--surface2);border-radius:6px;padding:4px 9px;margin-top:2px;color:var(--ink2);align-self:flex-start}
+.code b{color:var(--ink);font-weight:500}
+.botbar{margin-top:auto;display:flex;gap:10px;padding-top:12px}
+.botbar .btn{flex:1;height:48px}
+.ed{flex:1;border-radius:10px;box-shadow:inset 0 0 0 2px var(--acc);background:var(--surface);padding:12px;color:var(--ink);font-size:15px;line-height:1.5;margin:4px 0 8px;max-height:220px}
+.caret{display:inline-block;width:2px;height:17px;background:var(--acc);vertical-align:-3px;margin-left:1px}
+.err{display:flex;gap:8px;color:var(--red);font-size:13.5px;line-height:1.4;font-weight:500}
+.safe{position:absolute;inset:0;background:var(--bg);padding:40px 22px 18px;display:flex;flex-direction:column;z-index:6}
+.big{width:56px;height:56px;border-radius:16px;background:var(--red-soft);color:var(--red);display:grid;place-items:center}
+.big.p{background:var(--acc-soft);color:var(--acc)}
+.safe h4{font-size:23px;font-weight:700;margin:18px 0 12px;line-height:1.25}
+.safe ul{list-style:none;padding:0;margin:0}
+.safe li{display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:14.5px;line-height:1.45}
+.safe li .ic{color:var(--ink2);margin-top:1px}
+.safe li.w .ic{color:var(--red)}
+
+/* doc tables & system */
+.tblwrap{overflow-x:auto;margin:14px 0 8px;-webkit-overflow-scrolling:touch}
+table.t{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.55}
+table.t th,table.t td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--pg-line)}
+table.t th{font-weight:500;color:var(--pg-ink2);font-size:13.5px}
+table.t td:first-child{font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
+@media (max-width:560px){
+  table.stk thead{display:none}
+  table.stk,table.stk tbody,table.stk tr,table.stk td{display:block;width:100%}
+  table.stk tr{border-bottom:1px solid var(--pg-line);padding:8px 0}
+  table.stk td{border:0;padding:2px 0}
+  table.stk td:first-child{white-space:normal}
+}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:14px}
+.swc{display:flex;gap:10px;align-items:center;padding:10px;border-radius:8px;background:var(--pg-surface)}
+.chip2{display:flex;flex:none}
+.chip2 i{width:30px;height:40px;display:block;box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}
+.chip2 i:first-child{border-radius:6px 0 0 6px}.chip2 i:last-child{border-radius:0 6px 6px 0}
+.swc b{display:block;font-size:14px}
+.swc small{display:block;font-size:12px;color:var(--pg-ink2);line-height:1.4;font-variant-numeric:tabular-nums}
+.typ div{padding:10px 0;border-bottom:1px solid var(--pg-line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+.typ small{color:var(--pg-ink2);font-size:13px;min-width:160px}
+.shapes{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-end;margin:16px 0}
+.shapes div{text-align:center;font-size:13px;color:var(--pg-ink2)}
+.shapes i{display:block;margin:0 auto 6px;background:var(--pg-surface);box-shadow:inset 0 0 0 1.5px var(--pg-ink2)}
+.q{border-top:1px solid var(--pg-line);padding:14px 0}
+.q h4{font-size:17px;margin-bottom:6px}
+.q .side{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 24px}
+.q .side div{font-size:15px}
+.q .side b{display:block;font-size:14px;color:var(--pg-ink2)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 9h8M8 12h8M8 15h5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="M4 18l5-5 4 4 2.5-2.5L20 19"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></symbol>
+  <symbol id="i-binin" viewBox="0 0 24 24"><path d="M5 10h14M7 10l1 10h8l1-10M12 2.5v5M9.5 5L12 7.5 14.5 5"/></symbol>
+  <symbol id="i-backup" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9.5 15.5L12 18l2.5-2.5M9.5 13.5L12 11l2.5 2.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4"/></symbol>
+  <symbol id="i-pages" viewBox="0 0 24 24"><rect x="8" y="3" width="12" height="15" rx="1.5"/><path d="M5 7v12a2 2 0 0 0 2 2h9"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="5" width="7.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.2"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5l9 16h-18zM12 10v4.5M12 17.3v.2"/></symbol>
+  <symbol id="i-checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7L16 9.6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-broken" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4.5 4.5l15 15"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6 18L18 6"/></symbol>
+  <symbol id="i-update" viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></symbol>
+  <symbol id="i-chevu" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-chevd" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
+  <symbol id="i-storage" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 12h6"/></symbol>
+</svg>
+
+<main>
+<section class="hero" aria-labelledby="h-c">
+  <div>
+    <h1 id="h-c" lang="en">Within Reach</h1>
+    <div class="zh">Receipt Vault 最终界面方案：伸手可及</div>
+    <p class="motto">快进，稳出：每个动作离拇指有多近，取决于它有多安全。</p>
+    <p>存入和找回一只拇指就够，不需要做任何决定；凡是会移走或替换数据的动作，都有文字标签，放在拇指不会顺手碰到的地方，并给出准确的数字。第二轮里 A 和 C 都采纳了 B 的"风险决定距离"，B 提议把它和 A 的"快进，稳出"合成这一句：前半句说<b>做什么</b>，后半句说<b>怎么摆</b>。C 的存根列表是这条规则在"找"这件事上的答案。</p>
+  </div>
+  <div>
+    <div class="reach" aria-label="拇指可达区与各动作位置示意图" role="img">
+      <div class="zone"></div><div class="zone2"></div>
+      <div class="cap">右手单手握持时的拇指区（浅色弧）</div>
+      <span class="rc-chip r" style="right:12px;top:58px">Empty trash</span>
+      <span class="rc-chip k" style="right:12px;top:100px">Move to trash</span>
+      <span class="rc-chip t" style="left:16px;top:150px">Backup</span>
+      <span class="rc-chip r" style="left:46px;top:212px">Delete permanently?</span>
+      <span class="rc-chip t" style="right:22px;top:262px">Open receipt</span>
+      <span class="rc-chip t" style="right:96px;top:336px">Edit note</span>
+      <span class="rc-chip a" style="right:22px;top:380px">Restore</span>
+      <span class="rc-chip t" style="left:14px;bottom:18px">Import</span>
+      <span class="rc-chip a" style="right:14px;bottom:18px;padding:10px 26px;font-size:14px">Scan</span>
+    </div>
+    <div class="legend"><span><i style="background:var(--pg-acc)"></i>常用、安全</span><span><i style="box-shadow:inset 0 0 0 1.5px var(--pg-ink)"></i>可撤销但有后果</span><span><i style="box-shadow:inset 0 0 0 1.5px var(--pg-red)"></i>不可撤销</span></div>
+  </div>
+</section>
+
+<!-- 1 -->
+<section class="s" aria-labelledby="h1s">
+  <h2 class="sec" id="h1s">1. 设计哲学与概念</h2>
+  <h3 class="sub">这个 app 是什么、谁在用、在什么场合</h3>
+  <p>Receipt Vault 是一个只属于主人一个人的离线收据保管处，不是账本。主人的优先级是：先把收据存好、留好、找得到、备份好；分析和记账类用途排在后面，而且都不在当前版本里。V0 还不会识别文字，所以一张收据唯一可辨认的东西就是它的照片和日期。</p>
+  <div class="cols">
+    <div><b>收银台前</b><br><span class="muted">站着，单手，赶时间。打开 app，拇指就落在 Scan 上；不必选择，不必确认，不必填写。</span></div>
+    <div><b>回家后找一张</b><br><span class="muted">"上个月买水壶那张。"先按日期找，再看图认。列表左侧是大号日期存根，缩略图大到能看清店名。</span></div>
+    <div><b>整理与备份</b><br><span class="muted">删除、清空、导出、恢复都关乎数据还在不在。这里放慢：动作要有文字标签、离拇指远，结果要给出准确的数字。</span></div>
+  </div>
+
+  <h3 class="sub">概念：Within Reach（伸手可及）</h3>
+  <p>界面上每个动作的位置和颜色，都由同一个问题决定：如果拇指不小心碰到它，会发生什么？由此分成三层：</p>
+  <div class="cols tier">
+    <div class="k1"><b>常用而安全：拇指下，强调色</b><span class="muted">Scan、Import、打开收据、展开信息、Edit note、Restore、Save。一次点按就完成，放在屏幕下部。</span></div>
+    <div class="k2"><b>可撤销但有后果：有标签，墨色</b><span class="muted">Move to trash 是右上角带文字的按钮，确认按钮用墨色填充而不是红色，因为回收站就是退路。</span></div>
+    <div class="k3"><b>不可撤销：红色，远离拇指，居中确认</b><span class="muted">Delete permanently、Empty trash。用居中对话框确认（不用拇指下的底部面板），确认按钮为红色并始终带文字。</span></div>
+  </div>
+  <p style="margin-top:18px">"找"的答案来自 Counterfoil 的存根列：每个列表最左边是你要找的那个数字。在收据列表里它是几号，在回收站里它是还剩几天。备份和恢复的每个结果都是一张"左边说明、右边数字"的清单，问题和结果用完全相同的标签，数字可以逐项对上。</p>
+
+  <h3 class="sub">最重要的决定</h3>
+  <ol class="dec">
+    <li><b>单列存根列表。</b>吸顶的月份和年份标题；日期存根每天第一行加粗，同一天后续行浅色重复几号；缩略图 80×106 dp，从顶部裁切；备注两行。</li>
+    <li><b>细长的存入栏。</b>Import 在左，Scan 在右、更宽、使用强调色填充；保存进度是上边缘的一条线加 "Saving receipt…"。字体 200% 时两按钮上下堆叠，Scan 在下，标签始终保留。</li>
+    <li><b>新到达的收据有标记</b><span class="chg">功能改动 F1</span>：最近一次保存的整批收据，以及刚从回收站恢复的收据，都带一个标记，直到它被打开，或被下一批到达的收据取代（下一次保存或下一次从回收站恢复）。打开回收站或 Backup、切到后台都不清除，所以标记和备份毫无关系。</li>
+    <li><b>顶栏：回收站图标加带文字的 "Backup"。</b>不使用 ⋮。新手机上的恢复路径一眼可见，但不显示任何日期、数量或提醒。</li>
+    <li><b>单张收据：看图区约占 75% 的高度。</b>下方是可点开的信息条；右上角是带文字的 "Move to trash"。</li>
+    <li><b>两类提问。</b>采集时的提问（首次扫描提示、多张照片）用底部面板，按钮在拇指区；不可撤销的确认用居中对话框，并带收据缩略图。</li>
+    <li><b>备份和恢复在同一个全屏面上原地切换：</b>进度、问题、结果。结果只列出不为零的数字，子项缩进，标签与问题完全一致。</li>
+    <li><b>主人的文字规则用于所有文字。</b>标题加最多两行短句；除 8.3 以外不出现安抚语。</li>
+  </ol>
+</section>
+
+<!-- 2 -->
+<section class="s" aria-labelledby="h2s">
+  <h2 class="sec" id="h2s">2. 界面稿（浅色 / 深色）</h2>
+  <p class="muted">每个界面左浅右深（窄屏上下排列）。手机框宽 300 px，约等于 360 dp 的 0.83 倍。示例使用英式日期和 24 小时制；实际显示跟随手机的日期、时间格式与时区（1.3）。店铺和内容均为虚构。强调色这里画的是"账簿青" #0B6B70，最终色相由主人选（见第 7 节）。带 <span class="chg">功能改动</span> 标签的界面包含需要主人批准的改动（第 4 节）。</p>
+  <div id="mocks"></div>
+
+  <h3 class="sub">覆盖表：每一项功能在哪里、怎样呈现</h3>
+  <p class="muted">"消息"指浮在存入栏上方的 snackbar，逐条排队（1.8）；没有存入栏的界面，snackbar 从底部出现。"问题"指底部面板或居中对话框。"结果"指在全屏面上原地出现、需要点 Done 或 OK 才关闭的内容。英文引号里是界面上的原文。</p>
+  <div class="tblwrap"><table class="t stk">
+    <thead><tr><th>编号</th><th>在哪里</th><th>怎样呈现</th></tr></thead>
+    <tbody id="covbody"></tbody>
+  </table></div>
+</section>
+
+<!-- 3 -->
+<section class="s" aria-labelledby="h3s">
+  <h2 class="sec" id="h3s">3. 设计系统</h2>
+  <h3 class="sub">颜色</h3>
+  <p class="muted">只有一个强调色，表示"在这里动手"。红色只用于不可撤销的动作，以及剩余 3 天及以下的天数。其余全部是中性色：浅色模式是近白，深色模式是不偏色的石墨灰（不是藏青），这样收据照片的白不会被周围的颜色染色。深色模式下收据图片降到约 90% 亮度，屏幕上没有大块纯白。每对色块左浅右深。</p>
+  <div class="sw" id="swatches"></div>
+  <p class="muted" style="margin-top:14px">对比度（WCAG，浅 / 深）：ink 在 bg 上 14.8 / 13.9；ink2 在 bg 上 5.8 / 7.4；强调色在 surface 上 6.3 / 8.7；强调色按钮上的文字 6.3 / 7.5；红色在 surface 上 6.5 / 6.7；红色按钮上的文字 6.5 / 7.5；墨色按钮 16.5 / 13.9。全部达到 AA，正文达到 AAA。备选强调色"钴蓝" #2F4FC0 / #A9B8FF 在 surface 上为 7.0 / 8.0。</p>
+
+  <h3 class="sub">字体与字号</h3>
+  <p class="muted">只用手机的系统字体，Compose 中不指定 FontFamily。字号以 sp 计，随系统字体大小缩放。日期、时间、页数和统计数字使用等宽数字（tnum）。字重只用 400、500、700 三档：系统字体和用户自选字体常常只有这三档，600 会被替换成相邻字重，结果难以预料。</p>
+  <div class="typ" lang="en">
+    <div><small>Surface title 24/30, 700</small><span style="font-size:24px;font-weight:700">Backup saved and checked</span></div>
+    <div><small>Day stub 22/24, 700, tnum</small><span style="font-size:22px;font-weight:700;font-variant-numeric:tabular-nums">28</span></div>
+    <div><small>App bar 19/24, 700</small><span style="font-size:19px;font-weight:700">Receipt Vault</span></div>
+    <div><small>Dialog title 19/25, 700</small><span style="font-size:19px;font-weight:700">Delete permanently?</span></div>
+    <div><small>Row time 15/20, 700, tnum</small><span style="font-size:15px;font-weight:700;font-variant-numeric:tabular-nums">18:42</span></div>
+    <div><small>Month header 15/20, 700 + 400</small><span style="font-size:15px;font-weight:700">November <span style="font-weight:400" class="muted">2026</span></span></div>
+    <div><small>Body 14/21, 400</small><span style="font-size:14px">You can restore it for 30 days.</span></div>
+    <div><small>Meta 12.5/18, 400</small><span style="font-size:12.5px" class="muted">2 pages</span></div>
+  </div>
+
+  <h3 class="sub">间距与形状</h3>
+  <p>采用 4 dp 网格：4 / 8 / 12 / 16 / 24。行内边距 8 dp × 12 dp，屏幕左右边距 12–16 dp，触控目标不小于 48 dp（存入栏按钮 56 dp）。形状的圆角随层级变化：</p>
+  <div class="shapes">
+    <div><i style="width:40px;height:54px;border-radius:2px"></i>收据图像 2 dp</div>
+    <div><i style="width:70px;height:36px;border-radius:12px"></i>按钮 12–14 dp</div>
+    <div><i style="width:70px;height:46px;border-radius:16px"></i>对话框 16 dp</div>
+    <div><i style="width:90px;height:40px;border-radius:22px 22px 0 0"></i>底部面板 22 dp</div>
+  </div>
+  <p class="muted">不使用撕边、锯齿、"桌面"背景或"小票"外形。纸的感觉只来自收据照片本身，以及左文右数的统计行。</p>
+
+  <h3 class="sub">组件</h3>
+  <div class="tblwrap"><table class="t stk">
+    <thead><tr><th>组件</th><th>规则</th></tr></thead>
+    <tbody>
+      <tr><td>Capture bar</td><td>位于列表和空列表的底部，surface 底色，上方一条细线。Import 为 tonal，Scan 为强调色填充且更宽，都高 56 dp。保存时上边缘出现一条流动的线，并显示一行 "Saving receipt…"（读屏读作 "Saving a receipt"）。延伸到导航栏下方。</td></tr>
+      <tr><td>Month header</td><td>月份加年份，吸顶，不可点击。</td></tr>
+      <tr><td>Receipt row</td><td>日期存根（几号和星期几：每天第一行用粗体大号；同一天的后续行用浅色小号重复几号，所以第一行滚出屏幕后日期也不会丢）、80×106 dp 缩略图、时间、页数、两行备注。整行是一个点击目标；读屏标签为 "Receipt, Sat 28 Nov 2026, 18:42, 2 pages, note: …"。有新标记时左侧显示强调色竖条、浅底和 "New" 标签<span class="chg">F1</span>。</td></tr>
+      <tr><td>Trash row</td><td>存根显示剩余天数（≤3 天为红色；到期时存根是红色警示图标，行内写明 "Deleted permanently soon"）、缩略图、带年份的完整日期和时间、页数、备注一行，以及 Restore（tonal）。</td></tr>
+      <tr><td>Page viewer</td><td>灰色桌面随主题变化，约占 75% 高度；左右露出相邻页的边；多页时底部居中显示 "1 / 2"。</td></tr>
+      <tr><td>Info strip</td><td>位于看图区下方，不覆盖在图上，以免和平移手势冲突。收起时显示第一个时间、备注的第一行和 Edit note / Add note（编辑永远只需一次点按）；展开后显示全部时间和完整备注。</td></tr>
+      <tr><td>Capture sheet</td><td>用于首次扫描提示和多张照片的提问：标题加最多两行，按钮在拇指区。</td></tr>
+      <tr><td>Confirm dialog</td><td>居中显示；左边是收据缩略图（Empty trash 除外）；标题加一行；按钮并排，Cancel 在左、确认在右；堆叠时确认在上、Cancel 在下。确认按钮的文字尽量短（"Delete"，标题已经说了 permanently），保证在 360 dp 宽时能并排。确认按钮可撤销时为墨色，不可撤销时为红色。"Discard changes?"（F2）属于不可撤销一层：丢掉的文字找不回来，所以是居中对话框、红色 Discard；拇指最近的是 Keep editing。</td></tr>
+      <tr><td>Blocking dialog</td><td><span class="chg">F3</span>标题加一行，只有一个 OK。</td></tr>
+      <tr><td>Job surface</td><td>全屏，在同一个面上依次显示：读取 → 问题 → 进度 → 结果。进度部分是分段条、编号阶段、当前数量、"Keep the app open. Leaving may stop it."，以及全宽的 Cancel；结果部分是统计行、最多两行说明、问题代码和全宽的 Done。</td></tr>
+      <tr><td>Snackbar</td><td>浅色模式为墨色底；深色模式为 surface2 底加细描边，不使用浅色块。只有文字。</td></tr>
+      <tr><td>Safety screen</td><td>全屏。第一条永远是 "Don't uninstall"；只有 8.3 有按钮（Close app），也只有 8.3 有安抚语。</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3 class="sub">动效</h3>
+  <ul class="plain">
+    <li><b>到达：</b>保存后列表滚动到第一张新收据（2.11）。新标记直接出现，不闪烁，不靠时长来提醒<span class="chg">F1</span>。</li>
+    <li><b>保存线：</b>保存时存入栏上边缘的线循环流动；系统关闭动画时改为静止的半截线。</li>
+    <li><b>信息条：</b>展开和收起用 200 ms 的高度动画，看图区随之缩放。</li>
+    <li><b>全屏任务面：</b>从进度切换到结果时内容淡入淡出 150 ms，整个面不离开屏幕。</li>
+    <li>不做入场动画、悬停效果和装饰性循环。动画时长缩放为 0 时，以上全部直接切换。</li>
+  </ul>
+</section>
+
+<!-- 4 -->
+<section class="s" aria-labelledby="h4s">
+  <h2 class="sec" id="h4s">4. 功能改动（每一项都由主人决定）</h2>
+  <p>按主人的文字规则缩短的文案不在这里列出，那是主人已经做出的决定，第 2 节覆盖表中有逐条的新文案。下面四项会改变行为或内容，需要主人逐项批准；不批准的话，该处就按今天的行为实现，设计的其余部分不受影响。</p>
+  <div class="tblwrap"><table class="t stk">
+    <thead><tr><th>改动</th><th>今天 → 改为</th><th>原因</th><th>备选</th></tr></thead>
+    <tbody>
+      <tr><td><span class="chg">F1</span>新收据标记<br><span class="muted" style="font-weight:400">2.11、5.3.4、5.4.2</span></td><td>今天：列表滚动到新收据，没有标记（各概念原本是 1.2 秒高亮）。<br>改为：最近一次保存创建的<b>所有</b>收据（单张扫描、单张导入、合并导入、分别导入的每一张），以及刚从回收站恢复的收据，都带一个标记（左侧强调色竖条、浅底和 "New" 标签）。标记在该收据被打开时消失；下一批到达时，旧标记被新的一批取代。打开回收站或 Backup、切到后台（例如扫完把手机揣进口袋）都<b>不</b>清除标记。这样标记只表示"最近到达"，不可能被读成"还没备份"（主人不要任何备份提醒）。从备份文件恢复的收据不加标记（6.3.15）。</td><td>分别导入的旧照片会按各自的日期分散到不同月份，今天只有第一张会被滚动到；1.2 秒的高亮，把手机揣进口袋的人根本看不到。</td><td>(a) 只标记第一张、保持 1.2 秒（三个原概念）；(b) 不加标记（今天的行为）。(c) 打开回收站或 Backup 时清除（终审前的版本；已放弃，因为残留的标记可能被读成"还没备份"）。</td></tr>
+      <tr><td><span class="chg">F2</span>"Discard changes?"<br><span class="muted" style="font-weight:400">4.7.3</span></td><td>今天：Cancel 或 Back 直接丢弃已输入的文字。<br>改为：文字与打开时不同时，Cancel 或 Back 会问 "Discard changes?"，选项是 Keep editing 和 Discard（红色）；文字没有改动时直接关闭。</td><td>备注没有长度上限，一次边缘滑动的 Back 就可能毁掉一段长备注。</td><td>不加询问（今天的行为）。</td></tr>
+      <tr><td><span class="chg">F3</span>阻断性失败用对话框<br><span class="muted" style="font-weight:400">3.1.9、3.2.3、6.2.2、6.3.1</span></td><td>今天：这些都是短暂的消息。<br>改为：标题加一行，再加 OK 的对话框，例如 "Scanner not available" / "Update Google Play services, then try again."</td><td>这几种失败会让任务无法继续，解决办法在 app 之外，而 snackbar 可能在用户还没读到时就消失了。</td><td>保留 snackbar（今天的行为）。三位设计师都支持这一改动。</td></tr>
+          <tr><td><span class="chg">F4</span>恢复问题多两行<br><span class="muted" style="font-weight:400">6.3.3、6.3.4</span></td><td>今天：问题只说明备份时间与数量、将添加多少、有差异的数量等（6.3.3）。<br>改为：再列出 "Already on this phone 202"（"Different, phone's kept" 缩进在它下面）和 "Skipped, expired in trash 1"。两个数 6.3.4 都已经算出。</td><td>让问题里的数字加起来正好等于备份里的数量（11 + 202 + 1 = 214），并且和结果（6.3.9）用同一组标签，前后可以逐项对上。</td><td>去掉这两行；"Different, phone's kept" 改为顶层的一行（今天的内容）。</td></tr>
+</tbody>
+  </table></div>
+  <p class="muted">以下几处是解释，不是改动：首次扫描提示中的 "Not now" 按钮等同于 Back / 关闭（3.1.4）；月份标题和日期存根由拍摄时间推出，不改变排序（2.2）；多页收据详情的读屏标签沿用 4.5.3。</p>
+</section>
+
+<!-- 5 -->
+<section class="s" aria-labelledby="h5s">
+  <h2 class="sec" id="h5s">5. 实现难点与超大字体</h2>
+  <h3 class="sub">用 CLAUDE.md 中的技术栈实现时需要注意</h3>
+  <ul class="plain">
+    <li><b>Edge-to-edge：</b>targetSdk 37 强制 edge-to-edge。存入栏要按 <code>WindowInsets.navigationBars</code> 加内边距；SnackbarHost 放在存入栏之上（Box 叠放），不要用 Scaffold 的默认位置。</li>
+    <li><b>吸顶月份与存根：</b><code>LazyColumn</code> 的 <code>stickyHeader</code> 是稳定的 API。存根只在每天的第一行显示，可在 ViewModel 中预先算好 <code>showDay</code>，Composable 保持无状态。不画贯穿列表的撕线（REVIEW 指出那需要自定义绘制，已舍弃）。</li>
+    <li><b>新标记</b><span class="chg">F1</span>：标记的集合（最近一批收据的 id）存在列表 ViewModel 的 <code>SavedStateHandle</code> 里，撑过旋转、切到后台和进程结束；下一批到达时整体替换；打开某张收据时移除该张。不改数据库，不需要迁移，也不进备份。</li>
+    <li><b>缩略图：</b>Coil 3 的 <code>AsyncImage</code> 配合 <code>ContentScale.Crop</code> 和 <code>Alignment.TopCenter</code>，指定 80×106 dp 的目标尺寸，不按原图解码。深色模式用 <code>ColorFilter</code>（亮度矩阵 0.9）。</li>
+    <li><b>看图与缩放：</b>Compose 没有现成的 zoomable 组件，需要自己写 <code>pointerInput</code> 的变换手势。<code>HorizontalPager(userScrollEnabled = scale == 1f)</code> 实现"放大时不能翻页"；只有 settledPage 响应手势。信息条在看图区下方，不在图上，所以不和平移手势冲突。</li>
+    <li><b>全屏任务面原地切换：</b>一个 Composable 根据任务状态（Reading / Question / Running / Result）切换内容，用 <code>AnimatedContent</code> 做淡入淡出。任务面可见时打开 <code>View.keepScreenOn</code>，不用 wake lock（6.1.5）。</li>
+    <li><b>不可误关：</b>多张照片面板用 <code>ModalBottomSheet</code>，配 <code>sheetState</code> 的 <code>confirmValueChange = { false }</code> 加 <code>BackHandler</code>；恢复问题和任务面在全屏面中处理 Back。</li>
+    <li><b>8.4 Close app：</b><code>finishAndRemoveTask()</code> 后结束进程。</li>
+  </ul>
+  <h3 class="sub">超大字体（系统字体 200%）</h3>
+  <ul class="plain">
+    <li><b>列表行：</b>缩略图保持 80 dp 宽，文字列自然变高；备注保持 2 行。存根数字随字号放大，存根列最小 48 dp，必要时变宽。</li>
+    <li><b>存入栏：</b>两个按钮上下堆叠，Import 在上、Scan 在下（离拇指最近），标签不丢；列表区可以滚动，不会被遮住。</li>
+    <li><b>顶栏：</b>"Backup" 文字始终保留。标题 "Receipt Vault" 不截断成几个字母：放不下整个标题时（约 fontScale ≥ 1.5）顶栏不显示标题，app 名在启动器里已经有了。回收站页的 "Empty trash" 同样始终保留文字，标题 "Trash" 省略。</li>
+    <li><b>信息条：</b>展开后最多占屏幕的 60%，内部可以滚动；收起时保持一行时间、一行备注和 Edit note。</li>
+    <li><b>统计行：</b>标签和数字放不下一行时，数字换到标签下方，绝不截断数字。</li>
+    <li><b>对话框和面板：</b>按钮默认并排（Cancel 左、确认右）。放不下时纵向堆叠，确认在上、Cancel 在最下：最低、离拇指最近的永远是 Cancel，红色确认不会落在拇指下。</li>
+    <li><b>全屏面与安全页：</b>内容区可以滚动，Cancel、Done、Close app 固定在底部。</li>
+  </ul>
+</section>
+
+<!-- 6 -->
+<section class="s" aria-labelledby="h6s">
+  <h2 class="sec" id="h6s">6. 每个部分来自哪里</h2>
+  <p class="muted">A = Deposit Slot，B = Carbon Copy，C = Counterfoil；R1、R2 指辩论轮次；Ref = 早期参考方案。</p>
+  <div class="tblwrap"><table class="t stk">
+    <thead><tr><th>部分</th><th>决定</th><th>来源</th></tr></thead>
+    <tbody>
+      <tr><td>核心思想</td><td>快进，稳出：每个动作离拇指有多近，取决于它有多安全</td><td>R2 中 <span class="from">A</span>和 <span class="from">C</span>都采纳了 <span class="from">B</span>的 "risk decides reach"；只有 <span class="from">B</span>提议把它与 <span class="from">A</span>的 "fast in, careful out" 合并成这句话</td></tr>
+      <tr><td>列表</td><td>单列、日期存根、吸顶月份</td><td><span class="from">C</span>结构，<span class="from">Ref</span>Ledger Archive 的吸顶月份；R1 中三方一致</td></tr>
+      <tr><td>缩略图尺寸</td><td>80×106 dp，顶部裁切</td><td><span class="from">B</span>R2 的论证：至少 80 dp 宽，否则顶部店名只有约 6 sp，读不出来；<span class="from">C</span>R2 采用 80×106；<span class="from">A</span>的论点是"图像是 V0 唯一的身份"（A 的数值是 80×104）</td></tr>
+      <tr><td>存入栏</td><td>细长；Scan 在右、更宽；进度在上边缘；200% 时堆叠，Scan 在下</td><td><span class="from">A</span>Scan 最大、在拇指侧；<span class="from">B</span>上边缘进度线；<span class="from">C</span>堆叠顺序和细长尺寸</td></tr>
+      <tr><td>新收据标记</td><td>整批标记；打开该收据，或被下一批到达取代时清除；与回收站、Backup、切到后台都无关</td><td>UX 评审 T1/T2；R2 中 <span class="from">A</span><span class="from">B</span>采纳 <span class="from">C</span>第一轮的清除时机，终审时 <span class="from">C</span>撤回异议；<span class="from">B</span>终审指出切到后台不应清除；合规评审指出与 Backup 挂钩会接近备份提醒，因此改为"被下一批取代"</td></tr>
+      <tr><td>顶栏</td><td>Trash 图标加带文字的 Backup</td><td><span class="from">A</span>；R2 中 <span class="from">B</span>让步，多数通过</td></tr>
+      <tr><td>Move to trash</td><td>带文字，位于右上，墨色确认</td><td><span class="from">A</span>；墨色确认在 R2 中 <span class="from">A</span><span class="from">B</span>多数通过，终审时 <span class="from">C</span>撤回异议</td></tr>
+      <tr><td>看图区</td><td>约 75% 高度，灰色桌面随主题变化</td><td><span class="from">B</span>的页面占比，<span class="from">C</span>的 75% 数值；放弃 B 的常暗看图区</td></tr>
+      <tr><td>信息条</td><td>在图下方，点按展开</td><td><span class="from">C</span>（条件：不覆盖在图上），<span class="from">B</span>的 peek 思路</td></tr>
+      <tr><td>两类提问</td><td>采集提问用底部面板，不可撤销的确认用居中对话框</td><td><span class="from">B</span>的底部面板加 <span class="from">A</span>的划分；R2 中三方一致</td></tr>
+      <tr><td>确认中的缩略图</td><td>Move to trash / Delete permanently 的确认带缩略图</td><td><span class="from">Ref</span>Lightbox；R2 中 <span class="from">A</span><span class="from">B</span>支持，<span class="from">C</span>反对（见第 7 节）</td></tr>
+      <tr><td>回收站行</td><td>存根显示剩余天数，≤3 天变红；日期带年份</td><td><span class="from">C</span>的存根，<span class="from">B</span>的年份，<span class="from">Ref</span>Till Dock 的 ≤3 天变红</td></tr>
+      <tr><td>回收站收据</td><td>Restore 全宽在拇指位；Delete permanently 移到右上顶栏</td><td><span class="from">A</span> 的"Restore 在拇指侧"；Delete permanently 上移到顶栏来自 UX 评审 N9 和合规评审（避免两个全宽按钮紧挨，并让 1× 时整页可见）</td></tr>
+      <tr><td>备份与恢复</td><td>一个全屏面原地切换；只列非零项；子项缩进；问题和结果标签一致</td><td><span class="from">Ref</span>Ledger Archive 的原地切换；<span class="from">C</span>的缩进对账；<span class="from">B</span>的 "Leaving may stop it"</td></tr>
+      <tr><td>阻断性失败</td><td>对话框加 OK</td><td>UX 评审 T7；三方都支持</td></tr>
+      <tr><td>深色模式</td><td>中性石墨，图片约 90% 亮度，没有白块</td><td><span class="from">B</span>的石墨；<span class="from">Ref</span>的图片降亮；<span class="from">A</span>的"无白块"（UX 评审 T8 指出的眩光）</td></tr>
+      <tr><td>备注颜色</td><td>正文墨色</td><td><span class="from">B</span><span class="from">C</span>多数；<span class="from">A</span>的蓝色作为开放问题</td></tr>
+      <tr><td>文字</td><td>标题加最多两行；一个动作从头到尾用一个动词</td><td>主人的规则；<span class="from">A</span><span class="from">B</span>的"一个动词"（Back up → Backup saved and checked → Back up again）</td></tr>
+      <tr><td>舍弃</td><td>撕边、贯穿列表的撕线、藏青深色、两列网格、⋮ 菜单、高大的深色存入口、常暗看图区、"Details" 按钮、红色的 Move to trash 确认</td><td>R1/R2 中各方论证</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 7 -->
+<section class="s" aria-labelledby="h7s">
+  <h2 class="sec" id="h7s">7. 留给主人的问题</h2>
+  <p class="muted">以下几点辩论没有达成一致。界面稿按多数意见画；主人选另一边时，只需局部调整。</p>
+  <p class="muted"><b>UX 评审的三个新问题已处理：</b>日期存根在同一天的后续行用浅色重复几号；"It isn't encrypted" 提前到 Backup 面板；读不出的页是哪几张见 Q5。</p>
+  <p class="muted"><b>已在终审中解决（不再需要主人决定）：</b>新标记的清除时机：打开该收据，或被下一批到达取代（C 撤回了"下一次滚动就清除"；终审后又去掉了"打开回收站 / Backup 时清除"，以免和备份挂钩）；Move to trash 的确认按钮用墨色，C 撤回了强调色（理由：在三层体系里，强调色的确认会和 Restore、Save 混在一起，中间一层就看不出来了）。F1 是否采用仍由主人决定（第 4 节）。</p>
+  <div class="q"><h4>Q1 备注文字用什么颜色？（界面稿：正文墨色）</h4><div class="side">
+    <div><b>墨色（B、C）</b>强调色表示"可以点"。备注如果用同样的颜色，又紧挨着强调色的 "Edit note"，看起来就像一个链接。备注的位置已经足以把它和其他文字分开。</div>
+    <div><b>强调色"圆珠笔蓝"（A）</b>V0 里备注是用户唯一能自己添加、用来找回收据的文字。用不同的颜色，一眼就能分清"我写的"和"app 写的"；UX 评审也认为这有助于辨认。</div></div></div>
+  <div class="q"><h4>Q2 备份入口放在哪里？（界面稿：顶栏带文字的 "Backup"）</h4><div class="side">
+    <div><b>带文字的按钮（A、B）</b>文字标签不显示日期、数量，也不随时间变化，所以不是提醒。新手机上要恢复时，入口一眼就能看到；UX 评审指出 ⋮ 容易被忘记。</div>
+    <div><b>⋮ 菜单（C）</b>主人不要任何备份推动，而顶栏上一个常驻的 "Backup" 已经接近推动。⋮ 是平台公认的"更多"位置，空列表上也有，所以新手机照样能找到 Restore。</div></div></div>
+  <div class="q"><h4>Q3 确认对话框里要不要放收据缩略图？（界面稿：Move to trash 和 Delete permanently 的确认里有）</h4><div class="side">
+    <div><b>要（A、B）</b>在动手之前就能看到是"哪一张"，不需要多写一个字。回收站里很多收据长得很像（UX 评审 T5）。</div>
+    <div><b>不要（C）</b>确认时页面就在遮罩后面可见；Empty trash 没有单张收据；字体 200% 时对话框需要把空间留给文字。（备注编辑器里的缩略图只有 A 支持，已不采用。）</div></div></div>
+  <div class="q"><h4>Q4 强调色选哪个？（界面稿：账簿青 #0B6B70 / #7CD2CF）</h4><div class="side">
+    <div><b>三方一致：由主人选</b>不要接近 Material 默认紫色，要和红色明显不同，并且通过 AA。候选：账簿青（界面稿所用）或钴蓝 #2F4FC0 / #A9B8FF。</div>
+    <div><b>不影响结构</b>强调色只出现在 Scan、Restore、Save、进度和新标记上，换色只改一个 token。</div></div></div>
+  <div class="q"><h4>Q5 导出时读不出的页，要不要指出是哪几张？</h4><div class="side">
+    <div><b>我的看法</b>值得做，但这是新功能（导出要报告具体收据），不是界面能解决的。现在缺页的收据在列表里显示 "No image"，打开后显示 "This page can't be shown."，已经能找到一部分。</div>
+    <div><b>需要主人决定</b>是否在以后的步骤里让导出结果列出受影响的收据（UX 评审 T6）。</div></div></div>
+  <div class="q"><h4>Q6 ④b 路线图里本设计没有照做的条目</h4>
+    <ul class="plain" style="margin:6px 0 0">
+      <li><b>为商户、金额、OCR 状态预留位置（未处理）。</b>我的看法：V0 不画空位；行里的文字列有空间，步骤 ⑥ 时可以加一行商户、右对齐的金额，以及缩略图角上的状态标记。</li>
+      <li><b>Scan / Import 下的简短说明（未处理）。</b>我的看法：不加。两者的区别用一次就记住了，常驻文字违背文字规则的精神。</li>
+      <li><b>只显示日期的主行（不同）。</b>我的看法：保留"存根几号 + 月份标题 + 时间"，它比一行日期更快扫读，日期一个也不少。</li>
+      <li><b>空列表提示（不同）。</b>我的看法：遵守 FUNCTIONS 2.8，只写 "No receipts yet"；如果主人希望 ④b 的提示优先，可以加一行不带按钮的提示。</li>
+      <li><b>长备注要点一下才能读全（UX N1）。</b>我的看法：信息条记住上一次是展开还是收起（本次运行内），常读长备注的人就保持展开。</li>
+    </ul></div>
+</section>
+</main>
+
+<script>
+(function(){
+const I=(n,c="")=>`<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+function rng(seed){let s=(seed*7919)%2147483647||1;return()=>((s=s*16807%2147483647)-1)/2147483646;}
+function artInner(seed,lines){const r=rng(seed);let h=`<i class="h" style="width:${(45+r()*30)|0}%"></i><i class="c" style="width:${(35+r()*30)|0}%"></i><i class="c" style="width:${(30+r()*25)|0}%"></i><i class="gap"></i>`;
+  for(let k=0;k<lines;k++)h+=`<div class="r"><i style="width:${(28+r()*36)|0}%"></i><i style="width:${(10+r()*9)|0}%"></i></div>`;
+  h+=`<i class="rule"></i><div class="r tot"><i style="width:30%"></i><i style="width:20%"></i></div><i class="gap"></i>`;
+  for(let k=0;k<5;k++)h+=`<i class="c" style="width:${(30+r()*40)|0}%"></i>`;return h;}
+const art=(seed,big)=>`<div class="rc${big?" L":""}">${artInner(seed,big?16:12)}</div>`;
+const photo=(seed,tb)=>`<div class="ph" style="--tb:${tb||"#7F8781"}">${art(seed)}</div>`;
+const img=o=>o.none?`<div class="noimg">${I("broken")}<span>No<br>image</span></div>`:o.ph?photo(o.seed,o.tb):art(o.seed);
+const pg=p=>`${p} ${p==1?"page":"pages"}`;
+
+function row(o){const lab=`Receipt, ${o.full}, ${pg(o.p)}${o.n?", note: "+o.n:""}${o.mark?", new":""}`;
+  return `<div class="row${o.mark?" mk":""}" role="button" aria-label="${lab}"><div class="stub${o.cday?" cont":""}">${o.day?`<b>${o.day}</b><small>${o.wd}</small>`:o.cday?`<b>${o.cday}</b>`:""}</div><div class="th">${img(o)}</div><div class="tx"><div class="tt">${o.t}${o.mark?'<span class="newtag">New</span>':""}</div><div class="sub">${pg(o.p)}</div>${o.n?`<div class="n">${o.n}</div>`:""}</div></div>`;}
+const NOV=[{day:28,wd:"Sat",t:"18:42",p:2,n:"Kettle. Return by 12 Dec if it leaks",seed:3,full:"Sat 28 Nov 2026, 18:42"},
+ {day:26,wd:"Thu",t:"12:05",p:3,n:"Drill, 2-year warranty. Keep the box",seed:12,full:"Thu 26 Nov 2026, 12:05"},
+ {cday:26,t:"08:17",p:1,seed:8,full:"Thu 26 Nov 2026, 08:17"},
+ {day:21,wd:"Sat",t:"14:02",p:1,ph:1,seed:5,tb:"#8A8F86",full:"Sat 21 Nov 2026, 14:02"}];
+const OCT=[{day:17,wd:"Sat",t:"11:20",p:1,ph:1,seed:21,tb:"#6E7C84",mark:1,full:"Sat 17 Oct 2026, 11:20"},
+ {day:15,wd:"Thu",t:"16:05",p:0,none:1,full:"Thu 15 Oct 2026, 16:05"},
+ {day:13,wd:"Tue",t:"08:57",p:1,ph:1,seed:9,tb:"#857D74",mark:1,n:"Bike lights, keep for warranty",full:"Tue 13 Oct 2026, 08:57"},
+ {day:9,wd:"Fri",t:"19:30",p:1,ph:1,seed:15,tb:"#7B8079",mark:1,full:"Fri 9 Oct 2026, 19:30"}];
+const appbarHome=`<div class="ab"><div class="t">Receipt Vault</div><span class="ib" aria-label="Trash">${I("trash")}</span><span class="btn inkb sm">${I("backup","m")}Backup</span></div>`;
+function cap(saving){return `<div class="cap">${saving?'<div class="pline"><i></i></div><div class="capnote" role="status" aria-label="Saving a receipt">Saving receipt…</div>':""}<div class="caprow"><span class="btn ton">${I("image")}Import</span><span class="btn fill grow">${I("scan")}Scan</span></div></div>`;}
+function home(o={}){const list=o.empty?`<div class="empty">No receipts yet</div>`:o.oct?`<div class="mh">October <span>2026</span></div>${OCT.map(row).join("")}`:`<div class="mh">November <span>2026</span></div>${NOV.map(row).join("")}`;
+  return appbarHome+`<div class="area">${list}${o.snack?`<div class="snack" role="status">${o.snack}</div>`:""}</div>`+cap(o.saving);}
+
+function detail(o){const pages=o.pages||1,cur=o.cur||1;
+  const top=o.trash?`<div class="ab bk"><span class="ib" aria-label="Back">${I("back")}</span><div class="t"></div><span class="btn redt sm">Delete permanently</span></div>`:`<div class="ab bk"><span class="ib" aria-label="Back">${I("back")}</span><div class="t"></div><span class="btn inkt sm">${I("binin","m")}Move to trash</span></div>`;
+  const pgv=o.unav?`<div class="unav" aria-label="Page ${cur} of ${pages}">${I("broken","l")}<div>This page can't be shown.</div></div>`:`<div class="pagei" aria-label="Page ${cur} of ${pages}">${o.ph?photo(o.seed,o.tb):art(o.seed,true)}</div>`;
+  const peeks=pages>1?(cur>1?`<span class="peek l"></span>`:"")+(cur<pages?`<span class="peek r"></span>`:""):"";
+  const pill=pages>1?`<span class="pill">${cur} / ${pages}</span>`:"";
+  let strip;
+  const kvs=t=>t.map(([k,v])=>`<div class="kv"><span>${k}</span><b>${v}</b></div>`).join("");
+  if(o.trash){strip=`<div class="strip" role="button" aria-label="Show details"><div class="handle"></div><div class="banner"><b>In the trash, ${o.trash}</b><span>Moved Tue 10 Nov 2026, 21:30</span></div><div class="stack2" style="margin-top:4px"><span class="btn fill wide">${I("restore","m")}Restore</span></div></div>`;}
+  else if(o.open){strip=`<div class="strip" role="button" aria-label="Show less"><div class="handle"></div>${kvs(o.times)}${o.note?`<div class="nfull">${o.note}</div>`:""}<div class="na"><span class="btn txt sm">${I("pen","s")}${o.note?"Edit note":"Add note"}</span></div></div>`;}
+  else{strip=`<div class="strip" role="button" aria-label="Show details"><div class="handle"></div>${kvs(o.times.slice(0,1))}${o.note?`<div class="n1">${o.note}</div>`:""}<div class="na"><span class="btn txt sm">${I("pen","s")}${o.note?"Edit note":"Add note"}</span></div></div>`;}
+  return top+`<div class="viewer${o.open?" short":""}${o.trash?" mid":""}">${peeks}${pgv}${pill}</div>${strip}`;}
+const D1={pages:2,cur:1,seed:3,times:[["Scanned","Sat 28 Nov 2026, 18:42"]],note:"Kettle. Return by 12 Dec if it leaks"};
+const D2={pages:1,ph:1,seed:5,tb:"#8A8F86",open:1,times:[["Photo taken","Sat 21 Nov 2026, 14:02"],["Imported","Sun 22 Nov 2026, 10:15"]],note:"Paint and brushes for the hallway. Two tins left over, return unopened within 28 days."};
+const D3={pages:3,cur:2,unav:1,times:[["Scanned","Thu 26 Nov 2026, 12:05"]],note:"Drill, 2-year warranty. Keep the box"};
+const DT={pages:2,cur:1,seed:30,trash:"12 days left",times:[["Scanned","Mon 2 Nov 2026, 08:44"]],note:"Duplicate scan"};
+
+function trow(o){return `<div class="row"><div class="stub days${o.left<=3?" urg":""}">${o.soon?`<span class="soon" aria-hidden="true">${I("alert","m")}</span>`:`<b>${o.left}</b><small>${o.left==1?"day left":"days left"}</small>`}</div><div class="th">${img(o)}</div><div class="tx"><div class="tt" style="font-size:14px">${o.d}</div><div class="sub">${o.t}, ${pg(o.p)}</div>${o.n?`<div class="n" style="-webkit-line-clamp:1">${o.n}</div>`:""}${o.soon?`<div class="sub" style="color:var(--red);font-weight:500">Deleted permanently soon</div>`:""}<span class="btn ton sm" style="margin-top:6px" aria-label="Restore receipt from ${o.d}">${I("restore","s")}Restore</span></div></div>`;}
+function trash(o={}){const top=`<div class="ab bk"><span class="ib" aria-label="Back">${I("back")}</span><div class="t">Trash</div>${o.empty?"":`<span class="btn redt">Empty trash</span>`}</div>`;
+  if(o.empty)return top+`<div class="area"><div class="empty" style="flex-direction:column;gap:8px"><span>The trash is empty</span><span style="font-size:13.5px;line-height:1.5">Deleted receipts stay here for 30 days. You can restore them until then.</span></div></div>`;
+  return top+`<div class="area"><div class="sub" style="padding:0 16px 8px;font-size:13px;line-height:1.45"><b style="color:var(--ink)">3 receipts.</b> Each is deleted permanently 30 days after it was moved here.</div>${[{d:"Fri 13 Nov 2026",t:"19:10",p:1,left:27,seed:41},{d:"Mon 2 Nov 2026",t:"08:44",p:2,n:"Duplicate scan",left:12,seed:30},{d:"Sat 10 Oct 2026",t:"12:31",p:1,soon:1,left:0,ph:1,seed:17,tb:"#7D8A80"}].map(trow).join("")}${o.snack?`<div class="snack" role="status">${o.snack}</div>`:""}</div>`;}
+
+const SC=[];
+function add(sec,t,cap,html,opt){SC.push({sec,t,cap,html,opt:opt||{}});}
+const OV="<!--OV-->";
+const dlgThumb=(seed,h,p,acts)=>`<div class="dlg"><div class="withimg"><div class="th">${art(seed)}</div><h4 style="margin-top:4px">${h}</h4></div><p style="margin-top:10px">${p}</p><div class="acts">${acts}</div></div>`;
+
+/* list */
+add("收据列表与存入","#1 收据列表，正在保存","按拍摄时间新到旧排列（2.2）。月份标题吸顶，日期存根每天第一行加粗，同一天后续行浅色重复几号，缩略图从顶部裁切，下面是时间、页数和两行备注。保存时存入栏上边缘的线在流动，并显示 \"Saving receipt…\"；这时 Scan 和 Import 仍然可以按（2.10）。",()=>home({saving:1}),{surf:1});
+add("收据列表与存入","#2 分别导入之后：新标记与部分失败","5 张照片分别导入，3 张成功。它们带着各自的十月日期，所以落在列表中间。列表滚动到第一张，三张都带标记，直到各自被打开，或被下一批到达的收据取代。消息给出数量。\"No image\" 是首页图片缺失的收据（2.6，0 页）。",()=>home({oct:1,snack:"3 of 5 photos imported. 2 couldn't be read or aren't JPEG, PNG, WebP or HEIC."}),{surf:1,chg:"F1"});
+add("收据列表与存入","#3 还没有收据","只有一句 \"No receipts yet\"（2.8）。顶栏的 \"Backup\" 让新手机上的恢复路径一眼可见，但它不是号召，也不是提醒。",()=>home({empty:1}),{surf:1});
+add("收据列表与存入","#4 Backup 面板","点顶栏的 \"Backup\" 打开。两项操作，每项一行说明。有备份任务或其结果未确认时，两项都不可用（6.1.3）。\"It isn't encrypted\" 在选位置之前就说一次（UX N2），结果里再说一次（6.1.2、6.2.7）。",()=>home()+OV+`<div class="ov bot"><div class="sheet"><div class="grab"></div><h4>Backup</h4>
+<div class="srow"><span class="cb">${I("up")}</span><div><b>Back up</b><small>One ZIP file of every receipt, including the trash. It isn't encrypted.</small></div></div>
+<div class="srow"><span class="cb">${I("down")}</span><div><b>Restore</b><small>Add receipts from a backup file.</small></div></div></div></div>`,{surf:1});
+
+/* capture */
+add("采集时的提问","#5 首次扫描提示（底部面板）","第一次按 Scan 时出现，代替启动扫描器。\"Scan now\" 记录已读并立即打开扫描器；\"Not now\"、Back 或下滑关闭都不记录，下次还会出现（3.1.2–3.1.5）。",()=>home({empty:1})+OV+`<div class="ov bot"><div class="sheet"><div class="grab"></div><h4>Your first scan needs internet once</h4><p>Google Play services downloads the scanner. Receipt Vault stays offline.</p><p>If the scanner closes right away, connect and try again.</p><div class="acts"><span class="btn txt">Not now</span><span class="btn fill">Scan now</span></div></div></div>`);
+add("采集时的提问","#6 选了多张照片（底部面板）","点遮罩或下滑都不会关闭，只有 Cancel 或 Back（3.2.8、3.2.9）。合并：按选择的顺序成为一张多页收据；分别：每张照片一张收据。",()=>home()+OV+`<div class="ov bot"><div class="sheet"><div class="grab"></div><h4>5 photos picked</h4>
+<div class="choice">${I("pages")}<div><b>1 receipt, 5 pages</b><small>In the order you picked them</small></div></div>
+<div class="choice">${I("split")}<div><b>5 receipts</b><small>One per photo</small></div></div>
+<div class="acts" style="margin-top:8px"><span class="btn txt">Cancel</span></div></div></div>`);
+add("采集时的提问","#7 扫描器不可用（阻断性失败）","原来是消息，改为对话框加 OK。没有照片选择器、没有文件保存器或打开器时，用同样的样式（见覆盖表）。",()=>home()+OV+`<div class="ov"><div class="dlg"><h4>Scanner not available</h4><p>Update Google Play services, then try again.</p><div class="acts"><span class="btn txt">OK</span></div></div></div>`,{chg:"F3"});
+
+/* one receipt */
+add("单张收据","#8 收据详情（扫描，2 页，信息条收起）","看图区约占 75% 的高度，桌面颜色随主题变化。两侧露出相邻页的边，底部显示 \"1 / 2\"。双击放大到 2.5×，双指在 1–5× 之间缩放；放大时不能翻页。信息条收起时显示扫描时间、备注第一行和 Edit note（一次点按即可编辑），点按其余部分展开。右上角是带文字的 \"Move to trash\"。",()=>detail(D1));
+add("单张收据","#9 导入的照片（1 页，信息条展开）","读到照片时间时显示 \"Photo taken\" 和 \"Imported\" 两行；没读到时只显示 \"Imported\" 一行（4.6.1）。展开后显示完整备注和 Edit note。单页不显示页码，但图片仍有读屏标签 \"Page 1 of 1\"。",()=>detail(D2));
+add("单张收据","#10 某一页无法显示","只在该页的位置说明这一页无法显示，其他页不受影响，也不能缩放。没有任何页的收据显示一张这样的页，且没有页码（4.5.9、4.5.10）。",()=>detail(D3));
+add("单张收据","#11 编辑备注（保存失败）","全屏编辑。保存中 Save 显示 \"Saving…\"，所有控件不可用。失败时文字保留，下方出现红色错误，改动文字后错误消失（4.7.3–4.7.6）。",()=>detail(D1)+`<div class="full" style="padding:0 14px 14px"><div class="ab" style="padding:0;margin:0 -4px"><span class="ib" aria-label="Cancel">${I("close")}</span><div class="t" style="font-size:17px">Note</div><span class="btn fill sm">Save</span></div><div class="ed">Kettle. Return by 12 Dec if it leaks.<br>Box is in the hall cupboard<span class="caret"></span></div><div class="err" role="alert">${I("alert","s")}<span>Couldn't save the note.</span></div></div>`);
+add("单张收据","#12 放弃修改？","文字改动过时，按 ✕ 或 Back 会先问；没有改动时直接关闭。Discard 会丢掉文字，无法撤销，所以用红色。",()=>detail(D1)+`<div class="full" style="padding:0 14px 14px"><div class="ab" style="padding:0;margin:0 -4px"><span class="ib">${I("close")}</span><div class="t" style="font-size:17px">Note</div><span class="btn fill sm">Save</span></div><div class="ed">Kettle. Return by 12 Dec if it leaks.<br>Box is in the hall cupboard</div></div>`+OV+`<div class="ov"><div class="dlg"><h4>Discard changes?</h4><p>Your edits to this note will be lost.</p><div class="acts"><span class="btn txt">Keep editing</span><span class="btn red">Discard</span></div></div></div>`,{chg:"F2"});
+add("单张收据","#13 移到回收站？","带缩略图的居中对话框。确认按钮用墨色而不是红色，因为可以撤销。点遮罩等于取消。确认后详情关闭，列表上出现 \"Moved to trash\"（4.8.2、4.8.3）。",()=>detail(D1)+OV+`<div class="ov">${dlgThumb(3,"Move to trash?","You can restore it for 30 days.",'<span class="btn txt">Cancel</span><span class="btn inkf">Move to trash</span>')}</div>`);
+
+/* trash */
+add("回收站","#14 回收站","最近移入的排在最前。存根是剩余天数：3 天及以下变红，30 天已过但还没重启时，存根变成红色警示图标，行内写明 \"Deleted permanently soon\"（5.1.4）。行内显示带年份的拍摄时间（不是移入时间）、页数、备注和 Restore。\"Empty trash\" 是带文字的红色按钮，放在右上。恢复的收据回到列表时带新标记（F1）。",()=>trash({snack:"Receipt restored"}),{chg:"F1"});
+add("回收站","#15 回收站为空","说明保留 30 天、在此之前可以恢复；不提供 Empty trash（5.2.5）。",()=>trash({empty:1}));
+add("回收站","#16 回收站里的一张收据","只读：没有 Edit note，没有 Move to trash。信息条收起时只有红色横幅（剩余天数和移入时间；到期时为 \"In the trash. Deleted permanently soon.\"）和全宽的 Restore（拇指位），所以 1× 时整页可见（4.5.5）；拍摄时间和只读备注在展开后显示。不可撤销的 \"Delete permanently\" 放在右上顶栏，和 Empty trash 同一层，也不再和 Restore 紧挨着（UX N9）。任一操作进行中两者都不可用（5.3.3）。",()=>detail(DT));
+add("回收站","#17 永久删除？","居中对话框，带缩略图，红色确认。按页数用单复数；没有页的收据只说 \"This receipt\"（5.3.6）。成功后静默关闭。",()=>detail(DT)+OV+`<div class="ov">${dlgThumb(30,"Delete permanently?","This receipt and its 2 pages will be removed. This can't be undone.",'<span class="btn txt">Cancel</span><span class="btn red">Delete</span>')}</div>`);
+add("回收站","#18 清空回收站？","一张时说 \"This receipt will be removed.\"，多张时说 \"All 3 receipts will be removed.\"（5.5.2）。没有缩略图。",()=>trash()+OV+`<div class="ov"><div class="dlg"><h4>Empty the trash?</h4><p>All 3 receipts will be removed. This can't be undone.</p><div class="acts"><span class="btn txt">Cancel</span><span class="btn red">Empty trash</span></div></div></div>`);
+
+/* backup */
+add("备份与恢复","#19 正在备份","全屏，不可关闭（只能 Cancel）。分段进度条的三段分别对应三个阶段，当前阶段显示 \"已完成 / 总量\"。按下 Cancel 后，按钮变为 \"Cancelling…\" 并且不可用。",()=>`<div class="full"><div class="jt">${I("up")}Backing up</div><div class="bar3"><i style="--p:100%"></i><i style="--p:40%"></i><i></i></div><ol class="steps"><li class="done"><div>Reading receipts<small>412 MB of 412 MB</small></div></li><li class="cur"><div>Saving the backup file<small>165 MB of 412 MB</small></div></li><li><div>Checking the saved file</div></li></ol><div class="keep">${I("phone","m")}<span>Keep the app open. Leaving may stop it.</span></div><span class="btn ton wide" style="height:48px">Cancel</span></div>`);
+add("备份与恢复","#20 备份已保存并校验（在同一个面上原地出现）","标题已经说明回读校验通过（6.2.11）。统计行只列不为零的项，子项缩进。最后两行：在别处另存一份，以及文件未加密。",()=>`<div class="full"><div class="jt">${I("checkc")}Backup saved and checked</div>
+<div class="rows"><div class="ln"><span>Receipts</span><b>214</b></div><div class="ln sub"><span>In the trash</span><b>3</b></div><div class="ln"><span>Pages</span><b>391</b></div><div class="ln w"><span>Pages left out, unreadable</span><b>2</b></div><div class="ln"><span>File size</span><b>412 MB</b></div></div>
+<div class="say">${I("phone","s")}<span>Keep a copy off this phone, such as on a computer.</span></div><div class="say">${I("lock","s")}<span>The file isn't encrypted. Anyone with it can see every receipt.</span></div><div class="botbar"><span class="btn fill">Done</span></div></div>`);
+add("备份与恢复","#21 备份未保存","一句话告诉用户怎么办，一句话说明文件的去向，再加问题代码。取消时标题为 \"Backup cancelled\"，没有代码（6.2.8–6.2.10）。",()=>`<div class="full"><div class="jt bad">${I("alert")}Backup not saved</div><div class="say" style="margin-top:6px">${I("restore","s")}<span>Back up again.</span></div><div class="say">${I("file","s")}<span>Delete receipt-vault-backup-2026-11-29-1842.zip. It's incomplete.</span></div><span class="code">Problem code <b>export-write</b></span><div class="botbar"><span class="btn fill">OK</span></div></div>`);
+add("备份与恢复","#22 恢复这个备份？","读完索引后，在同一个面上出现。问题和结果的标签完全一致；\"Different, phone's kept\" 缩进在 \"Already on this phone\" 下（只在有时出现）。\"Already on this phone\" 和 \"Skipped, expired in trash\" 两行让 11 + 202 + 1 = 214 对得上（功能改动 F4）。两行说明分别是合并规则和“可能包含后来删掉的收据”。Back 等于取消。",()=>`<div class="full" style="padding-top:22px"><div class="jt">${I("down")}Restore this backup?</div><div class="js" style="margin-bottom:6px">Made Sun 1 Nov 2026, 21:05</div>
+<div class="rows"><div class="ln"><span>In the backup</span><b>214</b></div><div class="ln"><span>To add</span><b>11</b></div><div class="ln"><span>Already on this phone</span><b>202</b></div><div class="ln sub"><span>Different, phone's kept</span><b>2</b></div><div class="ln"><span>Skipped, expired in trash</span><b>1</b></div><div class="ln"><span>Space needed</span><b>38 MB</b></div><div class="ln sub"><span>Free</span><b>9.4 GB</b></div></div>
+<div class="say">${I("info","s")}<span>Receipts already here stay as they are.</span></div><div class="say">${I("info","s")}<span>To add can include receipts you deleted after this backup.</span></div>
+<div class="botbar"><span class="btn ton">Cancel</span><span class="btn fill">Restore</span></div></div>`,{chg:"F4"});
+add("备份与恢复","#23 正在恢复（取消中）","两个阶段：检查备份（已读的图像数据 / 备份中全部图像数据，6.3.5；不是 \"Space needed\" 的 38 MB，实现时以代码报告的总量为准），添加收据（已处理的收据 / 全部收据）。这里是按下 Cancel 之后的状态。读取索引（6.3.2）用同一个面：单步 \"Reading the backup\"，进度不确定。",()=>`<div class="full"><div class="jt">${I("down")}Restoring</div><div class="bar3"><i style="--p:100%"></i><i style="--p:27%"></i></div><ol class="steps"><li class="done"><div>Checking the backup<small>409 MB of 409 MB</small></div></li><li class="cur"><div>Adding receipts<small>57 of 214 receipts</small></div></li></ol><div class="keep">${I("phone","m")}<span>Keep the app open. Leaving may stop it.</span></div><span class="btn ton wide off" style="height:48px">Cancelling…</span></div>`);
+add("备份与恢复","#24 恢复完成","10 张已添加，1 张无法恢复，合起来就是要添加的 11 张；再加上已在手机上的 202 张和过了 30 天的 1 张，正好是 214 张。\"Restore stopped\" 和 \"Restore cancelled\" 用同一版式，见覆盖表。",()=>`<div class="full"><div class="jt">${I("checkc")}Restore finished</div>
+<div class="rows"><div class="ln"><span>Added</span><b>10</b></div><div class="ln sub"><span>To the trash</span><b>2</b></div><div class="ln"><span>Already on this phone</span><b>202</b></div><div class="ln sub"><span>Different, phone's kept</span><b>2</b></div><div class="ln"><span>Pages repaired</span><b>3</b></div><div class="ln"><span>Skipped, expired in trash</span><b>1</b></div><div class="ln w"><span>Couldn't be restored</span><b>1</b></div></div>
+<div class="say">${I("restore","s")}<span>Restore the same backup again to retry.</span></div><div class="botbar"><span class="btn fill">Done</span></div></div>`);
+add("备份与恢复","#25 无法恢复这个文件","一句原因（包含该怎么做）加问题代码。六种原因见覆盖表 6.3.12。按主人的文字规则，去掉了 \"Nothing on this phone was changed\"。",()=>`<div class="full"><div class="jt bad">${I("alert")}Can't restore this file</div><div class="say" style="margin-top:6px">${I("update","s")}<span>It was made by a newer version. Install the newest version, then restore again.</span></div><span class="code">Problem code <b>restore-newer</b></span><div class="botbar"><span class="btn fill">OK</span></div></div>`);
+
+/* safety */
+add("安全情形","#26 收据无法打开（数据库错误）","替代一切，没有任何按钮，第一条就是不要卸载（8.2）。",()=>`<div class="safe"><span class="big">${I("alert","l")}</span><h4>Receipts can't be opened</h4><ul><li class="w">${I("stop")}<span><b>Don't uninstall the app.</b> That deletes all receipts.</span></li><li>${I("update")}<span>Install the newest build. If that doesn't help, keep the app and report the problem.</span></li></ul></div>`);
+add("安全情形","#27 无法安全更新（安全副本失败）","唯一允许安抚语的界面。空间不足时给出需要释放的 MB 数；其他原因改为 \"Close and reopen the app. If it keeps happening, report code copy-io.\"。唯一的按钮是 Close app，Back 效果相同（8.3、8.4）。",()=>`<div class="safe"><span class="big p">${I("lock","l")}</span><h4>Couldn't update safely</h4><ul><li>${I("checkc")}<span>Nothing was changed. Your receipts are safe.</span></li><li class="w">${I("stop")}<span><b>Don't uninstall the app.</b> That deletes all receipts.</span></li><li>${I("storage")}<span>Free 320 MB, then close and reopen the app.</span></li></ul><div class="botbar"><span class="btn fill">Close app</span></div></div>`);
+
+function phone(theme,s){const [b,o]=s.html().split(OV);return `<div><div class="phone t-${theme}" lang="en" role="img" aria-label="${s.t} (${theme})"><div class="screen"><div class="sb"><span>18:42</span><span class="sbi"></span></div><div class="body">${b}</div><div class="nav${s.opt.surf?" surf":""}"><i></i></div>${o||""}</div></div><div class="phlabel">${theme==="light"?"浅色":"深色"}</div></div>`;}
+let out="",cur="";
+for(const s of SC){if(s.sec!==cur){cur=s.sec;out+=`<h3 class="sub">${cur}</h3>`;}
+  out+=`<figure class="shot"><figcaption>${s.opt.chg?`<span class="chg">功能改动 ${s.opt.chg}</span>`:""}<b>${s.t}</b><br><span class="muted">${s.cap}</span></figcaption><div class="pair">${phone("light",s)}${phone("dark",s)}</div></figure>`;}
+document.getElementById("mocks").innerHTML=out;
+
+const SW=[["bg","Background","#F2F3F3","#1B1C1E","界面背景"],["surface","Surface","#FFFFFF","#242528","存入栏、信息条、面板、对话框"],["surface2","Tray","#E6E7E8","#303135","tonal 按钮、选项底"],["ink","Ink","#1E1F21","#E8E8EA","正文、备注、可撤销动作"],["ink2","Faded ink","#5C5F64","#A9ABB0","次要信息"],["line","Hairline","#D5D7DA","#3A3B40","分隔线"],["acc","Accent 账簿青","#0B6B70","#7CD2CF","Scan、Restore、Save、进度、新标记"],["acc-soft","Accent wash","#D3ECEC","#1E4446","新标记行底、图标底"],["red","Red","#B3261E","#FF8A80","只用于不可撤销，以及 ≤3 天"],["red-soft","Red wash","#F7DEDB","#4A2422","回收站横幅、错误图标底"],["desk","Desk","#D9DADC","#2E2F33","看图区背景"]];
+document.getElementById("swatches").innerHTML=SW.map(([k,n,l,d,u])=>`<div class="swc"><span class="chip2"><i style="background:${l}"></i><i style="background:${d}"></i></span><div><b>${n}</b><small>--${k}  ${l} / ${d}</small><small>${u}</small></div></div>`).join("");
+
+const C=s=>`<span class="chg">${s}</span>`;
+const COV=[
+["1.1, 1.2","#5、#20","离线和“只在本机”不做常驻徽章。首次扫描提示中说 \"Receipt Vault stays offline\"；备份结果中说 \"Keep a copy off this phone\" 和未加密。"],
+["1.3","全部","界面稿用英式日期和 24 小时制；实际用系统 DateFormat、当前时区和系统的文件大小格式；数量使用 plurals。"],
+["1.4","全部","浅色和中性石墨深色两套 token，跟随系统。"],
+["1.5","#1 顶栏","\"Receipt Vault\"。"],
+["1.6, 8.1","启动","数据库打开前只有背景色。"],
+["1.7","导航","连续点两次只打开一个界面。"],
+["1.8","snackbar 队列","逐条显示，不丢失。"],
+["2.1–2.3, 2.9","#1","单列行：存根、缩略图、时间、页数、备注。点整行打开 #8。读屏标签为 \"Receipt, Sat 28 Nov 2026, 18:42, 2 pages, note: …\"。"],
+["2.4","#1","只显示拍摄时间：日期在存根和月份标题里，时间在行里。"],
+["2.5","#1","备注换行变成空格、丢弃空行，最多两行。"],
+["2.6","#2 \"15 Thu\"","斜线底纹加 \"No image\"；没有页时显示 \"0 pages\"。"],
+["2.7","#1","加载中列表区空白，顶栏和存入栏已经可见。"],
+["2.8","#3","只有 \"No receipts yet\"。"],
+["2.10","#1","上边缘的线加 \"Saving receipt…\"，读屏读作 \"Saving a receipt\"。保存期间仍可扫描或导入。"],
+["2.11","#2","滚动到第一张新收据（必要时等它出现）。"+C("F1")+"整批收据带标记，直到被打开或被下一批取代；与回收站、Backup 无关。没有确认消息。"],
+["2.12, 4.4, 5.2.6","#26","替代一切。"],
+["2.13","#1","滚动位置在旋转后保留。"],
+["3.1.1, 3.1.7, 3.1.10","Scan → 系统扫描器","扫描器的界面由 Google Play services 绘制；完成后回到 #1。"],
+["3.1.2–3.1.5","#5","一次性提示，在底部面板中。"],
+["3.1.6","Scan","启动中或提示显示时，点按被忽略。"],
+["3.1.8, 3.2.6","—","取消：什么都不显示。"],
+["3.1.9","#7","\"Scanner not available\" / \"Update Google Play services, then try again.\""+C("F3")],
+["3.1.11, 3.1.12","snackbar","\"Couldn't save the receipt.\""],
+["3.2.1, 3.2.2","Import → 系统照片选择器","选择的顺序编号由系统提供；打开中点按被忽略。"],
+["3.2.3","对话框","\"No photo picker\" / \"No app on this phone can pick photos.\""+C("F3")],
+["3.2.4, 3.2.5","规则","体现在 3.2.12 和 3.2.13 的文案里。"],
+["3.2.7","Import","单张直接保存，不提问，进入 #1。"],
+["3.2.8, 3.2.9","#6","两个选项加 Cancel，不可误关，选择只保存在内存里。"],
+["3.2.10, 3.2.11","#6 → #1","合并：全有或全无；分别：逐张保存，进度一直显示到最后一张。"],
+["3.2.12","#2","\"3 of 5 photos imported. 2 couldn't be read or aren't JPEG, PNG, WebP or HEIC.\" 全部成功时不显示消息。"],
+["3.2.13","snackbar","格式不支持：\"Nothing imported. Only JPEG, PNG, WebP and HEIC are supported.\" 其他失败：\"Import failed. Try again.\""],
+["3.2.14–3.2.16","#9","决定详情显示一个时间还是两个。"],
+["3.3.1–3.3.4","规则","没有界面。"],
+["4.1","#8、#16","普通收据与回收站中的收据。"],
+["4.2","#8","加载中只有背景色。"],
+["4.3","#8","收据已不存在时自动返回，不显示消息。"],
+["4.5.1–4.5.3","#8","滑动翻页；多页时显示 \"1 / 2\"，变化时读屏播报；每页的标签为 \"Page n of N\"。"],
+["4.5.4–4.5.7","#8","当前页在旋转和进程结束后保留；换页时缩放复位；双指 1–5×、双击 2.5×；放大时不能翻页。"],
+["4.5.8","#8","按原分辨率解码，不做磁盘缓存。"],
+["4.5.9, 4.5.10","#10","\"This page can't be shown.\""],
+["4.6.1, 4.6.2","#8、#9","\"Scanned\" / \"Photo taken\" 加 \"Imported\" / 只有 \"Imported\"，带年份。"],
+["4.7.1, 4.7.2","#8、#9、#16","收起时显示备注第一行，展开时显示全部；\"Add note\" / \"Edit note\"；回收站中只读。"],
+["4.7.3–4.7.7","#11、#12","全屏编辑器；保存中所有控件不可用；失败时显示 \"Couldn't save the note.\"（role=alert）；在旋转和进程结束后恢复。"+C("F2")+"文字改动过时先问 \"Discard changes?\"。"],
+["4.7.8","—","最后修改时间不显示。"],
+["4.8.1, 4.8.2","#8 → #13","移动进行中按钮不可用；问题在旋转和进程结束后保留。"],
+["4.8.3, 4.8.5","#1 snackbar","\"Moved to trash\"。"],
+["4.8.4","#8 snackbar","\"Couldn't move to trash. Try again.\""],
+["5.0","#1 顶栏 Trash 图标","读屏标签为 \"Trash\"，打开 #14。"],
+["5.1.1–5.1.5","#14、#16","剩余天数向上取整（30 到 1）；时间到了但还没重启时，行内显示 \"Deleted permanently soon\"，横幅显示 \"In the trash. Deleted permanently soon.\"；不实时倒数。"],
+["5.2.1–5.2.4","#14","最近移入的在前；显示数量和 30 天规则；点行打开 #16。"],
+["5.2.5","#15","加载中空白；为空时显示说明。"],
+["5.3.1–5.3.3","#16","横幅；只读；两个按钮在操作进行中都不可用。"],
+["5.3.4, 5.3.5","#14 snackbar","\"Receipt restored\"，跨旋转和进程结束保留到显示为止。"+C("F1")+"回到列表时带标记。失败：\"Couldn't restore the receipt.\""],
+["5.3.6, 5.3.7","#17","成功后静默关闭；失败时显示 \"Couldn't delete the receipt.\""],
+["5.4.1–5.4.3","#14","行内 Restore 进行中显示转圈，清空中全部不可用。读屏标签为 \"Restore receipt from Mon 2 Nov 2026\"。消息：\"Receipt restored\" / \"Already deleted permanently\" / \"Couldn't restore the receipt.\""],
+["5.5.1–5.5.3","#14 → #18","只有回收站里有收据时才显示 Empty trash。"],
+["5.5.4","#14 snackbar","\"Couldn't delete 2 receipts. Try again.\""],
+["6.1.1–6.1.3","#4","说明一行；任务存在时两项都不可用。"],
+["6.1.4–6.1.7","#19、#23","全屏；\"Keep the app open. Leaving may stop it.\"；屏幕常亮；Cancel → \"Cancelling…\"。"],
+["6.1.8","#21、#25","\"Problem code\" 标签。"],
+["6.2.0, 6.2.1","#4 → 系统保存选择器","建议的文件名为 receipt-vault-backup-2026-11-29-1842.zip。"],
+["6.2.2","对话框","\"No app can save files\" / \"Install a file manager, then try again.\""+C("F3")],
+["6.2.3","#19","三段进度条；首次报告前进度不确定，并高亮阶段 1。"],
+["6.2.4–6.2.6, 6.2.11","#20","标题 \"…and checked\"。"],
+["6.2.7","#20","统计行（只列非零项）加两行说明。读不到的收据显示为 \"Receipts left out, unreadable\" 一行。"],
+["6.2.8–6.2.10","#21","失败：\"Back up again.\" 文件去向三选一：\"Your earlier file wasn't touched.\" / \"The unfinished file was deleted.\" / \"Delete <name>. It's incomplete.\"（不知道文件名时：\"Delete the unfinished file.\"）。附代码 export-read / write / verify / changed / too-large / other。取消时标题为 \"Backup cancelled\"，没有代码。"],
+["6.3.0, 6.3.1","#4 → 系统文件选择器","没有选择器时显示对话框 \"No app can open files\"。"+C("F3")],
+["6.3.2","#19 版式","单步 \"Reading the backup\"，进度不确定，Cancel 立即结束。"],
+["6.3.3, 6.3.4","#22",C("F4")+"多列 \"Already on this phone\" 和 \"Skipped, expired in trash\" 两行。全部已在手机上时，\"To add\" 一行改为 \"Nothing to add. Every receipt is already here.\""],
+["6.3.5","#23","两个阶段。"],
+["6.3.6–6.3.8","#22","合并规则一行（\"Receipts already here stay as they are.\"）。"],
+["6.3.9","#24","只列非零项；\"Added\" 一行永远显示。"],
+["6.3.10","#24 版式","标题 \"Restore stopped\"；\"Added\" 一行写成 \"40 of 120\"；说明一行：\"Restore the same backup again to add the rest.\"（只修复时为 \"…to repair the rest.\"）。"],
+["6.3.11","#24 版式","标题 \"Restore cancelled\"，没有其他文字（按文字规则去掉了安抚语）。"],
+["6.3.12, 6.3.13","#25","\"This isn't a Receipt Vault backup.\"（restore-not-backup）/ \"It was made by a newer version…\"（restore-newer）/ \"The file is damaged.\"（restore-damaged）/ \"The file couldn't be read. If it's stored online, make it available and try again.\"（restore-unreadable）/ \"Not enough storage. Free 138 MB and try again.\"（restore-no-space，含 100 MB 余量）/ \"Something went wrong reading it.\"（restore-other）"],
+["6.3.14","#26","替代一切。"],
+["6.3.15","#1","恢复的收据按拍摄时间出现在列表中，列表不滚动，也没有标记。"],
+["7.1–7.5","—","按规则保存状态；新标记用 SavedStateHandle 撑过旋转。"],
+["8.2","#26",""],["8.3, 8.4","#27",""],
+["8.5","#26、#27","显示时不出现任何备份界面，扫描或导入的结果不保存。"]];
+document.getElementById("covbody").innerHTML=COV.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]||"见图。"}</td></tr>`).join("");
+})();
+</script>
+</body>
+</html>

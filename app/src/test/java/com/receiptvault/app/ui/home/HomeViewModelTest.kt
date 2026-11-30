@@ -2,6 +2,7 @@ package com.receiptvault.app.ui.home
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,6 +28,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -101,8 +103,8 @@ class HomeViewModelTest {
         isDatabaseFailed = isDatabaseFailed,
     )
 
-    private fun viewModel(repository: ReceiptRepository = repository()) =
-        HomeViewModel(repository, files, preferences, saveScope, onListLoadFailed = {})
+    private fun viewModel(repository: ReceiptRepository = repository(), handle: SavedStateHandle = SavedStateHandle()) =
+        HomeViewModel(repository, files, preferences, saveScope, onListLoadFailed = {}, savedStateHandle = handle)
 
     private fun HomeViewModel.awaitState(predicate: (HomeUiState) -> Boolean): HomeUiState = runBlocking {
         withTimeout(10_000) { uiState.first(predicate) }
@@ -254,15 +256,29 @@ class HomeViewModelTest {
         assertTrue(vm.onScanClick())
     }
 
+    // --- F3: blocking problems are dialogs, not messages ---
+
     @Test
-    fun scannerUnavailable_showsMessage_andAllowsAnotherTap() {
+    fun scannerUnavailable_showsTheDialog_okClearsIt_andScanWorksAgain() {
         preferences.scanHintShown = true
-        val vm = viewModel()
+        val handle = SavedStateHandle()
+        val vm = viewModel(handle = handle)
 
         assertTrue(vm.onScanClick())
         vm.onScannerUnavailable()
 
-        assertEquals(HomeMessage.ScannerUnavailable, runBlocking { withTimeout(10_000) { vm.messages.first() } })
+        assertEquals(HomeBlockingProblem.SCANNER_UNAVAILABLE, vm.awaitState { it.blockingProblem != null }.blockingProblem)
+        // No snackbar message for it.
+        vm.assertNoMessage()
+        // It survives recreation from saved state.
+        assertEquals(
+            HomeBlockingProblem.SCANNER_UNAVAILABLE,
+            viewModel(handle = handle).awaitState { it.receipts != null }.blockingProblem,
+        )
+
+        vm.onBlockingProblemAcknowledged()
+        assertNull(vm.awaitState { it.blockingProblem == null }.blockingProblem)
+        assertNull(viewModel(handle = handle).awaitState { it.receipts != null }.blockingProblem)
         assertTrue(vm.onScanClick())
     }
 
@@ -478,12 +494,13 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun importedSome_carriesBothCounts_andIsShownWithThePlural() {
-        val message = HomeMessage.ImportedSome(imported = 2, total = 3)
+    fun importedSome_carriesBothCounts_andIsShownWithThePluralAndTheFailedCount() {
+        val message = HomeMessage.ImportedSome(imported = 2, total = 5)
         assertEquals(2, message.imported)
-        assertEquals(3, message.total)
+        assertEquals(5, message.total)
+        assertEquals(3, message.failed)
         assertEquals(
-            "Imported 2 of 3 images. The others couldn't be read or aren't JPEG, PNG, WebP or HEIC.",
+            "2 of 5 photos imported. 3 couldn't be read or aren't JPEG, PNG, WebP or HEIC.",
             message.text(context.resources),
         )
         assertEquals(context.getString(R.string.import_failed), HomeMessage.ImportFailed.text(context.resources))
@@ -580,14 +597,22 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun pickerLaunchFailure_resetsTheGuard_andShowsTheNoAppMessage() {
-        val vm = viewModel()
+    fun pickerLaunchFailure_resetsTheGuard_andShowsTheNoPhotoPickerDialog() {
+        val handle = SavedStateHandle()
+        val vm = viewModel(handle = handle)
 
         assertTrue(vm.onImportClick())
         vm.onPickerUnavailable()
 
-        assertEquals(HomeMessage.PickerUnavailable, vm.awaitMessage())
+        assertEquals(HomeBlockingProblem.PICKER_UNAVAILABLE, vm.awaitState { it.blockingProblem != null }.blockingProblem)
+        vm.assertNoMessage()
+        assertEquals(
+            HomeBlockingProblem.PICKER_UNAVAILABLE,
+            viewModel(handle = handle).awaitState { it.receipts != null }.blockingProblem,
+        )
         assertTrue(vm.onImportClick())
+        vm.onBlockingProblemAcknowledged()
+        assertNull(vm.awaitState { it.blockingProblem == null }.blockingProblem)
     }
 
     @Test
@@ -650,5 +675,183 @@ class HomeViewModelTest {
         // ... and the callback for the current one clears it.
         vm.onScrolledToReceipt(b!!)
         assertNull(vm.awaitState { it.scrollToReceiptUuid == null }.scrollToReceiptUuid)
+    }
+
+    // --- F1: "New" marks (docs/plans/step-4b-ui-polish.md, section 3) ---
+
+    private fun HomeUiState.marked(): List<String> = receipts.orEmpty().filter { it.isNew }.map { it.uuid }
+
+    /** The uuids marked "New" once [predicate] holds, read from the rows the screen shows. */
+    private fun HomeViewModel.awaitMarked(predicate: (List<String>) -> Boolean): List<String> =
+        awaitState { predicate(it.marked()) }.marked()
+
+    private fun HomeViewModel.scan(name: String): String {
+        assertTrue(onScanClick())
+        val before = receiptsInCreationOrder().size
+        onScanFinished(listOf(page("$name.jpg")))
+        awaitState { !it.isSaving && it.receipts?.size == before + 1 }
+        return receiptsInCreationOrder().last()
+    }
+
+    @Test
+    fun aScan_marksItsReceipt_andItsListItemShowsTheMark() {
+        preferences.scanHintShown = true
+        val repo = repository()
+        val older = runBlocking { repo.createReceipt(listOf(page("older.jpg")), ReceiptSource.SCAN) }
+        val vm = viewModel(repo)
+        vm.awaitState { it.receipts?.size == 1 }
+
+        val uuid = vm.scan("marked")
+
+        assertEquals(listOf(uuid), vm.awaitMarked { it.isNotEmpty() })
+        val state = vm.uiState.value
+        assertFalse(state.receipts!!.single { it.uuid == older }.isNew)
+        val items = state.listItems!!.filterIsInstance<HomeListItem.Receipt>()
+        assertTrue(items.single { it.row.uuid == uuid }.row.isNew)
+        assertEquals(state.receipts, items.map { it.row })
+    }
+
+    @Test
+    fun importSeparately_withAFailure_marksExactlyTheCreatedReceipts() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        vm.onImagesPicked(listOf(photo("mark-a"), photo("mark-gif", gifBytes()), photo("mark-b")))
+        vm.awaitState { it.importChoiceCount == 3 }
+
+        vm.onImportSeparatelyChosen()
+
+        assertEquals(HomeMessage.ImportedSome(imported = 2, total = 3), vm.awaitMessage())
+        val created = receiptsInCreationOrder()
+        assertEquals(2, created.size)
+        assertEquals(created.toSet(), vm.awaitMarked { it.size == 2 }.toSet())
+    }
+
+    @Test
+    fun aSecondSave_replacesTheBatch() {
+        preferences.scanHintShown = true
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        vm.onImagesPicked(listOf(photo("batch-1"), photo("batch-2")))
+        vm.awaitState { it.importChoiceCount == 2 }
+        vm.onImportSeparatelyChosen()
+        assertEquals(2, vm.awaitMarked { it.size == 2 }.size)
+
+        val scanned = vm.scan("replaces")
+
+        assertEquals(listOf(scanned), vm.awaitMarked { it == listOf(scanned) })
+    }
+
+    @Test
+    fun aSaveThatFailsOrCreatesNothing_leavesTheBatch() {
+        preferences.scanHintShown = true
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        val marked = vm.scan("kept")
+        assertEquals(listOf(marked), vm.awaitMarked { it.isNotEmpty() })
+
+        // A failed scan.
+        assertTrue(vm.onScanClick())
+        vm.onScanFinished(listOf(Uri.fromFile(File(context.cacheDir, "mlkit_docscan_ui_client/missing.jpg"))))
+        assertEquals(HomeMessage.SaveFailed, vm.awaitMessage())
+        // A cancelled scan.
+        assertTrue(vm.onScanClick())
+        vm.onScanFinished(emptyList())
+        // "Import as N" where every photo fails.
+        vm.onImagesPicked(listOf(photo("none-gif", gifBytes()), unreadablePhoto("none-unreadable")))
+        vm.awaitState { it.importChoiceCount == 2 }
+        vm.onImportSeparatelyChosen()
+        assertEquals(HomeMessage.ImportedSome(imported = 0, total = 2), vm.awaitMessage())
+
+        assertEquals(listOf(marked), vm.awaitState { !it.isSaving }.marked())
+    }
+
+    @Test
+    fun openingAReceipt_removesOnlyItsMark() {
+        val vm = viewModel()
+        vm.awaitState { it.receipts != null }
+        vm.onImagesPicked(listOf(photo("open-a"), photo("open-b")))
+        vm.awaitState { it.importChoiceCount == 2 }
+        vm.onImportSeparatelyChosen()
+        vm.awaitMarked { it.size == 2 }
+        val (a, b) = receiptsInCreationOrder()
+
+        vm.onReceiptOpened(a)
+
+        assertEquals(listOf(b), vm.awaitMarked { it.size == 1 })
+        // Opening a receipt that is not marked changes nothing.
+        vm.onReceiptOpened(a)
+        assertEquals(listOf(b), vm.uiState.value.marked())
+    }
+
+    @Test
+    fun aReceiptRestoredFromTheTrash_replacesTheBatch_withoutScrolling() {
+        preferences.scanHintShown = true
+        val repo = repository()
+        val vm = viewModel(repo)
+        vm.awaitState { it.receipts != null }
+        val scanned = vm.scan("before-restore")
+        vm.onScrolledToReceipt(scanned)
+        val restored = runBlocking { repo.createReceipt(listOf(page("restored.jpg")), ReceiptSource.SCAN) }
+        val restoredId = database.findReceiptByUuid(restored)!!.id
+        runBlocking {
+            check(repo.moveToTrash(restoredId))
+            repo.restoreFromTrash(restoredId)
+        }
+
+        vm.onRestoredFromTrash(restored)
+
+        assertEquals(listOf(restored), vm.awaitMarked { it == listOf(restored) })
+        assertNull(vm.uiState.value.scrollToReceiptUuid)
+    }
+
+    @Test
+    fun receiptsAddedOutsideASave_asByABackupRestore_leaveTheBatch() {
+        preferences.scanHintShown = true
+        val repo = repository()
+        val vm = viewModel(repo)
+        vm.awaitState { it.receipts != null }
+        val marked = vm.scan("before-backup-restore")
+
+        // A backup restore writes through the repository and the database, never through this view model.
+        runBlocking { repo.createReceipt(listOf(page("from-backup.jpg")), ReceiptSource.SCAN) }
+
+        assertEquals(listOf(marked), vm.awaitState { it.receipts?.size == 2 }.marked())
+    }
+
+    @Test
+    fun aNewViewModelOnTheSameSavedState_keepsTheBatch() {
+        preferences.scanHintShown = true
+        val handle = SavedStateHandle()
+        val vm = viewModel(handle = handle)
+        vm.awaitState { it.receipts != null }
+        val marked = vm.scan("saved")
+        vm.awaitMarked { it.isNotEmpty() }
+
+        val restored = viewModel(handle = handle)
+
+        assertEquals(listOf(marked), restored.awaitMarked { it.isNotEmpty() })
+        assertEquals(listOf(marked), handle.get<ArrayList<String>>(HomeViewModel.KEY_NEW_MARKS))
+    }
+
+    @Test
+    fun theListIsGroupedInTheGivenZone() {
+        val repo = repository()
+        // 23:30 UTC on 31 October: 1 November in Berlin.
+        runBlocking {
+            ReceiptRepository(
+                dao = database.receiptDao(),
+                files = files,
+                contentResolver = context.contentResolver,
+                clock = Clock.fixed(Instant.parse("2026-10-31T23:30:00Z"), ZoneOffset.UTC),
+            ).createReceipt(listOf(page("zone.jpg")), ReceiptSource.SCAN)
+        }
+        val vm = HomeViewModel(
+            repo, files, preferences, saveScope, onListLoadFailed = {}, zone = { ZoneId.of("Europe/Berlin") },
+        )
+
+        val items = vm.awaitState { it.receipts?.size == 1 }.listItems!!
+
+        assertEquals(java.time.YearMonth.of(2026, 11), (items.first() as HomeListItem.MonthHeader).yearMonth)
+        assertEquals(1, (items[1] as HomeListItem.Receipt).dayOfMonth)
     }
 }

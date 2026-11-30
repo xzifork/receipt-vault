@@ -23,6 +23,7 @@ import com.receiptvault.app.data.TrashedRef
 import java.io.File
 import java.io.IOException
 import java.time.Clock
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One row of the trash, ready to display. */
 @Immutable
@@ -49,9 +51,32 @@ data class TrashRow(
     val note: String?,
     /** `deleted_at`: what "Empty trash" passes on, so a receipt changed meanwhile is skipped. */
     val deletedAtMillis: Long,
-    /** From [TrashRetention.daysLeft]; 0 means "deleted permanently soon". */
+    /** From [TrashRetention.daysLeft]; 0 means "deleting soon". */
     val daysLeft: Int,
+    /** The receipt's permanent identity, so a restore can mark it "New" in the list (F1). UI model only. */
+    val uuid: String,
 )
+
+/** How urgent a trash row's days left look (docs/plans/step-4b-ui-polish.md, section 2.3). */
+enum class TrashUrgency {
+    /** 4 days or more: the number in ink. */
+    NORMAL,
+
+    /** 3 to 1 days: the number in red. */
+    URGENT,
+
+    /** The 30 days are over (0): a red warning and "Deleting soon". */
+    DELETING_SOON,
+}
+
+/** The urgency for [daysLeft] (from [TrashRetention.daysLeft], 0…30). */
+fun trashUrgency(daysLeft: Int): TrashUrgency = when {
+    daysLeft <= 0 -> TrashUrgency.DELETING_SOON
+    daysLeft <= URGENT_DAYS -> TrashUrgency.URGENT
+    else -> TrashUrgency.NORMAL
+}
+
+private const val URGENT_DAYS = 3
 
 /** One-shot messages of the trash screen, shown as a snackbar. */
 sealed interface TrashMessage {
@@ -93,11 +118,17 @@ class TrashViewModel(
     private val onLoadFailed: () -> Unit,
 ) : ViewModel() {
 
+    /**
+     * The uuid of every receipt this screen has shown, by id, so a Restore tapped on a row that has just left (for
+     * example restored on its own screen a moment earlier) still reports which receipt came back.
+     */
+    private val shownUuids = ConcurrentHashMap<Long, String>()
+
     /** The rows, or null while loading (and after a failed query). */
     val rows: StateFlow<List<TrashRow>?> = repository.observeTrash()
         .map<List<TrashListItem>, List<TrashRow>?> { items ->
             val now = clock.millis()
-            items.map { it.toRow(now) }
+            items.map { item -> item.toRow(now).also { shownUuids[it.id] = it.uuid } }
         }
         .flowOn(Dispatchers.IO)
         .catch { e ->
@@ -129,12 +160,26 @@ class TrashViewModel(
             savedStateHandle[KEY_EMPTY_TRASH_DIALOG_OPEN] = value
         }
 
-    /** A row's Restore: puts the receipt back in the list, then says what happened. */
-    fun onRestore(id: Long) {
+    /**
+     * A row's Restore: puts the receipt back in the list, then says what happened. When it is back (restored now, or
+     * already), [onRestored] gets its uuid on the main thread, from within the application-scope write, so the list's
+     * "New" mark (F1) is set even when this screen was left before the result arrived.
+     */
+    fun onRestore(id: Long, onRestored: (uuid: String) -> Unit = {}) {
         if (id in restoringIds || isEmptying) return
+        val uuid = shownUuids[id]
         restoringIds = restoringIds + id
         viewModelScope.launch {
-            val result = runInWriteScope("Could not restore receipt $id") { repository.restoreFromTrash(id) }
+            val result = runInWriteScope(
+                failureMessage = "Could not restore receipt $id",
+                block = { repository.restoreFromTrash(id) },
+                afterSuccess = { result ->
+                    val back = result == ReceiptRepository.RestoreResult.RESTORED ||
+                        result == ReceiptRepository.RestoreResult.ALREADY_RESTORED
+                    // SavedStateHandle.set is @MainThread; this block runs on the write scope's IO threads.
+                    if (back && uuid != null) withContext(Dispatchers.Main) { onRestored(uuid) }
+                },
+            )
             restoringIds = restoringIds - id
             messageChannel.trySend(
                 when (result) {
@@ -188,10 +233,16 @@ class TrashViewModel(
     /**
      * Runs [block] in the application scope, so leaving the screen never cancels the write, and waits for it here.
      * Returns its result, or null if it failed. If this view model is cleared meanwhile, the outcome is dropped.
+     * [afterSuccess] then runs with the result in the same application-scope block; it is outside [block]'s failure
+     * handling, so a failure in it is only logged and never turns a successful write into a failed one.
      */
-    private suspend fun <T : Any> runInWriteScope(failureMessage: String, block: suspend () -> T): T? =
+    private suspend fun <T : Any> runInWriteScope(
+        failureMessage: String,
+        afterSuccess: suspend (T) -> Unit = {},
+        block: suspend () -> T,
+    ): T? =
         writeScope.async {
-            try {
+            val result = try {
                 block()
             } catch (e: CancellationException) {
                 throw e
@@ -199,6 +250,16 @@ class TrashViewModel(
                 Log.e(TAG, failureMessage, e)
                 null
             }
+            if (result != null) {
+                try {
+                    afterSuccess(result)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "A callback after a successful write failed", e)
+                }
+            }
+            result
         }.await()
 
     private fun TrashListItem.toRow(now: Long): TrashRow = TrashRow(
@@ -219,6 +280,7 @@ class TrashViewModel(
         note = note,
         deletedAtMillis = deletedAt,
         daysLeft = TrashRetention.daysLeft(deletedAt, now),
+        uuid = uuid,
     )
 
     companion object {

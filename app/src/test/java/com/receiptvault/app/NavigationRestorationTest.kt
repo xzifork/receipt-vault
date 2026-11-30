@@ -9,6 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
@@ -20,7 +23,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -40,6 +44,7 @@ import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.ui.AppContent
 import com.receiptvault.app.ui.HomeKey
+import com.receiptvault.app.ui.close
 import com.receiptvault.app.ui.ReceiptDetailKey
 import com.receiptvault.app.ui.TrashKey
 import com.receiptvault.app.ui.TrashedReceiptKey
@@ -56,6 +61,8 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.trash.TrashTestTags
 import com.receiptvault.app.ui.trash.TrashViewModel
 import java.time.Clock
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.cancel
@@ -96,6 +103,10 @@ class NavigationRestorationTest {
     private val detailQueries = AtomicInteger(0)
     private val failDetailQuery = AtomicBoolean(false)
 
+    /** When set, a restore from the trash through [repository] waits for it. */
+    @Volatile
+    private var restoreGate: CountDownLatch? = null
+
     /** Compositions after a restore see OPENING until this is cleared, as while the database opens. */
     private var holdRestoredCompositionsOpening by mutableStateOf(true)
     private lateinit var backStack: NavBackStack<NavKey>
@@ -121,6 +132,11 @@ class NavigationRestorationTest {
                 if (failDetailQuery.get()) throw SQLiteException("forced receipt query failure")
                 emitAll(real.observeReceiptWithPages(id))
             }
+
+            override suspend fun restoreFromTrash(id: Long): Int {
+                restoreGate?.await(10, TimeUnit.SECONDS)
+                return real.restoreFromTrash(id)
+            }
         }
         ReceiptRepository(
             dao = dao,
@@ -137,8 +153,10 @@ class NavigationRestorationTest {
         container.database.findReceiptByUuid(uuid)!!.id
     }
 
+    private lateinit var homeViewModel: HomeViewModel
+
     private fun setContent(tester: StateRestorationTester) {
-        val homeViewModel = HomeViewModel(
+        homeViewModel = HomeViewModel(
             repository = container.receiptRepository,
             receiptFiles = container.receiptFiles,
             preferences = container.preferences,
@@ -173,7 +191,15 @@ class NavigationRestorationTest {
                             onLoadFailed = container::markDatabaseFailed,
                         )
                     },
-                    trashViewModelFactory = { TrashViewModel.factory(container) },
+                    trashViewModelFactory = {
+                        TrashViewModel.factory(
+                            repository = repository,
+                            receiptFiles = container.receiptFiles,
+                            clock = container.clock,
+                            writeScope = container.appScope,
+                            onLoadFailed = container::markDatabaseFailed,
+                        )
+                    },
                     backupFailure = null,
                     onCloseApp = {},
                     backStack = backStack,
@@ -249,9 +275,66 @@ class NavigationRestorationTest {
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.NOTE_DIALOG), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Draft before process death"))
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL).assertTextEquals("Page 2 of 2")
+        // The full-screen editor hides the screen beneath from TalkBack, so the pill is looked up in the unmerged tree.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_LABEL, useUnmergedTree = true).assertTextEquals("2 / 2")
         assertEquals(listOf(HomeKey, ReceiptDetailKey(id)), backStack.toList())
         assertTrue(detailQueries.get() > queriesWhileOpening)
+    }
+
+    /** F2 (docs/plans/step-4b-ui-polish.md, section 6.2): the editor, its draft and "Discard changes?" survive. */
+    @Test
+    fun restoredWithTheNoteEditorAndDiscardChangesShowing_bringsBackAll_andKeepEditingKeepsTheDraft() {
+        val id = saveReceipt(pages = 1)
+        runBlocking { container.receiptRepository.updateNote(id, "Stored note") }
+        val tester = StateRestorationTester(composeRule)
+        setContent(tester)
+        openTheReceipt()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).performTextReplacement("Stored note, changed")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_CANCEL).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
+
+        processDeath(tester)
+        assertNoScreen()
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.DISCARD_DIALOG).assertCountEquals(0)
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertExists()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Stored note, changed"))
+        assertEquals(listOf(HomeKey, ReceiptDetailKey(id)), backStack.toList())
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_KEEP).performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.DISCARD_DIALOG).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Stored note, changed"))
+        // The original survived too: ✕ still asks, because the text differs from the note when the editor opened.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_CANCEL).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
+        assertEquals("Stored note", container.database.findReceiptByUuid(uuidOf(id))!!.note)
+    }
+
+    /** The info strip's remembered flag is AppContent's saveable state, so a restored process keeps it. */
+    @Test
+    fun restoredWithTheStripExpanded_showsItExpanded() {
+        saveReceipt(pages = 1)
+        val tester = StateRestorationTester(composeRule)
+        setContent(tester)
+        openTheReceipt()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.INFO_STRIP).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        processDeath(tester)
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.INFO_STRIP), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.INFO_STRIP).assert(
+            SemanticsMatcher("expanded") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Show less" },
+        )
+    }
+
+    private fun uuidOf(id: Long): String = runBlocking {
+        container.receiptRepository.observeReceiptList().first().single { it.id == id }.uuid
     }
 
     @Test
@@ -308,7 +391,7 @@ class NavigationRestorationTest {
         val tester = StateRestorationTester(composeRule)
         setContent(tester)
         openTheTrashedReceipt(id)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performScrollTo().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(ReceiptDetailTestTags.DELETE_PERMANENTLY_DIALOG),
             timeoutMillis = 10_000,
@@ -408,5 +491,47 @@ class NavigationRestorationTest {
         composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.moved_to_trash)), timeoutMillis = 10_000)
         assertEquals(listOf<NavKey>(HomeKey), backStack.toList())
         composeRule.onNodeWithTag(HomeTestTags.EMPTY).assertExists()
+    }
+
+    // --- F1: a restore from the trash marks the receipt "New" (docs/plans/step-4b-ui-polish.md, section 3) ---
+
+    @Test
+    fun aTrashRowsRestoreWhoseResultArrivesAfterLeavingTheTrash_stillMarksTheReceipt() {
+        val id = saveReceipt(pages = 1)
+        moveToTrash(id)
+        val uuid = runBlocking { container.receiptRepository.observeTrash().first() }.single().uuid
+        restoreGate = CountDownLatch(1)
+        setContent(StateRestorationTester(composeRule))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
+        composeRule.runOnUiThread { backStack.openTrash() }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.RESTORE), timeoutMillis = 10_000)
+
+        composeRule.onNodeWithTag(TrashTestTags.RESTORE).performClick()
+        // Back to the list while the restore is still running; the trash's view model is cleared.
+        composeRule.runOnUiThread { backStack.close(TrashKey) }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.EMPTY), timeoutMillis = 10_000)
+        assertEquals(listOf<NavKey>(HomeKey), backStack.toList())
+
+        restoreGate!!.countDown()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_NEW, useUnmergedTree = true).fetchSemanticsNodes().size == 1
+        }
+        assertEquals(listOf(uuid), homeViewModel.uiState.value.receipts.orEmpty().filter { it.isNew }.map { it.uuid })
+    }
+
+    @Test
+    fun aReceiptRestoredWhileItsTrashedScreenWasRestoredFromProcessDeath_isMarkedInTheList() {
+        val (_, id) = restoredTrashedReceiptWithItsQuestion()
+        runBlocking { container.receiptRepository.restoreFromTrash(id) }
+        holdRestoredCompositionsOpening = false
+
+        composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.receipt_restored)), timeoutMillis = 10_000)
+        composeRule.runOnUiThread { backStack.close(TrashKey) }
+
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_NEW, useUnmergedTree = true).fetchSemanticsNodes().size == 1
+        }
     }
 }
