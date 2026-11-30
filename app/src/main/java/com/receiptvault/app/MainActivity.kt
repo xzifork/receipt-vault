@@ -19,12 +19,26 @@ import com.receiptvault.app.ui.home.rememberImportLauncher
 import com.receiptvault.app.ui.home.rememberScanLauncher
 import com.receiptvault.app.ui.trash.TrashViewModel
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import kotlinx.coroutines.Job
 
 class MainActivity : ComponentActivity() {
+
+    /**
+     * The start-up work this activity started ([AppContainer.openDatabase]: open, finish interrupted deletes, purge),
+     * or null when it was already started in this process (a recreated activity, or the app's screen opened again).
+     * Tests join it.
+     */
+    internal var startupJob: Job? = null
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as ReceiptVaultApp).container
+        // The start-up work runs once per process, when the app's screen is first created, before the database check
+        // below; never in a process another app started in the background to read a shared image (step 4c, plan
+        // question Q5 a). openDatabase() does nothing when it was already started.
+        startupJob = container.openDatabase()
         setContent {
             ReceiptVaultTheme {
                 val databaseStatus by container.databaseStatus.collectAsStateWithLifecycle()

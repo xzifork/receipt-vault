@@ -35,8 +35,10 @@ import kotlinx.coroutines.launch
  *
  * Creating the container wipes filesDir/staging/ synchronously, before any save can start. Nothing else is
  * wiped at startup: not receipts/ and not the scanner's output in cacheDir, which may hold a scan whose result is
- * delivered after a process restart. Once the database is READY, deletes that were confirmed but interrupted are
- * finished and the trash's 30-day rule is applied (see [openDatabase]).
+ * delivered after a process restart. Creating it opens nothing: [MainActivity] starts [openDatabase] when it is first
+ * created in the process, and once the database is READY, deletes that were confirmed but interrupted are finished and
+ * the trash's 30-day rule is applied. A process another app starts in the background to read a shared image runs none
+ * of it (step 4c, plan question Q5 a).
  *
  * @param buildDatabase builds the database with the container's hooks; replaceable only so tests can use test
  *   migrations or a failing safety copy.
@@ -139,8 +141,10 @@ class AppContainer(
     }
 
     /**
-     * Opens (and, on first start, creates or upgrades) the database in the background. The open first runs the
-     * pre-upgrade safety copy when one is required (docs/plans/step-3c-trash.md, section 3). A failure only sets
+     * The start-up work, started by [MainActivity] when it is first created in the process (never when the process
+     * only serves a shared image; step 4c, plan question Q5 a). Opens (and, on first start, creates or upgrades) the
+     * database in the background. The open first runs the pre-upgrade safety copy when one is required
+     * (docs/plans/step-3c-trash.md, section 3); a save that reaches the database first runs it the same way. A failure only sets
      * [DatabaseStatus.FAILED] (or [DatabaseStatus.BACKUP_FAILED]); the database file is left exactly as it is.
      *
      * Once the status is [DatabaseStatus.READY] (never while OPENING or after a failure), deletes that were
@@ -148,7 +152,7 @@ class AppContainer(
      * are touched; this is not a sweep), and then receipts that have been in the trash for 30 days are deleted
      * permanently ([ReceiptRepository.purgeExpiredTrash]). In a start whose open required a safety copy, neither
      * runs: the copies hold no image files, so a migration that went wrong must be seen before any file goes
-     * (docs/plans/step-3c-trash.md, section 5.1). Both run at the next start.
+     * (docs/plans/step-3c-trash.md, section 5.1). Both run at the next start (the next process whose screen opens).
      *
      * @return the start-up work (open, finishing interrupted deletes, purge), or null when it was already started;
      *   calling this again does nothing.

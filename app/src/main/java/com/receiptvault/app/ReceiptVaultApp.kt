@@ -5,11 +5,16 @@ import android.os.Process
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
-import kotlinx.coroutines.Job
 
 /**
  * Application entry point. Manual dependency injection: all long-lived objects
  * live in [container]; no Hilt/Dagger.
+ *
+ * Creating the application only creates the container (which wipes `staging/`); it does not open the database. The
+ * start-up work ([AppContainer.openDatabase]: the safety copy and upgrade, opening, finishing interrupted deletes, the
+ * 30-day purge) starts when [MainActivity] is first created in this process. A process that another app starts in the
+ * background to read a shared image ([com.receiptvault.app.data.ReceiptShareProvider]) therefore only serves the image
+ * and runs no irreversible work while nobody is looking (step 4c, plan question Q5 a, owner decision).
  *
  * Open only so that tests can prepare files before the container is created, build the container with test seams,
  * and replace [endProcess].
@@ -19,14 +24,9 @@ open class ReceiptVaultApp : Application(), SingletonImageLoader.Factory {
     lateinit var container: AppContainer
         private set
 
-    /** The start-up work ([AppContainer.openDatabase]): open, finish interrupted deletes, purge. Tests join it. */
-    internal var startupJob: Job? = null
-        private set
-
     override fun onCreate() {
         super.onCreate()
         container = createContainer()
-        startupJob = container.openDatabase()
     }
 
     /** The app's container; replaced only by tests. */
