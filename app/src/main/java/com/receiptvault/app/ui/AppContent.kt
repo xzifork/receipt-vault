@@ -1,6 +1,12 @@
 package com.receiptvault.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,12 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -102,6 +110,8 @@ fun MutableList<NavKey>.close(key: NavKey) {
  *   It consumes every touch, and the screens beneath are cleared from the accessibility tree meanwhile; its
  *   BackHandler is composed after NavDisplay's, so Back never reaches them (nor leaves the app from the list). The
  *   list's Backup panel starts the flows; F3's dialogs (no app to save or open files) are shown by the same route.
+ * - What you see is what you tap, also while one screen replaces another: see [ScreenFade] and
+ *   [shownOnlyWhileOnBackStack].
  * - F1's "New" marks (docs/plans/step-4b-ui-polish.md, section 3) live in [homeViewModel]'s saved state. A receipt
  *   restored from the trash is handed to it as soon as the restore's result is known: a trash row's Restore reports
  *   it from the application-scope write (so also after the trash was left), a trashed receipt's screen when Room
@@ -139,11 +149,14 @@ fun AppContent(
                 // Hidden from TalkBack while the job surface covers them (they cannot be touched either).
                 modifier = if (backupSurface != null) Modifier.clearAndSetSemantics {} else Modifier,
                 onBack = { backStack.lastOrNull()?.let { backStack.close(it) } },
+                transitionSpec = { ScreenFade.push() },
+                popTransitionSpec = { ScreenFade.pop() },
+                predictivePopTransitionSpec = { ScreenFade.predictivePop() },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator(),
                 ),
-                entryProvider = entryProvider {
+                entryProvider = shownOnlyWhileOnBackStack(backStack, entryProvider {
                     entry<HomeKey> {
                         HomeRoute(
                             viewModel = homeViewModel,
@@ -192,7 +205,7 @@ fun AppContent(
                             onInfoStripExpandedChange = { trashedStripExpanded = it },
                         )
                     }
-                },
+                }),
             )
             // Over every screen while a backup job is not idle; only while READY, so a database that fails during a
             // restore shows the error screen instead. Composed after NavDisplay, so its Back handler comes first.
@@ -210,4 +223,50 @@ fun AppContent(
             )
         }
     }
+}
+
+/**
+ * The screen transitions (docs/plans/step-4b-ui-polish.md, section 2.1): a quick fade, so the moment in which two
+ * screens are both partly visible is too short to aim a tap at.
+ *
+ * NavDisplay decides the drawing order itself and ignores a transition's own z-index: a screen being opened is drawn
+ * above the one it covers, but on Back the screen returned to is drawn beneath the one being left. So that a tap always
+ * reaches the screen being shown, the screen being left on Back is gone at once ([shownOnlyWhileOnBackStack]).
+ */
+private object ScreenFade {
+    private const val MILLIS = 150
+
+    /** Opening: the new screen fades in on top; the one it covers stays beneath it until the fade ends. */
+    fun push() = ContentTransform(fadeIn(tween(MILLIS)), ExitTransition.None)
+
+    /** Back: the screen being left is gone at once (see above); the one returned to fades in. */
+    fun pop() = ContentTransform(fadeIn(tween(MILLIS)), ExitTransition.None)
+
+    /**
+     * The back gesture's preview: the screen being left (still the current one, on top, and the one taps reach) fades
+     * with the gesture, showing the one beneath; a cancelled gesture brings it back, a completed one closes it at once.
+     */
+    fun predictivePop() = ContentTransform(EnterTransition.None, fadeOut(tween(MILLIS)))
+}
+
+/**
+ * Wraps every screen of [provider] so it exists only while its key is on [backStack]. NavDisplay keeps a closed screen
+ * (drawn above the screen returned to) until its transition ends; here it is gone at once instead, with its buttons,
+ * dialogs and effects, so a button you can no longer see is never tappable. Each screen also takes every tap that lands
+ * on it, so while a new screen fades in on top, no tap falls through to the screen beneath it.
+ */
+private fun shownOnlyWhileOnBackStack(
+    backStack: List<NavKey>,
+    provider: (NavKey) -> NavEntry<NavKey>,
+): (NavKey) -> NavEntry<NavKey> = { key ->
+    val entry = provider(key)
+    NavEntry(
+        navEntry = entry,
+        content = {
+            if (key in backStack) {
+                // An empty pointer handler takes the taps the screen itself does not use, as an opaque sheet would.
+                Box(Modifier.pointerInput(Unit) {}) { entry.Content() }
+            }
+        },
+    )
 }
