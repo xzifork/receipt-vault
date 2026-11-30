@@ -64,5 +64,5 @@ Option 3 needs network access, which would require relaxing hard constraint 1 at
 
 ## Save to gallery (owner; not decided)
 
-- A "Save to gallery" action that writes a copy of a receipt's images to the phone's photo gallery, because not everyone knows that the share sheet (④c) can already save images through Files.
+- A "Save to gallery" action that writes a copy of a receipt's images to the phone's photo gallery, because the share sheet (④c) does not offer a way to save images on the phone on every phone (some have no Files target), and not everyone would think of that route.
 - It would need a narrow exception to hard constraint 2, like the user-started ZIP export: the originals stay only in `filesDir`, and only the user's tap writes a copy. The copy then belongs to the gallery: deleting the receipt does not delete it, and gallery apps may sync it to the cloud.
