@@ -2,32 +2,46 @@
 
 **Draft — not approved.** Open questions for the owner are in section 9.
 
+Revised after the first plan review and the UX review of the design options (both opus, high): file names use the phone's current time zone like the list, keep the original page numbers and include the time; a receipt with unreadable pages asks before sharing; a background start through the provider no longer runs start-up work (Q5); the EXIF question goes to the owner (Q6); the phone test names its targets and drops steps automated tests cover.
+
 - Branch: `feat/4c-share-receipt`, started from `main` after ④b (PR #10). This file is committed as `docs/plans/step-4c-share-receipt.md` on that branch.
 - Acceptance criteria: `docs/ROADMAP.md`, step ④c: a receipt's images can be shared through the Android share sheet, with a read-only `FileProvider` grant; no network and nothing written outside `filesDir`.
-- Builds on ③ (receipt screen), ③a (page formats `jpg`/`png`/`webp`/`heic`, `ReceiptFiles` path validation), ③c (trashed mode of the receipt screen), ④b (the "Within Reach" receipt screen: app bar with Back and "Move to trash", the info strip at the bottom with "Edit note", F3 blocking dialogs, the tap guard).
+- Builds on ③ (receipt screen), ③a (page formats `jpg`/`png`/`webp`/`heic`, the header check, `ReceiptFiles` path validation), ③c (trashed mode, start-up work: finishing interrupted deletes and the 30-day purge), ④b (the "Within Reach" receipt screen, F3 blocking dialogs, the tap guard).
 - No schema change, no archive change, no new library (`FileProvider` is in `androidx.core`, already a dependency), no new permission.
-- Implementation subagent: opus, high (a content provider that exposes files of the vault to other apps; nothing may be writable or deletable through it). Review subagent: opus, high. UX review subagent: opus, high.
+- Implementation subagent: opus, xhigh (a content provider that exposes vault files to other apps, and a change to when start-up work runs; both are data-safety work). Review subagent: opus, high. UX review subagent: opus, high (also run on this plan's design options before the owner chooses).
 
 ---
 
 ## 1. What the owner will see on the phone
 
+Examples use receipt B: scanned Tue, Nov 3, 2026, 7:10 PM, 3 pages.
+
 1. **Receipt screen (opened from the list):** a **"Share"** button (share icon plus the word "Share") sits in the info strip at the bottom, next to "Edit note" / "Add note", in thumb reach (Q2). The app bar is unchanged (Back, "Move to trash").
-2. **Tapping Share** opens Android's share sheet at once, with **every page of the receipt** in page order (Q1). No question, no progress, no message before it.
-3. In the share sheet the owner picks an app (Gmail, Messages, WhatsApp, Files, Nearby Share, …). That app receives the images and does what it does with them (attach, send, save). The images are the **originals, byte for byte**: the same files the app keeps (JPEG for scans; JPEG, PNG, WebP or HEIC for imports).
-4. **File names the other app sees** (Q4): `receipt-2026-11-03.jpg` for a one-page receipt; `receipt-2026-11-03-1.jpg`, `receipt-2026-11-03-2.jpg`, … for several pages. The date is the receipt's date as the list shows it (its `captured_at` in its recorded time zone).
-5. **Coming back** from the share sheet or the other app returns to the same receipt and page. The app shows no message afterwards, because Android does not tell the app whether anything was sent.
-6. **A page whose file is missing** (the receipt screen shows "This page can't be shown." for it) is left out; after the share sheet opens, a short message says "1 page couldn't be shared." / "2 pages couldn't be shared.". A receipt with no readable page at all shows the message "No images to share." and the share sheet does not open.
-7. **No app can receive images** (practically impossible: Android's share sheet always exists): an F3 blocking dialog, title "Can't share", line "No app on this phone can share images.", button OK.
-8. **Receipt in the trash** (opened from the trash): no Share button (Q3). Restore it first to share it.
-9. **Works in airplane mode** for apps that work offline (for example "Save to Files" or a messaging app that queues). Our app never touches the network; the receiving app is a separate app.
-10. **Nothing is copied or converted.** No file is written anywhere (no cache copy, no gallery, no Downloads); the other app reads the stored files directly through a temporary, read-only permission for exactly the shared images.
-11. **What the other app can and cannot do:** it can read the shared images while Android keeps its permission (usually until its screen that received them is closed for good; for some apps until the phone restarts). It cannot change or delete them, and it cannot see any other receipt, page, note, the database or a backup.
+2. **Tapping Share** opens Android's share sheet at once with **every page of the receipt** in page order (Q1). No question, no message.
+3. The owner picks an app (Gmail, Messages, Files, Nearby Share, …). That app receives the images and does what it does with them. The images are the **originals, byte for byte**: JPEG for scans; JPEG, PNG, WebP or HEIC for imports (Q6).
+4. **File names** (Q4), in the phone's current time zone, so they match the date and time the list shows:
+   - one page: `receipt-2026-11-03-1910.jpg`;
+   - several pages: `receipt-2026-11-03-1910-page-1-of-3.jpg`, `…-page-2-of-3.jpg`, `…-page-3-of-3.jpg`; with 10 or more pages the number is zero-padded (`page-01-of-12`) so names sort in page order.
+   - Messaging apps often recompress images and replace the name; mail apps and "Save to Files" keep it.
+5. **Coming back** from the other app returns to the same receipt and page. The app shows no message, because Android does not tell it whether anything was sent.
+6. **A page that cannot be read** (its file is missing, empty or fails the header check from ③a, checked when Share is tapped) is never shared silently. Before the share sheet, a dialog asks:
+   - title "Share 2 of 3 pages?", line "Page 2 can't be read." (several: "Pages 2 and 3 can't be read."), buttons Cancel / Share.
+   - Share sends the readable pages with their **original** page numbers in the names (`page-1-of-3`, `page-3-of-3`), so the recipient can see a page is missing.
+   - No readable page at all (also a receipt with no stored pages): a short message "No images to share." and no share sheet.
+   - A page the header check accepts but the phone cannot fully decode (the screen shows "This page can't be shown.") is shared; its bytes are the stored original.
+7. **The share sheet cannot be opened:** no app can receive images (practically impossible) → F3 blocking dialog "Can't share" / "No app on this phone can share images." / OK; any other failure to start it (for example a receipt with hundreds of pages exceeding Android's limit) → the short message "Couldn't share. Try again.".
+8. **Receipt in the trash** (opened from the trash): no Share button (Q3). Restore it first.
+9. **Works in airplane mode** for apps that work offline (for example "Save to Files"). Our app never touches the network; the receiving app is a separate app.
+10. **Nothing is copied or converted.** No file is written anywhere; the other app reads the stored files directly through a temporary, read-only permission for exactly the shared images.
+11. **What the other app can and cannot do:** it can read the shared images while Android keeps its permission (until the receiving screen's task is gone; possibly longer, Android decides). It can pass that permission on to another app, and "Copy" in the share sheet puts the link on the clipboard. It cannot change or delete the images or reach any other receipt, page, note, the database or a backup. A receipt moved to the trash afterwards can still be read through a permission already given; once it is deleted permanently, the file is gone.
 12. **Known limitations:**
-    - HEIC images are shared as HEIC; some apps or computers cannot show HEIC. Converting would mean writing a copy (not done, see section 2).
-    - Imported photos keep their own metadata (EXIF) as stored; Android's photo picker usually removes location data when it hands a photo over (③a), the fallback document picker does not. Scanned pages carry no location.
-    - The note is not shared (the scope says images; a note is private text).
-13. **Not in this step:** sharing several receipts at once (that belongs to the multi-select idea in `docs/IDEAS.md`), sharing from the list, sharing one chosen page (unless the owner picks Q1 b), PDF export, receiving shares from other apps.
+    - HEIC images are shared as HEIC; some apps or computers cannot show HEIC, and apps that do not accept HEIC (or several images) may be missing from the share sheet for such receipts.
+    - Some apps take only the first of several images without saying so.
+    - Sharing does not record anything: the app cannot tell later whether or when a receipt was shared.
+    - The note is not shared (the scope says images).
+    - A big multi-page receipt can exceed a mail app's attachment limit (Gmail then offers a Drive link; that is the mail app's upload, chosen there).
+    - Standard Android behaviour: the receiving app's screen (for example a mail draft) may open inside Receipt Vault's task, so tapping Receipt Vault's icon while the draft is open shows the draft.
+13. **Not in this step** (out of scope; each needs the owner): sharing several receipts at once, sharing from the list, sharing one chosen page (unless Q1 b), PDF export, receiving shares from other apps.
 
 All user-visible text lives in `strings.xml`; counts use `<plurals>`. Wording follows the short-text rule (`docs/DECISIONS.md`, "Receipt screen and navigation").
 
@@ -39,44 +53,47 @@ All user-visible text lives in `strings.xml`; counts use `<plurals>`. Wording fo
 
 - One page: `Intent(ACTION_SEND)`, `EXTRA_STREAM` = its content URI, `type` = its MIME type.
 - Several pages: `Intent(ACTION_SEND_MULTIPLE)`, `EXTRA_STREAM` = `ArrayList<Uri>` in page order, `type` = the common MIME type when all pages share one, otherwise `image/*`.
-- `ClipData` holds every URI (first item as the primary clip, the rest added in order), so the grant covers all of them through the chooser on every Android version from 11.
+- `ClipData` holds every URI in page order, so the grant covers all of them through the chooser.
 - Flags: `FLAG_GRANT_READ_URI_PERMISSION` only. Never `FLAG_GRANT_WRITE_URI_PERMISSION`, `FLAG_GRANT_PERSISTABLE_URI_PERMISSION` or `FLAG_GRANT_PREFIX_URI_PERMISSION`.
 - No `EXTRA_TEXT`, `EXTRA_SUBJECT` or other text: only images.
-- Wrapped in `Intent.createChooser(send, title)` ("Share receipt"; Android 11+ may not show the title for images) and started from the activity. `ActivityNotFoundException` → the F3 dialog of section 1, item 7.
+- Wrapped in `Intent.createChooser(send, title)` ("Share receipt"; Android may not show the title for images) and started from the activity. `ActivityNotFoundException` → F3 dialog; any other `RuntimeException` from starting it (for example a too-large transaction) → "Couldn't share. Try again.".
 
-The intent is built by one pure function (`shareRequest(pages, date, …)` in `ui/detail/`, or `data/ShareIntents.kt`) that returns the URIs, display names, MIME type and the count of left-out pages, so it can be tested with plain JUnit/Robolectric without a chooser.
+The request is built in `ui/detail/ShareRequest.kt`: a pure part (which pages, their display names, MIME type, the left-out page numbers) tested with plain JUnit, and a thin part that turns files into URIs with `FileProvider.getUriForFile` (needs a `Context`; tested under Robolectric).
 
 **The provider.**
 
-- A subclass `ReceiptShareProvider : androidx.core.content.FileProvider` (a subclass, so it can never collide with another library's `FileProvider` entry in the merged manifest), declared with authority `${applicationId}.share`, `android:exported="false"`, `android:grantUriPermissions="true"`.
-- Its paths file `res/xml/share_paths.xml` has exactly one entry: `<files-path name="receipts" path="receipts/" />`. The database, `db-backups/`, `staging/`, `pending-deletes/`, preferences and caches are outside every root, so no URI can name them. `FileProvider` already resolves the canonical path and refuses anything that leaves the root (symbolic links and `..` included).
+- A subclass `ReceiptShareProvider : androidx.core.content.FileProvider` (so it can never collide with another library's `FileProvider` entry in the merged manifest), declared with authority `${applicationId}.share` (built from the package name in code, never hard-coded), `android:exported="false"`, `android:grantUriPermissions="true"`.
+- Its paths file `res/xml/share_paths.xml` has exactly one entry: `<files-path name="receipts" path="receipts/" />`. The database, `db-backups/`, `staging/`, `pending-deletes/`, preferences and caches are outside the root, so no URI can name them. `FileProvider` resolves the canonical path and refuses anything that leaves the root (`..` and symbolic links included).
 - **Read only, even if a grant were wrong (defence in depth):**
-  - `openFile` accepts only mode `"r"`; any other mode (`"w"`, `"wt"`, `"wa"`, `"rw"`, `"rwt"`) throws `SecurityException`.
+  - `openFile` accepts only mode `"r"`; any other mode throws `SecurityException` (the platform already refuses writes for a read-only grant).
   - `delete` is overridden to delete nothing and return 0 (`FileProvider.delete` would delete the file).
   - `insert` and `update` throw (as in `FileProvider`).
-  - `openFile` also refuses a file that is not a valid page file of a valid receipt directory (`receipts/<uuid>/<page-uuid>.<ext>` per `ReceiptFiles.isCanonicalUuid` / `isValidPageFileName`), so a stray file in `receipts/` (for example a restore's leftover) is never served.
-- **Display names:** `getUriForFile` gives `content://<authority>/receipts/<uuid>/<page>.<ext>`; the share code appends one query parameter, `name=receipt-2026-11-03-1.jpg`. `FileProvider` resolves files from the path only, so the parameter does not change which file is served. The overridden `query` returns `OpenableColumns.DISPLAY_NAME` from that parameter when it matches `^receipt-\d{4}-\d{2}-\d{2}(-\d{1,4})?\.(jpg|png|webp|heic)$` and the extension matches the file's; otherwise the stored file name. `SIZE` comes from the file as before.
-- `getType` uses the stored extension: `jpg` → `image/jpeg`, `png` → `image/png`, `webp` → `image/webp`, `heic` → `image/heic`, set explicitly in the provider (not taken from the phone's `MimeTypeMap`, so it is the same on every phone).
+  - `openFile`, `query` and `getType` accept only a valid page file of a valid receipt directory (`receipts/<uuid>/<page-uuid>.<ext>`, per `ReceiptFiles.isCanonicalUuid` / `isValidPageFileName`); `getType` decides from the name alone and never checks whether the file exists (it can be called without a grant on newer Android versions).
+- **Display names:** `FileProvider.getUriForFile(context, authority, file, displayName)` (androidx.core ≥ 1.9; the implementer confirms it in 1.19.1) appends a `displayName` query parameter that `query` returns as `OpenableColumns.DISPLAY_NAME`. The override accepts it only when it matches the name pattern of section 1, item 4 and its extension matches the file's; otherwise the stored file name. `SIZE` comes from the file.
+- `getType`: `jpg` → `image/jpeg`, `png` → `image/png`, `webp` → `image/webp`, `heic` → `image/heic`, set explicitly (not from the phone's `MimeTypeMap`).
+- The provider never touches the database or the container.
+
+**Start-up work and background starts (Q5).** The provider is the first part of the app another app can start without the owner opening it: a mail app that reads a shared image later (for example when sending from its outbox) can start Receipt Vault's process in the background. Today every process start runs the start-up work in `ReceiptVaultApp.onCreate`: opening the database (after an app update: the safety copy and the migration), finishing interrupted deletes and the 30-day trash purge. `docs/DECISIONS.md` ("Trash") keeps the purge at start-up precisely because "a periodic background job would run irreversible deletes nobody is looking at". Recommended (Q5 a): the start-up work moves from `ReceiptVaultApp.onCreate` to `MainActivity.onCreate` (before the database check; `openDatabase()` already runs only once per process), so it runs only when the owner opens the app. A process started by the provider serves the file and opens nothing. Nothing else changes: the order (copy, open, finish deletes, purge) and every rule of ③c stay as they are.
 
 **Why this meets the hard constraints.**
 
-- Constraint 1 (offline): no permission is added; `ManifestPermissionsTest` and the CI `aapt2 dump permissions` check stay unchanged and green. The provider has no network code.
-- Constraint 2 (images only in `filesDir`): nothing is written. The stored file is read by the receiving app through our provider; no copy in `cacheDir`, MediaStore or external storage. A test (section 7) proves that a share writes no file.
-- Constraint 6 (permanent delete removes files): sharing creates no derived files, so there is nothing more to delete. A receipt deleted permanently while another app still holds a URI: the file is gone and the other app gets "file not found"; nothing is kept for it.
-- Restore's page repair (④) replaces a page file under the same name; an app reading at that moment reads either the old or the new complete file (atomic rename).
+- Constraint 1 (offline): no permission is added; `ManifestPermissionsTest` and CI's `aapt2 dump permissions` check stay unchanged and green.
+- Constraint 2 (images only in `filesDir`): nothing is written. A test (section 7) proves that a share writes no file.
+- Constraint 6 (permanent delete removes files): sharing creates no derived files. An app that still holds a permission for a permanently deleted receipt gets "file not found" (a file it already had open can be read to its end, but the file is deleted).
+- Constraint 8: no schema or archive change. Q5 a only changes which component starts the unchanged start-up work.
+- Restore's page repair (④) replaces a page file under the same name by an atomic rename; an app reading at that moment reads either the old or the new complete file.
 
-**Grant lifetime.** A grant given through an activity intent lasts while the receiving activity's task exists (on some Android versions until the receiving app's process is killed or the phone restarts). The app does not revoke grants itself, because revoking when the receipt screen closes would break apps that read after a delay (for example an email draft or an upload). The grant is read-only and limited to the shared images.
+**Grant lifetime.** The app does not revoke grants itself, because revoking when the receipt screen closes would break apps that read after a delay (a mail draft, an upload).
 
 ---
 
 ## 3. Receipt screen changes
 
-- `ReceiptDetailScreen` gets `onShareClick: () -> Unit`; the info strip (active mode only) shows "Share" next to "Edit note"/"Add note" in its button row, in both collapsed and expanded states, with the share icon (a new vector drawable in `res/drawable/`, no icon library). At very large font sizes the two buttons stack (Share above Edit note) instead of clipping. The exact look follows ④b's tokens and `AppButton` styles (secondary style, so "Edit note" keeps its weight).
-- Taps on Share are covered by the shared tap guard; a second tap while the chooser is being started is ignored (a short "share in progress" flag in the route, reset when the activity resumes).
-- `ReceiptDetailRoute` builds the request from the current `ReceiptDetail` (its `uuid`, `capturedAtMillis` with the stored offset, `pages`), starts the chooser, shows the left-out message in the screen's snackbar, and shows the F3 dialog when no activity is found.
+- `ReceiptDetailScreen` gets `onShareClick`; the info strip (active mode only) shows "Share" next to "Edit note"/"Add note" in its button row, collapsed and expanded, with a share icon (new vector drawable, no icon library), in a secondary `AppButton` style so "Edit note" keeps its weight. At very large font sizes the two buttons stack instead of clipping.
+- The "Share 2 of 3 pages?" question uses ④b's shared `ConfirmDialog` with the receipt's thumbnail; its open state and the left-out page numbers are saved state, like the other dialogs. The F3 dialog's state is saved state too (`docs/DECISIONS.md`, "Receipt screen and navigation").
+- When Share is tapped, the route re-checks every page file (exists, non-empty, header check) off the main thread, then asks or starts the chooser. A "share starting" flag ignores further taps; it is reset when the activity resumes, when the question is cancelled, and on every failure path. The shared tap guard covers the dialogs as usual.
 - Trashed mode: no Share (Q3).
-- TalkBack: "Share" is a button; the share sheet is the system's.
-- `ReceiptDetail` gets the capture offset (`capturedUtcOffsetMin`) if it does not already carry it, so the display name uses the same date as the list.
+- TalkBack: "Share" is a button; the question is a normal dialog.
 
 ---
 
@@ -86,12 +103,15 @@ The intent is built by one pure function (`shareRequest(pages, date, …)` in `u
 |---|---|
 | `detail_share` | Share |
 | `share_chooser_title` | Share receipt |
-| plurals `share_pages_left_out` | %d page couldn't be shared. / %d pages couldn't be shared. |
+| plurals `share_partial_title` | Share %1$d of %2$d page? / Share %1$d of %2$d pages? |
+| plurals `share_partial_message` | Page %s can't be read. / Pages %s can't be read. (the page list is built with the locale's list format, e.g. "2 and 3") |
+| `share_partial_confirm` | Share |
 | `share_no_images` | No images to share. |
+| `share_failed` | Couldn't share. Try again. |
 | `share_unavailable_title` | Can't share |
 | `share_unavailable_message` | No app on this phone can share images. |
 
-File-name prefix `receipt` (section 1, item 4) is not a translatable UI string; it is a constant in code, like the backup's `receipt-vault-backup-….zip`.
+The file-name pattern (`receipt-…-page-1-of-3.jpg`) is a constant in code, not a translatable string, like the backup's `receipt-vault-backup-….zip`.
 
 ---
 
@@ -100,7 +120,8 @@ File-name prefix `receipt` (section 1, item 4) is not a translatable UI string; 
 - `app/src/main/AndroidManifest.xml`: the `<provider>` entry (with a comment: read-only sharing, not exported, receipts only).
 - `app/src/main/res/xml/share_paths.xml` (new).
 - `app/src/main/java/com/receiptvault/app/data/ReceiptShareProvider.kt` (new).
-- `app/src/main/java/com/receiptvault/app/ui/detail/` : `ShareRequest.kt` (new, pure), `ReceiptDetailScreen.kt`, `InfoStrip.kt`, `ReceiptDetailRoute.kt`, `ReceiptDetailViewModel.kt` (offset only, if needed).
+- `app/src/main/java/com/receiptvault/app/ui/detail/`: `ShareRequest.kt` (new), `ReceiptDetailScreen.kt`, `InfoStrip.kt`, `ReceiptDetailRoute.kt`.
+- Q5 a: `ReceiptVaultApp.kt`, `MainActivity.kt` (and the tests that join `startupJob`).
 - `app/src/main/res/drawable/ic_share.xml` (new), `app/src/main/res/values/strings.xml`.
 - Tests and screenshots (section 7).
 - `docs/DECISIONS.md` (as implemented, after review), `docs/ROADMAP.md` (tick and notes), CLAUDE.md status line (last commit).
@@ -109,11 +130,12 @@ File-name prefix `receipt` (section 1, item 4) is not a translatable UI string; 
 
 ## 6. Risks
 
-- **R1 Receiving apps differ.** Some apps accept only one image or only JPEG, ignore `SEND_MULTIPLE`, or show their own file names. Nothing the app can fix without converting files; the phone test uses two common apps.
+- **R1 Receiving apps differ** (one image only, JPEG only, own file names, recompression). Nothing the app can fix without converting files; the phone test uses Gmail and Files, which keep names and bytes.
 - **R2 HEIC not shown by the receiver.** Accepted limitation (section 1, item 12).
-- **R3 Long-held grants.** An app that keeps the URI can read the image again until its grant ends. Accepted: read-only, limited to what the owner chose to share.
+- **R3 Long-held or passed-on grants.** Accepted: read-only and limited to what the owner chose to share.
 - **R4 Provider bugs expose more than intended.** Mitigated by a single `receipts/` root, `exported=false`, the strict mode and name checks, the `delete` override, and the tests in section 7.
-- **R5 Robolectric and the chooser.** The chooser itself cannot be shown in Robolectric; tests check the started intent and its inner intent instead, and the real share sheet is checked on the phone.
+- **R5 Robolectric and the chooser.** The chooser cannot be shown in Robolectric; tests check the started intent and its inner intent, and the real share sheet is checked on the phone.
+- **R6 Moving start-up work (Q5 a).** Every existing start-up test (safety copy, finishing deletes, purge, the database-error and backup-failed screens) must keep passing with the work started from the activity; a test proves a provider-only start opens no database.
 
 ---
 
@@ -123,12 +145,14 @@ All under `./gradlew assembleDebug testDebugUnitTest`.
 
 | Test | What it proves |
 |---|---|
-| `ShareRequestTest` | One page → `ACTION_SEND` with one stream and its exact MIME type; three pages → `ACTION_SEND_MULTIPLE` with three streams in page order; mixed formats → `image/*`; `ClipData` holds every URI; flags are exactly `FLAG_GRANT_READ_URI_PERMISSION` (no write, persistable or prefix grant); no `EXTRA_TEXT`/`EXTRA_SUBJECT`; display names `receipt-YYYY-MM-DD.ext` and `-1`, `-2`, … using `captured_at` in its stored offset (a receipt captured at 23:30 at UTC+2 keeps its local date); missing/null page files are left out and counted; no readable page → "no images" result. |
-| `ReceiptShareProviderTest` (Robolectric, provider built with `Robolectric.setupContentProvider`) | `openFile(uri, "r")` returns exactly the stored bytes; every other mode throws; `delete` returns 0 and the file still exists with the same SHA-256; `insert`/`update` throw; `query` returns the validated display name and the size, and falls back to the stored name for a bad or mismatching `name`; `getType` for all four extensions; a URI that tries to leave `receipts/` (`..`, encoded `%2e%2e`, a path to the database or `db-backups/`) and a file in `receipts/` that is not a valid page file are refused. |
-| `ManifestShareProviderTest` (or an extension of `ManifestPermissionsTest`) | The merged manifest's provider: our class, authority `<applicationId>.share`, `exported=false`, `grantUriPermissions=true`, paths resource with exactly one `files-path` root `receipts/`; still no network permission. |
-| Receipt screen interaction (`ReceiptDetailScreenTest` / route-level Robolectric test) | Tapping Share starts a chooser whose inner intent is the request above; a receipt with a missing page shows "1 page couldn't be shared."; no readable page shows "No images to share." and starts nothing; `ActivityNotFoundException` shows the "Can't share" dialog; trashed mode has no Share; a double tap starts one chooser. |
-| No file written | Snapshot of every file under `filesDir` and `cacheDir` (names, sizes, mtimes) before and after a share is identical. |
-| Screenshots (Roborazzi) | Receipt screen with Share: light, dark, collapsed and expanded strip, a very large font size (stacked buttons), the "Can't share" dialog light and dark. Every screenshot is opened and checked. |
+| `ShareRequestTest` | One page → `ACTION_SEND` with one stream and its exact MIME type; three pages → `ACTION_SEND_MULTIPLE` with three streams in page order; mixed formats → `image/*`; `ClipData` holds every URI; flags are exactly `FLAG_GRANT_READ_URI_PERMISSION`; no `EXTRA_TEXT`/`EXTRA_SUBJECT`; names `receipt-YYYY-MM-DD-HHmm.ext` and `…-page-N-of-M.ext` in the phone's zone (the same date and time the list shows, including near midnight in another zone than the capture's), zero-padded from 10 pages; a missing, empty or header-failing page is left out with its original number kept in the others' names; no readable page and zero stored pages → "no images". |
+| `ReceiptShareProviderTest` (Robolectric) | `openFile(uri, "r")` returns exactly the stored bytes; every other mode throws; `delete` returns 0 and the file keeps its SHA-256; `insert`/`update` throw; `query` returns the validated display name and size, and the stored name for a bad or mismatching name; `getType` for all four extensions without the file existing; URIs that try to leave `receipts/` (`..`, encoded `%2e%2e`, the database, `db-backups/`) and a non-page file in `receipts/` are refused by `openFile`, `query` and `getType`. |
+| End to end | URIs built by `ShareRequest` resolve through the real merged-manifest provider and paths file to the exact stored bytes and display names; the authority equals `<packageName>.share`. |
+| Manifest | The merged manifest's provider: our class, authority, `exported=false`, `grantUriPermissions=true`, one `files-path` root `receipts/`; still no network permission. |
+| Background start (Q5 a) | A process with the application created but no activity serves a shared page through the provider and opens no database: no Room open, no `db-backups/` copy, no finished delete, no purge; the next activity start runs them all. Existing start-up tests pass unchanged in what they assert. |
+| Receipt screen interaction | Share starts one chooser (also after a double tap) whose inner intent is the request above; a missing page asks "Share 2 of 3 pages?" (Cancel starts nothing; Share starts the chooser with pages 1 and 3); no readable page shows "No images to share."; `ActivityNotFoundException` shows "Can't share"; another start failure shows "Couldn't share. Try again." and Share works again; trashed mode has no Share; the question survives rotation. |
+| No file written | Every file under `filesDir` and `cacheDir` (names, sizes, modification times) is the same before and after a share. |
+| Screenshots (Roborazzi) | Receipt screen with Share: light, dark, collapsed and expanded strip, very large font (stacked buttons); "Share 2 of 3 pages?" and "Can't share" light and dark. Every screenshot is opened and checked. |
 
 ---
 
@@ -136,10 +160,9 @@ All under `./gradlew assembleDebug testDebugUnitTest`.
 
 Only what automated tests cannot show:
 
-1. Open a receipt with one scanned page, tap **Share**, pick a mail or messaging app: the image arrives, named `receipt-<date>.jpg`, and looks like the receipt.
-2. Open a receipt with several pages, tap **Share**, pick the same app: all pages arrive in order.
-3. Open an imported receipt (a PNG or HEIC photo if you have one), tap **Share**, pick an app: it arrives (HEIC may not be shown by every app; that is expected).
-4. After each share, go back: the receipt is unchanged in the app (pages and note).
+1. Open a receipt with one scanned page, tap **Share**, choose **Gmail**: the draft has one attachment named `receipt-<date>-<time>.jpg` matching the receipt's date and time in the list, and it looks like the receipt.
+2. Open a receipt with several pages, tap **Share**, choose **Gmail**: the draft has every page, named `…-page-1-of-N.jpg` to `…-page-N-of-N.jpg`.
+3. Open the same multi-page receipt, tap **Share**, choose **Files** ("Save to Files" / Files by Google), save into a folder: the files appear there with the same names.
 
 No stored data changes in this step, so no survival check is needed.
 
@@ -147,7 +170,9 @@ No stored data changes in this step, so no survival check is needed.
 
 ## 9. Questions for the owner
 
-- **Q1 Several pages.** (a) Share sends all pages at once (recommended: one tap; a receipt is one unit). (b) With several pages, Share first asks "This page / All 3 pages".
-- **Q2 Where Share sits.** (a) In the info strip at the bottom, next to "Edit note" (recommended: thumb reach, like the rest of the "Within Reach" design; the top bar keeps only Back and "Move to trash"). (b) A share icon in the top bar next to "Move to trash".
-- **Q3 Receipts in the trash.** (a) No Share in the trash; restore first (recommended: the trash means "deleted"). (b) Share also in the trash.
-- **Q4 File names other apps see.** (a) `receipt-2026-11-03.jpg`, `receipt-2026-11-03-1.jpg`, … (recommended: readable in an email or a folder). (b) The stored names (random letters and digits).
+- **Q1 Several pages.** (a) Share sends all pages at once (recommended: one tap; a receipt is one unit). (b) With several pages, Share first asks "This page / All 3 pages" (the "page" depends on which page is on screen, so the wrong one can be sent).
+- **Q2 Where Share sits.** (a) In the info strip at the bottom, next to "Edit note" (recommended: thumb reach; at very large font sizes the two buttons stack and the image gets a little smaller). (b) A share icon in the top bar next to "Move to trash" (out of one-handed reach; a bare icon was not recognised for Backup in ④b).
+- **Q3 Receipts in the trash.** (a) No Share in the trash; restore first (recommended: the trash means "deleted"; the cost is a detour, and moving it back to the trash restarts its 30 days). (b) Share also in the trash.
+- **Q4 File names other apps see.** (a) `receipt-2026-11-03-1910.jpg` and `receipt-2026-11-03-1910-page-1-of-3.jpg` (recommended: readable, sorted, and a missing page is visible). (b) The stored names (random letters and digits, in random order).
+- **Q5 Background start.** Another app reading a shared image later can start Receipt Vault in the background. (a) Then the app only serves the image; database upgrades, finishing deletes and the 30-day trash cleanup run only when you open the app (recommended: no irreversible work while nobody is looking, as decided for the trash). (b) Keep today's start-up: they also run in such a background start.
+- **Q6 Photo metadata.** Shared images are the stored originals. Scans carry no location. Imported photos keep what the photo picker handed over: Android's photo picker normally removes location; only the fallback picker on phones without it keeps it, along with camera model and time. (a) Share the originals as they are (recommended: nothing is written, and on your phone imports have no location). (b) Remove metadata before sharing: needs a temporary copy in `filesDir` that is deleted afterwards, which this plan avoids.
