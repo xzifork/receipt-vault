@@ -1,8 +1,8 @@
 # Ideas and TODO
 
-Nothing here is decided. Entries are ideas the owner raised or approved for recording; an idea whose origin is unclear is marked "(origin unclear; not approved)". Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` and, if it becomes work, in `docs/ROADMAP.md`.
+Nothing here is decided. Entries are the owner's ideas; an idea whose origin is unclear is marked "(origin unclear; not approved)". Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` and, if it becomes work, in `docs/ROADMAP.md`.
 
-## Multi-language support (owner)
+## Multi-language support
 
 - Receipts in languages other than English: OCR models, extraction rules and search (including CJK search, moved here from step ⑦). More languages than CJK may be needed later.
 - Chinese is the first additional language to implement when multi-language work starts.
@@ -30,7 +30,7 @@ Nothing here is decided. Entries are ideas the owner raised or approved for reco
 
 ## Very long images (not decided)
 
-- Tiled decoding so very long images (e.g. a long scrolling screenshot of a digital receipt) stay readable when zoomed. Today the viewer decodes at most 4096 px on the long side, so such images are blurry when zoomed (accepted limitation in ③/③a, owner decision).
+- Tiled decoding so very long images (e.g. a long scrolling screenshot of a digital receipt) stay readable when zoomed. Today the viewer decodes at most 4096 px on the long side, so such images are blurry when zoomed (accepted limitation in ③/③a, approved by the owner).
 
 ## Flexible grouping on import (not decided)
 
@@ -46,13 +46,13 @@ Nothing here is decided. Entries are ideas the owner raised or approved for reco
 
 ## Incomplete export file (from the ④b UX review; not decided)
 
-- When an export fails after the file was created, the app asks the user to delete `receipt-vault-backup-….zip` but does not say which folder it is in, and the incomplete file is named like a good backup, so it could be picked during a later restore. Restore already refuses a damaged file. Recorded with the owner's delegation to the coordinator (2026-11-30).
+- When an export fails after the file was created, the app asks the user to delete `receipt-vault-backup-….zip` but does not say which folder it is in, and the incomplete file is named like a good backup, so it could be picked during a later restore. Restore already refuses a damaged file.
 
 ## Jumping to an older month (from the ④b UX review; not decided)
 
-- The list can only be scrolled; with hundreds of receipts, reaching last year takes many flings, more so at a large font size. Recorded with the owner's delegation to the coordinator (2026-11-30).
+- The list can only be scrolled; with hundreds of receipts, reaching last year takes many flings, more so at a large font size.
 
-## Desktop access (owner; not decided)
+## Desktop access (not decided)
 
 Ways to view receipts on a computer:
 
@@ -62,7 +62,7 @@ Ways to view receipts on a computer:
 
 Option 3 needs network access, which would require relaxing hard constraint 1 at that time.
 
-## Fall back to the time a receipt was added (owner; not decided)
+## Fall back to the time a receipt was added (not decided)
 
 - The list is sorted by the transaction date (hard constraint 4). When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery.
 - The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.

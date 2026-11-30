@@ -38,7 +38,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Notes can be added and edited; the note is visible in the list after going back
   - Delete asks for confirmation; afterwards the receipt disappears from the list and its image files are deleted (verified by a test that the files no longer exist)
   - Decided: only whole receipts can be deleted; no single-page delete or page reordering in this step (owner decision). Superseded by ④d, whose version history makes deleting pages safe (owner decision, 2026-11-29).
-  - Decided: `updated_at` is not added in ③; it is deferred to the first schema upgrade (then expected in ⑤, now ③c), backfilled from `added_at` (owner decision).
+  - Decided: `updated_at` is not added in ③; it is deferred to the first schema upgrade (then expected in ⑤, now ③c), backfilled from `added_at` (approved by the owner; ③ plan Q1).
 
 - [x] **③a Gallery import** (PR #5) — plan mode ([plans/step-3a-gallery-import.md](plans/step-3a-gallery-import.md))
   - One or more images can be imported from the gallery as one receipt (copied into `filesDir`, independent of the originals)
@@ -56,7 +56,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Notes for later:
     - Decided: ③c comes right after ③a, before ④ (owner decision), because for a vault an irreversible accidental delete is the worst flaw; it brings the first schema upgrade (with the db-backups machinery) forward; ④'s archive format can include the trash from the start; and batch operations (see `docs/IDEAS.md`) wait for it.
     - Decided: trashed receipts are deleted permanently and automatically 30 days after they were moved to the trash, plus manual "Delete permanently" and "Empty trash" (owner decision).
-    - Decided: moving a receipt to the trash asks for confirmation first (the question says it can be restored from the trash for 30 days); there is no Undo, and after confirming a short "Moved to trash" message is shown (owner decision).
+    - Decided: moving a receipt to the trash asks for confirmation first (the question says it can be restored from the trash for 30 days); there is no Undo, and after confirming a short "Moved to trash" message is shown (approved by the owner; ③c plan Q1).
 
 - [x] **④ ZIP export / restore (SAF)** (PR #7) — plan mode ([plans/step-4-zip-export-restore.md](plans/step-4-zip-export-restore.md))
   - "Export" in the home list's ⋮ menu (next to "Trash") saves one ZIP (data JSON + all images) through the system file picker
@@ -74,14 +74,14 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Archive layout: `README.txt` (a plain-English description of the format and every field), `manifest.json` (`format_version`, `exported_at`, app version, counts), `receipts.json`, and the original images as `receipts/<uuid>/<n>.<ext>` (`<n>` is the 1-based page number); images are stored byte-for-byte without recompression.
     - Not planned (owner decision, 2026-11-29): a backup reminder such as "Last backup 12 days ago, 5 new receipts since". ④ has no reminder and stores no last-export state; the idea is kept in `docs/IDEAS.md` as not planned.
     - Restore shows a result summary: how many receipts were added, were already present, had pages repaired, differ from the backup, were deleted by the 30-day rule or could not be restored; its question before restoring says that merging by `uuid` can bring back receipts deleted after the backup was made.
-    - Large archives: progress is shown; ZIP64; the written archive is verified. A job runs while the app is open and keeps the screen on; leaving the app may stop it safely (no foreground service, no wake lock, no new permission) (owner decision, plan Q3 b, 2026-11-29). Sizes are shown in the progress dialogs, the export's result and the restore question (space needed and free); there is no standing storage display.
-    - Decided: backups include receipts in the trash (owner decision). How they are exported and restored is proposed in ③c's plan (section 7) and confirmed here.
+    - Large archives: progress is shown; ZIP64; the written archive is verified. A job runs while the app is open and keeps the screen on; leaving the app may stop it safely (no foreground service, no wake lock, no new permission) (approved by the owner, plan Q3 b, 2026-11-29). Sizes are shown in the progress dialogs, the export's result and the restore question (space needed and free); there is no standing storage display.
+    - Decided: backups include receipts in the trash (approved by the owner; ③c plan Q2). How they are exported and restored is proposed in ③c's plan (section 7) and confirmed here.
     - Decided: "Export" and "Restore" go into the list's ⋮ menu next to "Trash" (approved by the owner with the ③c plan).
     - From ③c: `updated_at` and `deleted_at` are exported; a trashed receipt is exported with its images, and restore adds a missing one with the archive's `deleted_at` (back into the trash, keeping its original 30 days); one whose 30 days are over is not restored and is counted separately in the summary; restore never changes the trash state of a receipt that already exists on the phone (local wins). `pending-deletes/` and `db-backups/` are never exported. The round-trip test includes trashed receipts.
     - Decided (from ③a): for an imported receipt, `captured_at == added_at` means "no photo time was found"; export/restore must preserve both values exactly, so this stays true after a restore.
     - From ③: `filesDir/pending-deletes/` is app-internal and never exported, and a receipt with a delete marker but no row is not exported. If restore re-creates a uuid that still has a marker, the start-up rule "row exists → remove the marker only" keeps the restored receipt. Restore's file-and-row work takes `storageMutex`.
     - Decided: there is no push to back up (no reminder); anything that simply helps the owner while exporting or restoring is welcome (owner decision, 2026-11-29).
-    - Decided: a partly damaged backup adds every receipt whose images are all intact and counts the others (owner decision).
+    - Decided: a partly damaged backup adds every receipt whose images are all intact and counts the others (approved by the owner; plan Q2 a).
     - Decided: saving an export over an existing file is allowed (Android's save screen confirms it); a failed export says the backup was not saved and to export again (owner decision).
     - Decided: times in the future are restored as they are; the trash-time floor then keeps receipts moved to the trash later for longer than 30 days, which is accepted as the safe direction (owner decision).
     - Decided: a receipt is identified by its `uuid`, a page by its receipt's `uuid` plus its page id (the random part of its file name, now exported); SHA-256 only checks bytes and is never an identity (owner decision).
@@ -121,9 +121,9 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Notes for later:
     - Decided: ④c comes after ④b (owner decision, 2026-11-29).
     - Decided: CLAUDE.md's product scope lists sharing a receipt under "V0 additions" (owner decision, 2026-11-29; applied in the step-④ PR).
-    - Decided: Share sends every page of the receipt at once; it sits in the receipt screen's info strip next to "Edit note"; receipts in the trash have no Share; other apps see names like `receipt-2026-11-03-1910-page-1-of-3.jpg`; the stored originals are shared as they are, metadata included (owner decision, 2026-11-30; plan Q1–Q4, Q6).
-    - Decided: a process started in the background by another app reading a shared image only serves the image; the start-up work (database open and upgrade, finishing interrupted deletes, the 30-day purge) runs only when the app's screen is opened (owner decision, 2026-11-30; plan Q5).
-    - Decided: Save to gallery is part of ④c, with a narrow exception to hard constraint 2 (CLAUDE.md's hard constraints 2, 6 and 7 and the product scope updated); "To gallery" is a third button in the info strip; copies go to the album "Receipt Vault" (`Pictures/Receipt Vault`); saving again adds new copies; the question is asked before every save; copies are byte for byte; no `DATE_TAKEN` is set (owner decision, 2026-11-30; plan Q7–Q11 a, Q12 b).
+    - Decided: Share sends every page of the receipt at once; it sits in the receipt screen's info strip next to "Edit note"; receipts in the trash have no Share; other apps see names like `receipt-2026-11-03-1910-page-1-of-3.jpg`; the stored originals are shared as they are, metadata included (approved by the owner, 2026-11-30; plan Q1–Q4, Q6).
+    - Decided: a process started in the background by another app reading a shared image only serves the image; the start-up work (database open and upgrade, finishing interrupted deletes, the 30-day purge) runs only when the app's screen is opened (approved by the owner, 2026-11-30; plan Q5).
+    - Decided: Save to gallery is part of ④c, with a narrow exception to hard constraint 2 (CLAUDE.md's hard constraints 2, 6 and 7 and the product scope updated) (owner decision, 2026-11-30); "To gallery" is a third button in the info strip; copies go to the album "Receipt Vault" (`Pictures/Receipt Vault`); saving again adds new copies; the question is asked before every save; copies are byte for byte; no `DATE_TAKEN` is set (approved by the owner, 2026-11-30; plan Q7–Q11 a, Q12 b).
 
 - [ ] **④d Pages and version history** — plan mode (schema change)
   - Pages can be added to, deleted from and reordered within a saved receipt (moved from `docs/IDEAS.md`, "Add a page to an existing receipt")
@@ -149,7 +149,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Notes for later:
     - Constraint (License step review): `com.google.mlkit:text-recognition` 16.0.1 pulls in `com.google.android.odml:image` 1.0.0-beta1 (a beta, Android SDK License, covered by the additional permission); the plan must reconcile it with the stable-releases-only rule.
     - Decided: use the bundled `com.google.mlkit:text-recognition` (Latin) only for now (English receipts first). Keep modules from blocking multi-language support later, but add no language parameters now. It depends on `play-services-mlkit-text-recognition` (a thin API layer), so verify the APK content (bundled model present) rather than artifact names.
-    - Decided: `updated_at` (deferred from ③, backfilled from `added_at`) comes with the first schema upgrade, which is now ③c (owner decision).
+    - Decided: `updated_at` (deferred from ③, backfilled from `added_at`) comes with the first schema upgrade, which is now ③c (approved by the owner; ③ plan Q1).
     - Constraint: WorkManager adds `ACCESS_NETWORK_STATE`, which must be removed (hard constraint 1), so OCR work can have no network constraints.
     - Constraint (from ③a): imported photos are stored with their EXIF orientation tag, so OCR must apply EXIF orientation (`InputImage.fromFilePath` does).
     - Decided: overlapping pages of one long receipt can duplicate text lines; OCR and line reconstruction must tolerate this.
