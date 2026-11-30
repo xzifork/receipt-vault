@@ -25,7 +25,7 @@ A native, fully offline (local-first) Android receipt vault: scan or import rece
 ## Product scope (do only this, never expand on your own)
 
 - **V0**: ML Kit Document Scanner (multi-page), import from gallery, images stored in app-private storage, receipt list (sorted by transaction date), detail, delete through a trash (receipts in the trash can be restored and are deleted permanently and automatically 30 days after they were moved there), notes, ZIP export/restore (SAF)
-- **V0 additions** (owner decision, steps ④c and ④d): share one receipt's images through the Android share sheet (read-only `FileProvider` grant); add, delete and reorder the pages of an existing receipt, with a version history so any edit can be rolled back
+- **V0 additions** (owner decision, steps ④c and ④d): share one receipt's images through the Android share sheet (read-only `FileProvider` grant) or save a copy of them to the gallery; add, delete and reorder the pages of an existing receipt, with a version history so any edit can be rolled back
 - **V1**: ML Kit Text Recognition on-device OCR (runs in background via WorkManager), line reconstruction by coordinates (text on the left, amount on the right), rule-based extraction of merchant/date/total, manual correction, re-run OCR, FTS full-text search
 - **Explicitly out of scope**: line-item structuring, product name parsing, bill splitting, bookkeeping, accounts, cloud sync, LLMs
 
@@ -37,12 +37,12 @@ If something outside this scope seems useful, ask the owner first. Do not add it
    - After adding any library, confirm the merged manifest contains no network permission. If a library adds one, remove it with `tools:node="remove"` and verify the feature still works.
    - Guards: `ManifestPermissionsTest` (Robolectric reads the merged manifest) + CI checks the final APK with `aapt2 dump permissions`.
    - For ML Kit text recognition, declare only the bundled `com.google.mlkit:text-recognition*` artifacts.
-2. **Images live only in `filesDir`**. Never write to MediaStore, the gallery, or external storage. The only exception is the ZIP export the user starts, which writes the archive through SAF to the location the user picks.
+2. **The app's images live only in `filesDir`**. Never write to MediaStore, the gallery, or external storage. The only exceptions are the ZIP export the user starts, which writes the archive through SAF to the location the user picks, and Save to gallery, which writes a copy of one receipt's images to the gallery only when the user asks for it; the originals stay in `filesDir`.
 3. **Save the original image first, recognize later**: OCR or extraction failures must never prevent a receipt from being saved. A failure only records a status and can be retried.
 4. **Capture time (`captured_at`) and transaction date (`transaction_date`) are separate fields.** The list is sorted by transaction date, falling back to capture time when there is no transaction date.
 5. **Extracted values and manual corrections are stored separately** (e.g. `extracted_total` and `manual_total`). **Manual values win** when displaying. Re-running OCR only overwrites extracted values, never manual ones.
-6. **Permanently deleting a receipt also deletes its image files** (and any derived files such as thumbnails). Moving a receipt to the trash is not deleting it: its files stay until it leaves the trash permanently.
-7. No cloud backup: `allowBackup=false`, and `data_extraction_rules.xml` excludes all data. Off-device backups only go through the in-app ZIP export.
+6. **Permanently deleting a receipt also deletes its image files** (and any derived files such as thumbnails). Moving a receipt to the trash is not deleting it: its files stay until it leaves the trash permanently. Copies the user saved to the gallery belong to the gallery and are not deleted with the receipt.
+7. No cloud backup: `allowBackup=false`, and `data_extraction_rules.xml` excludes all data. Off-device backups only go through the in-app ZIP export; copies the user saves to the gallery may be backed up by the gallery app.
 8. **Database upgrades never lose data.**
    - Never use `fallbackToDestructiveMigration` (or any other "wipe on upgrade" shortcut). Room `exportSchema = true` with schema JSON files committed under `app/schemas/`.
    - Every schema version bump ships an explicit `Migration` plus a migration test (Room `MigrationTestHelper`, run under Robolectric) proving that existing rows survive the upgrade with correct values.
