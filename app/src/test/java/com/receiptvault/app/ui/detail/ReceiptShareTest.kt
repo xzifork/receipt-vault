@@ -24,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptEntity
+import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
@@ -118,6 +119,7 @@ class ReceiptShareTest {
         savedStateHandle = handle,
         writeScope = scope,
         onLoadFailed = {},
+        saveToGallery = { GallerySaveResult.Failed },
         checkSharePages = checkSharePages,
     )
 

@@ -91,6 +91,9 @@ class ReceiptDetailScreenshotTest {
         showDeletePermanentlyDialog: Boolean = false,
         sharePartialQuestion: SharePartialQuestion? = null,
         showShareUnavailable: Boolean = false,
+        isSavingToGallery: Boolean = false,
+        saveQuestion: SaveQuestion? = null,
+        showSaveNoSpace: Boolean = false,
     ) = setScreen {
         ReceiptDetailScreen(
             receipt = receipt,
@@ -111,6 +114,9 @@ class ReceiptDetailScreenshotTest {
             initialPage = initialPage,
             sharePartialQuestion = sharePartialQuestion,
             showShareUnavailable = showShareUnavailable,
+            isSavingToGallery = isSavingToGallery,
+            saveQuestion = saveQuestion,
+            showSaveNoSpace = showSaveNoSpace,
         )
     }
 
@@ -299,6 +305,63 @@ class ReceiptDetailScreenshotTest {
     fun detail_share_unavailable_dialog_dark() {
         detail(DetailSamples.scanTwoPages, showShareUnavailable = true)
         captureScreen("detail_share_unavailable_dialog_dark")
+    }
+
+    // --- Save to gallery (step 4c, section 10) ---
+
+    /** "To gallery" while it saves: a spinner, disabled. The spinner turns forever, so the clock is paused. */
+    private fun saving(name: String) {
+        composeRule.mainClock.autoAdvance = false
+        detail(DetailSamples.scanTwoPages, isSavingToGallery = true)
+        composeRule.mainClock.advanceTimeBy(1_000)
+        capture(name)
+    }
+
+    @Test
+    fun detail_saving_to_gallery_light() = saving("detail_saving_to_gallery_light")
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_saving_to_gallery_dark() = saving("detail_saving_to_gallery_dark")
+
+    @Test
+    fun detail_save_question_dialog_light() {
+        detail(DetailSamples.scanTwoPages, saveQuestion = SaveQuestion(emptyList(), 2))
+        captureScreen("detail_save_question_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_save_question_dialog_dark() {
+        detail(DetailSamples.scanTwoPages, saveQuestion = SaveQuestion(emptyList(), 2))
+        captureScreen("detail_save_question_dialog_dark")
+    }
+
+    /** Page 2 of 3 cannot be read: "Save 2 of 3 pages to gallery?" with the missing-page line and the warning. */
+    @Test
+    fun detail_save_partial_dialog_light() {
+        detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
+        captureScreen("detail_save_partial_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_save_partial_dialog_dark() {
+        detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
+        captureScreen("detail_save_partial_dialog_dark")
+    }
+
+    @Test
+    fun detail_save_no_space_dialog_light() {
+        detail(DetailSamples.scanTwoPages, showSaveNoSpace = true)
+        captureScreen("detail_save_no_space_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_save_no_space_dialog_dark() {
+        detail(DetailSamples.scanTwoPages, showSaveNoSpace = true)
+        captureScreen("detail_save_no_space_dialog_dark")
     }
 
     // --- Trashed mode ---

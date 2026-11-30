@@ -131,6 +131,33 @@
     <string name="share_unavailable_title">Can\'t share</string>
     <string name="share_unavailable_message">No app on this phone can share images.</string>
 
+    <!-- Save to gallery (step 4c, plan section 10): a copy of the receipt's pages in the album "Receipt Vault". -->
+    <string name="detail_save_to_gallery">To gallery</string>
+    <!-- What TalkBack reads for the "To gallery" button. -->
+    <string name="detail_save_to_gallery_description">Save to gallery</string>
+    <!-- TalkBack's state of the "To gallery" button while it saves (it shows a spinner). -->
+    <string name="detail_save_to_gallery_saving">Saving…</string>
+    <!-- Asked before every save when every page can be read (quantity: the pages saved). -->
+    <plurals name="gallery_save_question_title">
+        <item quantity="one">Save %d page to gallery?</item>
+        <item quantity="other">Save %d pages to gallery?</item>
+    </plurals>
+    <!-- Asked when some pages are missing or can't be read: %1$d the pages saved, %2$d all pages (quantity: %2$d).
+         The line under it is share_partial_message ("Page 2 is missing."), then gallery_save_question_message. -->
+    <plurals name="gallery_save_partial_title">
+        <item quantity="one">Save %1$d of %2$d page to gallery?</item>
+        <item quantity="other">Save %1$d of %2$d pages to gallery?</item>
+    </plurals>
+    <string name="gallery_save_question_message">Other apps and photo backups can see the copies. Deleting the receipt won\'t delete them.</string>
+    <string name="gallery_save_confirm">Save</string>
+    <string name="gallery_save_cancel">Cancel</string>
+    <string name="gallery_save_done">Saved to the Receipt Vault album.</string>
+    <string name="gallery_save_no_images">No images to save.</string>
+    <string name="gallery_save_failed">Couldn\'t save to gallery.</string>
+    <!-- Not enough storage for the copies: a dialog with OK. -->
+    <string name="gallery_save_no_space_title">Not enough space</string>
+    <string name="gallery_save_no_space_message">Free some space on your phone, then try again.</string>
+
     <!-- Note editor (full screen) -->
     <string name="note_dialog_title">Note</string>
     <string name="note_dialog_save">Save</string>

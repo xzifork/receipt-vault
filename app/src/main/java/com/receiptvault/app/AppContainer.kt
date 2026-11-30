@@ -5,6 +5,7 @@ import android.util.Log
 import com.receiptvault.app.data.AppPreferences
 import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.data.DatabaseStatus
+import com.receiptvault.app.data.GallerySaver
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
@@ -107,6 +108,9 @@ class AppContainer(
     )
 
     val preferences: AppPreferences = AppPreferences(appContext)
+
+    /** Save to gallery (step 4c, section 10): copies of one receipt's pages into the gallery, only on the user's tap. */
+    val gallerySaver: GallerySaver = GallerySaver(appContext)
 
     /**
      * Backup export and restore (docs/plans/step-4-zip-export-restore.md): one job at a time, in [appScope], so it keeps

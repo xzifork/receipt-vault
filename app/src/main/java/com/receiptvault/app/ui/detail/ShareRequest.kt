@@ -53,7 +53,8 @@ sealed interface SharePlan {
  * see, their MIME types and the pages left out ([plan], pure), the page check ([checkPages], file reads only), and the
  * intent ([chooserIntent], which needs a Context to turn files into [ReceiptShareProvider] URIs).
  *
- * Nothing is written: the other app reads the stored originals through a temporary, read-only grant.
+ * Nothing is written: the other app reads the stored originals through a temporary, read-only grant. Save to gallery
+ * (plan section 10) uses the same page check, names and "N of M" logic ([checkPages], [plan]).
  */
 object ShareRequest {
 

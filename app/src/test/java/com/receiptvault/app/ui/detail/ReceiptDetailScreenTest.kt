@@ -49,6 +49,7 @@ import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
 import com.receiptvault.app.R
 import com.receiptvault.app.data.ReceiptDatabase
+import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
@@ -57,6 +58,7 @@ import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.ui.components.AppBarTestTags
+import com.receiptvault.app.ui.components.AppButtonTestTags
 import com.receiptvault.app.ui.components.DialogTestTags
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
@@ -125,6 +127,9 @@ class ReceiptDetailScreenTest {
         sharePartialQuestion: SharePartialQuestion? = null,
         isShareRechecking: Boolean = false,
         showShareUnavailable: Boolean = false,
+        isSavingToGallery: Boolean = false,
+        saveQuestion: SaveQuestion? = null,
+        showSaveNoSpace: Boolean = false,
     ) {
         composeRule.setContent {
             ReceiptVaultTheme {
@@ -158,6 +163,13 @@ class ReceiptDetailScreenTest {
                     onSharePartialDismiss = { calls += "shareDismiss" },
                     showShareUnavailable = showShareUnavailable,
                     onShareUnavailableOk = { calls += "shareUnavailableOk" },
+                    onSaveToGalleryClick = { calls += "saveToGallery" },
+                    isSavingToGallery = isSavingToGallery,
+                    saveQuestion = saveQuestion,
+                    onSaveConfirm = { calls += "saveConfirm" },
+                    onSaveDismiss = { calls += "saveDismiss" },
+                    showSaveNoSpace = showSaveNoSpace,
+                    onSaveNoSpaceOk = { calls += "saveNoSpaceOk" },
                 )
             }
         }
@@ -429,63 +441,145 @@ class ReceiptDetailScreenTest {
 
     // --- Share (step 4c) ---
 
+    private fun bounds(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+
+    /** On a 411 dp phone: "Edit note" at the start, "To gallery" and Share together at the end of one row. */
     @Test
-    fun share_isALabelledButton_besideEditNote_collapsedAndExpanded_inOneTap() {
+    @Config(qualifiers = "en-rUS-w411dp-h891dp")
+    fun editNote_toGallery_andShare_shareOneRow_inThatOrder_andEachTakesOneTap() {
         setScreen(receipt(note = "Lunch"))
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE)
             .assertTextEquals(string(R.string.detail_share))
             .assertIsDisplayed()
             .assertIsEnabled()
-        val edit = composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).getUnclippedBoundsInRoot()
-        val share = composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).getUnclippedBoundsInRoot()
-        assertTrue("Side by side: Share to the right of Edit note", share.left >= edit.right)
-        assertTrue("On one row", share.top < edit.bottom && edit.top < share.bottom)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertIsDisplayed().assertIsEnabled()
+        val edit = bounds(ReceiptDetailTestTags.EDIT_NOTE)
+        val gallery = bounds(ReceiptDetailTestTags.SAVE_TO_GALLERY)
+        val share = bounds(ReceiptDetailTestTags.SHARE)
+        assertTrue("To gallery is right of Edit note", gallery.left >= edit.right)
+        assertTrue("Share is right of To gallery", share.left >= gallery.right)
+        assertTrue("On one row", share.top < edit.bottom && edit.top < share.bottom && gallery.top < edit.bottom)
+        assertTrue("Share ends inside the screen", share.right.value <= 411f)
 
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).performClick()
         composeRule.waitForIdle()
-        // One tap shares; it does not toggle the strip.
-        assertEquals(listOf("share"), calls)
+        // One tap each; neither toggles the strip.
+        assertEquals(listOf("share", "saveToGallery"), calls)
     }
 
+    private fun assertStackedInTheRowsOrder(screenWidth: Float) {
+        val edit = bounds(ReceiptDetailTestTags.EDIT_NOTE)
+        val gallery = bounds(ReceiptDetailTestTags.SAVE_TO_GALLERY)
+        val share = bounds(ReceiptDetailTestTags.SHARE)
+        assertTrue("To gallery is below Edit note", gallery.top >= edit.bottom)
+        assertTrue("Share is below To gallery", share.top >= gallery.bottom)
+        assertEquals("All start at the same place", edit.left.value, gallery.left.value, 0.5f)
+        assertEquals("All start at the same place", edit.left.value, share.left.value, 0.5f)
+        // Nothing is clipped.
+        listOf(edit, gallery, share).forEach { assertTrue(it.right.value <= screenWidth) }
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsDisplayed()
+    }
+
+    /** Where the row does not fit (font scale 2 on a 320 dp phone), the buttons stack in the row's order. */
     @Test
     @Config(qualifiers = NARROW_PHONE, fontScale = 2f)
-    fun share_staysBesideEditNote_onANarrowPhone_atFontScale2_whenTheyFit() {
+    fun theButtons_stackInTheRowsOrder_whenTheyDoNotFit_atFontScale2() {
         setScreen(receipt(note = "Lunch"))
-        val edit = composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).getUnclippedBoundsInRoot()
-        val share = composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).getUnclippedBoundsInRoot()
-        assertTrue("Side by side", share.left >= edit.right)
-        // Nothing is clipped: Share ends inside the screen.
-        assertTrue(share.right.value <= 320f)
+        assertStackedInTheRowsOrder(320f)
     }
 
     @Test
-    fun aReceiptWithoutStoredPages_hasNoShare_butKeepsAddNote() {
+    @Config(qualifiers = "en-rUS-w260dp-h560dp", fontScale = 2f)
+    fun theButtons_stackInTheRowsOrder_onA260dpScreen_atFontScale2() {
+        setScreen(receipt(note = "Lunch"))
+        assertStackedInTheRowsOrder(260f)
+    }
+
+    @Test
+    fun aReceiptWithoutStoredPages_hasNoShareOrToGallery_butKeepsAddNote() {
         // As the view model shows it: one placeholder page, no stored pages.
         setScreen(receipt(pages = 1).copy(storedPageCount = 0))
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertCountEquals(0)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("editNote"), calls)
     }
 
     @Test
-    fun share_isThereWhenExpanded_too() {
+    fun share_andToGallery_areThereWhenExpanded_too() {
         setScreen(receipt(note = "Lunch"), expanded = true)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertIsDisplayed()
         composeRule.waitForIdle()
         assertEquals(listOf("share"), calls)
     }
 
-    /** At font scale 2 they still fit side by side on a 320 dp phone; on a 260 dp screen they do not, and stack. */
+    // --- Save to gallery (step 4c, section 10) ---
+
     @Test
-    @Config(qualifiers = "en-rUS-w260dp-h560dp", fontScale = 2f)
-    fun share_stacksBelowEditNote_whenTheyDoNotFit_atFontScale2() {
-        setScreen(receipt(note = "Lunch"))
-        val edit = composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).getUnclippedBoundsInRoot()
-        val share = composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).getUnclippedBoundsInRoot()
-        assertTrue("Share is below Edit note", share.top >= edit.bottom)
-        assertEquals("Both start at the same place", edit.left.value, share.left.value, 0.5f)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsDisplayed()
+    fun toGallery_isDisabled_andShowsProgress_whileSaving() {
+        // The spinner turns forever; the clock is paused so the test does not wait on it.
+        composeRule.mainClock.autoAdvance = false
+        setScreen(isSavingToGallery = true)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY)
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Saving…"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Save to gallery")))
+        composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(1)
+        // Share and Edit note still work.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsEnabled()
+    }
+
+    @Test
+    fun saveQuestion_allPages_textsButtonsAndThumbnail_cancelAndSaveCallBack() {
+        setScreen(receipt(pages = 3), saveQuestion = SaveQuestion(emptyList(), 3))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Save 3 pages to gallery?").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Other apps and photo backups can see the copies. Deleting the receipt won't delete them.",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag(DialogTestTags.THUMBNAIL).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CANCEL).assertTextEquals("Cancel")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CONFIRM).assertTextEquals("Save").performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CANCEL).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("saveConfirm", "saveDismiss"), calls)
+    }
+
+    @Test
+    fun saveQuestion_onePage_andSeveralMissingPages() {
+        setScreen(receipt(pages = 4), saveQuestion = SaveQuestion(listOf(2, 4), 4))
+        composeRule.onNodeWithText("Save 2 of 4 pages to gallery?").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Pages 2 and 4 are missing.\nOther apps and photo backups can see the copies. Deleting the receipt won't " +
+                "delete them.",
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun saveQuestion_forASinglePage_saysPage() {
+        setScreen(receipt(pages = 1), saveQuestion = SaveQuestion(emptyList(), 1))
+        composeRule.onNodeWithText("Save 1 page to gallery?").assertIsDisplayed()
+    }
+
+    @Test
+    fun aTapOutsideTheSaveQuestion_cancelsIt() {
+        setScreen(receipt(pages = 2), saveQuestion = SaveQuestion(emptyList(), 2))
+        tapOutsideTheDialog()
+        assertEquals(listOf("saveDismiss"), calls)
+    }
+
+    @Test
+    fun notEnoughSpace_hasItsTextsAndOk() {
+        setScreen(showSaveNoSpace = true)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
+        composeRule.onNodeWithText("Free some space on your phone, then try again.").assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_OK).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("saveNoSpaceOk"), calls)
     }
 
     @Test
@@ -541,7 +635,12 @@ class ReceiptDetailScreenTest {
             trash = TrashedReceiptInfo(1_795_800_000_000L, daysLeft = 12),
             sharePartialQuestion = SharePartialQuestion(listOf(2), 3),
             showShareUnavailable = true,
+            saveQuestion = SaveQuestion(emptyList(), 3),
+            showSaveNoSpace = true,
         )
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG).assertCountEquals(0)
@@ -834,6 +933,7 @@ class ReceiptDetailScreenTest {
                 savedStateHandle = SavedStateHandle(),
                 writeScope = scope,
                 onLoadFailed = {},
+                saveToGallery = { GallerySaveResult.Failed },
             )
             composeRule.setContent { ReceiptVaultTheme { ReceiptDetailRoute(viewModel = viewModel, onClose = { calls += "close" }) } }
             composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDIT_NOTE), timeoutMillis = 10_000)

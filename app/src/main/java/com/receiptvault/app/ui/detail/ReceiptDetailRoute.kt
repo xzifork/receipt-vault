@@ -37,7 +37,8 @@ import com.receiptvault.app.ui.components.LocalScreenInert
  * Share (step 4c): when the view model hands over a checked share ([ReceiptDetailViewModel.pendingShare]), this starts
  * Android's share sheet with [startActivity] (the activity's own; replaced only by tests) and reports how it went: no
  * app at all (`ActivityNotFoundException`) shows "Can't share", any other failure "Couldn't open the share sheet.".
- * Every resume of the activity (for example back from the share sheet) lets Share be tapped again.
+ * Every resume of the activity (for example back from the share sheet) lets Share be tapped again. Save to gallery's
+ * messages ("Saved to the Receipt Vault album.", "No images to save.", "Couldn't save to gallery.") are shown here too.
  */
 @Composable
 fun ReceiptDetailRoute(
@@ -104,6 +105,20 @@ fun ReceiptDetailRoute(
             viewModel.onShareMessageShown()
         }
     }
+    val saveMessage = viewModel.saveMessage
+    if (saveMessage != null) {
+        val message = stringResource(
+            when (saveMessage) {
+                SaveMessage.DONE -> R.string.gallery_save_done
+                SaveMessage.NO_IMAGES -> R.string.gallery_save_no_images
+                SaveMessage.FAILED -> R.string.gallery_save_failed
+            },
+        )
+        LaunchedEffect(saveMessage) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.onSaveMessageShown()
+        }
+    }
     val pendingShare = viewModel.pendingShare
     // Not from a screen that no longer takes input (sliding away after Back while the files were checked): the share
     // sheet would open over the list. Its view model is cleared once it is gone.
@@ -168,6 +183,13 @@ fun ReceiptDetailRoute(
         onSharePartialDismiss = viewModel::onSharePartialDismiss,
         showShareUnavailable = viewModel.isShareUnavailableOpen,
         onShareUnavailableOk = viewModel::onShareUnavailableOk,
+        onSaveToGalleryClick = viewModel::onSaveToGalleryClick,
+        isSavingToGallery = viewModel.isSavingToGallery,
+        saveQuestion = viewModel.saveQuestion,
+        onSaveConfirm = viewModel::onSaveConfirm,
+        onSaveDismiss = viewModel::onSaveDismiss,
+        showSaveNoSpace = viewModel.isSaveNoSpaceOpen,
+        onSaveNoSpaceOk = viewModel::onSaveNoSpaceOk,
         infoExpanded = infoStripExpanded,
         onInfoExpandedChange = onInfoStripExpandedChange,
         snackbarHostState = snackbarHostState,

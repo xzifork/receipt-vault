@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -78,7 +81,10 @@ enum class AppButtonSize(internal val height: Dp) {
  * when there is no room (at very large font sizes the button grows instead). TalkBack reads [text].
  *
  * [busy]: the action is running; a small accent spinner takes the icon's place (the caller usually also disables the
- * button and tells TalkBack, for example with a state description).
+ * button and tells TalkBack, for example with [stateDescription]).
+ *
+ * [contentDescription]: what TalkBack reads instead of [text] (for a short label such as "To gallery" that TalkBack
+ * reads as "Save to gallery"). [stateDescription]: TalkBack's state of the button, for example "Saving…".
  */
 @Composable
 fun AppButton(
@@ -90,6 +96,8 @@ fun AppButton(
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
+    contentDescription: String? = null,
+    stateDescription: String? = null,
 ) {
     val colors = ReceiptVaultTheme.colors
     val (container, content) = style.colors(colors)
@@ -109,9 +117,21 @@ fun AppButton(
         size == AppButtonSize.Small -> 12.dp
         else -> 20.dp
     }
+    val label = contentDescription
+    val state = stateDescription
+    val described = if (label != null || state != null) {
+        Modifier.semantics {
+            if (label != null) this.contentDescription = label
+            if (state != null) this.stateDescription = state
+        }
+    } else {
+        Modifier
+    }
     Button(
         onClick = onClick,
-        modifier = modifier.defaultMinSize(minHeight = size.height),
+        modifier = modifier
+            .then(described)
+            .defaultMinSize(minHeight = size.height),
         enabled = enabled,
         shape = shape,
         colors = ButtonDefaults.buttonColors(
@@ -147,7 +167,13 @@ fun AppButton(
             )
             Spacer(Modifier.width(8.dp))
         }
-        Text(text = text, style = textStyle, textAlign = TextAlign.Center)
+        Text(
+            text = text,
+            style = textStyle,
+            textAlign = TextAlign.Center,
+            // With a description, TalkBack reads only that.
+            modifier = if (label != null) Modifier.clearAndSetSemantics {} else Modifier,
+        )
     }
 }
 

@@ -121,6 +121,18 @@ object ReceiptDetailTestTags {
     /** F3's "Can't share". */
     const val SHARE_UNAVAILABLE_DIALOG = "detail_share_unavailable_dialog"
     const val SHARE_UNAVAILABLE_OK = "detail_share_unavailable_ok"
+
+    /** The info strip's "To gallery" (active mode only). */
+    const val SAVE_TO_GALLERY = "detail_save_to_gallery"
+
+    /** "Save 3 pages to gallery?" / "Save 2 of 3 pages to gallery?" */
+    const val SAVE_QUESTION_DIALOG = "detail_save_question_dialog"
+    const val SAVE_CONFIRM = "detail_save_confirm"
+    const val SAVE_CANCEL = "detail_save_cancel"
+
+    /** F3's "Not enough space" after Save to gallery. */
+    const val SAVE_NO_SPACE_DIALOG = "detail_save_no_space_dialog"
+    const val SAVE_NO_SPACE_OK = "detail_save_no_space_ok"
 }
 
 /** The note editor's state, or no editor at all (null). */
@@ -143,8 +155,9 @@ data class NoteEditorState(
  * is a full-screen layer over the screen. Stateless; all events go to the caller.
  *
  * Two modes (docs/plans/step-3c-trash.md, section 6.3):
- * - [trash] null (opened from the list): the note can be edited, the receipt's images can be shared (Share, step 4c),
- *   and "Move to trash" asks before it moves the receipt to the trash.
+ * - [trash] null (opened from the list): the note can be edited, the receipt's images can be shared (Share, step 4c)
+ *   or saved as copies to the gallery ("To gallery", step 4c section 10), and "Move to trash" asks before it moves the
+ *   receipt to the trash.
  * - [trash] set (opened from the trash): the strip shows the red banner and Restore; the note is read only; "Delete
  *   permanently" asks first.
  *
@@ -155,6 +168,8 @@ data class NoteEditorState(
  * @param sharePartialQuestion "Share 2 of 3 pages?" is asking (some pages cannot be read); its buttons are disabled
  *   while [isShareRechecking].
  * @param showShareUnavailable F3's "Can't share": no app on the phone can receive images.
+ * @param saveQuestion "Save … to gallery?" is asking; [isSavingToGallery] shows progress on "To gallery";
+ *   [showSaveNoSpace] is F3's "Not enough space".
  */
 @Composable
 fun ReceiptDetailScreen(
@@ -190,6 +205,13 @@ fun ReceiptDetailScreen(
     onSharePartialDismiss: () -> Unit = {},
     showShareUnavailable: Boolean = false,
     onShareUnavailableOk: () -> Unit = {},
+    onSaveToGalleryClick: () -> Unit = {},
+    isSavingToGallery: Boolean = false,
+    saveQuestion: SaveQuestion? = null,
+    onSaveConfirm: () -> Unit = {},
+    onSaveDismiss: () -> Unit = {},
+    showSaveNoSpace: Boolean = false,
+    onSaveNoSpaceOk: () -> Unit = {},
 ) {
     val colors = ReceiptVaultTheme.colors
     val editor = noteEditor?.takeIf { trash == null }
@@ -255,6 +277,8 @@ fun ReceiptDetailScreen(
                 isWriting = isWriting,
                 onEditNoteClick = onEditNoteClick,
                 onShareClick = onShareClick,
+                onSaveToGalleryClick = onSaveToGalleryClick,
+                isSavingToGallery = isSavingToGallery,
                 onRestoreClick = onRestoreClick,
                 maxHeight = stripMaxHeight,
             )
@@ -324,6 +348,26 @@ fun ReceiptDetailScreen(
             okTag = ReceiptDetailTestTags.SHARE_UNAVAILABLE_OK,
         )
     }
+    if (saveQuestion != null && trash == null && editor == null) {
+        // A changed question (the files were checked again) is a new dialog, so it ignores taps for a moment again.
+        key(saveQuestion) {
+            SaveQuestionDialog(
+                receipt = receipt,
+                question = saveQuestion,
+                onConfirm = onSaveConfirm,
+                onDismiss = onSaveDismiss,
+            )
+        }
+    }
+    if (showSaveNoSpace && trash == null) {
+        BlockingDialog(
+            title = stringResource(R.string.gallery_save_no_space_title),
+            message = stringResource(R.string.gallery_save_no_space_message),
+            onOk = onSaveNoSpaceOk,
+            modifier = Modifier.testTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG),
+            okTag = ReceiptDetailTestTags.SAVE_NO_SPACE_OK,
+        )
+    }
     if (editor != null && editor.showDiscardQuestion) {
         ConfirmDialog(
             title = stringResource(R.string.discard_dialog_title),
@@ -384,6 +428,50 @@ private fun SharePartialDialog(
         modifier = Modifier.testTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG),
         confirmTag = ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM,
         dismissTag = ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL,
+    )
+}
+
+/**
+ * "Save 3 pages to gallery?" / "Other apps and photo backups can see the copies. Deleting the receipt won't delete
+ * them." (docs/plans/step-4c-share-receipt.md, section 10.1, item 2), asked before every save; with unreadable pages
+ * "Save 2 of 3 pages to gallery?" with "Page 2 is missing." above that line (the one question with three short lines,
+ * because both warnings matter). The first page that is saved is its thumbnail; Cancel on the left, Save on the right.
+ */
+@Composable
+private fun SaveQuestionDialog(
+    receipt: ReceiptDetail,
+    question: SaveQuestion,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val firstSaved = receipt.pages.filterIndexed { index, _ -> (index + 1) !in question.leftOut }.firstOrNull()
+    val warning = stringResource(R.string.gallery_save_question_message)
+    val title: String
+    val message: String
+    if (question.leftOut.isEmpty()) {
+        title = pluralStringResource(R.plurals.gallery_save_question_title, question.savedCount, question.savedCount)
+        message = warning
+    } else {
+        val pages = ListFormatter.getInstance(locale).format(question.leftOut.map { String.format(locale, "%d", it) })
+        title = pluralStringResource(R.plurals.gallery_save_partial_title, question.total, question.savedCount, question.total)
+        message = pluralStringResource(R.plurals.share_partial_message, question.leftOut.size, pages) + "\n" + warning
+    }
+    ConfirmDialog(
+        title = title,
+        message = message,
+        confirmLabel = stringResource(R.string.gallery_save_confirm),
+        dismissLabel = stringResource(R.string.gallery_save_cancel),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        // Nothing on the phone is removed: ink, not red.
+        confirmStyle = ConfirmStyle.Ink,
+        thumbnail = {
+            ReceiptImage(file = firstSaved?.file ?: firstSaved?.storedFile, modifier = Modifier.fillMaxSize())
+        },
+        modifier = Modifier.testTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG),
+        confirmTag = ReceiptDetailTestTags.SAVE_CONFIRM,
+        dismissTag = ReceiptDetailTestTags.SAVE_CANCEL,
     )
 }
 

@@ -28,6 +28,7 @@ import com.receiptvault.app.ui.backup.BackupSurface
 import com.receiptvault.app.ui.detail.DetailSamples
 import com.receiptvault.app.ui.detail.ReceiptDetail
 import com.receiptvault.app.ui.detail.ReceiptDetailScreen
+import com.receiptvault.app.ui.detail.SaveQuestion
 import com.receiptvault.app.ui.detail.SharePartialQuestion
 import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
 import com.receiptvault.app.ui.home.HomeMessage
@@ -231,6 +232,7 @@ class FontScaleScreenshotTest {
         expanded: Boolean = false,
         showMoveToTrashDialog: Boolean = false,
         sharePartialQuestion: SharePartialQuestion? = null,
+        saveQuestion: SaveQuestion? = null,
     ) = setScreen {
         ReceiptDetailScreen(
             receipt = receipt,
@@ -247,6 +249,7 @@ class FontScaleScreenshotTest {
             onNoteCancel = {},
             infoExpanded = expanded,
             sharePartialQuestion = sharePartialQuestion,
+            saveQuestion = saveQuestion,
         )
     }
 
@@ -265,8 +268,8 @@ class FontScaleScreenshotTest {
     }
 
     /**
-     * Step 4c: "Edit note" and Share still fit side by side on a narrow phone at font scale 2, so they stay on one row
-     * (the stacked fallback is shown on an even narrower screen below).
+     * Step 4c: where "Edit note", "To gallery" and Share do not fit on one row at font scale 2, they stack in the row's
+     * order, all at the start.
      */
     @Test
     @Config(qualifiers = NARROW_PHONE)
@@ -282,10 +285,7 @@ class FontScaleScreenshotTest {
         capture("font200_narrow_detail_expanded")
     }
 
-    /**
-     * When "Edit note" and Share do not fit side by side (here 260 dp wide, as on a small phone with Android's largest
-     * display size), they stack, "Edit note" on top, instead of clipping.
-     */
+    /** Narrower still (260 dp, a small phone with Android's largest display size): the same stack, nothing clipped. */
     @Test
     @Config(qualifiers = TINY_PHONE)
     fun font200_tiny_detail_collapsed() {
@@ -299,6 +299,14 @@ class FontScaleScreenshotTest {
     fun font200_narrow_share_partial_dialog() {
         detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
         captureScreen("font200_narrow_share_partial_dialog")
+    }
+
+    /** "Save 2 of 3 pages to gallery?" at 200 % on a narrow phone: its three lines wrap; the buttons stay reachable. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_save_partial_dialog() {
+        detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
+        captureScreen("font200_narrow_save_partial_dialog")
     }
 
     /**

@@ -67,8 +67,9 @@ import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
  * button stays at the bottom, in thumb reach.
  *
  * - Active mode ([trash] null): collapsed, the first time line, the note's first line, and "Edit note" / "Add note"
- *   (one tap) with "Share" at the other end of the same row (step 4c; [StripButtons]; no Share for a receipt without
- *   stored pages); expanded, every time line and the whole note, with the same buttons.
+ *   (one tap) with "To gallery" and "Share" at the other end of the same row (step 4c; [StripButtons]; neither for a
+ *   receipt without stored pages); expanded, every time line and the whole note, with the same buttons. "To gallery"
+ *   shows a spinner and is disabled while [isSavingToGallery].
  * - Trashed mode: collapsed, the red banner ("In the trash, 12 days left", "Moved …") and a full-width Restore, so
  *   the page stays fully visible; expanded, also the time lines and the note (read only).
  *
@@ -86,6 +87,8 @@ internal fun InfoStrip(
     maxHeight: Dp,
     modifier: Modifier = Modifier,
     onShareClick: () -> Unit = {},
+    onSaveToGalleryClick: () -> Unit = {},
+    isSavingToGallery: Boolean = false,
 ) {
     val colors = ReceiptVaultTheme.colors
     val currentExpanded by rememberUpdatedState(expanded)
@@ -166,7 +169,7 @@ internal fun InfoStrip(
             }
         }
         if (trash == null && receipt.storedPageCount == 0) {
-            // No stored pages, nothing to share: "Add note" / "Edit note" alone.
+            // No stored pages, nothing to share or save: "Add note" / "Edit note" alone.
             EditNoteButton(
                 receipt = receipt,
                 onClick = onEditNoteClick,
@@ -178,6 +181,24 @@ internal fun InfoStrip(
         } else if (trash == null) {
             StripButtons(
                 editNote = { EditNoteButton(receipt = receipt, onClick = onEditNoteClick) },
+                saveToGallery = {
+                    AppButton(
+                        text = stringResource(R.string.detail_save_to_gallery),
+                        onClick = onSaveToGalleryClick,
+                        style = AppButtonStyle.InkText,
+                        size = AppButtonSize.Small,
+                        icon = R.drawable.ic_download,
+                        enabled = !isSavingToGallery,
+                        busy = isSavingToGallery,
+                        contentDescription = stringResource(R.string.detail_save_to_gallery_description),
+                        stateDescription = if (isSavingToGallery) {
+                            stringResource(R.string.detail_save_to_gallery_saving)
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.testTag(ReceiptDetailTestTags.SAVE_TO_GALLERY),
+                    )
+                },
                 share = {
                     AppButton(
                         text = stringResource(R.string.detail_share),
@@ -221,39 +242,46 @@ private fun EditNoteButton(receipt: ReceiptDetail, onClick: () -> Unit, modifier
 }
 
 /**
- * The active strip's buttons: [editNote] at the start and [share] at the end of one row, each text button's own 12 dp
- * padding pulled back so its icon and text line up with the strip's text (the time line's date ends where Share's label
- * ends). When both do not fit on one row (very large font sizes), they stack, "Edit note" on top, both at the start,
- * instead of clipping.
+ * The active strip's buttons: [editNote] at the start, [saveToGallery] and [share] together at the end of one row, each
+ * text button's own 12 dp padding pulled back on the row's outer edges so its icon and text line up with the strip's
+ * text (the time line's date ends where Share's label ends). When the row does not fit (large font sizes, narrow
+ * screens), the three stack in the row's order, "Edit note", "To gallery", Share, all at the start, instead of clipping.
  */
 @Composable
-private fun StripButtons(editNote: @Composable () -> Unit, share: @Composable () -> Unit, modifier: Modifier = Modifier) {
-    Layout(contents = listOf(editNote, share), modifier = modifier.fillMaxWidth()) { (editList, shareList), constraints ->
-        val editMeasurable = editList.single()
-        val shareMeasurable = shareList.single()
+private fun StripButtons(
+    editNote: @Composable () -> Unit,
+    saveToGallery: @Composable () -> Unit,
+    share: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(contents = listOf(editNote, saveToGallery, share), modifier = modifier.fillMaxWidth()) { lists, constraints ->
+        val measurables = lists.map { it.single() }
         val width = constraints.maxWidth
         val pullBack = 12.dp.roundToPx()
         val gap = 8.dp.roundToPx()
-        // Each button may reach 12 dp past the row's edge on its outer side (its own padding there is empty).
+        // The outer buttons may reach 12 dp past the row's edges (their own padding there is empty).
         val available = width + 2 * pullBack
-        val editWidth = editMeasurable.maxIntrinsicWidth(Constraints.Infinity)
-        val shareWidth = shareMeasurable.maxIntrinsicWidth(Constraints.Infinity)
-        if (editWidth + gap + shareWidth <= available) {
-            val edit = editMeasurable.measure(Constraints.fixedWidth(editWidth))
-            val share = shareMeasurable.measure(Constraints.fixedWidth(shareWidth))
-            val height = maxOf(edit.height, share.height)
+        val widths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        if (widths.sum() + gap <= available) {
+            val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixedWidth(widths[i])) }
+            val (edit, gallery, shareButton) = placeables
+            val height = placeables.maxOf { it.height }
             layout(width, height) {
                 edit.placeRelative(-pullBack, (height - edit.height) / 2)
-                share.placeRelative(width - shareWidth + pullBack, (height - share.height) / 2)
+                val shareX = width - shareButton.width + pullBack
+                shareButton.placeRelative(shareX, (height - shareButton.height) / 2)
+                gallery.placeRelative(shareX - gallery.width, (height - gallery.height) / 2)
             }
         } else {
             // Stacked: each as wide as its label needs, up to the row (a longer label wraps inside its button).
             val maxWidth = available.coerceAtLeast(0)
-            val edit = editMeasurable.measure(Constraints(maxWidth = maxWidth))
-            val share = shareMeasurable.measure(Constraints(maxWidth = maxWidth))
-            layout(width, edit.height + share.height) {
-                edit.placeRelative(-pullBack, 0)
-                share.placeRelative(-pullBack, edit.height)
+            val placeables = measurables.map { it.measure(Constraints(maxWidth = maxWidth)) }
+            layout(width, placeables.sumOf { it.height }) {
+                var y = 0
+                placeables.forEach {
+                    it.placeRelative(-pullBack, y)
+                    y += it.height
+                }
             }
         }
     }

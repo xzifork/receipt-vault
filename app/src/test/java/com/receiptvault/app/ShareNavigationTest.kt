@@ -150,6 +150,26 @@ class ShareNavigationTest {
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
     }
 
+    /** Save to gallery's question (step 4c, section 10) survives a rotation too; Cancel then saves nothing. */
+    @Test
+    fun theSaveToGalleryQuestion_survivesARotation() {
+        val pages = openAReceipt(pages = 3)
+        assertTrue(pages[1].delete())
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG), timeoutMillis = 10_000)
+        composeRule.onNodeWithText("Save 2 of 3 pages to gallery?").assertIsDisplayed()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG), timeoutMillis = 10_000)
+        composeRule.onNodeWithText("Save 2 of 3 pages to gallery?").assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CANCEL).performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG).assertCountEquals(0)
+    }
+
     @Test
     fun aReceiptOpenedFromTheTrash_hasNoShare() {
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
@@ -167,6 +187,7 @@ class ShareNavigationTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.RESTORE), timeoutMillis = 10_000)
 
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertCountEquals(0)
     }
 }

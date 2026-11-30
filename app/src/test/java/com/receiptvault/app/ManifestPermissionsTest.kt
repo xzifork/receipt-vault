@@ -59,6 +59,26 @@ class ManifestPermissionsTest {
     }
 
     /**
+     * Save to gallery (step 4c, section 10) adds the app's own images without a permission (Android 10+): the app asks
+     * for no storage, media or media-location permission, and no network permission.
+     */
+    @Test
+    fun requestsNoStorageMediaLocationOrNetworkPermission() {
+        val forbidden = setOf(
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.MANAGE_EXTERNAL_STORAGE",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+            "android.permission.ACCESS_MEDIA_LOCATION",
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE",
+        )
+        val requested = requestedPermissions().toSet()
+        assertTrue("Forbidden permissions requested: ${requested intersect forbidden}", (requested intersect forbidden).isEmpty())
+    }
+
+    /**
      * Step 4c's share provider (docs/plans/step-4c-share-receipt.md, section 2): our own class, authority
      * `<packageName>.share`, not exported, granting per-URI permissions only, with exactly one root, `files-path`
      * `receipts/`. No other provider of the app has that authority.
