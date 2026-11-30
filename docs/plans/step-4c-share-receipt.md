@@ -291,8 +291,8 @@ Where the implementation departs from sections 1–10.
 **Owner decision (2026-11-30): UI texts never state what the user obviously knows.** Therefore:
 
 - The gallery question is its title alone ("Save 3 pages to gallery?"), or the title and "Page 2 is missing." (no line about other apps, backups or deleting).
-- "Not enough space" has no line when the amount is unknown, and "Free 12 MB." when it is known.
-- "Can't share" says "No app can receive images.".
+- "Not enough space" has no line when the amount is unknown, and "Free 12 MB, then try again." when it is known.
+- "Can't share" says "No app on this phone can share images.".
 
 **From the implementation's reviews (step ④c):**
 

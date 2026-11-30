@@ -112,8 +112,8 @@ private class GallerySaveMessage(override val message: String) : SnackbarVisuals
 }
 
 /**
- * "Not enough space" / "Free 12 MB." (how much more the pages need, when the free space is known; otherwise the title
- * alone) / OK.
+ * "Not enough space" / "Free 12 MB, then try again." (how much more the pages need, when the free space is known;
+ * otherwise the title alone) / OK.
  */
 @Composable
 fun GallerySaveNoSpaceDialog(bytesToFree: Long?, onOk: () -> Unit) {

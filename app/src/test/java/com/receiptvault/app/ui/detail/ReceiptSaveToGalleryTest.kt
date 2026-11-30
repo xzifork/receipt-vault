@@ -306,7 +306,7 @@ class ReceiptSaveToGalleryTest {
         confirmAfterTheGuard()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG), timeoutMillis = 10_000)
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
-        composeRule.onNodeWithText("Free 12 MB.").assertIsDisplayed()
+        composeRule.onNodeWithText("Free 12 MB, then try again.").assertIsDisplayed()
 
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_OK).performClick()

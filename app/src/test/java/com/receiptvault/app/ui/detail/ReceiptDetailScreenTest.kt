@@ -625,7 +625,7 @@ class ReceiptDetailScreenTest {
         }
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
-        composeRule.onNodeWithText("Free 12 MB.").assertIsDisplayed()
+        composeRule.onNodeWithText("Free 12 MB, then try again.").assertIsDisplayed()
         amount = null
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
@@ -675,7 +675,7 @@ class ReceiptDetailScreenTest {
         setScreen(showShareUnavailable = true)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Can't share").assertIsDisplayed()
-        composeRule.onNodeWithText("No app can receive images.").assertIsDisplayed()
+        composeRule.onNodeWithText("No app on this phone can share images.").assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_OK).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("shareUnavailableOk"), calls)
