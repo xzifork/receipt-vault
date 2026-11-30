@@ -34,7 +34,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Roborazzi screenshots of the receipt screen (docs/plans/step-4b-ui-polish.md, section 6.1): the viewer, the info
- * strip collapsed and expanded, the note editor and its states, the confirmations and the trashed mode, each in light
+ * strip collapsed and expanded (with "Edit note" and Share, step 4c), the note editor and its states, the
+ * confirmations, Share's questions (docs/plans/step-4c-share-receipt.md, section 7) and the trashed mode, each in light
  * and dark mode. Output goes to app/build/outputs/roborazzi/ and CI uploads it.
  *
  * Locale and time zone are fixed so the dates are deterministic. Pages come from Coil's preview handler (a drawn
@@ -88,6 +89,8 @@ class ReceiptDetailScreenshotTest {
         initialPage: Int = 0,
         trash: TrashedReceiptInfo? = null,
         showDeletePermanentlyDialog: Boolean = false,
+        sharePartialQuestion: SharePartialQuestion? = null,
+        showShareUnavailable: Boolean = false,
     ) = setScreen {
         ReceiptDetailScreen(
             receipt = receipt,
@@ -106,6 +109,8 @@ class ReceiptDetailScreenshotTest {
             trash = trash,
             showDeletePermanentlyDialog = showDeletePermanentlyDialog,
             initialPage = initialPage,
+            sharePartialQuestion = sharePartialQuestion,
+            showShareUnavailable = showShareUnavailable,
         )
     }
 
@@ -258,6 +263,42 @@ class ReceiptDetailScreenshotTest {
     fun detail_move_to_trash_dialog_dark() {
         detail(DetailSamples.scanTwoPages, showMoveToTrashDialog = true)
         captureScreen("detail_move_to_trash_dialog_dark")
+    }
+
+    // --- Share (step 4c) ---
+
+    /** Page 2 of 3 cannot be read: "Share 2 of 3 pages?", with page 1 as the thumbnail. */
+    @Test
+    fun detail_share_partial_dialog_light() {
+        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
+        captureScreen("detail_share_partial_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_share_partial_dialog_dark() {
+        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
+        captureScreen("detail_share_partial_dialog_dark")
+    }
+
+    /** Several unreadable pages: "Share 1 of 3 pages?" / "Pages 2 and 3 can't be read." */
+    @Test
+    fun detail_share_partial_dialog_several_light() {
+        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2, 3), 3))
+        captureScreen("detail_share_partial_dialog_several_light")
+    }
+
+    @Test
+    fun detail_share_unavailable_dialog_light() {
+        detail(DetailSamples.scanTwoPages, showShareUnavailable = true)
+        captureScreen("detail_share_unavailable_dialog_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_share_unavailable_dialog_dark() {
+        detail(DetailSamples.scanTwoPages, showShareUnavailable = true)
+        captureScreen("detail_share_unavailable_dialog_dark")
     }
 
     // --- Trashed mode ---

@@ -107,6 +107,29 @@
     <string name="delete_permanently">Delete permanently</string>
     <string name="delete_permanently_failed">Couldn\'t delete the receipt.</string>
 
+    <!-- Sharing a receipt's images through Android's share sheet (step 4c). The names other apps see,
+         "receipt-2026-11-03-1910-page-1-of-3.jpg", are built in code and not translated. -->
+    <string name="detail_share">Share</string>
+    <!-- The share sheet's title; Android may not show it for images. -->
+    <string name="share_chooser_title">Share receipt</string>
+    <!-- Asked when some pages can't be read: %1$d the pages that are shared, %2$d all pages (quantity: %2$d). -->
+    <plurals name="share_partial_title">
+        <item quantity="one">Share %1$d of %2$d page?</item>
+        <item quantity="other">Share %1$d of %2$d pages?</item>
+    </plurals>
+    <!-- %s: the pages that can't be read, for example "2" or "2 and 3" (quantity: how many). -->
+    <plurals name="share_partial_message">
+        <item quantity="one">Page %s can\'t be read.</item>
+        <item quantity="other">Pages %s can\'t be read.</item>
+    </plurals>
+    <string name="share_partial_confirm">Share</string>
+    <string name="share_partial_cancel">Cancel</string>
+    <string name="share_no_images">No images to share.</string>
+    <string name="share_failed">Couldn\'t open the share sheet.</string>
+    <!-- No app on the phone can receive images: a dialog with OK. -->
+    <string name="share_unavailable_title">Can\'t share</string>
+    <string name="share_unavailable_message">No app on this phone can share images.</string>
+
     <!-- Note editor (full screen) -->
     <string name="note_dialog_title">Note</string>
     <string name="note_dialog_save">Save</string>

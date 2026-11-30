@@ -122,6 +122,9 @@ class ReceiptDetailScreenTest {
         trash: TrashedReceiptInfo? = null,
         showDeletePermanentlyDialog: Boolean = false,
         expanded: Boolean = false,
+        sharePartialQuestion: SharePartialQuestion? = null,
+        isShareRechecking: Boolean = false,
+        showShareUnavailable: Boolean = false,
     ) {
         composeRule.setContent {
             ReceiptVaultTheme {
@@ -148,6 +151,13 @@ class ReceiptDetailScreenTest {
                     onDeletePermanentlyClick = { calls += "deletePermanently" },
                     onDeletePermanentlyConfirm = { calls += "deletePermanentlyConfirm" },
                     onDeletePermanentlyDismiss = { calls += "deletePermanentlyDismiss" },
+                    onShareClick = { calls += "share" },
+                    sharePartialQuestion = sharePartialQuestion,
+                    isShareRechecking = isShareRechecking,
+                    onSharePartialConfirm = { calls += "shareConfirm" },
+                    onSharePartialDismiss = { calls += "shareDismiss" },
+                    showShareUnavailable = showShareUnavailable,
+                    onShareUnavailableOk = { calls += "shareUnavailableOk" },
                 )
             }
         }
@@ -415,6 +425,116 @@ class ReceiptDetailScreenTest {
         val confirm = composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_CONFIRM).getUnclippedBoundsInRoot()
         val cancel = composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_CANCEL).getUnclippedBoundsInRoot()
         assertTrue("Confirm is above Cancel", confirm.bottom <= cancel.top)
+    }
+
+    // --- Share (step 4c) ---
+
+    @Test
+    fun share_isALabelledButton_besideEditNote_collapsedAndExpanded_inOneTap() {
+        setScreen(receipt(note = "Lunch"))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE)
+            .assertTextEquals(string(R.string.detail_share))
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        val edit = composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).getUnclippedBoundsInRoot()
+        val share = composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).getUnclippedBoundsInRoot()
+        assertTrue("Side by side: Share to the right of Edit note", share.left >= edit.right)
+        assertTrue("On one row", share.top < edit.bottom && edit.top < share.bottom)
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).performClick()
+        composeRule.waitForIdle()
+        // One tap shares; it does not toggle the strip.
+        assertEquals(listOf("share"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE, fontScale = 2f)
+    fun share_staysBesideEditNote_onANarrowPhone_atFontScale2_whenTheyFit() {
+        setScreen(receipt(note = "Lunch"))
+        val edit = composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).getUnclippedBoundsInRoot()
+        val share = composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).getUnclippedBoundsInRoot()
+        assertTrue("Side by side", share.left >= edit.right)
+        // Nothing is clipped: Share ends inside the screen.
+        assertTrue(share.right.value <= 320f)
+    }
+
+    @Test
+    fun share_isThereWhenExpanded_too() {
+        setScreen(receipt(note = "Lunch"), expanded = true)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("share"), calls)
+    }
+
+    /** At font scale 2 they still fit side by side on a 320 dp phone; on a 260 dp screen they do not, and stack. */
+    @Test
+    @Config(qualifiers = "en-rUS-w260dp-h560dp", fontScale = 2f)
+    fun share_stacksBelowEditNote_whenTheyDoNotFit_atFontScale2() {
+        setScreen(receipt(note = "Lunch"))
+        val edit = composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).getUnclippedBoundsInRoot()
+        val share = composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).getUnclippedBoundsInRoot()
+        assertTrue("Share is below Edit note", share.top >= edit.bottom)
+        assertEquals("Both start at the same place", edit.left.value, share.left.value, 0.5f)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsDisplayed()
+    }
+
+    @Test
+    fun sharePartialQuestion_textsButtonsAndThumbnail_cancelAndShareCallBack() {
+        setScreen(receipt(pages = 3), sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
+        composeRule.onNodeWithText("Page 2 can't be read.").assertIsDisplayed()
+        composeRule.onNodeWithTag(DialogTestTags.THUMBNAIL).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).assertTextEquals("Cancel")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).assertTextEquals("Share").performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("shareConfirm", "shareDismiss"), calls)
+    }
+
+    @Test
+    fun sharePartialQuestion_listsSeveralPages_andOnePageOfTwo() {
+        setScreen(receipt(pages = 4), sharePartialQuestion = SharePartialQuestion(listOf(1, 3, 4), 4))
+        composeRule.onNodeWithText("Share 1 of 4 pages?").assertIsDisplayed()
+        composeRule.onNodeWithText("Pages 1, 3, and 4 can't be read.").assertIsDisplayed()
+    }
+
+    @Test
+    fun sharePartialQuestion_buttonsAreDisabledWhileTheFilesAreCheckedAgain() {
+        setScreen(receipt(pages = 3), sharePartialQuestion = SharePartialQuestion(listOf(2), 3), isShareRechecking = true)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aTapOutsideTheShareQuestion_cancelsIt() {
+        setScreen(receipt(pages = 3), sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
+        tapOutsideTheDialog()
+        assertEquals(listOf("shareDismiss"), calls)
+    }
+
+    @Test
+    fun cantShare_hasItsTextsAndOk() {
+        setScreen(showShareUnavailable = true)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Can't share").assertIsDisplayed()
+        composeRule.onNodeWithText("No app on this phone can share images.").assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_OK).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("shareUnavailableOk"), calls)
+    }
+
+    @Test
+    fun trashedMode_hasNoShare_andNoShareDialogs() {
+        setScreen(
+            receipt(pages = 3),
+            trash = TrashedReceiptInfo(1_795_800_000_000L, daysLeft = 12),
+            sharePartialQuestion = SharePartialQuestion(listOf(2), 3),
+            showShareUnavailable = true,
+        )
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG).assertCountEquals(0)
     }
 
     // --- Trashed mode (opened from the trash) ---

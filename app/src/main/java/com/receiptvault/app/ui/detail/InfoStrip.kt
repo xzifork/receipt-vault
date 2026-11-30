@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.receiptvault.app.R
@@ -64,8 +65,9 @@ import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
  * [maxHeight] (60 % of the screen) and its text scrolls inside (fading at an edge with more beyond it), while its
  * button stays at the bottom, in thumb reach.
  *
- * - Active mode ([trash] null): collapsed, the first time line, the note's first line and "Edit note" / "Add note"
- *   (one tap); expanded, every time line and the whole note.
+ * - Active mode ([trash] null): collapsed, the first time line, the note's first line, and "Edit note" / "Add note"
+ *   (one tap) with "Share" at the other end of the same row (step 4c; [StripButtons]); expanded, every time line and
+ *   the whole note, with the same buttons.
  * - Trashed mode: collapsed, the red banner ("In the trash, 12 days left", "Moved …") and a full-width Restore, so
  *   the page stays fully visible; expanded, also the time lines and the note (read only).
  *
@@ -82,6 +84,7 @@ internal fun InfoStrip(
     onRestoreClick: () -> Unit,
     maxHeight: Dp,
     modifier: Modifier = Modifier,
+    onShareClick: () -> Unit = {},
 ) {
     val colors = ReceiptVaultTheme.colors
     val currentExpanded by rememberUpdatedState(expanded)
@@ -162,17 +165,29 @@ internal fun InfoStrip(
             }
         }
         if (trash == null) {
-            AppButton(
-                text = stringResource(if (receipt.note == null) R.string.detail_add_note else R.string.detail_edit_note),
-                onClick = onEditNoteClick,
-                style = AppButtonStyle.AccentText,
-                size = AppButtonSize.Small,
-                icon = R.drawable.ic_pen,
-                // The text button's own padding is pulled back, so its icon lines up with the text above.
-                modifier = Modifier
-                    .padding(top = 4.dp)
-                    .offset(x = (-12).dp)
-                    .testTag(ReceiptDetailTestTags.EDIT_NOTE),
+            StripButtons(
+                editNote = {
+                    AppButton(
+                        text = stringResource(if (receipt.note == null) R.string.detail_add_note else R.string.detail_edit_note),
+                        onClick = onEditNoteClick,
+                        style = AppButtonStyle.AccentText,
+                        size = AppButtonSize.Small,
+                        icon = R.drawable.ic_pen,
+                        modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_NOTE),
+                    )
+                },
+                share = {
+                    AppButton(
+                        text = stringResource(R.string.detail_share),
+                        onClick = onShareClick,
+                        // Secondary to "Edit note": ink, not the accent.
+                        style = AppButtonStyle.InkText,
+                        size = AppButtonSize.Small,
+                        icon = R.drawable.ic_share,
+                        modifier = Modifier.testTag(ReceiptDetailTestTags.SHARE),
+                    )
+                },
+                modifier = Modifier.padding(top = 4.dp),
             )
         } else {
             AppButton(
@@ -186,6 +201,45 @@ internal fun InfoStrip(
                     .fillMaxWidth()
                     .testTag(ReceiptDetailTestTags.RESTORE),
             )
+        }
+    }
+}
+
+/**
+ * The active strip's buttons: [editNote] at the start and [share] at the end of one row, each text button's own 12 dp
+ * padding pulled back so its icon and text line up with the strip's text (the time line's date ends where Share's label
+ * ends). When both do not fit on one row (very large font sizes), they stack, "Edit note" on top, both at the start,
+ * instead of clipping.
+ */
+@Composable
+private fun StripButtons(editNote: @Composable () -> Unit, share: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Layout(contents = listOf(editNote, share), modifier = modifier.fillMaxWidth()) { (editList, shareList), constraints ->
+        val editMeasurable = editList.single()
+        val shareMeasurable = shareList.single()
+        val width = constraints.maxWidth
+        val pullBack = 12.dp.roundToPx()
+        val gap = 8.dp.roundToPx()
+        // Each button may reach 12 dp past the row's edge on its outer side (its own padding there is empty).
+        val available = width + 2 * pullBack
+        val editWidth = editMeasurable.maxIntrinsicWidth(Constraints.Infinity)
+        val shareWidth = shareMeasurable.maxIntrinsicWidth(Constraints.Infinity)
+        if (editWidth + gap + shareWidth <= available) {
+            val edit = editMeasurable.measure(Constraints.fixedWidth(editWidth))
+            val share = shareMeasurable.measure(Constraints.fixedWidth(shareWidth))
+            val height = maxOf(edit.height, share.height)
+            layout(width, height) {
+                edit.placeRelative(-pullBack, (height - edit.height) / 2)
+                share.placeRelative(width - shareWidth + pullBack, (height - share.height) / 2)
+            }
+        } else {
+            // Stacked: each as wide as its label needs, up to the row (a longer label wraps inside its button).
+            val maxWidth = available.coerceAtLeast(0)
+            val edit = editMeasurable.measure(Constraints(maxWidth = maxWidth))
+            val share = shareMeasurable.measure(Constraints(maxWidth = maxWidth))
+            layout(width, edit.height + share.height) {
+                edit.placeRelative(-pullBack, 0)
+                share.placeRelative(-pullBack, edit.height)
+            }
         }
     }
 }

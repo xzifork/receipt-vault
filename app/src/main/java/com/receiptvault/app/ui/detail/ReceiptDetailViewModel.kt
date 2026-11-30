@@ -25,6 +25,7 @@ import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One page of the receipt screen. */
 @Immutable
@@ -41,6 +43,11 @@ data class DetailPage(
     val key: String,
     /** The page's image file, or null when it cannot be shown (missing file or invalid stored name). */
     val file: File?,
+    /**
+     * Where the page is stored (its validated path, whether or not the file exists), for Share, which checks the files
+     * again when it is tapped; null when the stored name is invalid, or for the placeholder of a receipt without pages.
+     */
+    val storedFile: File? = file,
 )
 
 /** One time line in the receipt's info strip, for example "Photo taken" and "Tue, Nov 3, 2026, 6:22 PM". */
@@ -139,6 +146,36 @@ sealed interface DetailContent {
 enum class WriteFailure { MOVE_TO_TRASH, RESTORE, DELETE_PERMANENTLY }
 
 /**
+ * "Share 2 of 3 pages?" (docs/plans/step-4c-share-receipt.md, section 1, item 6): the 1-based numbers of the pages that
+ * cannot be read ([leftOut], never empty) and the receipt's number of stored pages ([total]).
+ */
+@Immutable
+data class SharePartialQuestion(val leftOut: List<Int>, val total: Int) {
+    /** How many pages Share would send. */
+    val sharedCount: Int get() = total - leftOut.size
+}
+
+/** A short message after Share, shown once. */
+enum class ShareMessage {
+    /** "No images to share.": no page can be read, or the receipt has no stored pages. */
+    NO_IMAGES,
+
+    /** "Couldn't open the share sheet.": starting it failed (other than no app at all). */
+    FAILED,
+}
+
+/** How starting the share sheet for a [SharePlan.Ready] went ([ReceiptDetailViewModel.onShareSheetResult]). */
+enum class ShareSheetOutcome {
+    STARTED,
+
+    /** No app can receive images (`ActivityNotFoundException`): F3's "Can't share" dialog. */
+    UNAVAILABLE,
+
+    /** Any other failure to start it (for example a too-large transaction): "Couldn't open the share sheet.". */
+    FAILED,
+}
+
+/**
  * The receipt screen's logic, scoped to its navigation entry (cleared when the screen leaves the back stack).
  *
  * - [mode] decides what Room's answer means (docs/plans/step-3c-trash.md, section 6.3): opened from the list, a
@@ -156,6 +193,13 @@ enum class WriteFailure { MOVE_TO_TRASH, RESTORE, DELETE_PERMANENTLY }
  *   [savedStateHandle], so they survive rotation and process death. Whether a write is running, and whether it
  *   failed, live in memory only (a write cannot survive process death). None of it is stored data: the stored note
  *   changes only through Save.
+ * - Share (opened from the list; docs/plans/step-4c-share-receipt.md, section 3): [onShareClick] checks every page file
+ *   off the main thread, then asks "Share 2 of 3 pages?" ([sharePartialQuestion]) when some cannot be read, says "No
+ *   images to share." when none can, or hands the share to the screen ([pendingShare]), which starts Android's share
+ *   sheet and reports back ([onShareSheetResult]). The question and F3's "Can't share" dialog are saved state; the
+ *   question's Share checks the files again and asks again when the result changed. A "share starting" flag ignores
+ *   further taps until the activity resumes ([onResumed]), the question is cancelled, or the attempt failed. Nothing
+ *   is written: no file, no row.
  *
  * All functions are called on the main thread.
  */
@@ -272,6 +316,51 @@ class ReceiptDetailViewModel(
      */
     var writeFailure: WriteFailure? by mutableStateOf(null)
         private set
+
+    private var sharePartialQuestionState by mutableStateOf(
+        savedStateHandle.get<IntArray>(KEY_SHARE_LEFT_OUT)?.let { leftOut ->
+            SharePartialQuestion(leftOut.toList(), savedStateHandle.get<Int>(KEY_SHARE_TOTAL) ?: 0)
+        }?.takeIf { it.leftOut.isNotEmpty() && it.sharedCount > 0 },
+    )
+    private var shareUnavailableOpenState by mutableStateOf(
+        savedStateHandle.get<Boolean>(KEY_SHARE_UNAVAILABLE_OPEN) ?: false,
+    )
+
+    /** "Share 2 of 3 pages?" is asking (null: no question). Saved state. */
+    var sharePartialQuestion: SharePartialQuestion?
+        get() = sharePartialQuestionState
+        private set(value) {
+            sharePartialQuestionState = value
+            savedStateHandle[KEY_SHARE_LEFT_OUT] = value?.leftOut?.toIntArray()
+            savedStateHandle[KEY_SHARE_TOTAL] = value?.total
+        }
+
+    /** F3's "Can't share" dialog is open: no app on the phone can receive images. Saved state. */
+    var isShareUnavailableOpen: Boolean
+        get() = shareUnavailableOpenState
+        private set(value) {
+            shareUnavailableOpenState = value
+            savedStateHandle[KEY_SHARE_UNAVAILABLE_OPEN] = value
+        }
+
+    /** The question's Share is checking the files again: its buttons are disabled meanwhile. */
+    var isShareRechecking: Boolean by mutableStateOf(false)
+        private set
+
+    /** A short message the screen shows once, then calls [onShareMessageShown]. */
+    var shareMessage: ShareMessage? by mutableStateOf(null)
+        private set
+
+    /** A share whose files were checked: the screen starts the share sheet, then calls [onShareSheetResult]. */
+    var pendingShare: SharePlan.Ready? by mutableStateOf(null)
+        private set
+
+    /**
+     * Ignores further Share taps once one was taken: until the activity resumes (after the share sheet), the question
+     * is cancelled, or the attempt failed. In memory only.
+     */
+    private var shareStarting = false
+    private var shareJob: Job? = null
 
     /** "Add note" / "Edit note": opens the editor with the current note. */
     fun onEditNoteClick() {
@@ -416,6 +505,109 @@ class ReceiptDetailViewModel(
     }
 
     /**
+     * Share (opened from the list): checks every page file off the main thread, then shares every page, asks "Share 2
+     * of 3 pages?" when some cannot be read, or says "No images to share." when none can. Ignored while a share is
+     * starting (a double tap), and in the trash.
+     */
+    fun onShareClick() {
+        if (mode != DetailMode.ACTIVE || shareStarting || shareJob?.isActive == true) return
+        if (sharePartialQuestion != null || pendingShare != null || isShareUnavailableOpen) return
+        val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
+        shareStarting = true
+        shareMessage = null
+        checkPagesThenShare(receipt, asked = null)
+    }
+
+    /**
+     * The question's Share: checks the files again (after a pause or process death the saved numbers may be stale).
+     * The same result starts the share sheet with the readable pages; a changed result asks again with the new numbers
+     * (or shares every page, or says "No images to share.").
+     */
+    fun onSharePartialConfirm() {
+        val question = sharePartialQuestion ?: return
+        if (mode != DetailMode.ACTIVE || isShareRechecking || shareJob?.isActive == true) return
+        val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
+        shareStarting = true
+        isShareRechecking = true
+        checkPagesThenShare(receipt, asked = question)
+    }
+
+    /** Cancel (or Back, or a tap outside) on the question: nothing is shared, and Share works again. */
+    fun onSharePartialDismiss() {
+        shareJob?.cancel()
+        isShareRechecking = false
+        sharePartialQuestion = null
+        shareStarting = false
+    }
+
+    /** The screen tried to start the share sheet for [plan]. */
+    fun onShareSheetResult(plan: SharePlan.Ready, outcome: ShareSheetOutcome) {
+        if (pendingShare != plan) return
+        pendingShare = null
+        when (outcome) {
+            // The flag stays until the activity resumes, so a tap while the share sheet opens starts nothing.
+            ShareSheetOutcome.STARTED -> Unit
+            ShareSheetOutcome.UNAVAILABLE -> {
+                shareStarting = false
+                isShareUnavailableOpen = true
+            }
+            ShareSheetOutcome.FAILED -> {
+                shareStarting = false
+                shareMessage = ShareMessage.FAILED
+            }
+        }
+    }
+
+    /** OK on "Can't share". */
+    fun onShareUnavailableOk() {
+        isShareUnavailableOpen = false
+    }
+
+    fun onShareMessageShown() {
+        shareMessage = null
+    }
+
+    /** The activity resumed (for example back from the share sheet): Share can be tapped again. */
+    fun onResumed() {
+        shareStarting = false
+    }
+
+    private fun checkPagesThenShare(receipt: ReceiptDetail, asked: SharePartialQuestion?) {
+        val files = if (receipt.storedPageCount == 0) emptyList() else receipt.pages.map { it.storedFile }
+        shareJob = viewModelScope.launch {
+            val plan = try {
+                withContext(Dispatchers.IO) {
+                    ShareRequest.plan(ShareRequest.checkPages(files), receipt.capturedAtMillis, clock.zone)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not check the pages of receipt $receiptId for sharing", e)
+                null
+            }
+            isShareRechecking = false
+            when {
+                plan == null -> {
+                    sharePartialQuestion = null
+                    shareStarting = false
+                    shareMessage = ShareMessage.FAILED
+                }
+                plan is SharePlan.NoImages -> {
+                    sharePartialQuestion = null
+                    shareStarting = false
+                    shareMessage = ShareMessage.NO_IMAGES
+                }
+                plan is SharePlan.Ready &&
+                    (plan.leftOut.isEmpty() || SharePartialQuestion(plan.leftOut, plan.total) == asked) -> {
+                    sharePartialQuestion = null
+                    pendingShare = plan
+                }
+                plan is SharePlan.Ready -> sharePartialQuestion = SharePartialQuestion(plan.leftOut, plan.total)
+            }
+        }
+    }
+
+    /**
      * Runs [write] in the application scope with the buttons disabled. When it returns true the buttons stay disabled
      * (the screen is about to close through Room); false enables them again; a failure enables them and shows
      * [failure] once.
@@ -478,9 +670,11 @@ class ReceiptDetailViewModel(
             listOf(DetailPage(key = "no-pages", file = null))
         } else {
             stored.map { page ->
+                val storedFile = storedPageFileOrNull(receipt.uuid, page.fileName)
                 DetailPage(
                     key = "${page.pageIndex}/${page.fileName}",
-                    file = pageFileOrNull(receipt.uuid, page.fileName),
+                    file = storedFile?.takeIf { it.isFile },
+                    storedFile = storedFile,
                 )
             }
         }
@@ -497,10 +691,13 @@ class ReceiptDetailViewModel(
         )
     }
 
-    /** The page's file if its stored name is valid and the file exists; otherwise null ("can't be shown"). */
-    private fun pageFileOrNull(uuid: String, fileName: String): File? =
+    /**
+     * The page's stored path if its stored name is valid (whether or not the file exists); otherwise null. The screen
+     * shows a page only when this file exists ("can't be shown" otherwise).
+     */
+    private fun storedPageFileOrNull(uuid: String, fileName: String): File? =
         try {
-            receiptFiles.pageFile(uuid, fileName).takeIf { it.isFile }
+            receiptFiles.pageFile(uuid, fileName)
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "Invalid page file name in receipt $receiptId", e)
             null
@@ -521,6 +718,9 @@ class ReceiptDetailViewModel(
         internal const val KEY_DISCARD_DIALOG_OPEN = "discard_dialog_open"
         internal const val KEY_MOVE_TO_TRASH_DIALOG_OPEN = "move_to_trash_dialog_open"
         internal const val KEY_DELETE_PERMANENTLY_DIALOG_OPEN = "delete_permanently_dialog_open"
+        internal const val KEY_SHARE_LEFT_OUT = "share_left_out"
+        internal const val KEY_SHARE_TOTAL = "share_total"
+        internal const val KEY_SHARE_UNAVAILABLE_OPEN = "share_unavailable_open"
 
         fun factory(container: AppContainer, receiptId: Long, mode: DetailMode): ViewModelProvider.Factory = factory(
             receiptId = receiptId,
