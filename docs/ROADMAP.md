@@ -95,7 +95,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Every dependency's license is checked for GPLv3 compatibility, and the result is recorded in `docs/DECISIONS.md`
   - CLAUDE.md's "no license yet" line is updated in this PR
 
-- [ ] **④b UI polish** — plan mode
+- [ ] **④b UI polish** — plan mode ([plans/step-4b-ui-polish.md](plans/step-4b-ui-polish.md), approved 2026-11-30)
   - All V0 screens get one consistent visual design (colors, typography, spacing, list layout, empty states, detail layout)
   - The theme (colors, typography, spacing, shared component styles) and the list row layout are settled now, with slots reserved for merchant, total and OCR status, so later steps add content without a redesign
   - List rows are easier to identify: a larger thumbnail cropped from the top of the receipt, a date-only main line, and month section headers

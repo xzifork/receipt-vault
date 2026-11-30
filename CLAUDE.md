@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** license done (PR #9). Next: step ④b UI polish (plan mode; starts in a fresh session).
+**Current:** license done (PR #9). Step ④b plan approved ([docs/plans/step-4b-ui-polish.md](docs/plans/step-4b-ui-polish.md), design in `docs/plans/step-4b-design/`); next: implement it on branch `feat/4b-ui-polish` (new session).
 
 ## Required reading
 
