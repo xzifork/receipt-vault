@@ -95,7 +95,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Every dependency's license is checked for GPLv3 compatibility, and the result is recorded in `docs/DECISIONS.md`
   - CLAUDE.md's "no license yet" line is updated in this PR
 
-- [ ] **④b UI polish** — plan mode ([plans/step-4b-ui-polish.md](plans/step-4b-ui-polish.md), approved 2026-11-30)
+- [x] **④b UI polish** (PR #10) — plan mode ([plans/step-4b-ui-polish.md](plans/step-4b-ui-polish.md), approved 2026-11-30)
   - All V0 screens get one consistent visual design (colors, typography, spacing, list layout, empty states, detail layout)
   - The theme (colors, typography, spacing, shared component styles) and the list row layout are settled now, with slots reserved for merchant, total and OCR status, so later steps add content without a redesign
   - List rows are easier to identify: a larger thumbnail cropped from the top of the receipt, a date-only main line, and month section headers
@@ -105,6 +105,8 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Design options are shown to the owner as mockups before implementation
   - No new data features; light and dark screenshots updated for every screen
   - Notes for later:
+    - As implemented: the "Within Reach" design with fixed theme tokens and the system font; month headers, day stubs and top-cropped 80 × 106 dp thumbnails instead of a date-only line; Import/Scan in a bottom capture bar; a labelled "Backup" panel and a trash icon instead of the ⋮ menu; an info strip on the receipt screen that expands the note; one full-screen job surface for backup and restore; no empty merchant/total/OCR slots and no Scan/Import sub-labels in V0 (see `docs/DECISIONS.md`).
+    - As implemented: function changes F1–F4 ("New" marks, "Discard changes?", blocking dialogs for missing system screens, restore question counts that add up); no schema or archive change.
     - Decided: ④b stays after ④ (owner decision).
     - Decided: ④b is a complete UI redesign from scratch: every part of the current UI, including the ⋮ menu placement and this step's own earlier ideas above, may be changed without a reason; every existing function stays, and changing a function needs an explanation; designer subagents work from CLAUDE.md, a reviewed list of the app's functions, the deliverable format and the official frontend-design skill text only, then debate and produce one final design (see `docs/DECISIONS.md`, "Roadmap") (owner decision, 2026-11-29).
     - Decided: the app uses the phone's system font, so a font the user chose on their phone is not overridden (owner decision, 2026-11-29).
