@@ -115,11 +115,13 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Constraint (from ③c and ④): the common design also covers the trash screen, the receipt screen's trashed mode, the ⋮ menu's look (its placement is owner-approved) and the backup dialogs (progress, the restore question, the export result, the restore summary, the refusal).
     - Decided (owner feedback on ④): all texts are too long (owner decision). Dialogs get a title plus at most one or two short lines stating what happened or will happen and what the user can do; no reassurance lines such as 'Nothing on this phone was changed/deleted' (only the database-backup-failed safety screen may reassure). Applies to the backup dialogs and every other screen.
 
-- [ ] **④c Share a receipt** — plan mode
+- [ ] **④c Share a receipt** — plan mode ([plans/step-4c-share-receipt.md](plans/step-4c-share-receipt.md), approved 2026-11-30)
   - A receipt's images can be shared through the Android share sheet, with a read-only `FileProvider` grant: no network and nothing written outside `filesDir` (moved from `docs/IDEAS.md`)
   - Notes for later:
     - Decided: ④c comes after ④b (owner decision, 2026-11-29).
     - Decided: CLAUDE.md's product scope lists sharing a receipt under "V0 additions" (owner decision, 2026-11-29; applied in the step-④ PR).
+    - Decided: Share sends every page of the receipt at once; it sits in the receipt screen's info strip next to "Edit note"; receipts in the trash have no Share; other apps see names like `receipt-2026-11-03-1910-page-1-of-3.jpg`; the stored originals are shared as they are, metadata included (owner decision, 2026-11-30; plan Q1–Q4, Q6).
+    - Decided: a process started in the background by another app reading a shared image only serves the image; the start-up work (database open and upgrade, finishing interrupted deletes, the 30-day purge) runs only when the app's screen is opened (owner decision, 2026-11-30; plan Q5).
 
 - [ ] **④d Pages and version history** — plan mode (schema change)
   - Pages can be added to, deleted from and reordered within a saved receipt (moved from `docs/IDEAS.md`, "Add a page to an existing receipt")
