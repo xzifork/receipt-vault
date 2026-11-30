@@ -24,6 +24,8 @@ data class GallerySaveOutcome(val id: Long, val result: GallerySaveResult)
  * - [outcomes]: finished saves in the order they finished, until the visible screen (the receipt screen or the list)
  *   has shown each one ([onOutcomeShown]): "Saved to the Receipt Vault folder.", "Couldn't save to gallery." or
  *   "Not enough space". In memory only.
+ * - [claims]: which screen is showing an outcome. A screen [claim]s it before it shows it, so exactly one screen shows a
+ *   given outcome; one that leaves before the outcome appeared [release]s it for the next screen on top.
  */
 class GallerySaveJobs(
     private val scope: CoroutineScope,
@@ -34,6 +36,11 @@ class GallerySaveJobs(
 
     private val _outcomes = MutableStateFlow<List<GallerySaveOutcome>>(emptyList())
     val outcomes: StateFlow<List<GallerySaveOutcome>> = _outcomes.asStateFlow()
+
+    private val _claims = MutableStateFlow<Map<Long, Any>>(emptyMap())
+
+    /** Outcome id → the screen ([claim]'s owner) that shows it. */
+    val claims: StateFlow<Map<Long, Any>> = _claims.asStateFlow()
 
     private val nextId = AtomicLong(1)
 
@@ -62,9 +69,29 @@ class GallerySaveJobs(
         return true
     }
 
-    /** The visible screen has shown outcome [id] (or the owner closed its dialog). */
+    /**
+     * [owner] (a screen) is about to show outcome [id]: true when it may (no other screen has claimed it), false
+     * otherwise. Main thread.
+     */
+    fun claim(id: Long, owner: Any): Boolean {
+        var claimed = false
+        _claims.update { claims ->
+            val current = claims[id]
+            claimed = current === owner || (current == null && _outcomes.value.any { it.id == id })
+            if (claimed && current == null) claims + (id to owner) else claims
+        }
+        return claimed
+    }
+
+    /** [owner] left before outcome [id] appeared: the next screen on top may show it. */
+    fun release(id: Long, owner: Any) {
+        _claims.update { claims -> if (claims[id] === owner) claims - id else claims }
+    }
+
+    /** Outcome [id] was shown (its message appeared, or the owner closed its dialog): it is not shown again. */
     fun onOutcomeShown(id: Long) {
         _outcomes.update { outcomes -> outcomes.filterNot { it.id == id } }
+        _claims.update { it - id }
     }
 
     private companion object {

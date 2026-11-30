@@ -52,8 +52,9 @@ fun HomeRoute(
         }
     }
 
-    // A save to the gallery that finished after its receipt screen was left (step 4c), shown while the list is on top.
-    GallerySaveOutcomeHost(galleryJobs, snackbarHostState)
+    // A save to the gallery that finished after its receipt screen was left (step 4c), shown while the list is on top
+    // and not covered by the backup job surface (its dialog must never appear over the surface).
+    GallerySaveOutcomeHost(galleryJobs, snackbarHostState, enabled = backupSurface == null)
 
     if (state.loadFailed) {
         // The list query failed after the database opened (logged by HomeViewModel under "HomeListLoad"). The view

@@ -82,6 +82,30 @@ class GallerySaveJobsTest {
     }
 
     @Test
+    fun anOutcomeIsClaimedByOneScreenAtATime_releasedForTheNext_andClearedOnceShown(): Unit = runBlocking {
+        val jobs = GallerySaveJobs(appScope) { GallerySaveResult.Saved(it.size) }
+        val receiptScreen = Any()
+        val list = Any()
+        assertFalse("Nothing to claim yet", jobs.claim(1, receiptScreen))
+
+        assertTrue(jobs.start(receiptId = 4, pages = pages(1)))
+        val id = withTimeout(10_000) { jobs.outcomes.first { it.isNotEmpty() } }.single().id
+
+        assertTrue(jobs.claim(id, receiptScreen))
+        assertTrue("Claiming again is fine", jobs.claim(id, receiptScreen))
+        assertFalse("Another screen cannot", jobs.claim(id, list))
+        jobs.release(id, list)
+        assertEquals(mapOf(id to receiptScreen), jobs.claims.value)
+
+        jobs.release(id, receiptScreen)
+        assertTrue(jobs.claim(id, list))
+        jobs.onOutcomeShown(id)
+        assertTrue(jobs.outcomes.value.isEmpty())
+        assertTrue(jobs.claims.value.isEmpty())
+        assertFalse(jobs.claim(id, receiptScreen))
+    }
+
+    @Test
     fun aSaveThatThrows_isFailed(): Unit = runBlocking {
         val jobs = GallerySaveJobs(appScope) { throw IllegalStateException("boom") }
 
