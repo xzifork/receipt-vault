@@ -281,7 +281,7 @@ class ReceiptDetailScreenshotTest {
         captureScreen("detail_share_partial_dialog_dark")
     }
 
-    /** Several unreadable pages: "Share 1 of 3 pages?" / "Pages 2 and 3 can't be read." */
+    /** Several unreadable pages: "Share 1 of 3 pages?" / "Pages 2 and 3 are missing." */
     @Test
     fun detail_share_partial_dialog_several_light() {
         detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2, 3), 3))

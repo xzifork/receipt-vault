@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -66,8 +67,8 @@ import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
  * button stays at the bottom, in thumb reach.
  *
  * - Active mode ([trash] null): collapsed, the first time line, the note's first line, and "Edit note" / "Add note"
- *   (one tap) with "Share" at the other end of the same row (step 4c; [StripButtons]); expanded, every time line and
- *   the whole note, with the same buttons.
+ *   (one tap) with "Share" at the other end of the same row (step 4c; [StripButtons]; no Share for a receipt without
+ *   stored pages); expanded, every time line and the whole note, with the same buttons.
  * - Trashed mode: collapsed, the red banner ("In the trash, 12 days left", "Moved …") and a full-width Restore, so
  *   the page stays fully visible; expanded, also the time lines and the note (read only).
  *
@@ -164,18 +165,19 @@ internal fun InfoStrip(
                 }
             }
         }
-        if (trash == null) {
+        if (trash == null && receipt.storedPageCount == 0) {
+            // No stored pages, nothing to share: "Add note" / "Edit note" alone.
+            EditNoteButton(
+                receipt = receipt,
+                onClick = onEditNoteClick,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    // The text button's own padding is pulled back, so its icon lines up with the text above.
+                    .offset(x = (-12).dp),
+            )
+        } else if (trash == null) {
             StripButtons(
-                editNote = {
-                    AppButton(
-                        text = stringResource(if (receipt.note == null) R.string.detail_add_note else R.string.detail_edit_note),
-                        onClick = onEditNoteClick,
-                        style = AppButtonStyle.AccentText,
-                        size = AppButtonSize.Small,
-                        icon = R.drawable.ic_pen,
-                        modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_NOTE),
-                    )
-                },
+                editNote = { EditNoteButton(receipt = receipt, onClick = onEditNoteClick) },
                 share = {
                     AppButton(
                         text = stringResource(R.string.detail_share),
@@ -203,6 +205,19 @@ internal fun InfoStrip(
             )
         }
     }
+}
+
+/** "Add note" / "Edit note". */
+@Composable
+private fun EditNoteButton(receipt: ReceiptDetail, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    AppButton(
+        text = stringResource(if (receipt.note == null) R.string.detail_add_note else R.string.detail_edit_note),
+        onClick = onClick,
+        style = AppButtonStyle.AccentText,
+        size = AppButtonSize.Small,
+        icon = R.drawable.ic_pen,
+        modifier = modifier.testTag(ReceiptDetailTestTags.EDIT_NOTE),
+    )
 }
 
 /**

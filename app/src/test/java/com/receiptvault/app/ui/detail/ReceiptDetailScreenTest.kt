@@ -459,6 +459,16 @@ class ReceiptDetailScreenTest {
     }
 
     @Test
+    fun aReceiptWithoutStoredPages_hasNoShare_butKeepsAddNote() {
+        // As the view model shows it: one placeholder page, no stored pages.
+        setScreen(receipt(pages = 1).copy(storedPageCount = 0))
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("editNote"), calls)
+    }
+
+    @Test
     fun share_isThereWhenExpanded_too() {
         setScreen(receipt(note = "Lunch"), expanded = true)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsDisplayed().performClick()
@@ -483,7 +493,7 @@ class ReceiptDetailScreenTest {
         setScreen(receipt(pages = 3), sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 2 can't be read.").assertIsDisplayed()
+        composeRule.onNodeWithText("Page 2 is missing.").assertIsDisplayed()
         composeRule.onNodeWithTag(DialogTestTags.THUMBNAIL).assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).assertTextEquals("Cancel")
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).assertTextEquals("Share").performClick()
@@ -496,7 +506,7 @@ class ReceiptDetailScreenTest {
     fun sharePartialQuestion_listsSeveralPages_andOnePageOfTwo() {
         setScreen(receipt(pages = 4), sharePartialQuestion = SharePartialQuestion(listOf(1, 3, 4), 4))
         composeRule.onNodeWithText("Share 1 of 4 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Pages 1, 3, and 4 can't be read.").assertIsDisplayed()
+        composeRule.onNodeWithText("Pages 1, 3, and 4 are missing.").assertIsDisplayed()
     }
 
     @Test

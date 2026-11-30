@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptSource
@@ -101,6 +102,31 @@ class ShareNavigationTest {
         assertTrue(uris.map { it.getQueryParameter("displayName")!! }.all { it.matches(Regex("receipt-.*-page-[12]-of-2\\.jpg")) })
     }
 
+    /**
+     * The share sheet covers the app; coming back resumes the activity, and only then does Share work again (a tap while
+     * the share sheet opens starts nothing).
+     */
+    @Test
+    fun afterReturningFromTheShareSheet_shareWorksAgain() {
+        openAReceipt(pages = 1)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).performClick()
+        startedSendIntent()
+
+        // Still in the app (the share sheet has not covered it yet): a second tap starts nothing.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).performClick()
+        composeRule.waitForIdle()
+        assertNull(shadowOf(composeRule.activity).nextStartedActivity)
+
+        // The share sheet covers the activity, and the owner comes back.
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).performClick()
+        val second = startedSendIntent()
+        assertEquals(Intent.ACTION_SEND, second.action)
+    }
+
     @Test
     fun theShare2Of3Question_survivesARotation() {
         val pages = openAReceipt(pages = 3)
@@ -115,7 +141,7 @@ class ShareNavigationTest {
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG), timeoutMillis = 10_000)
         composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 2 can't be read.").assertIsDisplayed()
+        composeRule.onNodeWithText("Page 2 is missing.").assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
 
         val send = startedSendIntent()

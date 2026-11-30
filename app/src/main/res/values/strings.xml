@@ -112,15 +112,16 @@
     <string name="detail_share">Share</string>
     <!-- The share sheet's title; Android may not show it for images. -->
     <string name="share_chooser_title">Share receipt</string>
-    <!-- Asked when some pages can't be read: %1$d the pages that are shared, %2$d all pages (quantity: %2$d). -->
+    <!-- Asked when some pages are missing or can't be read: %1$d the pages that are shared, %2$d all pages (quantity: %2$d). -->
     <plurals name="share_partial_title">
         <item quantity="one">Share %1$d of %2$d page?</item>
         <item quantity="other">Share %1$d of %2$d pages?</item>
     </plurals>
-    <!-- %s: the pages that can't be read, for example "2" or "2 and 3" (quantity: how many). -->
+    <!-- %s: the pages whose files are missing or can't be read, for example "2" or "2 and 3" (quantity: how many).
+         Not "can't be shown": a page this phone can't decode is still shared. -->
     <plurals name="share_partial_message">
-        <item quantity="one">Page %s can\'t be read.</item>
-        <item quantity="other">Pages %s can\'t be read.</item>
+        <item quantity="one">Page %s is missing.</item>
+        <item quantity="other">Pages %s are missing.</item>
     </plurals>
     <string name="share_partial_confirm">Share</string>
     <string name="share_partial_cancel">Cancel</string>

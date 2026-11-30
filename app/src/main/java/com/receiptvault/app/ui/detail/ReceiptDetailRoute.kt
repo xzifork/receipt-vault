@@ -112,6 +112,8 @@ fun ReceiptDetailRoute(
         val chooserTitle = stringResource(R.string.share_chooser_title)
         val start = startActivity ?: { intent: Intent -> context.startActivity(intent) }
         LaunchedEffect(pendingShare) {
+            // The screen may have moved on since the files were checked (a write, the note editor): then nothing starts.
+            if (!viewModel.onShareSheetStarting(pendingShare)) return@LaunchedEffect
             val outcome = try {
                 start(ShareRequest.chooserIntent(context, pendingShare, chooserTitle))
                 ShareSheetOutcome.STARTED

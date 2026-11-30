@@ -3,6 +3,7 @@ package com.receiptvault.app.ui.detail
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -36,6 +37,8 @@ import java.io.File
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -101,17 +104,29 @@ class ReceiptShareTest {
         Saved(id, database.pagesOfReceipt(id).map { files.pageFile(uuid, it.fileName) })
     }
 
-    private fun viewModel(id: Long, mode: DetailMode = DetailMode.ACTIVE, handle: SavedStateHandle = SavedStateHandle()) =
-        ReceiptDetailViewModel(
-            receiptId = id,
-            mode = mode,
-            repository = repository,
-            receiptFiles = files,
-            clock = clock,
-            savedStateHandle = handle,
-            writeScope = scope,
-            onLoadFailed = {},
-        )
+    private fun viewModel(
+        id: Long,
+        mode: DetailMode = DetailMode.ACTIVE,
+        handle: SavedStateHandle = SavedStateHandle(),
+        checkSharePages: (List<File?>) -> List<SharePageCheck> = { ShareRequest.checkPages(it) },
+    ) = ReceiptDetailViewModel(
+        receiptId = id,
+        mode = mode,
+        repository = repository,
+        receiptFiles = files,
+        clock = clock,
+        savedStateHandle = handle,
+        writeScope = scope,
+        onLoadFailed = {},
+        checkSharePages = checkSharePages,
+    )
+
+    /** A page check that waits until [release] is counted down, so the screen can change while it runs. */
+    private fun heldCheck(release: CountDownLatch, entered: CountDownLatch): (List<File?>) -> List<SharePageCheck> = {
+        entered.countDown()
+        assertTrue(release.await(10, TimeUnit.SECONDS))
+        ShareRequest.checkPages(it)
+    }
 
     /** The view model the screen shows; content is set once per test, later calls of [show] swap the view model. */
     private var shown: ReceiptDetailViewModel? by mutableStateOf(null)
@@ -230,7 +245,7 @@ class ReceiptShareTest {
         tapShare()
         waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
         composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 2 can't be read.").assertIsDisplayed()
+        composeRule.onNodeWithText("Page 2 is missing.").assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
@@ -266,7 +281,7 @@ class ReceiptShareTest {
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
         composeRule.waitUntilExactlyOneExists(hasText("Share 1 of 3 pages?"), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Pages 2 and 3 can't be read.").assertIsDisplayed()
+        composeRule.onNodeWithText("Pages 2 and 3 are missing.").assertIsDisplayed()
         assertEquals(0, started.size)
 
         composeRule.mainClock.advanceTimeBy(1_000)
@@ -309,8 +324,90 @@ class ReceiptShareTest {
         assertEquals(0, started.size)
     }
 
+    // --- A check that finishes after the screen moved on opens nothing ---
+
     @Test
-    fun aReceiptWithoutStoredPages_saysNoImagesToShare() {
+    fun aCheckThatFinishesAfterTheNoteEditorOpened_opensNothing_andShareWorksAgainLater() {
+        val saved = save(pages = 2)
+        val release = CountDownLatch(1)
+        val entered = CountDownLatch(1)
+        val viewModel = viewModel(saved.id, checkSharePages = heldCheck(release, entered))
+        show(viewModel)
+
+        tapShare()
+        assertTrue(entered.await(10, TimeUnit.SECONDS))
+        composeRule.runOnUiThread { viewModel.onEditNoteClick() }
+        release.countDown()
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            !viewModel.isShareCheckRunning
+        }
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertIsDisplayed()
+        assertEquals(0, started.size)
+        assertNull(viewModel.pendingShare)
+        assertNull(viewModel.sharePartialQuestion)
+        assertNull(viewModel.shareMessage)
+
+        // The editor closes; Share works again (the "share starting" flag was reset).
+        composeRule.runOnUiThread { viewModel.onNoteCancel() }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        tapShare()
+        waitForStarted(1)
+    }
+
+    @Test
+    fun aCheckThatFinishesAfterAMoveToTrashStarted_opensNothing() {
+        val saved = save(pages = 1)
+        val release = CountDownLatch(1)
+        val entered = CountDownLatch(1)
+        val viewModel = viewModel(saved.id, checkSharePages = heldCheck(release, entered))
+        show(viewModel)
+
+        tapShare()
+        assertTrue(entered.await(10, TimeUnit.SECONDS))
+        composeRule.runOnUiThread {
+            viewModel.onMoveToTrashClick()
+            viewModel.onMoveToTrashConfirm()
+        }
+        release.countDown()
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            !viewModel.isShareCheckRunning
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, started.size)
+        assertNull(viewModel.pendingShare)
+        assertNull(viewModel.sharePartialQuestion)
+        assertNull(viewModel.shareMessage)
+    }
+
+    /** The files were checked, but before the share sheet starts the note editor opened: the share is dropped. */
+    @Test
+    fun aCheckedShare_isDropped_whenTheScreenMovedOnBeforeTheShareSheetStarts() {
+        val saved = save(pages = 1)
+        val viewModel = viewModel(saved.id)
+        show(viewModel)
+
+        // No frames meanwhile, so the screen cannot start the share sheet before the editor opens.
+        composeRule.mainClock.autoAdvance = false
+        tapShare()
+        composeRule.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            viewModel.pendingShare != null
+        }
+        viewModel.onEditNoteClick()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(0, started.size)
+        assertNull(viewModel.pendingShare)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aReceiptWithoutStoredPages_hasNoShare() {
         val id = runBlocking {
             database.receiptDao().insertReceiptWithPages(
                 ReceiptEntity(
@@ -324,10 +421,17 @@ class ReceiptShareTest {
                 emptyList(),
             )
         }
-        show(viewModel(id))
+        val viewModel = viewModel(id)
+        show(viewModel)
 
-        tapShare()
-        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.share_no_images)), timeoutMillis = 10_000)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsDisplayed()
+        // Asked anyway (not from the screen), it says there is nothing to share.
+        composeRule.runOnUiThread { viewModel.onShareClick() }
+        composeRule.waitUntil(10_000) {
+            composeRule.waitForIdle()
+            viewModel.shareMessage == ShareMessage.NO_IMAGES
+        }
         assertEquals(0, started.size)
     }
 
@@ -404,7 +508,7 @@ class ReceiptShareTest {
         show(restored)
         waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
         composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 1 can't be read.").assertIsDisplayed()
+        composeRule.onNodeWithText("Page 1 is missing.").assertIsDisplayed()
 
         // Its Share checks again and sends pages 2 and 3.
         composeRule.mainClock.advanceTimeBy(1_000)

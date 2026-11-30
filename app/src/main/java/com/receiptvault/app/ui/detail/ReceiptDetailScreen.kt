@@ -348,7 +348,7 @@ private fun DialogThumbnail(receipt: ReceiptDetail) {
 }
 
 /**
- * "Share 2 of 3 pages?" / "Page 2 can't be read." (docs/plans/step-4c-share-receipt.md, section 1, item 6), with the
+ * "Share 2 of 3 pages?" / "Page 2 is missing." (docs/plans/step-4c-share-receipt.md, section 1, item 6), with the
  * first page that is shared as its thumbnail; Cancel on the left, Share on the right. The unreadable page numbers are
  * listed the locale's way ("2 and 3").
  */

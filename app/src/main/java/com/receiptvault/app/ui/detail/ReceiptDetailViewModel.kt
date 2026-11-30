@@ -198,8 +198,9 @@ enum class ShareSheetOutcome {
  *   images to share." when none can, or hands the share to the screen ([pendingShare]), which starts Android's share
  *   sheet and reports back ([onShareSheetResult]). The question and F3's "Can't share" dialog are saved state; the
  *   question's Share checks the files again and asks again when the result changed. A "share starting" flag ignores
- *   further taps until the activity resumes ([onResumed]), the question is cancelled, or the attempt failed. Nothing
- *   is written: no file, no row.
+ *   further taps until the activity resumes ([onResumed]), the question is cancelled, or the attempt failed. A check
+ *   that finishes after the screen moved on (a move, restore or delete is running, the note editor or the move-to-trash
+ *   question is open, or the receipt is no longer shown here) is dropped. Nothing is written: no file, no row.
  *
  * All functions are called on the main thread.
  */
@@ -212,6 +213,8 @@ class ReceiptDetailViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val writeScope: CoroutineScope,
     private val onLoadFailed: () -> Unit,
+    /** Checks the page files for Share ([ShareRequest.checkPages]); replaced only by tests. Runs off the main thread. */
+    private val checkSharePages: (List<File?>) -> List<SharePageCheck> = { ShareRequest.checkPages(it) },
 ) : ViewModel() {
 
     /**
@@ -361,6 +364,9 @@ class ReceiptDetailViewModel(
      */
     private var shareStarting = false
     private var shareJob: Job? = null
+
+    /** Whether Share's page check is running (tests wait for it to finish). */
+    internal val isShareCheckRunning: Boolean get() = shareJob?.isActive == true
 
     /** "Add note" / "Edit note": opens the editor with the current note. */
     fun onEditNoteClick() {
@@ -540,6 +546,18 @@ class ReceiptDetailViewModel(
         shareStarting = false
     }
 
+    /**
+     * The screen is about to start the share sheet for [plan]: true when it still may. False when the screen moved on
+     * since the files were checked ([shareStillWanted]); the share is then dropped and Share works again.
+     */
+    fun onShareSheetStarting(plan: SharePlan.Ready): Boolean {
+        if (pendingShare != plan) return false
+        if (shareStillWanted()) return true
+        pendingShare = null
+        shareStarting = false
+        return false
+    }
+
     /** The screen tried to start the share sheet for [plan]. */
     fun onShareSheetResult(plan: SharePlan.Ready, outcome: ShareSheetOutcome) {
         if (pendingShare != plan) return
@@ -572,12 +590,22 @@ class ReceiptDetailViewModel(
         shareStarting = false
     }
 
+    /**
+     * Whether a checked share may still go ahead: the receipt is shown here outside the trash, and no move, restore or
+     * delete is running, and neither the note editor nor the move-to-trash question is open.
+     */
+    private fun shareStillWanted(): Boolean {
+        val loaded = content.value as? DetailContent.Loaded ?: return false
+        return mode == DetailMode.ACTIVE && loaded.trash == null && !isWriting && !isNoteDialogOpen &&
+            !isMoveToTrashDialogOpen
+    }
+
     private fun checkPagesThenShare(receipt: ReceiptDetail, asked: SharePartialQuestion?) {
         val files = if (receipt.storedPageCount == 0) emptyList() else receipt.pages.map { it.storedFile }
         shareJob = viewModelScope.launch {
             val plan = try {
                 withContext(Dispatchers.IO) {
-                    ShareRequest.plan(ShareRequest.checkPages(files), receipt.capturedAtMillis, clock.zone)
+                    ShareRequest.plan(checkSharePages(files), receipt.capturedAtMillis, clock.zone)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -586,6 +614,12 @@ class ReceiptDetailViewModel(
                 null
             }
             isShareRechecking = false
+            if (!shareStillWanted()) {
+                // The screen moved on meanwhile: no question, message or share sheet.
+                sharePartialQuestion = null
+                shareStarting = false
+                return@launch
+            }
             when {
                 plan == null -> {
                     sharePartialQuestion = null
