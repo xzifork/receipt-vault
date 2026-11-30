@@ -5,14 +5,16 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,22 +23,21 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
+import com.receiptvault.app.ui.components.AppButtonTestTags
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.robolectric.annotation.Config
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** Interaction tests for the stateless [TrashScreen] and its question. */
 @RunWith(AndroidJUnit4::class)
@@ -172,6 +173,24 @@ class TrashScreenTest {
     fun restore_isDisabledForARowBeingRestored() {
         setTrash(restoringIds = setOf(3L))
         composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().assertIsNotEnabled()
+    }
+
+    /** A running restore shows a spinner in its button; TalkBack hears "Restoring…"; the other rows do not change. */
+    @Test
+    fun restore_showsThatItIsRunning_onlyOnItsOwnRow() {
+        // The spinner turns forever; the clock is paused so the test does not wait on it.
+        composeRule.mainClock.autoAdvance = false
+        setTrash(restoringIds = setOf(3L))
+        val restoring = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, string(R.string.trash_restoring))
+        val buttons = composeRule.onAllNodesWithTag(TrashTestTags.RESTORE)
+        buttons.onFirst().assert(restoring)
+        buttons.onLast().assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(1)
+        // The spinner is inside the running row's button.
+        val spinner = composeRule.onNodeWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val button = buttons.onFirst().getUnclippedBoundsInRoot()
+        assertTrue(spinner.top >= button.top && spinner.bottom <= button.bottom)
+        assertTrue(spinner.left >= button.left && spinner.right <= button.right)
     }
 
     @Test

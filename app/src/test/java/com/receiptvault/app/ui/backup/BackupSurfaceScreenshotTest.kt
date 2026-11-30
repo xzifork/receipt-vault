@@ -18,6 +18,7 @@ import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.receiptvault.app.testutil.ScreenshotSamples
+import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.home.HomeScreen
 import com.receiptvault.app.ui.home.HomeScreenScreenshotTest
@@ -97,14 +98,14 @@ class BackupSurfaceScreenshotTest {
 
     private fun capture(name: String, state: BackupDialogState) {
         overList { BackupSurface(state = state, onCancel = {}, onRestore = {}, onDismissQuestion = {}, onDone = {}) }
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
     }
 
     /** F3's dialogs are their own windows: every window is captured. */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureDialog(name: String, problem: BackupBlockingProblem) {
         overList { BackupBlockingDialog(problem, onOk = {}) }
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureNotBlank(name) { captureScreenRoboImage(it) }
     }
 
     @Test fun backup_export_reading_light() = capture("backup_export_reading_light", BackupSamples.exportReading)

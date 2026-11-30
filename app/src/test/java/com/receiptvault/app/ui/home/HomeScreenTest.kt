@@ -37,6 +37,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.ui.components.AppBarTestTags
+import com.receiptvault.app.ui.components.AppSnackbarTestTags
 import com.receiptvault.app.ui.components.DialogTestTags
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.time.ZoneId
@@ -342,6 +343,64 @@ class HomeScreenTest {
         val message = composeRule.onNodeWithText(string(R.string.moved_to_trash)).getUnclippedBoundsInRoot()
         val bar = composeRule.onNodeWithTag(HomeTestTags.IMPORT).getUnclippedBoundsInRoot()
         assertTrue("The message is above the capture bar", message.bottom <= bar.top)
+    }
+
+    /** Shows [message] the way HomeRoute does. */
+    private fun showHomeMessage(message: HomeMessage): String {
+        val snackbarHostState = SnackbarHostState()
+        setHome(snackbarHostState = snackbarHostState)
+        composeRule.runOnUiThread {
+            MainScope().launch { snackbarHostState.showHomeMessage(message, composeRule.activity.resources) }
+        }
+        composeRule.waitForIdle()
+        return message.text(composeRule.activity.resources)
+    }
+
+    @Test
+    fun aShortMessage_hasNoCross_andGoesByItself() {
+        val text = showHomeMessage(HomeMessage.MovedToTrash)
+        composeRule.onNodeWithText(text).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(AppSnackbarTestTags.DISMISS).assertCountEquals(0)
+
+        composeRule.mainClock.advanceTimeBy(15_000)
+        composeRule.onAllNodesWithText(text).assertCountEquals(0)
+    }
+
+    @Test
+    fun couldNotSave_staysUntilItsCrossIsTapped() {
+        assertTrue(HomeMessage.SaveFailed.staysUntilDismissed)
+        val text = showHomeMessage(HomeMessage.SaveFailed)
+
+        composeRule.mainClock.advanceTimeBy(120_000)
+        composeRule.onNodeWithText(text).assertIsDisplayed()
+        composeRule.onNodeWithTag(AppSnackbarTestTags.DISMISS)
+            .assertContentDescriptionEquals(string(R.string.snackbar_dismiss))
+            .performClick()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onAllNodesWithText(text).assertCountEquals(0)
+    }
+
+    @Test
+    fun aPartialImport_staysUntilItsCrossIsTapped() {
+        val text = showHomeMessage(HomeMessage.ImportedSome(imported = 3, total = 5))
+
+        composeRule.mainClock.advanceTimeBy(120_000)
+        composeRule.onNodeWithText(text).assertIsDisplayed()
+        composeRule.onNodeWithTag(AppSnackbarTestTags.DISMISS).performClick()
+        composeRule.mainClock.advanceTimeBy(1_000)
+        composeRule.onAllNodesWithText(text).assertCountEquals(0)
+    }
+
+    @Test
+    fun onlyTheSaveFailures_stayUntilDismissed() {
+        val staying = listOf(
+            HomeMessage.SaveFailed,
+            HomeMessage.ImportedSome(imported = 1, total = 2),
+            HomeMessage.ImportUnsupported,
+            HomeMessage.ImportFailed,
+            HomeMessage.MovedToTrash,
+        ).filter { it.staysUntilDismissed }
+        assertEquals(listOf(HomeMessage.SaveFailed, HomeMessage.ImportedSome(imported = 1, total = 2)), staying)
     }
 
     // --- The one-time scan hint (a sheet) ---

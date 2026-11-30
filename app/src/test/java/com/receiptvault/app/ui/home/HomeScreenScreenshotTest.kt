@@ -22,6 +22,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.receiptvault.app.R
 import com.receiptvault.app.testutil.ScreenshotSamples
+import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
@@ -83,11 +84,11 @@ class HomeScreenScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    private fun capture(name: String) = composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    private fun capture(name: String) = captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
 
     /** Captures every window, so dialogs and sheets are included. */
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun captureScreen(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun captureScreen(name: String) = captureNotBlank(name) { captureScreenRoboImage(it) }
 
     private fun suffix(night: Boolean) = if (night) "_dark" else "_light"
 
@@ -121,10 +122,11 @@ class HomeScreenScreenshotTest {
     @Config(qualifiers = "+night")
     fun home_saving_dark() = saving(night = true)
 
-    /** After "5 receipts" with two failures: three marked rows in October, and the partial-import message. */
+    /** After "5 receipts" with two failures: three marked rows in October, and the partial-import message with its ✕. */
     private fun newMarks(night: Boolean) {
         val snackbarHostState = SnackbarHostState()
-        val text = HomeMessage.ImportedSome(imported = 3, total = 5).text(composeRule.activity.resources)
+        val message = HomeMessage.ImportedSome(imported = 3, total = 5)
+        val resources = composeRule.activity.resources
         composeRule.mainClock.autoAdvance = false
         setScreen {
             HomeScreen(
@@ -141,7 +143,8 @@ class HomeScreenScreenshotTest {
                     LazyListState(firstVisibleItemIndex = ScreenshotSamples.homeRows.indexOfFirst { it.id == 5L } + 1)
                 },
             )
-            LaunchedEffect(Unit) { snackbarHostState.showSnackbar(text) }
+            // As HomeRoute shows it: it stays until its ✕ is tapped.
+            LaunchedEffect(Unit) { snackbarHostState.showHomeMessage(message, resources) }
         }
         composeRule.mainClock.advanceTimeBy(1_000)
         capture("home_new_marks" + suffix(night))

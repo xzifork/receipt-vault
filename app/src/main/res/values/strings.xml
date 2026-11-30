@@ -43,6 +43,8 @@
     <string name="scan_unavailable_title">Scanner not available</string>
     <string name="scan_unavailable_message">Update Google Play services, then try again.</string>
     <string name="save_failed">Couldn\'t save the receipt.</string>
+    <!-- TalkBack's name for the ✕ of a message that stays until it is dismissed ("Couldn't save the receipt."). -->
+    <string name="snackbar_dismiss">Dismiss</string>
 
     <!-- Gallery import: the question when several photos were picked -->
     <plurals name="import_choice_title">
@@ -161,6 +163,8 @@
     <string name="trash_restore">Restore</string>
     <!-- What TalkBack reads for a trash row's Restore button: %1$s is the receipt's date, as the row shows it. -->
     <string name="trash_restore_description">Restore receipt from %1$s</string>
+    <!-- TalkBack's state of a row's Restore button while that restore runs (it shows a spinner). -->
+    <string name="trash_restoring">Restoring…</string>
     <string name="trash_empty_title">The trash is empty</string>
     <string name="trash_empty_message">Deleted receipts stay here for 30 days. You can restore them until then.</string>
     <string name="trash_empty_action">Empty trash</string>

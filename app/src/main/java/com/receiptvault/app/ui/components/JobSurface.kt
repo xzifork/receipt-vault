@@ -68,8 +68,9 @@ object JobSurfaceTestTags {
  * The full-screen surface of backup and restore (docs/plans/step-4b-ui-polish.md, section 2.5): the [title]
  * (24/30 700) with its [icon], then [content], then [footer] (for example "Keep the app open…"), pushed to the bottom
  * of the screen when there is room; content and footer scroll together when they are taller than the window (very
- * large font). The [bottomBar]'s buttons stay fixed at the bottom. It draws on the screen background and pads itself
- * by the safe-drawing insets. The caller decides the states, the cross-fade between them and keeping the screen on.
+ * large font), with a fade at an edge that has more content beyond it. The [bottomBar]'s buttons stay fixed at the
+ * bottom. It draws on the screen background and pads itself by the safe-drawing insets. The caller decides the states,
+ * the cross-fade between them and keeping the screen on.
  */
 @Composable
 fun JobSurface(
@@ -95,10 +96,13 @@ fun JobSurface(
                 .fillMaxWidth(),
         ) {
             val viewport = maxHeight
+            val scroll = rememberScrollState()
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    // Content cut by the bottom buttons (very large font) fades out, so it reads as "scroll for more".
+                    .scrollEdgeFades(scroll, colors.bg)
+                    .verticalScroll(scroll),
             ) {
                 // At least the viewport's height, so the weighted spacer pushes the footer to the bottom.
                 Column(

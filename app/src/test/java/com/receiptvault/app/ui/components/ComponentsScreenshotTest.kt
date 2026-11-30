@@ -30,6 +30,7 @@ import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.receiptvault.app.R
+import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
@@ -72,10 +73,10 @@ class ComponentsScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    private fun capture(name: String) = composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    private fun capture(name: String) = captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
 
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun captureScreen(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun captureScreen(name: String) = captureNotBlank(name) { captureScreenRoboImage(it) }
 
     @Composable
     private fun Bars() {

@@ -53,6 +53,7 @@ import com.receiptvault.app.R
 import com.receiptvault.app.ui.components.AppButton
 import com.receiptvault.app.ui.components.AppButtonSize
 import com.receiptvault.app.ui.components.AppButtonStyle
+import com.receiptvault.app.ui.components.scrollEdgeFades
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
 
@@ -60,7 +61,8 @@ import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
  * The info strip below the viewer (docs/plans/step-4b-ui-polish.md, section 2.4), never over the image, so it cannot
  * clash with pan gestures. Tapping it outside its button toggles [expanded] (200 ms height animation; instant when the
  * phone's animations are off); TalkBack names the tap "Show details" / "Show less". Expanded, it takes at most
- * [maxHeight] (60 % of the screen) and its text scrolls inside, while its button stays at the bottom, in thumb reach.
+ * [maxHeight] (60 % of the screen) and its text scrolls inside (fading at an edge with more beyond it), while its
+ * button stays at the bottom, in thumb reach.
  *
  * - Active mode ([trash] null): collapsed, the first time line, the note's first line and "Edit note" / "Add note"
  *   (one tap); expanded, every time line and the whole note.
@@ -113,10 +115,13 @@ internal fun InfoStrip(
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
     ) {
         GrabHandle()
+        val textScroll = rememberScrollState()
         Column(
             Modifier
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
+                // When the capped strip cuts its text, the cut edge fades, so it reads as "scroll for more".
+                .scrollEdgeFades(textScroll, colors.surface)
+                .verticalScroll(textScroll),
         ) {
             if (trash != null) TrashBanner(trash)
             val lines = when {

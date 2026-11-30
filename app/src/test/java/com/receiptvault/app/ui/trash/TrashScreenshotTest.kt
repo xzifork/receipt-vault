@@ -2,8 +2,8 @@ package com.receiptvault.app.ui.trash
 
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.Composable
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -20,6 +20,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.receiptvault.app.R
 import com.receiptvault.app.testutil.ScreenshotSamples
+import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.util.Locale
@@ -100,11 +101,11 @@ class TrashScreenshotTest {
         )
     }
 
-    private fun capture(name: String) = composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    private fun capture(name: String) = captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
 
     /** Captures every window, so dialogs are included. */
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun captureScreen(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun captureScreen(name: String) = captureNotBlank(name) { captureScreenRoboImage(it) }
 
     private fun lightAndDark(name: String, night: Boolean, screen: Boolean = false, show: () -> Unit) {
         show()
@@ -148,17 +149,21 @@ class TrashScreenshotTest {
         trash(rows.take(1), showEmptyTrashDialog = true)
     }
 
-    /** One row's Restore is running: its button is disabled. */
-    @Test
-    fun trash_row_restoring_light() = lightAndDark("trash_row_restoring", night = false) {
+    /** One row's Restore is running: its button is disabled and shows a spinner. */
+    private fun restoring(night: Boolean) = lightAndDark("trash_row_restoring", night = night) {
+        // The spinner turns forever: the clock is paused and advanced by a fixed time, so the image is the same in
+        // every run.
+        composeRule.mainClock.autoAdvance = false
         trash(rows, restoringIds = setOf(rows[1].id))
+        composeRule.mainClock.advanceTimeBy(1_000)
     }
 
     @Test
+    fun trash_row_restoring_light() = restoring(night = false)
+
+    @Test
     @Config(qualifiers = "+night")
-    fun trash_row_restoring_dark() = lightAndDark("trash_row_restoring", night = true) {
-        trash(rows, restoringIds = setOf(rows[1].id))
-    }
+    fun trash_row_restoring_dark() = restoring(night = true)
 
     /** "Receipt restored" after a row's Restore; the row has left the trash. */
     private fun restoredMessage(night: Boolean) {

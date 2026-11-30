@@ -40,10 +40,10 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 /**
  * A bottom sheet in the design's style (docs/plans/step-4b-ui-polish.md, sections 2.1 and 2.5): the surface colour,
- * 22 dp top corners, a grab handle, the theme's scrim, and its content padded above the navigation bar; the content
- * scrolls when it is taller than the window. Used for the questions while capturing and for the Backup panel; the
- * caller lays out the title, at most two lines and the buttons in thumb reach ([SheetTitle], [SheetText],
- * [SheetButtons], [ChoiceTile], [SheetItem]).
+ * 22 dp top corners, a grab handle (only when it can be swiped away), the theme's scrim, and its content padded
+ * above the navigation bar; the content scrolls when it is taller than the window. Used for the questions while
+ * capturing and for the Backup panel; the caller lays out the title, at most two lines and the buttons in thumb reach
+ * ([SheetTitle], [SheetText], [SheetButtons], [ChoiceTile], [SheetItem]).
  *
  * [dismissible] true: a swipe down, a tap on the scrim and Back all call [onDismissRequest].
  * [dismissible] false (the photo question): the sheet refuses to hide, ignores the scrim and swipes, and only Back
@@ -75,7 +75,12 @@ fun CaptureSheet(
         contentColor = colors.ink,
         tonalElevation = 0.dp,
         scrimColor = colors.scrim,
-        dragHandle = { GrabHandle() },
+        // The handle promises a swipe; a sheet that cannot be swiped away has none, and its content keeps the space.
+        dragHandle = if (dismissible) {
+            { GrabHandle() }
+        } else {
+            null
+        },
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = dismissible,
             shouldDismissOnClickOutside = dismissible,
@@ -88,7 +93,7 @@ fun CaptureSheet(
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 // 16 dp: the last row or button brings its own inner space (the design's ~25 dp in all).
-                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                .padding(start = 20.dp, end = 20.dp, top = if (dismissible) 0.dp else 24.dp, bottom = 16.dp),
             content = content,
         )
     }

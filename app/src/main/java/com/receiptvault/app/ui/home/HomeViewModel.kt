@@ -90,6 +90,12 @@ enum class HomeBlockingProblem {
 
 /** One-shot messages, shown as a snackbar. */
 sealed interface HomeMessage {
+    /**
+     * True for a message that stays until the user dismisses it: a receipt (or some photos) were not saved, which the
+     * user must not miss at the till before throwing the paper away. Every other message disappears on its own.
+     */
+    val staysUntilDismissed: Boolean get() = this == SaveFailed || this is ImportedSome
+
     /** A message with fixed text. */
     sealed class Fixed(@param:StringRes val text: Int) : HomeMessage
 

@@ -2,21 +2,25 @@ package com.receiptvault.app.ui
 
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
-import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.captureRoboImage
-import com.github.takahirom.roborazzi.captureScreenRoboImage
 import coil3.annotation.ExperimentalCoilApi
 import coil3.asImage
 import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.testutil.ScreenshotSamples
+import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.backup.BackupDialogState
 import com.receiptvault.app.ui.backup.BackupSamples
@@ -24,18 +28,19 @@ import com.receiptvault.app.ui.backup.BackupSurface
 import com.receiptvault.app.ui.detail.DetailSamples
 import com.receiptvault.app.ui.detail.ReceiptDetail
 import com.receiptvault.app.ui.detail.ReceiptDetailScreen
+import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
+import com.receiptvault.app.ui.home.HomeMessage
 import com.receiptvault.app.ui.home.HomeScreen
 import com.receiptvault.app.ui.home.HomeScreenScreenshotTest
 import com.receiptvault.app.ui.home.ReceiptRow
 import com.receiptvault.app.ui.home.receiptListItems
+import com.receiptvault.app.ui.home.showHomeMessage
+import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.trash.TrashScreen
 import java.time.ZoneId
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.After
-import com.receiptvault.app.data.DatabaseBackupFailure
-import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
-import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -84,11 +89,11 @@ class FontScaleScreenshotTest {
         Locale.setDefault(defaultLocale)
     }
 
-    private fun capture(name: String) = composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    private fun capture(name: String) = captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
 
     /** Captures every window, so dialogs and sheets are included. */
     @OptIn(ExperimentalRoborazziApi::class)
-    private fun captureScreen(name: String) = captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    private fun captureScreen(name: String) = captureNotBlank(name) { captureScreenRoboImage(it) }
 
     @OptIn(ExperimentalCoilApi::class)
     private fun setScreen(content: @Composable () -> Unit) {
@@ -142,6 +147,31 @@ class FontScaleScreenshotTest {
     fun font200_narrow_home_list() {
         home(ScreenshotSamples.homeRows)
         capture("font200_narrow_home_list")
+    }
+
+    /** "Couldn't save the receipt." stays until its ✕ is tapped; the ✕ keeps its 48 dp beside the wrapped text. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_home_save_failed() {
+        val snackbarHostState = SnackbarHostState()
+        val resources = composeRule.activity.resources
+        // The message has no time limit, so the clock is paused instead of waiting for it to go.
+        composeRule.mainClock.autoAdvance = false
+        setScreen {
+            HomeScreen(
+                items = receiptListItems(ScreenshotSamples.homeRows, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
+                isSaving = false,
+                showScanHint = false,
+                onScanClick = {},
+                onImportClick = {},
+                onScanHintConfirm = {},
+                onScanHintDismiss = {},
+                snackbarHostState = snackbarHostState,
+            )
+            LaunchedEffect(Unit) { snackbarHostState.showHomeMessage(HomeMessage.SaveFailed, resources) }
+        }
+        composeRule.mainClock.advanceTimeBy(1_000)
+        capture("font200_narrow_home_save_failed")
     }
 
     @Test

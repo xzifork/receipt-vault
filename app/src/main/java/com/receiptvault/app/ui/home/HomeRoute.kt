@@ -1,5 +1,7 @@
 package com.receiptvault.app.ui.home
 
+import android.content.res.Resources
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +44,7 @@ fun HomeRoute(
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->
-            snackbarHostState.showSnackbar(message.text(context.resources))
+            snackbarHostState.showHomeMessage(message, context.resources)
         }
     }
 
@@ -85,5 +87,18 @@ fun HomeRoute(
         blockingProblem = state.blockingProblem,
         onBlockingProblemOk = viewModel::onBlockingProblemAcknowledged,
         snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * Shows [message] as a snackbar: a message that [stays until dismissed][HomeMessage.staysUntilDismissed] ("Couldn't
+ * save the receipt.", "3 of 5 photos imported…") has a ✕ and no time limit; every other one goes after a short time.
+ */
+internal suspend fun SnackbarHostState.showHomeMessage(message: HomeMessage, resources: Resources) {
+    val stays = message.staysUntilDismissed
+    showSnackbar(
+        message = message.text(resources),
+        withDismissAction = stays,
+        duration = if (stays) SnackbarDuration.Indefinite else SnackbarDuration.Short,
     )
 }

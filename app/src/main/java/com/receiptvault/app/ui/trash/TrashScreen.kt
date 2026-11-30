@@ -41,10 +41,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -91,7 +92,7 @@ object TrashTestTags {
  * hidden while the trash is empty. Tapping a row opens the receipt. Stateless; all events go to the caller.
  *
  * @param rows the rows, or null while loading (nothing is shown then).
- * @param restoringIds rows whose restore is running (their Restore button is disabled).
+ * @param restoringIds rows whose restore is running (their Restore button is disabled and shows a spinner).
  * @param isEmptying "Empty trash" is running (its action and every Restore button are disabled).
  */
 @Composable
@@ -217,6 +218,7 @@ private fun TrashList(
         items(rows, key = { it.id }) { row ->
             TrashListRow(
                 row = row,
+                restoring = row.id in restoringIds,
                 restoreEnabled = row.id !in restoringIds && !isEmptying,
                 onClick = { onRowClick(row.id) },
                 onRestore = { onRestore(row.id) },
@@ -226,7 +228,13 @@ private fun TrashList(
 }
 
 @Composable
-private fun TrashListRow(row: TrashRow, restoreEnabled: Boolean, onClick: () -> Unit, onRestore: () -> Unit) {
+private fun TrashListRow(
+    row: TrashRow,
+    restoring: Boolean,
+    restoreEnabled: Boolean,
+    onClick: () -> Unit,
+    onRestore: () -> Unit,
+) {
     val colors = ReceiptVaultTheme.colors
     val type = ReceiptVaultTheme.type
     val context = LocalContext.current
@@ -243,6 +251,7 @@ private fun TrashListRow(row: TrashRow, restoreEnabled: Boolean, onClick: () -> 
     // Every row's button says "Restore", so TalkBack also hears which receipt it restores.
     val restoreDescription = stringResource(R.string.trash_restore_description, date)
     val restoreLabel = stringResource(R.string.trash_restore)
+    val restoringState = stringResource(R.string.trash_restoring)
     val stubWidth = rememberStubWidth()
     val textMeasurer = rememberTextMeasurer()
     val restoreButton = @Composable {
@@ -253,9 +262,14 @@ private fun TrashListRow(row: TrashRow, restoreEnabled: Boolean, onClick: () -> 
             size = AppButtonSize.Small,
             icon = R.drawable.ic_restore,
             enabled = restoreEnabled,
+            // While this row's restore runs, a spinner takes the icon's place and TalkBack hears "Restoring…".
+            busy = restoring,
             modifier = Modifier
                 .testTag(TrashTestTags.RESTORE)
-                .semantics { contentDescription = restoreDescription },
+                .semantics {
+                    contentDescription = restoreDescription
+                    if (restoring) stateDescription = restoringState
+                },
         )
     }
     BoxWithConstraints(

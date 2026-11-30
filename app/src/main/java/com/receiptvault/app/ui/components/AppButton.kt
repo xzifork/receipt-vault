@@ -5,10 +5,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -17,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -57,6 +61,11 @@ enum class AppButtonStyle {
     RedText,
 }
 
+object AppButtonTestTags {
+    /** The spinner of a [AppButton] whose action is running (in the unmerged tree). */
+    const val BUSY = "app_button_busy"
+}
+
 /** Button heights: regular 48 dp, small 40 dp (still a 48 dp touch target), the capture bar's 56 dp. */
 enum class AppButtonSize(internal val height: Dp) {
     Regular(48.dp),
@@ -67,6 +76,9 @@ enum class AppButtonSize(internal val height: Dp) {
 /**
  * One button in the design's style: [text] with an optional leading [icon]. The label is never truncated: it wraps
  * when there is no room (at very large font sizes the button grows instead). TalkBack reads [text].
+ *
+ * [busy]: the action is running; a small accent spinner takes the icon's place (the caller usually also disables the
+ * button and tells TalkBack, for example with a state description).
  */
 @Composable
 fun AppButton(
@@ -77,6 +89,7 @@ fun AppButton(
     size: AppButtonSize = AppButtonSize.Regular,
     @DrawableRes icon: Int? = null,
     enabled: Boolean = true,
+    busy: Boolean = false,
 ) {
     val colors = ReceiptVaultTheme.colors
     val (container, content) = style.colors(colors)
@@ -112,11 +125,25 @@ fun AppButton(
         border = if (style == AppButtonStyle.InkOutlined) BorderStroke(1.5.dp, colors.hairline) else null,
         contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
     ) {
-        if (icon != null) {
+        val iconSize = if (size == AppButtonSize.Small) 18.dp else 20.dp
+        if (busy) {
+            CircularProgressIndicator(
+                color = colors.accent,
+                strokeWidth = 2.dp,
+                trackColor = Color.Transparent,
+                // TalkBack hears the caller's state description instead of a separate progress item.
+                modifier = Modifier
+                    .testTag(AppButtonTestTags.BUSY)
+                    .clearAndSetSemantics {}
+                    .size(iconSize)
+                    .padding(1.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                modifier = Modifier.size(if (size == AppButtonSize.Small) 18.dp else 20.dp),
+                modifier = Modifier.size(iconSize),
             )
             Spacer(Modifier.width(8.dp))
         }
