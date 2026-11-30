@@ -36,7 +36,7 @@ object GallerySaveTestTags {
 /**
  * Shows the oldest finished save to the gallery ([GallerySaveJobs.outcomes]) on the screen it is placed in, but only
  * while that screen is the one on top (the receipt screen, or the list after Back) and [enabled] (the list passes false
- * while the backup job surface covers it): "Saved to the Receipt Vault folder." or "Couldn't save to gallery." in its
+ * while the backup job surface covers it): "Saved to the Receipt Vault folder." or "Couldn't save to gallery. Try again." in its
  * [snackbarHostState], or F3's "Not enough space" dialog.
  *
  * Exactly one screen shows a given outcome, once: a host claims it first ([GallerySaveJobs.claim]) and shows it only

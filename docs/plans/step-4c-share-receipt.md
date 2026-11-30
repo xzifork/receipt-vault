@@ -294,6 +294,8 @@ Where the implementation departs from sections 1–10.
 - "Not enough space" has no line when the amount is unknown, and "Free 12 MB, then try again." when it is known.
 - "Can't share" says "No app on this phone can share images.".
 
+**Approved by the owner (2026-11-30): "Try again" where a retry can succeed.** "Couldn't save to gallery. Try again." (a MediaStore or I/O failure is often temporary), and, outside this step's plan, "Couldn't restore the receipt. Try again." and "Couldn't delete the receipt. Try again." (like "Couldn't move to trash. Try again.").
+
 **From the implementation's reviews (step ④c):**
 
 - The question before sharing or saving with unreadable pages says "Page 2 is missing." / "Pages 2 and 3 are missing." (not "can't be read"), and Share and "To gallery" are not shown for a receipt without stored pages.

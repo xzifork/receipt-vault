@@ -105,7 +105,7 @@
     <!-- Banner once its 30 days are over and the app has not been restarted since. -->
     <string name="trashed_banner_soon">In the trash. Deleting soon.</string>
     <string name="delete_permanently">Delete permanently</string>
-    <string name="delete_permanently_failed">Couldn\'t delete the receipt.</string>
+    <string name="delete_permanently_failed">Couldn\'t delete the receipt. Try again.</string>
 
     <!-- Sharing a receipt's images through Android's share sheet (step 4c). The names other apps see,
          "receipt-2026-11-03-1910-page-1-of-3.jpg", are built in code and not translated. -->
@@ -153,7 +153,7 @@
     <!-- "Folder": Google Photos lists it under "Photos on device" as a folder. -->
     <string name="gallery_save_done">Saved to the Receipt Vault folder.</string>
     <string name="gallery_save_no_images">No images to save.</string>
-    <string name="gallery_save_failed">Couldn\'t save to gallery.</string>
+    <string name="gallery_save_failed">Couldn\'t save to gallery. Try again.</string>
     <!-- Not enough storage for the copies: a dialog with OK (the title alone when the amount is unknown). -->
     <string name="gallery_save_no_space_title">Not enough space</string>
     <!-- %1$s: how much more space the pages need, for example "12 MB". -->
@@ -221,7 +221,7 @@
     <string name="trash_empty_message">Receipts you move to the trash stay here for 30 days. You can restore them until then.</string>
     <string name="trash_empty_action">Empty trash</string>
     <string name="receipt_restored">Receipt restored</string>
-    <string name="restore_failed">Couldn\'t restore the receipt.</string>
+    <string name="restore_failed">Couldn\'t restore the receipt. Try again.</string>
     <string name="receipt_already_deleted">Already deleted permanently</string>
 
     <!-- Empty-trash question -->

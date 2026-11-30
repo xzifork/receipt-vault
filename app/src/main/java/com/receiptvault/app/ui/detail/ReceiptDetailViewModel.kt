@@ -179,14 +179,14 @@ data class SaveQuestion(val leftOut: List<Int>, val total: Int) {
 
 /**
  * A short message from Save to gallery's own check, shown once. The save's result ("Saved to the Receipt Vault
- * folder.", "Couldn't save to gallery.", "Not enough space") comes from [GallerySaveJobs.outcomes] instead, on whichever
+ * folder.", "Couldn't save to gallery. Try again.", "Not enough space") comes from [GallerySaveJobs.outcomes] instead, on whichever
  * screen is visible when it finishes.
  */
 enum class SaveMessage {
     /** "No images to save.": no page can be read. */
     NO_IMAGES,
 
-    /** "Couldn't save to gallery.": the page check failed. */
+    /** "Couldn't save to gallery. Try again.": the page check failed. */
     FAILED,
 }
 
@@ -726,7 +726,7 @@ class ReceiptDetailViewModel(
 
     /**
      * The readable pages of [receipt] for a save, or null after saying "No images to save." (none readable) or
-     * "Couldn't save to gallery." (the check failed).
+     * "Couldn't save to gallery. Try again." (the check failed).
      */
     private suspend fun checkPagesForSaving(receipt: ReceiptDetail): SharePlan.Ready? {
         val files = if (receipt.storedPageCount == 0) emptyList() else receipt.pages.map { it.storedFile }

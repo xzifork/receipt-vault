@@ -22,7 +22,7 @@ data class GallerySaveOutcome(val id: Long, val result: GallerySaveResult)
  * - [running]: the receipts (local ids) whose save runs; their screen shows progress and disables "To gallery", "Move to
  *   trash", Share and "Edit note" meanwhile. One save per receipt at a time.
  * - [outcomes]: finished saves in the order they finished, until the visible screen (the receipt screen or the list)
- *   has shown each one ([onOutcomeShown]): "Saved to the Receipt Vault folder.", "Couldn't save to gallery." or
+ *   has shown each one ([onOutcomeShown]): "Saved to the Receipt Vault folder.", "Couldn't save to gallery. Try again." or
  *   "Not enough space". In memory only.
  * - [claims]: which screen is showing an outcome. A screen [claim]s it before it shows it, so exactly one screen shows a
  *   given outcome; one that leaves before the outcome appeared [release]s it for the next screen on top.
