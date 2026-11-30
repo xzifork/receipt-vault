@@ -264,7 +264,8 @@
     <!-- Replaces the "To add" row when every receipt of the backup is already on this phone or skipped as expired; the rows below say which. -->
     <string name="restore_confirm_nothing">Nothing to add.</string>
     <string name="restore_confirm_unchanged">Receipts already here stay as they are.</string>
-    <string name="restore_confirm_deleted_since">To add can include receipts you deleted after this backup.</string>
+    <!-- Shown only when there are receipts to add; receipts moved to the trash after the backup are still on the phone and are not affected. -->
+    <string name="restore_confirm_deleted_since">Receipts you deleted permanently after this backup will be added back.</string>
     <string name="restore_confirm_action">Restore</string>
 
     <!-- Restore result -->

@@ -287,7 +287,7 @@ class BackupSurfaceTest {
             rows(),
         )
         assertText("Receipts already here stay as they are.")
-        assertText("To add can include receipts you deleted after this backup.")
+        assertText("Receipts you deleted permanently after this backup will be added back.")
         assertFalse(screenKeptOn())
         composeRule.onNodeWithTag(BackupTestTags.RESTORE).assertTextEquals("Restore").performClick()
         assertEquals(1, restores)
@@ -305,7 +305,7 @@ class BackupSurfaceTest {
         )
         // Nothing is already here, so the merge rule is not shown.
         assertNoText("Receipts already here stay as they are.")
-        assertText("To add can include receipts you deleted after this backup.")
+        assertText("Receipts you deleted permanently after this backup will be added back.")
     }
 
     @Test
@@ -321,7 +321,7 @@ class BackupSurfaceTest {
             ),
             rows(),
         )
-        assertNoText("To add can include")
+        assertNoText("Receipts you deleted permanently")
         composeRule.onAllNodesWithTag(BackupTestTags.SURFACE).assertCountEquals(1)
         pressBack()
         assertEquals(1, dismissals)
@@ -343,7 +343,7 @@ class BackupSurfaceTest {
             rows(),
         )
         assertNoText("Receipts already here stay as they are.")
-        assertNoText("To add can include")
+        assertNoText("Receipts you deleted permanently")
     }
 
     @Test
