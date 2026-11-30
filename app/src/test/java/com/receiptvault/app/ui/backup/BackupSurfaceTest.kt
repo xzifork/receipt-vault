@@ -230,7 +230,7 @@ class BackupSurfaceTest {
         assertText("Checking the backup")
         composeRule.onNodeWithTag(BackupTestTags.PHASE)
             .assertTextContains("Adding receipts")
-            .assertTextContains("57 of 214 receipts")
+            .assertTextContains("Checked 57 of 214 receipts")
         assertNoText(" MB")
     }
 
@@ -438,7 +438,7 @@ class BackupSurfaceTest {
         assertEquals(
             listOf(
                 "Added 3",
-                "To the trash 1",
+                "Of these, in the trash 1",
                 "Already on this phone 117",
                 "Different, phone's kept 4",
                 "Pages repaired 2",
@@ -490,13 +490,13 @@ class BackupSurfaceTest {
             RestoreRefusal.NEWER to "It was made by a newer version. Install the newest version, then restore again.",
             RestoreRefusal.DAMAGED to "The file is damaged.",
             RestoreRefusal.UNREADABLE to "The file couldn't be read. If it's stored online, make it available and try again.",
-            RestoreRefusal.NO_SPACE to "Not enough storage. Free 250 MB and try again.",
+            RestoreRefusal.NO_SPACE to "Free 250 MB and try again.",
             RestoreRefusal.OTHER to "Something went wrong reading it.",
         )
         show(null)
         expected.forEach { (reason, text) ->
             update(BackupDialogState.RestoreError(reason, if (reason == RestoreRefusal.NO_SPACE) "250 MB" else null))
-            title().assertTextEquals("Can't restore this file")
+            title().assertTextEquals(if (reason == RestoreRefusal.NO_SPACE) "Not enough space" else "Can't restore this file")
             assertText(text)
             composeRule.onNodeWithTag(BackupTestTags.PROBLEM_CODE).assertTextEquals("Problem code ${reason.code}")
             assertNoText("Nothing on this phone was changed.")

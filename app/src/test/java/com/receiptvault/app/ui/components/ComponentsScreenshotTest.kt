@@ -145,7 +145,7 @@ class ComponentsScreenshotTest {
 
     private val rows = statRows(
         listOf(
-            countLine("Added", 10, always = true, subRows = listOf(countLine("To the trash", 2))),
+            countLine("Added", 10, always = true, subRows = listOf(countLine("Of these, in the trash", 2))),
             countLine("Already on this phone", 202, subRows = listOf(countLine("Different, phone's kept", 2))),
             countLine("Pages repaired", 3),
             countLine("Skipped, expired in trash", 1),

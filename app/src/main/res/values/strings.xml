@@ -166,7 +166,7 @@
     <!-- TalkBack's state of a row's Restore button while that restore runs (it shows a spinner). -->
     <string name="trash_restoring">Restoring…</string>
     <string name="trash_empty_title">The trash is empty</string>
-    <string name="trash_empty_message">Deleted receipts stay here for 30 days. You can restore them until then.</string>
+    <string name="trash_empty_message">Receipts you move to the trash stay here for 30 days. You can restore them until then.</string>
     <string name="trash_empty_action">Empty trash</string>
     <string name="receipt_restored">Receipt restored</string>
     <string name="restore_failed">Couldn\'t restore the receipt.</string>
@@ -208,10 +208,10 @@
     <string name="backup_phase_reading_backup">Reading the backup</string>
     <string name="backup_phase_checking">Checking the backup</string>
     <string name="backup_phase_adding">Adding receipts</string>
-    <!-- Under "Adding receipts": receipts of the backup done so far (quantity: the total), for example "57 of 214 receipts". -->
+    <!-- Under "Adding receipts": receipts of the backup checked so far (quantity: the total), for example "Checked 57 of 214 receipts". Every receipt of the backup is walked; only the missing ones are added. -->
     <plurals name="backup_progress_receipts">
-        <item quantity="one">%1$d of %2$d receipt</item>
-        <item quantity="other">%1$d of %2$d receipts</item>
+        <item quantity="one">Checked %1$d of %2$d receipt</item>
+        <item quantity="other">Checked %1$d of %2$d receipts</item>
     </plurals>
     <!-- For example "120 MB of 1.2 GB". -->
     <string name="backup_progress_size">%1$s of %2$s</string>
@@ -242,7 +242,7 @@
     <string name="stat_added">Added</string>
     <!-- A stopped restore's "Added" value: receipts added of those it was going to add, for example "40 of 120". -->
     <string name="stat_added_of">%1$d of %2$d</string>
-    <string name="stat_to_trash">To the trash</string>
+    <string name="stat_to_trash">Of these, in the trash</string>
     <string name="stat_repaired">Pages repaired</string>
     <string name="stat_failed">Couldn\'t be restored</string>
 
@@ -279,12 +279,14 @@
 
     <!-- A file that cannot be restored -->
     <string name="restore_error_title">Can\'t restore this file</string>
+    <!-- The title for the no-space reason only. -->
+    <string name="restore_error_no_space_title">Not enough space</string>
     <string name="restore_error_not_backup">This isn\'t a Receipt Vault backup.</string>
     <string name="restore_error_newer">It was made by a newer version. Install the newest version, then restore again.</string>
     <string name="restore_error_damaged">The file is damaged.</string>
     <string name="restore_error_unreadable">The file couldn\'t be read. If it\'s stored online, make it available and try again.</string>
     <!-- %1$s: how much storage to free, for example "250 MB". -->
-    <string name="restore_error_no_space">Not enough storage. Free %1$s and try again.</string>
+    <string name="restore_error_no_space">Free %1$s and try again.</string>
     <string name="restore_error_other">Something went wrong reading it.</string>
 
     <!-- A failure whose fix lies outside the app: the dialog's only button. -->

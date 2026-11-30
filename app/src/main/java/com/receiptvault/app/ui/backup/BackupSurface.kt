@@ -361,7 +361,9 @@ private fun RestoreDoneContent(summary: RestoreSummary, onDone: () -> Unit) {
 @Composable
 private fun RestoreErrorContent(state: BackupDialogState.RestoreError, onOk: () -> Unit) {
     ResultSurface(
-        title = stringResource(R.string.restore_error_title),
+        title = stringResource(
+            if (state.reason == RestoreRefusal.NO_SPACE) R.string.restore_error_no_space_title else R.string.restore_error_title,
+        ),
         icon = R.drawable.ic_alert,
         tone = JobTone.Problem,
         button = stringResource(R.string.backup_ok),
