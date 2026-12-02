@@ -1,13 +1,14 @@
 # Roadmap and acceptance criteria
 
-Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → ④ → License → ④b → ④c → ④d → ⑤ → ⑥ → ⑦ (owner decision, 2026-11-29).
+Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → ④ → License → ④b → ④c → ④e → ⑤ → ⑥ → ⑦ (owner decision, 2026-11-29; step ④d was removed and ④e added, owner decision, 2026-12-02; `0.1.0` is released after ④e).
 
 - **Plan mode**: steps marked "plan mode" start with a written plan in `docs/plans/`; nothing is implemented until the owner approves it (see CLAUDE.md, Orchestration).
 - **Ticking**: a step is ticked (`[x]`) in its own PR, as the last commit before merging (see CLAUDE.md, Workflow).
 - **Notes for later** under a step hold only approved content (see CLAUDE.md, Workflow). "Decided:" notes are owner or recorded decisions (see `docs/DECISIONS.md`); "Constraint:" notes are facts or constraints that follow from the merged code, a hard constraint, an owner decision or an approved plan, and that step's plan must honor them; "Open:" notes name a question that step's plan must settle. Under steps that are done, unlabelled notes record what the approved plan settled and the merged code does.
 - Rules that apply to every step (hard constraints, required checks) are in CLAUDE.md and are not repeated here.
-- **Releases** (see `docs/DECISIONS.md`, "Versions and releases"): `0.1.0` once V0 is complete (after ④d: backup, UI polish, sharing, page editing and version history), `0.2.0` once V1 is complete (after ⑦: OCR, extraction, search). SemVer decides which digit a release bumps (minor for features, patch for fixes), not how often releases are made; one release can hold several steps. `1.0.0` is declared once an export → restore round trip has been verified on the phone without reinstalling, export/restore has survived at least one schema migration, and the app has been in real use for a while, and the owner trusts the app as the only copy of their receipts.
+- **Releases** (see `docs/DECISIONS.md`, "Versions and releases"): `0.1.0` once V0 is complete (after ④e: backup, UI polish, sharing, Save to gallery and page fingerprints; owner decision, 2026-12-02, earlier planned after ④d), `0.2.0` once V1 is complete (after ⑦: OCR, extraction, search). SemVer decides which digit a release bumps (minor for features, patch for fixes), not how often releases are made; one release can hold several steps. `1.0.0` is declared once an export → restore round trip has been verified on the phone without reinstalling, export/restore has survived at least one schema migration, and the app has been in real use for a while, and the owner trusts the app as the only copy of their receipts. Open: how CI builds the release APK is not settled yet; it is settled when `0.1.0` is prepared, after ④e.
 - Step ③b (Maestro E2E tests) was removed from the roadmap; it is kept as an idea in `docs/IDEAS.md`.
+- Step ④d (Pages and version history) was removed from the roadmap (owner decision, 2026-12-02; see `docs/DECISIONS.md`, "Roadmap"); page editing and version history are kept as an idea in `docs/IDEAS.md`. Step ④e (Page fingerprints) was added in its place.
 
 ## Done
 
@@ -37,7 +38,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Tapping a list item opens the detail screen; pages can be swiped and zoomed
   - Notes can be added and edited; the note is visible in the list after going back
   - Delete asks for confirmation; afterwards the receipt disappears from the list and its image files are deleted (verified by a test that the files no longer exist)
-  - Decided: only whole receipts can be deleted; no single-page delete or page reordering in this step (owner decision). Superseded by ④d, whose version history makes deleting pages safe (owner decision, 2026-11-29).
+  - Decided: only whole receipts can be deleted; no single-page delete or page reordering in this step (owner decision). Updated on 2026-12-02: the plan to supersede this in ④d (owner decision, 2026-11-29) was dropped with ④d, so this rule stands again.
   - Decided: `updated_at` is not added in ③; it is deferred to the first schema upgrade (then expected in ⑤, now ③c), backfilled from `added_at` (approved by the owner; ③ plan Q1).
 
 - [x] **③a Gallery import** (PR #5) — plan mode ([plans/step-3a-gallery-import.md](plans/step-3a-gallery-import.md))
@@ -86,9 +87,9 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: times in the future are restored as they are; the trash-time floor then keeps receipts moved to the trash later for longer than 30 days, which is accepted as the safe direction (owner decision).
     - Decided: a receipt is identified by its `uuid`, a page by its receipt's `uuid` plus its page id (the random part of its file name, now exported); SHA-256 only checks bytes and is never an identity (owner decision).
     - Decided: restore repairs a page of a receipt on the phone (same `uuid` and page id) whose file is missing or whose SHA-256 differs from the backup's, using the backup's copy when that copy matches its recorded SHA-256; no quarantine folder; the summary says how many pages were repaired; nothing else of an existing receipt changes (owner decision).
-    - Decided: when a receipt differs between the phone and the backup (note, trash state), the phone wins and the summary says how many differ; once ④d's version history exists, restore adds the backup's state as an older version instead (owner decision).
+    - Decided: when a receipt differs between the phone and the backup (note, trash state), the phone wins and the summary says how many differ (owner decision). Updated on 2026-12-02: the earlier plan that restore would add the backup's state as an older version once a version history exists was dropped with ④d; this rule stands.
     - Decided: exporting selected receipts is not part of ④; it is an idea next to multi-select (owner decision).
-    - Decided: known gap, deferred to ④d: a page's SHA-256 is not stored when it is saved, so a page damaged on the phone before an export is exported with a freshly computed hash (owner decision).
+    - Decided: known gap: a page's SHA-256 is not stored when it is saved, so a page damaged on the phone before an export is exported with a freshly computed hash; the export only notices a page file that is missing, empty or cannot be read (it never decodes images), so damage that leaves the file readable is not noticed (owner decision). Updated on 2026-12-02: ④d, which was to close it, was removed; the gap and ④'s residual repair risk (plan section 5.6) are closed by ④e instead (owner decision).
 
 - [x] **License** (PR #9)
   - The repository is licensed GPL-3.0-or-later, with the FSF-template additional permission under GPLv3 section 7 that allows combining the app with the ML Kit / Google Play services libraries (owner decision, 2026-11-29)
@@ -111,7 +112,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: ④b is a complete UI redesign from scratch: every part of the current UI, including the ⋮ menu placement and this step's own earlier ideas above, may be changed without a reason; every existing function stays, and changing a function needs an explanation; designer subagents work from CLAUDE.md, a reviewed list of the app's functions, the deliverable format and the official frontend-design skill text only, then debate and produce one final design (see `docs/DECISIONS.md`, "Roadmap") (owner decision, 2026-11-29).
     - Decided: the app uses the phone's system font, so a font the user chose on their phone is not overridden (owner decision, 2026-11-29).
     - Decided: ④b starts in a fresh session, so its design is not biased by earlier conversations (owner decision, 2026-11-29).
-    - Decided: the first real release `0.1.0` is a git tag and a GitHub Release with the APK attached and short English notes (owner decision); it is made once V0 is complete, after ④d, not after ④b (owner decision, 2026-11-29).
+    - Decided: the first real release `0.1.0` is a git tag and a GitHub Release with the APK attached and short English notes (owner decision); it is made once V0 is complete, not after ④b (owner decision, 2026-11-29); `0.1.0` is made after ④e (owner decision, 2026-12-02; earlier planned after ④d).
     - Constraint (from ③c and ④): the common design also covers the trash screen, the receipt screen's trashed mode, the ⋮ menu's look (its placement is owner-approved) and the backup dialogs (progress, the restore question, the export result, the restore summary, the refusal).
     - Decided (owner feedback on ④): all texts are too long (owner decision). Dialogs get a title plus at most one or two short lines stating what happened or will happen and what the user can do; no reassurance lines such as 'Nothing on this phone was changed/deleted' (only the database-backup-failed safety screen may reassure). Applies to the backup dialogs and every other screen.
 
@@ -125,22 +126,18 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: a process started in the background by another app reading a shared image only serves the image; the start-up work (database open and upgrade, finishing interrupted deletes, the 30-day purge) runs only when the app's screen is opened (approved by the owner, 2026-11-30; plan Q5).
     - Decided: Save to gallery is part of ④c, with a narrow exception to hard constraint 2 (CLAUDE.md's hard constraints 2, 6 and 7 and the product scope updated; owner decision, 2026-11-30); "To gallery" is a third button in the info strip; copies go to the album "Receipt Vault" (`Pictures/Receipt Vault`); saving again adds new copies; the question is asked before every save; copies are byte for byte; no `DATE_TAKEN` is set (approved by the owner, 2026-11-30; plan Q7–Q11 a, Q12 b).
 
-- [ ] **④d Pages and version history** — plan mode (schema change)
-  - Pages can be added to, deleted from and reordered within a saved receipt (moved from `docs/IDEAS.md`, "Add a page to an existing receipt")
-  - Every change to a receipt keeps its previous version, so any edit can be rolled back and an accidental delete is harmless
-  - One PR, including a schema upgrade with an explicit `Migration`, a migration test and the pre-upgrade safety copy (hard constraint 8)
+- [ ] **④e Page fingerprints** — plan mode (schema and archive change)
+  - Each page's SHA-256 is stored in the database when the page is saved (scan, import, and pages added by restore); pages saved before the upgrade get a fingerprint once (the plan settles how)
+  - The export compares every page with its stored fingerprint and notices pages whose bytes changed
+  - Restore repairs a page only to bytes that match the stored fingerprint, which also closes ④'s residual repair risk (restoring a backup that recorded a page's damaged bytes after that page was repaired puts the damaged bytes back; ④'s plan, section 5.6)
+  - One PR with a schema upgrade: an explicit `Migration`, a migration test, the pre-upgrade safety copy, the archive's column mapping, and, if the archive's content or meaning changes, a new `format_version` with every older one still accepted (hard constraint 8)
   - Notes for later:
-    - Open: how CI builds the release APK is not settled yet; it is settled when the first release is prepared.
-    - Decided: ③'s "only whole receipts can be deleted" is superseded by ④d; version history makes deleting pages safe (owner decision, 2026-11-29).
-    - Decided: ④d stores a SHA-256 per page when the page is saved, and the export compares every page against it, closing ④'s known gap (owner decision).
-    - Decided: with version history, restore adds a backup's differing state of a receipt as an older version instead of only counting it, through a new archive `format_version` (owner decision).
-    - Decided: the retention policy for old versions is decided in ④d's plan (owner decision).
-    - Decided: ④d stays one PR, because it then needs one phone test round and one schema upgrade, and version history is what makes deleting pages safe (owner decision).
-    - Decided: V0 is complete after ④d, and `0.1.0` is released then (owner decision, 2026-11-29).
-    - Constraint (from ④): a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s page repair and leftover rules depend on it; the archive's column mapping, `format_version`, fixture archive and round-trip test are updated.
-    - Constraint (from ③c): the migration test asserts that `deleted_at` is unchanged for every row, NULL included.
-    - Decided: CLAUDE.md's product scope lists adding, deleting and reordering pages with a version history under "V0 additions" (owner decision, 2026-11-29; applied in the step-④ PR).
-    - Open (from ④b): a receipt's source (scanned or imported) and its times are receipt-level today; once pages can be added to a saved receipt, a receipt can mix scanned and imported pages added at different times, so the plan settles how the receipt screen shows source and times (for example per page, or through the version history) (owner decision, 2026-11-30).
+    - Decided: ④e closes the known gap and the residual repair risk recorded in ④'s notes (owner decision, 2026-12-02).
+    - Decided: ④e comes right after ④c and before the `0.1.0` release, because the app is not released yet, so the schema upgrade is done now (owner decision, 2026-12-02).
+    - Constraint (from ③c): the migration test asserts that `deleted_at` is unchanged for every row, NULL included; the upgrade reuses ③c's safety copy in `filesDir/db-backups/` (nothing is deleted automatically in the start that upgrades).
+    - Constraint (from ④; hard constraint 8): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
+    - Constraint (from ④): a page file never changes for its page id, because ④'s repair and leftover rules depend on it (`docs/DECISIONS.md`, "Offline and storage").
+    - Constraint (from ④c): a process started only by the share provider runs no start-up work (`docs/DECISIONS.md`, "Sharing"), so any fingerprint work for pages saved before the upgrade runs only when the app's screen is opened.
 
 - [ ] **⑤ Background OCR + line reconstruction** — plan mode
   - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode
@@ -157,7 +154,7 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Open (from ④): whether OCR results are exported or recomputed after a restore. Constraint (from ④): restored receipts outside the trash are queued for OCR when it never ran.
     - Decided: no release after ⑤ alone; `0.2.0` follows ⑦ (owner decision, 2026-11-29; earlier `0.2.0` after ⑤).
     - Constraint (from ③c): receipts in the trash are not queued for OCR; restoring one queues it if its OCR never ran; an OCR job for a receipt moved to the trash meanwhile may store its result, and one whose receipt was deleted permanently writes nothing (0 rows) and does not fail because of it.
-    - Constraint (from ③c): ⑤'s schema upgrade follows ④d's (v2 → v3 was planned before ④d was added) and reuses ③c's safety copy in `filesDir/db-backups/` (nothing is deleted automatically in the start that upgrades); its migration test asserts that `deleted_at` is unchanged for every row, NULL included.
+    - Constraint (from ③c): ⑤'s schema upgrade follows ④e's and reuses ③c's safety copy in `filesDir/db-backups/` (nothing is deleted automatically in the start that upgrades); its migration test asserts that `deleted_at` is unchanged for every row, NULL included.
 
 - [ ] **⑥ Merchant / date / total extraction** — plan mode
   - Rules extract merchant, transaction date and total, shown in the list and detail screen

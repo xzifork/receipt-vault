@@ -20,7 +20,7 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 
 ## Duplicate import warning (not decided)
 
-- Warn when an imported image is already stored in the app, using a content hash per page. Needs a schema column (the hash) and a migration; ④d adds a stored SHA-256 per page, which this could reuse.
+- Warn when an imported image is already stored in the app, using a content hash per page. Step ④e's stored per-page fingerprint (SHA-256) could be reused.
 
 ## Maestro end-to-end tests (removed from the roadmap; not decided)
 
@@ -67,3 +67,16 @@ Option 3 needs network access, which would require relaxing hard constraint 1 at
 - The list is sorted by the transaction date (hard constraint 4). When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery.
 - The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
 - To be decided in step ⑥'s plan, where the transaction date arrives; it changes hard constraint 4's fallback ("falling back to capture time").
+
+## Page editing and version history (not decided)
+
+- Formerly step ④d, removed from the roadmap on 2026-12-02 (see `docs/DECISIONS.md`, "Roadmap"): add, delete and reorder the pages of a saved receipt.
+- A full version history, so any edit can be rolled back.
+- Open question: once pages can be added to a saved receipt, a receipt can mix scanned and imported pages added at different times; how should the receipt screen show source and times (for example per page)? Today both are receipt-level.
+- Constraint should it ever be planned: a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s repair and leftover rules depend on it (`docs/DECISIONS.md`, "Offline and storage").
+
+## Let AI assistants work with the receipts (not decided)
+
+- The owner's idea: ask an assistant app (such as the Claude app) in natural language to export receipts for analysis. Revisit after V1 (⑦).
+- Two ways: (a) Android AppFunctions: the app declares functions that an on-device assistant can call. As of 2026 it is an experimental preview, so not usable under the stable-releases-only rule; Gemini is the shown caller, and no source was found on whether the Claude Android app can call AppFunctions. (b) After ⑥ extracts merchant, date and total, export a CSV or JSON summary and share it through the share sheet to any AI app.
+- Either way the data goes to an outside AI app, which may send it to its cloud, and CLAUDE.md lists LLMs as out of scope, so the owner decides the scope then.
