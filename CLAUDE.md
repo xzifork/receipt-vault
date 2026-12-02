@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); the owner-decision relabel done (`chore/owner-decision-labels`). Next: step ④d "Pages and version history" (plan mode) on branch `feat/4d-pages-version-history`.
+**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); ④d removed (`chore/remove-4d`). Next: the `0.1.0` release (settle how CI builds the release APK first), then step ⑤.
 
 ## Required reading
 
@@ -25,7 +25,7 @@ A native, fully offline (local-first) Android receipt vault: scan or import rece
 ## Product scope (do only this, never expand on your own)
 
 - **V0**: ML Kit Document Scanner (multi-page), import from gallery, images stored in app-private storage, receipt list (sorted by transaction date), detail, delete through a trash (receipts in the trash can be restored and are deleted permanently and automatically 30 days after they were moved there), notes, ZIP export/restore (SAF)
-- **V0 additions** (owner decision, steps ④c and ④d): share one receipt's images through the Android share sheet (read-only `FileProvider` grant) or save a copy of them to the gallery; add, delete and reorder the pages of an existing receipt, with a version history so any edit can be rolled back
+- **V0 additions** (owner decision, step ④c): share one receipt's images through the Android share sheet (read-only `FileProvider` grant) or save a copy of them to the gallery
 - **V1**: ML Kit Text Recognition on-device OCR (runs in background via WorkManager), line reconstruction by coordinates (text on the left, amount on the right), rule-based extraction of merchant/date/total, manual correction, re-run OCR, FTS full-text search
 - **Explicitly out of scope**: line-item structuring, product name parsing, bill splitting, bookkeeping, accounts, cloud sync, LLMs
 
