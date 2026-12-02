@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); ④d removed (`chore/remove-4d`). Next: the `0.1.0` release (settle how CI builds the release APK first), then step ⑤.
+**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); ④d removed (`chore/remove-4d`). Next: step ④e "Page fingerprints" (plan mode) on branch `feat/4e-page-fingerprints`, then the `0.1.0` release (settle how CI builds the release APK first), then step ⑤.
 
 ## Required reading
 
