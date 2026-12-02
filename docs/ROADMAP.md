@@ -130,10 +130,14 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - Each page's SHA-256 is stored in the database when the page is saved (scan, import, and pages added by restore); pages saved before the upgrade get a fingerprint once (the plan settles how)
   - The export compares every page with its stored fingerprint and notices pages whose bytes changed
   - Restore repairs a page only to bytes that match the stored fingerprint, which also closes ④'s residual repair risk (restoring a backup that recorded a page's damaged bytes after that page was repaired puts the damaged bytes back; ④'s plan, section 5.6)
-  - One PR with a schema upgrade: an explicit `Migration`, a migration test, the pre-upgrade safety copy, the archive's column mapping, and, if exported data changes, a new `format_version` with every older one still accepted (hard constraint 8)
+  - One PR with a schema upgrade: an explicit `Migration`, a migration test, the pre-upgrade safety copy, the archive's column mapping, and, if the archive's content or meaning changes, a new `format_version` with every older one still accepted (hard constraint 8)
   - Notes for later:
     - Decided: ④e closes the known gap and the residual repair risk recorded in ④'s notes (owner decision, 2026-12-02).
     - Decided: ④e comes right after ④c and before the `0.1.0` release, because the app is not released yet, so the schema upgrade is done now (owner decision, 2026-12-02).
+    - Constraint (from ③c): the migration test asserts that `deleted_at` is unchanged for every row, NULL included; the upgrade reuses ③c's safety copy in `filesDir/db-backups/` (nothing is deleted automatically in the start that upgrades).
+    - Constraint (from ④; hard constraint 8): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
+    - Constraint (from ④): a page file never changes for its page id, because ④'s repair and leftover rules depend on it (`docs/DECISIONS.md`, "Offline and storage").
+    - Constraint (from ④c): a process started only by the share provider runs no start-up work (`docs/DECISIONS.md`, "Sharing"), so any fingerprint work for pages saved before the upgrade runs only when the app's screen is opened.
 
 - [ ] **⑤ Background OCR + line reconstruction** — plan mode
   - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode

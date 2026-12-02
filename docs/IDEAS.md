@@ -20,7 +20,7 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 
 ## Duplicate import warning (not decided)
 
-- Warn when an imported image is already stored in the app, using a content hash per page. Needs a schema column (the hash) and a migration; step ④e's stored per-page fingerprint (SHA-256) could be reused.
+- Warn when an imported image is already stored in the app, using a content hash per page. Step ④e's stored per-page fingerprint (SHA-256) could be reused.
 
 ## Maestro end-to-end tests (removed from the roadmap; not decided)
 
