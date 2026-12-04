@@ -2,7 +2,7 @@ Draft — not approved
 
 # Step ④e "Page fingerprints": plan
 
-Revised after an independent plan review and a UX review (both opus, high), then after the owner's answers of 2026-12-04: Q1 (a) with Q1b (i), Q2 (count and one line, no receipts listed), Q3 (i) and Q4 (B) are folded in, and the owner's new request (check a receipt's pages when it is shown) is section 8. One question remains (section 13: Q5, how the marks look).
+Revised after an independent plan review and a UX review (both opus, high), then after the owner's answers and decisions of 2026-12-04: Q1 (a) with Q1b (i), Q2 (a count, no receipts listed), Q3 (i) and Q4 (B) are folded in, the owner's new request (check a receipt's pages when it is shown) is section 8, and no text says that a damaged page can be repaired (owner decision, 2026-12-04). A second UX review's findings on the marks are folded in. One question remains (section 13: Q5, how a damaged page looks on the receipt screen).
 
 - Branch: `feat/4e-page-fingerprints`, from `main` after ④c (PR #11) and the docs PR #13. This file is `docs/plans/step-4e-page-fingerprints.md` on that branch.
 - Acceptance criteria: `docs/ROADMAP.md`, step ④e. Each page's SHA-256 (its **fingerprint**: the app's record of the page as it was saved) is stored when the page is saved (scan, import, pages added by a restore). Pages saved before the upgrade get a fingerprint once. The export compares every page with its fingerprint and notices pages whose bytes changed. Restore repairs a page only to bytes that match the fingerprint, which closes ④'s known gap and its residual repair risk (④ plan, section 5.6) (owner decision, 2026-12-02). Added by the owner on 2026-12-04: a receipt's pages are also checked when it is shown in a list or opened, and a damaged page is marked (section 8; the ROADMAP line is in section 15).
@@ -14,49 +14,48 @@ Revised after an independent plan review and a UX review (both opus, high), then
 
 Example numbers (also used in the screenshot samples): 214 receipts, 3 of them in the trash, 391 pages, 412 MB. Page 2 of the 3-page receipt from Tue, Nov 3, 2026, 7:10 PM changed after it was saved.
 
+No text anywhere says or suggests that a damaged page can be repaired; the marks only say that a page is damaged, and what is added is a label or a count, never an explanatory line (owner decision, 2026-12-04).
+
 - **First open after installing:** nothing new. The list, the trash and every receipt look as before. In the background the app reads each existing page once to record its fingerprint (section 5); there is no progress and no message. If the upgrade cannot run, the existing screens show ("Couldn't make a safety copy" with its lines, or "Receipts can't be opened"); their texts do not change.
 - **Scan and import:** no change.
-- **The list and the trash** (section 8; look per Q5, recommended (A)): when the damaged receipt's row comes on screen, a moment later a small red "Damaged" tag appears after its time:
+- **The list and the trash** (section 8; both options of Q5): when a damaged receipt's row comes on screen, a moment later a small round badge appears in the top-right corner of its thumbnail (the page pill's dark glass with a thin white ring and a white "!"). It is drawn inside the thumbnail, which has a fixed size, so no row changes height and nothing moves under a finger. It marks the receipt, whichever of its pages is damaged. The trash shows the same badge and gets no extra red. TalkBack: a list row's label ends with ", damaged"; a trash row reads "7:10 PM, 3 pages, damaged" after its date. A receipt whose pages are intact, or have no fingerprint, shows nothing new.
 
   ```
-   3   [thumbnail]  7:10 PM  [Damaged]
-  Tue               3 pages
-                    Test note
+   3   [thumbnail (!)]  7:10 PM
+  Tue                   3 pages
+                        Test note
   ```
 
-  The trash shows the same tag on its rows. A receipt whose pages are intact, or have no fingerprint, shows nothing new.
-- **The receipt screen** (page 2 of 3 on screen): the "2 / 3" pill gets a small red alert icon, and the info strip starts with a red banner:
+- **The receipt screen** (page 2 of 3 on screen; Q5, recommended (A)): the page pill reads "2 / 3 · Damaged"; swiping to page 1 (intact) shows "1 / 3". A damaged one-page receipt shows a pill reading "Damaged" in the same place. Nothing else on the screen changes, and nothing moves or changes size when the mark appears. TalkBack reads the page as "Page 2 of 3, damaged" and announces the mark when it appears.
 
   ```
-  [ page 2 on the desk ]                (!) 2 / 3
+  [ page 2 on the desk ]
+               ( 2 / 3 · Damaged )
   ───────────────────────────────────────────────
-  This page is damaged                      (red, bold, on the red wash)
-  Restoring an older backup can repair it.
   Scanned                Tue, Nov 3, 2026, 7:10 PM
   Test note
   Edit note                     To gallery   Share
   ```
 
-  Swiping to page 1 (intact) removes the banner and the pill's icon. In a receipt in the trash the banner sits under the trash banner.
+- **Share and To gallery** send or save a damaged page as it is, with no notice (intended; no text is added).
 - **Back up, every page intact:** no change ("Backup saved and checked", Receipts 214, In the trash 3, Pages 391, File size 412 MB, "The file isn't encrypted. Anyone with it can see every receipt.").
-- **Back up, one page damaged** (Q1 (a), Q2):
+- **Back up, one page damaged** (Q1 (a), Q2, C22):
 
   ```
   Backup saved and checked
-  Receipts                       214
-    In the trash                   3
-  Pages                          391
-    Damaged on this phone          1     (red)
-  File size                   412 MB
-  (!) Damaged receipts are marked. Restoring an older backup can repair them.
+  Receipts                          214
+    In the trash                      3
+  Pages                             391
+  Receipts damaged on this phone      1     (red)
+  File size                      412 MB
   (lock) The file isn't encrypted. Anyone with it can see every receipt.
   ```
 
-  The page is in the backup as it is now, marked as damaged. From then on, for the rest of this run of the app, every damaged receipt shows its "Damaged" tag in the list and the trash and its banner on the receipt screen, whether or not its row was on screen before (section 8.2). The row and the line come back on every later backup on this phone until the page is repaired, and they cannot be dismissed.
-- **Restore the backup just made, on the same phone:** its copy of the page is the damaged one, so it is not used: "Restore finished", Added 0, Already on this phone 214, **Pages not repaired 1** (red; no "Restore the same backup again to retry." line).
-- **Restore an older backup made before the damage** (205 receipts, all on the phone): its copy matches the fingerprint, so the page is repaired: "Restore finished", Added 0, Already on this phone 205, Pages repaired 1. The tag and the banner are gone, and the next backup has no damaged row. The question before it still says "Nothing to add." and "Receipts already here stay as they are." (known since ④; kept by the owner's Q4 answer).
+  The count is of receipts, like the badges, and includes the trash; when any of them is in the trash, an "In the trash" row under it gives that number, so every counted receipt can be found by its badge. No line is added. The page is in the backup as it is now, marked as damaged. From then on, for the rest of this run of the app, every damaged receipt shows its badge in the list and the trash and its mark on the receipt screen, whether or not its row was on screen before (section 8.2). The row comes back on every later backup on this phone until the page is repaired, and it cannot be dismissed.
+- **Restore the backup just made, on the same phone:** its copy of the page is the damaged one, so it is not used: "Restore finished", Added 0, Already on this phone 214, **Pages not repaired 1** (red), and no line.
+- **Restore an older backup made before the damage** (205 receipts, all on the phone): its copy matches the fingerprint, so the page is repaired: "Restore finished", Added 0, Already on this phone 205, Pages repaired 1. The badge and the mark are gone at once (section 8.2), and the next backup has no damaged row. The question before it still says "Nothing to add." and "Receipts already here stay as they are." (known since ④; kept by the owner's Q4 answer).
 - **Restore this backup onto a new phone:** the receipt arrives with page 2 as it is, still marked as damaged; that phone's list, receipt screen and backups mark it the same way ("on this phone"), and an older backup with the good page can still repair it there. If a phone has that receipt but page 2's file is missing, the restore puts the damaged copy in place (Q1b (i)): the page shows again, keeps its marks and counts as "Pages not repaired".
-- **Other restore results:** unchanged. "Couldn't be restored" keeps ④'s meaning (a good copy exists in the file but could not be used: damaged or missing in the file, no space, a write error), so its retry line stays true.
+- **Other restore results:** "Couldn't be restored" keeps counting receipts, as in ④. Its line "Restore the same backup again to retry." now shows only when at least one of them failed for a reason a second try can change (no space, a write error, the file could not be read to its end); when every failure comes from the file's content (a copy damaged or missing in it), the row shows without the line. "Restore the same backup again to repair the rest." (a stopped restore with nothing to add) shows only when a repair this backup can make is still left (C24).
 
 Failure cases and how they show:
 
@@ -64,11 +63,13 @@ Failure cases and how they show:
 |---|---|
 | Safety copy fails at the upgrade | Existing "Couldn't make a safety copy" screen; nothing upgraded |
 | Migration fails | Existing "Receipts can't be opened" screen; the old file and its copy stay |
-| Backup or restore started while the first start is still recording fingerprints | "Backing up" at "Reading receipts", or "Restoring" at "Checking the backup", without a count until it is done (seconds); Cancel works as before |
+| Backup or restore started while the first start is still recording fingerprints | "Backing up" at "Reading receipts", or "Restoring" at "Checking the backup", without an amount until it is done (seconds); Cancel works as before |
 | A page cannot be read when its fingerprint would be recorded | Nothing; it is tried again at every later start (section 5); such a page is never marked |
-| A page file is missing | Existing "No image" in the list, "This page can't be shown." on the receipt screen, "Pages left out, unreadable" in a backup; never "Damaged" |
-| A page's bytes changed | The tag, the banner, the backup row |
-| Restore: a damaged or missing page and the backup has only a damaged copy | "Pages not repaired"; a missing page is filled with the damaged copy |
+| A page file is missing | Existing "No image" in the list, "This page can't be shown." on the receipt screen, "Pages left out, unreadable" in a backup; never marked damaged |
+| A page's bytes changed | The badge on its receipt's row, the mark on the receipt screen, the backup's count |
+| A page's bytes changed and it can no longer be shown as an image | Receipt screen: "This page can't be shown." with the mark; if it is the first page, the row's "No image" tile with the badge on it |
+| Restore: a damaged or missing page and the backup has only a damaged copy | "Pages not repaired", no line; a missing page is filled with the damaged copy |
+| Restore: a copy that would repair a page could not be written (no space, a write error) | "Couldn't be restored" with "Restore the same backup again to retry." |
 | A page gets damaged after it was checked in this run of the app | Its marks appear after the app is next opened (section 8) |
 | A build from before this step is installed afterwards | It cannot open the upgraded database and shows its "Receipts can't be opened" screen (as after ③c) |
 
@@ -138,7 +139,7 @@ Every page gets **the hash of its bytes as found at the first start of this buil
   - `ArchiveJobs` waits for this process's start-up work before it calls the exporter (`startExport`) or the restorer's `restore` (`confirmRestore`). `checkRestore` does not wait: the question reads only the backup's list and the phone's rows (its "Space needed" counts only receipts to add), never fingerprints or page files.
   - The wait is outside `permanentDeleteGate`: the 30-day purge, part of the start-up work, takes that gate, so waiting inside it would never end.
   - It honours `CancelSignal`: on Cancel the wait ends and the exporter or restorer is called with the cancelled signal, so their existing cancel paths finish the job ("Backup cancelled", the new empty file deleted; "Restore cancelled", nothing changed).
-  - Meanwhile the screen shows the job's first stage without a count ("Backing up" at "Reading receipts"; "Restoring" at "Checking the backup"), which is what `BackupViewModel` shows before a first progress report.
+  - Meanwhile the screen shows the job's first stage without an amount ("Backing up" at "Reading receipts"; "Restoring" at "Checking the backup"), which is what `BackupViewModel` shows before a first progress report.
   - If the start-up work stopped on a database error, the wait ends and the job runs as today (a FAILED database ends it as today; pages left without a fingerprint follow ④'s rules). If no start-up work was started in the process, nothing is waited for.
   - Once the pass is done, every page whose file is present and well formed has a fingerprint before an export compares it or a restore repairs it.
 
@@ -150,12 +151,11 @@ The export reads all rows in one read transaction as before (now with `sha256`),
 |---|---|---|---|
 | fingerprint F | hash F | the page, `sha256` F, `recorded_sha256` F | no |
 | NULL (also with a wrong signature) | hash H | the page, `sha256` H, `recorded_sha256` null, as in ④ | no |
-| fingerprint F | hash D ≠ F | the page with its current bytes, `sha256` D, `recorded_sha256` F (marked damaged) | "Damaged on this phone", logged with uuid and page id |
+| fingerprint F | hash D ≠ F | the page with its current bytes, `sha256` D, `recorded_sha256` F (marked damaged) | its receipt, once, in "Receipts damaged on this phone"; logged with uuid and page id |
 | any | missing, empty, unreadable | left out (④, unchanged) | "Pages left out, unreadable" (unchanged) |
 
-- `ExportResult.Saved` and `BackupDialogState.ExportSaved` gain `damagedPages` (a count).
-- `exportSavedLines` adds the red sub-row "Damaged on this phone" under "Pages", shown only when non-zero. No receipt is listed (owner decision, 2026-12-04: many damaged receipts would not fit, and a date still means scrolling to find it).
-- Below the rows, only when the count is not zero, the line "Damaged receipts are marked. Restoring an older backup can repair them." (`JobLine` with the alert icon), above the existing "The file isn't encrypted. Anyone with it can see every receipt." (lock icon). The screen then has its title and exactly two lines, the most the UI text rule allows; without damage it keeps its one line as today.
+- `ExportResult.Saved` and `BackupDialogState.ExportSaved` gain `damagedReceipts` and `damagedReceiptsInTrash` (receipts with at least one damaged page, and how many of them are in the trash).
+- `exportSavedLines` adds the red top-level row "Receipts damaged on this phone" after "Receipts left out, unreadable" and before "File size", with the sub-row "In the trash" (faded ink, like the one under "Receipts") when any of them is in the trash; each only when not zero (C22). A receipt counts once however many of its pages are damaged, so the number matches the badges of section 8, and the sub-row says how many of them are in the trash. No receipt is listed (Q2), and no line is added (owner decision, 2026-12-04): the screen keeps its title and its one line, "The file isn't encrypted. Anyone with it can see every receipt."
 - **The export feeds the check of section 8:** for every page it compared with a fingerprint, it records the result (intact or damaged, keyed by the fingerprint it compared with) in the check's memo, so after a backup every damaged receipt is marked in the list, the trash and on its receipt screen for the rest of that run, and no page the export read is read again by the check in that run (section 8.2).
 - Unchanged: the second read must match the first (else `export-changed`), the written file is verified by the strict reader, and an export never writes the database or `filesDir` (the memo is memory only).
 
@@ -183,8 +183,15 @@ For a backup page whose id the phone's receipt has, the **target** T is the phon
 - The backup's copy is **usable** only when its `sha256` equals T. So a copy marked damaged is never used to repair a page without a fingerprint (T is its recorded value, which its bytes do not match), and for a page with one only if the phone recorded exactly those bytes.
 - **A missing page with only a damaged copy is filled from it** (owner's answer to Q1b: (i), approved by the owner, 2026-12-04): the phone's file is missing or not a regular file, and the backup's copy is intact in the archive but not usable. The row keeps (or gets, C8) the fingerprint of the good version, so the page stays marked and a later restore of a good copy repairs it. A page whose file exists, damaged, is never overwritten with a different damaged copy.
 - Phase A stages a copy when the page needs repair and the copy is usable, or when the phone's file is missing and the copy is intact. As in ④, each staged page first checks free space for its own size; a copy that is not staged needs none. `check`'s "Space needed" counts only receipts to add (`bytesToAdd`, unchanged).
-- Phase B re-reads the row under `storageMutex`, recomputes T from that fresh row (the backfill may have set it meanwhile) and re-checks the file. It repairs only if the staged copy still equals T and the file still does not; it fills only if the file is still missing. When the row had no fingerprint, it then sets it to T in the same locked step (`setFingerprintIfMissing`, C8): for a repair that is exactly what the next start's backfill would record for those bytes; for a fill it keeps the good version's value; and it closes the window in which a second restore with a different recorded value could replace the page again before that start. After either, it tells the check of section 8 to forget that page (C19).
-- **Counting** (owner's answer to Q4: (B), approved by the owner, 2026-12-04): "Pages repaired" counts repairs to T. **"Pages not repaired"** (red, new) counts pages that needed repair whose copy in this backup is not usable, including a missing page filled with a damaged copy; it has no retry line, because restoring the same backup again cannot help. "Couldn't be restored" counts only a usable copy (or a damaged copy for a fill) that could not be used (damaged or missing in the archive, no space, a write error), ④'s meaning, with its retry line. A page id the backup does not have is never counted (④).
+- Phase B re-reads the row under `storageMutex`, recomputes T from that fresh row (the backfill may have set it meanwhile) and re-checks the file. It repairs only if the staged copy still equals T and the file still does not; it fills only if the file is still missing. When the row had no fingerprint, it then sets it to T in the same locked step (`setFingerprintIfMissing`, C8): for a repair that is exactly what the next start's backfill would record for those bytes; for a fill it keeps the good version's value; and it closes the window in which a second restore with a different recorded value could replace the page again before that start. After either, it tells the check of section 8 the page's new state (C19): intact after a repair, damaged after a fill.
+- **Counting** (owner's answer to Q4: (B), approved by the owner, 2026-12-04; C23):
+  - "Pages repaired" counts repairs to T.
+  - **"Pages not repaired"** (red, new) counts pages that needed repair and that this backup cannot repair: its copy does not match T, or it is damaged or missing in the file, or it is in the file twice. A missing page filled with a damaged copy counts here too. Restoring the same file again always gives the same answer, so this row has no line.
+  - "Couldn't be restored" keeps counting receipts: a receipt to add that could not be added (④'s causes, unchanged), and a receipt on the phone for which a repair or fill this backup could make was not made (no space, a write error, the file could not be read to its end).
+  - A page id the backup does not have is never counted (④).
+- **The lines under the rows** (C24): `RestoreSummary` gains `notRepairedPages`, `retryHelps` and `repairsLeft`.
+  - "Restore the same backup again to retry." (`restore_done_retry`) shows only when `retryHelps`: at least one receipt counted under "Couldn't be restored" failed for a reason a second try can change (no space, a write or file error on the phone, the file could not be read to its end, the receipt changed on the phone during the restore). When every such receipt failed because of the file's content (a copy whose bytes do not match its recorded size or SHA-256, a page listed but not in the file, a page twice) or a leftover directory that did not match, the row shows without the line.
+  - A stopped restore with nothing to add shows "Restore the same backup again to repair the rest." (`restore_stopped_message_repairs`) only when `repairsLeft`: a staged repair to T was not made because the restore stopped first. Otherwise it shows no line. "Restore the same backup again to add the rest." is unchanged.
 - Restore writes no other page row of a receipt on the phone (I5). "Different, phone's kept" compares the receipt's columns and its list of page files as before, not fingerprints (C9). Nothing else of an existing receipt changes.
 - Known and kept (owner's answer to Q4, case 2): the restore question cannot know about repairs, so it may say "Nothing to add." and the result "Pages repaired 1".
 
@@ -201,19 +208,20 @@ The owner asked on 2026-12-04 that a receipt's pages be checked when the receipt
 - **After a backup:** every page the backup compared is already known (section 6), so every damaged receipt is marked for the rest of the run, also those whose rows were never on screen, and nothing the backup read is read again.
 - **Only pages with a fingerprint** are checked. A page whose row is NULL is skipped and never marked.
 - **At most once per page per run of the app:** results are remembered until the process ends (C19).
-- A page is **damaged** when its file is a regular file whose SHA-256 differs from its fingerprint. A missing, empty or unreadable file is not marked damaged: the existing "No image" and "This page can't be shown." already show it, and such a result is not remembered (the next showing tries again; a missing file costs one `stat`).
+- A page is **damaged** when its file is a regular file whose SHA-256 differs from its fingerprint, whether or not it can still be shown as an image (one that cannot shows "This page can't be shown." or "No image" with the mark). A missing, empty or unreadable file is not marked damaged: the existing "No image" and "This page can't be shown." already show it, and such a result is not remembered (the next showing tries again; a missing file costs one `stat`).
 
 ### 8.2 How
 
 - `PageCheck` (in `data/`), one per process, created by `AppContainer` and handed to `HomeViewModel`, `TrashViewModel` and `ReceiptDetailViewModel` through their factories.
 - `request(uuid)` from a row (a `LaunchedEffect` keyed by the uuid while the row is composed; leaving composition withdraws the request if its check has not started) and `requestFirst(uuid)` from the receipt screen. One worker coroutine on the IO dispatcher (`limitedParallelism(1)`) takes the newest request first, so the rows on screen go before rows flung past, and the receipt screen's pages go before both (C18). It reads one file at a time with a 64 KiB buffer, so it never competes with more than one thumbnail decode and never touches the UI thread.
 - For each request it reads `pageFingerprints(uuid)` (one query), skips NULL rows and pages already remembered with the same fingerprint, then hashes each remaining file (path validated through `ReceiptFiles`, no symlinks followed).
-- Results: `damagedPages: StateFlow<Map<String, Set<String>>>` (receipt uuid → damaged page file names). The list and trash rows show the tag when their uuid has an entry; the receipt screen shows the banner and the pill's icon for the page on screen when its file name is in the set.
+- Results: `damagedPages: StateFlow<Map<String, Set<String>>>` (receipt uuid → damaged page file names). The list and trash rows show the badge when their uuid has an entry; the receipt screen shows the mark (Q5) for the page on screen when its file name is in the set. No mark changes the size or place of anything (the badge is drawn inside the thumbnail's fixed 80 × 106 dp; the receipt screen's mark per Q5), because it can appear a moment after the screen is shown, under a finger about to tap.
+- **TalkBack:** a list row's label ends with ", damaged"; a trash row, which TalkBack reads as its texts in order, reads its time-and-pages line as "7:10 PM, 3 pages, damaged"; the badge itself is not read. On the receipt screen the page reads "Page 2 of 3, damaged", and the mark is a polite live region, like the pill's page number today, so it is announced when it appears or changes while the page is on screen.
 - **Memo (C19):** one entry per page, keyed by (receipt uuid, page file name, fingerprint), holding intact or damaged, for the life of the process.
-  - Seeded without reading: a save records its pages as intact (hashed while copying); the backfill records each page it fingerprints as intact; a restore records an added receipt's pages as intact, or damaged when marked so in the backup; an export records every page it compared with a fingerprint as intact or damaged (section 6). A seed carries the generation number the page had when its bytes were read and is dropped if `forget` ran since. Export and restore never run at the same time (④'s one job at a time), so an export's seeds cannot race a repair; a later repair or fill forgets the page as below, and the check reads it again the next time it is shown.
+  - Seeded without reading: a save records its pages as intact (hashed while copying); the backfill records each page it fingerprints as intact; a restore records an added receipt's pages as intact, or damaged when marked so in the backup; an export records every page it compared with a fingerprint as intact or damaged (section 6). A seed carries the generation number the page had when its bytes were read and is dropped if `forget` ran since. Export and restore never run at the same time (④'s one job at a time), so an export's seeds cannot race a repair.
   - A new fingerprint (backfill, C8) changes the key, so the old entry no longer applies.
-  - A restore repair or fill calls `forget(uuid, fileName)` under `storageMutex` right after its rename. A per-page generation number, bumped by `forget`, stops a check that read the file before the rename from storing its result afterwards.
-  - A permanent delete forgets the receipt's entries (memory only; uuids are never reused).
+  - A restore repair or fill calls `forget(uuid, fileName)` under `storageMutex` right after its rename. `forget` bumps the page's generation number (so a check that read the file before the rename cannot store its result afterwards), drops the page's entry, and removes the page from `damagedPages` at once, dropping the receipt's entry when no damaged page is left. The restore then records what it knows without a read, with the new generation: intact for T after a repair, damaged after a fill. So after "Pages repaired 1" the badge and the mark disappear at once, and a filled page is marked at once.
+  - A permanent delete forgets the receipt's entries and its `damagedPages` entry (memory only; uuids are never reused).
   - A page damaged after it was checked keeps its "intact" entry until the app's process ends; it is marked after the next start (accepted: at most once per run is the owner's cost bound).
 - **Locks and process rules (C20):** the check takes neither `storageMutex` nor `permanentDeleteGate`, like the thumbnails it sits next to: it only reads, a repair replaces a file by an atomic rename (a reader sees the whole old or the whole new file, and the generation number discards the old result), and a file deleted under it reads as missing (no mark). It does nothing until the database status is READY and stops when it is FAILED or BACKUP_FAILED. It is started only by screens, so a process started only by the share provider (④c) never checks anything.
 
@@ -222,7 +230,7 @@ The owner asked on 2026-12-04 that a receipt's pages be checked when the receipt
 - Pages are about 0.3–2 MB each (step-2 plan, R6); this vault averages 1.8 pages per receipt (391 / 214).
 - **Per screen of the list:** about 5–6 rows at the default font size (a row is about 122 dp: the 106 dp thumbnail plus padding), so 5–6 receipts × 1.8 pages × 0.3–2 MB ≈ 3–22 MB read and hashed, about 10–100 ms of background work at the speeds below. At a very large font about 3 rows fit, so less.
 - **Per run of the app:** at most every page once. Scrolling the whole list of 214 receipts reads all 391 pages, about 120–780 MB, about 0.5–4 s of background work spread over the scroll. Opening one receipt reads its pages (up to a few MB). Pages hashed by the save, the backfill, a restore or a backup in the same run are not read again (after a backup, none at all).
-- **Unverified on the owner's phone:** SHA-256 speed (Android's default provider uses the CPU's SHA instructions on ARMv8, typically several hundred MB/s or more) and file read speed of app storage (typically several hundred MB/s). Whether the extra reads make scrolling stutter is checked by a manual step (section 10, step 7) and guarded in tests by the rule that the check never runs on the main thread and reads one file at a time (section 9).
+- **Unverified on the owner's phone:** SHA-256 speed (Android's default provider uses the CPU's SHA instructions on ARMv8, typically several hundred MB/s or more) and file read speed of app storage (typically several hundred MB/s). Whether the extra reads make scrolling stutter is checked by manual steps (section 10, steps 3 and 7) and guarded in tests by the rule that the check never runs on the main thread and reads one file at a time (section 9).
 
 ## 9. Tests
 
@@ -234,21 +242,22 @@ The owner asked on 2026-12-04 that a receipt's pages be checked when the receipt
 - **Backfill** (`PageFingerprintBackfillTest`): fills NULL rows with their file's hash; never changes a set fingerprint even when the file differs; missing, empty, directory, symlink, wrong-signature and unreadable pages stay NULL and are filled at a later pass once readable; more pages than one batch; runs in a start that needed the safety copy while deletes and the purge do not, and after them in other starts; stops when FAILED; a restore repair between the pass's read and its update cannot interleave (test seam under the lock); runs only from the activity's start-up work (④c's start tests unchanged).
 - **The wait** (`ArchiveJobsTest`): export and restore wait for the start-up work; `checkRestore` does not; with a purge pending in the start-up work (held at a seam) an export started meanwhile waits, then runs, with no deadlock; Cancel during the wait ends in "Backup cancelled" (the empty file deleted) or "Restore cancelled" with nothing changed; a start-up work that stopped on a database error ends the wait.
 - **Archive JSON** (`ArchiveJsonTest`): v2 golden output; the v2 reader refuses a missing, extra or malformed `recorded_sha256` (uppercase, wrong length, a number); the v1 reader still reads format 1 and refuses `recorded_sha256` in it. `ArchiveColumnCoverageTest` reads `3.json`. `ArchiveReadmeTest` for the README.
-- **Export** (`ArchiveExportTest`): intact page with a fingerprint; NULL page; a NULL page whose file has the wrong signature is still exported as in ④; changed bytes of the same and of a different size (kept, marked, counted); missing file still "unreadable", not "damaged"; the database rows are identical before and after an export; after an export the check's memo holds every compared page (damaged ones marked) and a later row request reads nothing.
-- **Restore** (`ArchiveRestoreRepairTest`, `ArchiveRestoreMergeTest`, `ArchiveRestoreLeftoverTest`, `RestorePreviewCountsTest`): ④'s residual-risk scenario with a format 2 and a format 1 backup (good file stays); a damaged phone file repaired from an older good backup; a damaged phone file with only a damaged copy (untouched, "Pages not repaired"); a missing phone file with only a damaged copy (filled, fingerprint kept, "Pages not repaired"); NULL phone rows follow ④'s rule against the backup's recorded fingerprint, a copy marked damaged never repairs them, and after a repair or fill the row holds T; a usable copy damaged in the archive or with no space counts as "Couldn't be restored"; phase B uses the fresh row; no other page row of an existing receipt is written; added receipts carry `recorded_sha256`, else `sha256`; the leftover rule with a page marked damaged in the backup (an identical leftover is replaced, a different one is refused); a copy that is not staged needs no free space; the question's "Space needed" is unchanged; a repair or fill makes the check forget that page.
+- **Export** (`ArchiveExportTest`): intact page with a fingerprint; NULL page; a NULL page whose file has the wrong signature is still exported as in ④; changed bytes of the same and of a different size (kept, marked, counted); a receipt with two damaged pages counts once; a damaged receipt in the trash counts in `damagedReceipts` and in `damagedReceiptsInTrash`; missing file still "unreadable", not "damaged"; the database rows are identical before and after an export; after an export the check's memo holds every compared page (damaged ones marked) and a later row request reads nothing.
+- **Restore** (`ArchiveRestoreRepairTest`, `ArchiveRestoreMergeTest`, `ArchiveRestoreLeftoverTest`, `RestorePreviewCountsTest`): ④'s residual-risk scenario with a format 2 and a format 1 backup (good file stays); a damaged phone file repaired from an older good backup; a damaged phone file with only a damaged copy (untouched, "Pages not repaired"); a missing phone file with only a damaged copy (filled, fingerprint kept, "Pages not repaired"); NULL phone rows follow ④'s rule against the backup's recorded fingerprint, a copy marked damaged never repairs them, and after a repair or fill the row holds T; a usable copy damaged, missing or twice in the file counts as "Pages not repaired" and not as "Couldn't be restored"; a usable copy with no space or a write error counts its receipt as "Couldn't be restored" with `retryHelps`; a receipt to add that is damaged in the file counts as "Couldn't be restored" without `retryHelps`, and with a second receipt that failed for no space, with it; `repairsLeft` only when a staged repair to T was left by a stop (a stop with only unusable copies left: no line); phase B uses the fresh row; no other page row of an existing receipt is written; added receipts carry `recorded_sha256`, else `sha256`; the leftover rule with a page marked damaged in the backup (an identical leftover is replaced, a different one is refused, without `retryHelps`); a copy that is not staged needs no free space; the question's "Space needed" is unchanged; a repair or fill updates the check as in 8.2.
 - **Round trip** (`ArchiveRoundTripTest`): export, then restore onto an empty phone: every value including fingerprints; a NULL fingerprint arrives as the export-time hash; a page marked damaged arrives with its bytes and recorded fingerprint and is reported by the next export there. `ArchiveFormatV2FixtureTest` and the updated `ArchiveFormatV1FixtureTest`.
-- **Check** (`PageCheckTest`, plain JUnit with a test dispatcher and a counting file reader): match → intact; mismatch → damaged; NULL → never read; missing, empty or unreadable → not marked and not remembered; a second request reads nothing (memo); a new fingerprint is checked again; seeding by save, backfill, restore and export → no read; a seed taken before a `forget` is dropped; `forget` → read again; a check that read before `forget` does not store its result (seam); newest request first and the receipt screen first; a withdrawn request is not read; one file at a time and never on the main thread; nothing before READY, nothing when FAILED; nothing written to the database or to `filesDir` (rows and files compared before and after).
+- **Check** (`PageCheckTest`, plain JUnit with a test dispatcher and a counting file reader): match → intact; mismatch → damaged, also when the bytes are no longer an image; NULL → never read; missing, empty or unreadable → not marked and not remembered; a second request reads nothing (memo); a new fingerprint is checked again; seeding by save, backfill, restore and export → no read; a seed taken before a `forget` is dropped; `forget` removes the page from `damagedPages` at once (and the receipt's entry when it was its last damaged page); after a repair the page is intact and after a fill damaged, both without a read; a check that read before `forget` does not store its result (seam); newest request first and the receipt screen first; a withdrawn request is not read; one file at a time and never on the main thread; nothing before READY, nothing when FAILED; nothing written to the database or to `filesDir` (rows and files compared before and after).
+- **Marks clear after a repair** (`HomeViewModelTest`, `ReceiptDetailViewModelTest`): a damaged receipt whose page a restore repairs loses its row's mark and its receipt screen's mark as soon as the restore's commit returns, with no new check.
 - **UI:**
-  - The export line mapping and `StatRowsTest` (the row only when non-zero, red; the damaged line only then, above the not-encrypted line); the restore line mapping ("Pages not repaired" only when non-zero, red, and no retry line for it); `BackupViewModelTest`, `HomeViewModelTest`, `TrashViewModelTest` and `ReceiptDetailViewModelTest` pass the values through.
-  - Interaction (`HomeScreenTest`, `TrashScreenTest`, `ReceiptDetailScreenTest`): the row's TalkBack label ends with ", damaged"; the banner follows the page on screen; the page's label reads "Page 2 of 3, damaged".
-  - Screenshots, each light and dark: `HomeScreenScreenshotTest` (the example row with "Damaged", and with both "New" and "Damaged"), `TrashScreenshotTest` (a damaged row), `ReceiptDetailScreenshotTest` (page 2 of 3 with the banner and the pill icon; a one-page receipt with the banner; trashed mode with both banners), `BackupSurfaceScreenshotTest` (export-done with the damaged row and both lines; restore-done with "Pages not repaired"). `FontScaleScreenshotTest` at its largest font scale: the damaged row, the receipt screen with the banner, the export-done sample.
+  - The export line mapping and `StatRowsTest`: "Receipts damaged on this phone" is a red top-level row after "Receipts left out, unreadable" and before "File size", only when not zero, with its "In the trash" sub-row only when that is not zero; the export screen's only line stays the not-encrypted one. The restore line mapping: "Pages not repaired" only when not zero, red, with no line of its own; "Restore the same backup again to retry." only with `retryHelps` (also when "Pages not repaired" shows beside it); "Restore the same backup again to repair the rest." only with `repairsLeft`. `BackupViewModelTest`, `HomeViewModelTest`, `TrashViewModelTest` and `ReceiptDetailViewModelTest` pass the values through.
+  - Interaction (`HomeScreenTest`, `TrashScreenTest`, `ReceiptDetailScreenTest`): the list row's TalkBack label ends with ", damaged"; the trash row's merged text reads "7:10 PM, 3 pages, damaged" right after the date, and its Restore button's label is unchanged; a row's height and its Restore button's position are the same before and after the mark appears, at font scale 1 and 2; the receipt screen's viewer and info strip have the same bounds before and after the mark appears, with one page and with several; the mark follows the page on screen; the page's label reads "Page 2 of 3, damaged" and the mark is a polite live region.
+  - Screenshots, each light and dark: `HomeScreenScreenshotTest` (the example row with the badge; a row with both "New" and the badge; a damaged receipt whose first page cannot be shown: "No image" with the badge), `TrashScreenshotTest` (a damaged row; a damaged row that is also "Deleting soon"; "No image" with the badge), `ReceiptDetailScreenshotTest` (page 2 of 3 damaged; a damaged one-page receipt; trashed mode with the trash banner; a damaged page that cannot be shown, "This page can't be shown." with the mark), `BackupSurfaceScreenshotTest` (export-done with "Receipts damaged on this phone" and its "In the trash" sub-row; restore-done with "Pages not repaired" alone, and with "Couldn't be restored" and the retry line). `FontScaleScreenshotTest` at its largest font scale: the damaged row, the receipt screen with the mark, the export-done sample.
 - `ManifestPermissionsTest` unchanged and passing.
 
 ## 10. Manual test on device (for the PR description)
 
 **Do not make a backup with this build while this PR is open.** A backup made with it would fix the new backup format (version 2) before the review is finished, because every later build must keep restoring it. Once the PR is merged, backups are fine.
 
-Only what tests cannot cover: the real upgrade of the phone's database, a change to a receipt from before the upgrade, the changed copy from the real scanner and photo picker, and whether the new background checks slow the list down. Damaged pages cannot be made on the phone without changing files inside the app's storage; tests and screenshots cover the marks, the backup rows and the repair rules (section 9).
+Only what tests cannot cover: the real upgrade of the phone's database, a change to a receipt from before the upgrade, the changed copy from the real scanner and photo picker, and whether the new background reads slow the list down, at the first start and later. Damaged pages cannot be made on the phone without changing files inside the app's storage; tests and screenshots cover the marks, the backup rows and the repair rules (section 9).
 
 **Before installing** (the second database upgrade on the phone):
 
@@ -257,7 +266,7 @@ Only what tests cannot cover: the real upgrade of the phone's database, a change
 
 **Install and check the upgrade:**
 
-3. Install the CI APK over the existing app (do not uninstall) and open it. The list shows the same receipts: the same number, order and dates. The trash shows the same number. The two receipts from step 2 show the same pages, note and time lines. No receipt shows a red "Damaged" tag. If any error screen appears, do not uninstall; report it.
+3. Install the CI APK over the existing app (do not uninstall) and open it. Right away, scroll the whole list quickly to the end and back to the top (the app is now reading every page once in the background): scrolling is as smooth as before and the thumbnails appear as quickly as before. The list shows the same receipts: the same number, order and dates. The trash shows the same number. The two receipts from step 2 show the same pages, note and time lines. No thumbnail shows the small dark badge with "!". If any error screen appears, do not uninstall; report it.
 4. Open the receipt with several pages and a note from step 2, move it to the trash, then open ⋮ → Trash, open it and tap Restore. It is back in its old place in the list with the same pages, note and time lines as in your screenshot.
 5. Swipe the app away and open it again: everything is still there.
 
@@ -267,7 +276,7 @@ From now on, install only builds from this PR or, after it is merged, from `main
 
 6. Scan a test receipt (any piece of paper) and import one photo: each appears in the list and its page shows when opened. Move both to the trash.
 
-**Speed:**
+**Speed after the first start:**
 
 7. Swipe the app away and open it again. Right away, scroll the whole list quickly to the end and back to the top, then open the trash and scroll it. Scrolling is as smooth as before and the thumbnails appear as quickly as before. Then open a receipt with several pages and swipe through them: no delay.
 
@@ -280,12 +289,14 @@ Remember: no backup with this build until this PR is merged.
 3. **Pages damaged before the first start of this build** are taken as correct for good (Q3 (i)): no check, backup or restore reports them, and an older backup with the good copy can no longer repair them, which ④'s rule could. This applies to every page saved before the update, from its save until that first start; nothing can tell whether any page is affected.
 4. **Pages without a fingerprint** (unreadable or malformed at every start) keep ④'s rule and its residual risk and are never marked. Pages added by restoring a format 1 backup take its `sha256`, which may describe bytes damaged before that export (④'s known gap, unchanged for old backups).
 5. **The damaged marks repeat** on the list, the receipt screen and every backup until a backup with the good page is restored, and cannot be dismissed. An owner who has no such backup sees them for good.
-6. **Extra reads while scrolling** (section 8.3): unverified on the owner's phone; one file at a time on a background thread, newest rows first, at most once per page per run; step 7 of the phone test checks for stutter.
+6. **Extra reads while scrolling** (section 8.3): unverified on the owner's phone; one file at a time on a background thread, newest rows first, at most once per page per run; steps 3 and 7 of the phone test check for stutter at the first start and later.
 7. **A page damaged after it was checked** in the same run is marked only after the next start; the backup still reports it at once.
 8. **First-start I/O:** every page is read once by the backfill (seconds for a few hundred pages, unverified on the owner's phone) with one small write per page; a backup or restore started right away waits for it.
 9. **A fingerprint proves bytes unchanged, not a decodable image:** a page saved truncated keeps a fingerprint of the truncated bytes (the save's header check is unchanged).
 10. **A damaged mark travels to another phone** with a restore and is shown there "on this phone" until an older good backup repairs it.
-11. **Many existing tests change** (about 19 `ReceiptPageEntity(` constructions, 17 `insertReceiptWithPages(` calls, the writer goldens, the v1 fixture's expectations, the view models' factories). The review checks that no assertion was dropped or weakened.
+11. **Many existing tests change** (about 19 `ReceiptPageEntity(` constructions, 17 `insertReceiptWithPages(` calls, the writer goldens, the v1 fixture's expectations, the view models' factories, the restore summary's mappings). The review checks that no assertion was dropped or weakened.
+
+The second UX review's P1 and P2, about the repair hint lines, are resolved by removing those lines (owner decision, 2026-12-04).
 
 ## 12. Changes to earlier decisions
 
@@ -297,8 +308,9 @@ Owner decisions this plan changes or extends:
 - **④e's "restore repairs a page only to bytes that match the stored fingerprint"** (owner decision, 2026-12-02), extended:
   - a page that has no fingerprint (unreadable or malformed at every start) keeps ④'s rule against the backup's recorded fingerprint (section 7.3; part of this plan, for the owner to approve with it);
   - a missing page is filled with a damaged copy, which keeps the page marked (Q1b (i), approved by the owner, 2026-12-04);
-  - a needed repair without a usable copy is counted as "Pages not repaired" (Q4 (B), approved by the owner, 2026-12-04).
+  - a needed repair this backup cannot make is counted as "Pages not repaired" (Q4 (B), approved by the owner, 2026-12-04; what it counts: C23).
 - **④e's criteria** (owner decision, 2026-12-02): extended by the owner on 2026-12-04 with the check of section 8 (owner decision, 2026-12-04); ROADMAP's ④e criteria get one added line in this step's PR (section 15).
+- **Q2 as decided earlier on 2026-12-04** (a count and one line on what to do): the line is dropped by the owner's later decision of the same day that no text says a damaged page can be repaired (owner decision, 2026-12-04); the count counts receipts instead of pages and becomes a top-level row (C22).
 - **Known gap and residual repair risk** (owner decision, updated 2026-12-02): closed for every page with a fingerprint.
 - **"A partly damaged backup adds every receipt whose images are all intact"** (approved by the owner; ④ plan Q2 a): refined by Q1 (a): a page marked damaged is intact as a file in the archive, so its receipt is added with it.
 - **Nothing else of an existing receipt changes on restore** (owner decision): kept for everything the owner sees; restore writes the hidden fingerprint of a page it just repaired or filled when the page had none (C8).
@@ -309,7 +321,8 @@ Other earlier decisions:
 - **No purge and no finishing of deletes in a start that required the safety copy** (step ③c): kept; the backfill, which deletes nothing, runs there.
 - **Start-up work only when the app's screen opens** (approved by the owner, 2026-11-30; ④c plan Q5): kept; the backfill is start-up work, and the check of section 8 runs only from screens.
 - **Backup and restore run as one job at a time** (step ④): extended; a backup and a restore first wait for the start-up work (C17).
-- **List rows, the receipt screen and the result rows** (step ④b): a tag, a banner, a pill icon, result rows and a result line are added (Q2, owner decision, 2026-12-04; Q5 is asked, because the owner's delegation for ④b's visual details does not cover ④e).
+- **"Couldn't be restored" and its lines** (steps ④ and ④b): a repair this backup cannot make moves to "Pages not repaired" (C23); "Restore the same backup again to retry." and "Restore the same backup again to repair the rest." show only when a second try can help (C24).
+- **List rows, the receipt screen and the result rows** (step ④b): a badge on thumbnails, a mark on the receipt screen and result rows are added (Q2 and the owner's decision of 2026-12-04, C22; Q5 is asked, because the owner's delegation for ④b's visual details does not cover ④e).
 - **`CLAUDE.md` Key facts** "Backup archive | `format_version` 1": becomes 2. This `CLAUDE.md` change needs the owner's approval (approving this plan approves exactly that line).
 
 ## 13. Owner answers and open questions
@@ -326,24 +339,34 @@ Answered on 2026-12-04 (approved by the owner):
 Decided by the owner on 2026-12-04 (owner decision):
 
 - **New request:** check a receipt's pages when it is shown (section 8).
-- **Q2:** the backup result shows only the count "Damaged on this phone" and one line on what to do, no receipts listed, because many damaged receipts would not fit and a date still means scrolling to find it; the backup's findings mark the receipts in the list (section 6).
+- **Q2:** the backup result shows only a count, no receipts listed, because many damaged receipts would not fit and a date still means scrolling to find it; the backup's findings mark the receipts in the list (section 6).
+- **No repair hint:** no text anywhere says or suggests that a damaged page can be repaired; the marks only say that a page is damaged; added text is kept to a label or a count, with no explanatory lines unless the owner asks. This removed "Restoring an older backup can repair it." from the receipt screen and "Damaged receipts are marked. Restoring an older backup can repair them." from the backup result.
 
-**Q5. How should a damaged page be marked in the list and on the receipt screen?**
+**Q5. How should a damaged page look on the receipt screen?**
 
-Both options use only the existing ④b parts (tags, the red wash and red ink of the trash banner, the info strip, the page pill), follow the UI text rule (a title plus one line saying what you can do), and apply the same way in the trash.
+A damaged receipt is marked in its row in the list and the trash, and its damaged page on the receipt screen. The check runs in the background, so a mark can appear a moment after the screen is shown. So in both options below nothing changes size or place when a mark appears, every mark meets contrast in both themes, the trash gets no extra red, and TalkBack reads the mark. They differ only on the receipt screen.
 
-- **(A) A tag on the row, a banner on the receipt screen (recommended).**
-  - List and trash row: a "Damaged" tag right after the time (and after "New" when both show), shaped like the "New" tag (6 dp corners, 11/14 sp bold, 6 × 1 dp padding) but red ink on the red wash. TalkBack: the row's label ends with ", damaged". At a very large font the tags wrap below the time instead of being cut.
-  - Receipt screen, while a damaged page is on screen: at the top of the info strip (below the trash banner in the trash), a banner on the red wash with 8 dp corners and 12 × 8 dp padding, like the trash banner: "This page is damaged" (14/21 sp bold, red) and "Restoring an older backup can repair it." (12.5/18 sp, ink). For several pages, the "2 / 3" pill shows a 12 dp red alert icon before the numbers; TalkBack: "Page 2 of 3, damaged". Swiping to an intact page hides both.
-- **(B) Quieter: red text instead of a tag, no pill icon.**
-  - List and trash row: the page-count line reads "3 pages · Damaged", the second part in red ink.
-  - Receipt screen: the same banner, shown while a damaged page is on screen; no icon on the pill.
+In both options, list and trash rows get the same badge: a round badge about 20 dp wide, 4 dp inside the top-right corner of the thumbnail, in the page pill's dark glass with a thin white ring and a white "!" (the existing alert icon). It shows when any page of the receipt is damaged. The thumbnail has a fixed size (80 × 106 dp), so the badge never changes a row's height at any font size; a word there would not fit at a very large font, and a word beside the time or the page count could wrap (see What was checked). TalkBack: a list row's label ends with ", damaged"; a trash row reads "7:10 PM, 3 pages, damaged" after its date.
 
-Recommendation: (A). The tag is visible at a glance in a long list, as "New" is, and the pill's icon shows which page is damaged while you swipe, without drawing on the receipt image itself (④b keeps the image free of overlays).
+- **(A) The word in the page pill (recommended).** With several pages, the pill reads "2 / 3 · Damaged" while page 2 is on screen and "1 / 3" on an intact page. A damaged one-page receipt shows a pill reading "Damaged" in the same place. To keep that place free without moving anything when the mark appears, every one-page receipt keeps the 44 dp room under its page that receipts with several pages already have, damaged or not: its page is 32 dp shorter than today, about 5% of the viewer's height on a typical phone (estimated). TalkBack: "Page 2 of 3, damaged" (announced when it changes, as the page number is today); one page: "Damaged".
+- **(B) The badge on the page.** The thumbnail's badge also sits on the top-right corner of the damaged page on the receipt screen, moves with the page when swiping, and is hidden while the page is zoomed. Nothing is kept free, so one-page receipts keep their size, and no word is shown: the word "damaged" appears only in TalkBack ("Page 2 of 3, damaged"; the badge is announced when it appears) and in the backup's count. The badge covers a corner of the receipt image, which ④b keeps free of anything drawn over it.
 
-What was checked: the "New" tag's look and place (`HomeScreen.ReceiptListRow`), the trash banner (`InfoStrip.TrashBanner`), the page pill (`ReceiptDetailScreen.PagePill`) and the ④b plan's sections 2.3–2.6 (rows, info strip, tokens); "This page can't be shown." and "No image" stay for missing files (`detail_page_unavailable`, `home_no_image`). Unverified: whether the red alert icon on the pill is clear enough in dark mode; the UX review and the screenshots check it.
+Recommendation: (A). The word on the receipt screen tells what the list's badge means, and nothing is drawn over the receipt image. Its lasting cost is the 32 dp under every one-page receipt's page.
 
-New strings (both options unless noted): `home_damaged_mark` "Damaged" (A); `home_row_damaged` "%1$s · Damaged" (B); `home_row_description_damaged` "%1$s, damaged"; `detail_damaged_title` "This page is damaged"; `detail_damaged_message` "Restoring an older backup can repair it."; `detail_page_label_damaged` "Page %1$d of %2$d, damaged" (A); `stat_pages_damaged` "Damaged on this phone"; `export_damaged_line` "Damaged receipts are marked. Restoring an older backup can repair them."; `stat_not_repaired` "Pages not repaired" (these three are decided, Q2 and Q4).
+What was checked:
+
+- Rows (`HomeScreen.ReceiptListRow`, `TrashScreen.TrashListRow`): a tag after the time wraps at a large font (estimated from the type sizes: at font scale 2 on a 411 dp wide phone, the time, "New" and a "Damaged" tag need about 290 dp where the text column has about 234 dp); "3 pages · Damaged" wraps too; either changes the row's height when the text column is the row's tallest part (with a note, at a large font). The thumbnail is fixed at 80 × 106 dp in both rows.
+- Receipt screen (`ReceiptDetailScreen.Viewer`, `PagePill`): the pill is drawn over a 44 dp room kept under the pages only when there are several; with one page the room is 12 dp, so a pill there would cover the page unless the room is kept. The app bar's empty title area was ruled out: `AppBar` leaves its title out at about font scale 1.5 and above, so a mark there would disappear. A banner in the info strip was ruled out: it changes the viewer's height when it appears.
+- Contrast (WCAG formula, computed from the theme's colors): white on the pill's glass 10.2:1 over the light desk and 15.9:1 over the dark one; the badge's white icon on its glass 9.3:1 over white paper and 17.6:1 over black; the badge's edge stands out from any thumbnail by at least 3:1, its dark fill against light images (8–9:1 against paper and the "No image" tile in light mode) and its white ring against dark ones (13–21:1), a mid-grey photo being the worst case (3.3:1 and 3.9:1). The earlier red icon on the pill had 1.6:1 in light mode and is dropped.
+- The trash's red stays its days-left stub and "Deleting soon" (`DaysLeftStub`, `trash_deleted_soon`); the badge adds none.
+- Unverified: whether TalkBack on the phone announces a mark that appears while the page is already on screen (the tests check the live region and the labels); how the badge looks on real receipts (the screenshots use the samples).
+
+New strings (exact):
+
+- Both options: `home_row_description_damaged` "%1$s, damaged" (the list row's TalkBack label); `trash_row_time_pages_damaged` "%1$s, %2$s, damaged" (how TalkBack reads the trash row's time-and-pages line); `detail_page_label_damaged` "Page %1$d of %2$d, damaged" (the page and the pill); `stat_receipts_damaged` "Receipts damaged on this phone" (with the existing `stat_in_trash` "In the trash" as its sub-row; C22); `stat_not_repaired` "Pages not repaired" (Q4).
+- (A) only: `detail_page_pill_damaged` "%1$d / %2$d · Damaged"; `detail_damaged_pill` "Damaged" (the one-page pill and its TalkBack text).
+- (B) only: `detail_damaged_badge` "Damaged" (the badge's TalkBack text on the receipt screen).
+- No other text is added. The restore lines keep their existing strings ("Restore the same backup again to retry.", "Restore the same backup again to repair the rest."), shown less often (C24).
 
 ## 14. Coordinator decisions
 
@@ -353,7 +376,7 @@ New strings (both options unless noted): `home_damaged_mark` "Damaged" (A); `hom
 - **C4.** The backfill runs in the start-up work (only when the screen opens), also in the start that upgraded, otherwise after finishing deletes and the purge; one page at a time under `storageMutex`, with a cursor; missing, empty, unreadable, symlinked or malformed pages stay NULL and are retried at every start; it stops when the database is FAILED; nothing is hashed inside the migration.
 - **C5.** Backup and restore wait for the process's start-up work before reading the phone's rows (details in C17).
 - **C6.** The export treats a page without a fingerprint as before (no comparison, not counted) and still never writes the database.
-- **C7.** Restore's target is the phone's fingerprint, else the backup's recorded one; "Couldn't be restored" keeps ④'s meaning.
+- **C7.** Restore's target is the phone's fingerprint, else the backup's recorded one; the result's rows and lines follow C23 and C24.
 - **C8.** Restore writes no page row of a receipt already on the phone, except setting the fingerprint of a page that had none, under the lock, right after repairing or filling it.
 - **C9.** Fingerprints are not part of "Different, phone's kept".
 - **C10.** No new index and no other column.
@@ -363,31 +386,35 @@ New strings (both options unless noted): `home_damaged_mark` "Damaged" (A); `hom
 - **C16.** The backfill writes one row per page under the lock (not per batch), accepting a few hundred small writes on the first start.
 - **C17.** The wait is in `ArchiveJobs`, before the exporter and the restorer's `restore`, outside `permanentDeleteGate`, and ends on Cancel (the jobs' existing cancel paths finish them); `checkRestore` does not wait.
 - **C18.** The check of section 8 has one background worker on the IO dispatcher that reads one file at a time, newest request first, the receipt screen's pages before rows, and drops a row's request when the row leaves the screen before its check started.
-- **C19.** Its memo holds one entry per page, keyed by (receipt uuid, page file name, fingerprint), for the life of the process; save, backfill, restore and export seed it (a seed is dropped if the page was forgotten since its bytes were read); a restore repair or fill forgets the page under the lock, and a generation number stops an older read from storing its result; missing or unreadable files are neither marked nor remembered.
+- **C19.** Its memo holds one entry per page, keyed by (receipt uuid, page file name, fingerprint), for the life of the process; save, backfill, restore and export seed it (a seed is dropped if the page was forgotten since its bytes were read); a restore repair or fill forgets the page under the lock, which also removes it from `damagedPages` at once, then records the page as intact (repair) or damaged (fill) without a read; a generation number stops an older read from storing its result; missing or unreadable files are neither marked nor remembered.
 - **C20.** The check takes no lock, writes nothing, waits for READY, stops on FAILED, and is started only by screens.
 - **C21.** The trash's rows and trashed-mode receipt screens are checked and marked like the list's.
+- **C22.** The backup's count is of receipts (a receipt counts once however many of its pages are damaged), including those in the trash, because the marks are per receipt; it is a red top-level row after the other red rows, like "Pages left out, unreadable", with an "In the trash" sub-row when any of them is in the trash, so each counted receipt can be found by its badge without an explanatory line.
+- **C23.** "Pages not repaired" counts every page that needed repair and that this backup cannot repair (its copy does not match the target, or is damaged, missing or twice in the file), plus a missing page filled with a damaged copy; "Couldn't be restored" counts receipts: ④'s receipts to add, and receipts on the phone for which a repair or fill this backup could make was not made.
+- **C24.** "Restore the same backup again to retry." shows only when a receipt failed for a reason a second try can change (no space, a write or file error on the phone, the file not readable to its end, the receipt changed during the restore); "Restore the same backup again to repair the rest." only when a repair this backup can make was left by a stop. No line is added.
 
 (C12 and C13 of the first draft became Q2 and Q1b.)
 
 ## 15. Doc updates (in the PR)
 
-- `docs/DECISIONS.md`: schema version 3 (`ADD COLUMN`, pins, the real v2 file); the fingerprint and its invariants; the backfill and what Q3 (i) means for pages from before the update; Q1 (a), Q1b (i), Q3 (i), Q4 (B) "(approved by the owner, 2026-12-04)"; Q2 (count and one line, no receipts listed, with the owner's reasons) "(owner decision, 2026-12-04)"; Q5 as answered; the check of section 8 "(owner decision, 2026-12-04)" with its details as unmarked entries; format 2; the repair rule and the known-gap entry updated with "Updated on <date>"; the "a page file never changes for its page id" entry extended with the repair and fill exceptions; Q4's case 2 recorded as known; the C-decisions as unmarked entries.
+- `docs/DECISIONS.md`: schema version 3 (`ADD COLUMN`, pins, the real v2 file); the fingerprint and its invariants; the backfill and what Q3 (i) means for pages from before the update; Q1 (a), Q1b (i), Q3 (i), Q4 (B) "(approved by the owner, 2026-12-04)"; Q2 (a count, no receipts listed, with the owner's reasons) and no repair hint (marks only say a page is damaged; added text only a label or a count) "(owner decision, 2026-12-04)"; Q5 as answered; the check of section 8 "(owner decision, 2026-12-04)" with its details as unmarked entries; format 2; the repair rule and the known-gap entry updated with "Updated on <date>"; the "a page file never changes for its page id" entry extended with the repair and fill exceptions; Q4's case 2 recorded as known; the C-decisions as unmarked entries.
 - `docs/ROADMAP.md`: one line added to ④e's criteria (approving this plan approves exactly this wording): "When a receipt is shown in the list or the trash, or opened, its pages are compared with their fingerprints in the background, at most once per app run, and a damaged page is marked on its row and on the receipt screen; after a backup, every damaged page it found is marked the same way (owner decision, 2026-12-04)". Then tick ④e with its "Notes for later", and add to ⑤'s notes "Constraint (from ④e): ⑤'s migration test also asserts that `receipt_pages.sha256` is unchanged for every row, NULL included."
 - `app/src/main/assets/archive/README.txt`: section 7.1.
 - `CLAUDE.md` (needs the owner's approval): Key facts "Backup archive | `format_version` 2, documented in …". The status line is updated in the last commit as usual.
 - `docs/IDEAS.md`: no change (its duplicate-import idea already names ④e's fingerprint).
+- The PR also carries the owner-approved docs changes already on the branch (the narrowed "data safety" row of the subagent table, and the rule that small approved docs changes ride with the current step's PR), as that rule says.
 
 ## 16. Subagents and order of work
 
-- **Before implementation:** the UX review (opus, high) reads Q5's two options and the new rows and banner (as the step's design choices) before the owner answers; a second plan review (opus, high; Fable optionally, as a data-safety plan) runs on the plan once the answers are in.
-- **Implementation:** one subagent, opus, xhigh (schema upgrade and archive format: data safety), in its own worktree, pushing to `feat/4e-page-fingerprints`. Commits:
+- **Before implementation:** a UX review (opus, high) of Q5's two options before the owner answers (CLAUDE.md: design concepts get one before the owner chooses); a second plan review (opus, high; Fable optionally, as a data-safety plan) once the answers are in.
+- **Implementation:** one subagent, opus, xhigh (the schema migration, the backup format and how restore merges are data safety by CLAUDE.md's definition), in its own worktree, pushing to `feat/4e-page-fingerprints`. Commits:
   0. Temporary generator test that writes `v2-from-main.db` with `main`'s code; the next commit removes the generator.
   1. Schema v3: entity, `MIGRATION_2_3`, `3.json`, pins, DAO, `COLUMN_MAPPING`, migration tests, every test call site.
   2. Fingerprint at save.
   3. Backfill, start-up order, the archive jobs' wait.
-  4. Export and restore rules, format 2: writer, readers, README, goldens, then a generator commit for `format-v2.zip` and its removal, the fixture tests.
-  5. The check of section 8 (`PageCheck`, its memo and seeding) with its tests.
-  6. Marks and result rows per Q2 and Q5, strings, screenshot samples (every screenshot opened).
+  4. Export and restore rules, format 2: writer, readers, README, goldens, then a generator commit for `format-v2.zip` and its removal, the fixture tests; the counts and summary fields of C22–C24.
+  5. The check of section 8 (`PageCheck`, its memo, seeding and `forget`) with its tests.
+  6. Marks, result rows and lines per Q2, Q5, C22–C24, strings, screenshot samples (every screenshot opened).
   7. Docs (section 15); `CLAUDE.md` only as approved; the ROADMAP tick and status line last.
 - **Code review:** opus, high, given `git diff main`, `CLAUDE.md`, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/IDEAS.md`, this plan, ④'s, ③c's and ④b's plans.
 - **UX review:** opus, high, on the list, trash, receipt screen, backup and restore flows with the new marks and rows (light, dark, very large font, one-handed).
