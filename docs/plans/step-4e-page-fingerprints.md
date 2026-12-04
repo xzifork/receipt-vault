@@ -30,12 +30,13 @@ Implementation subagent: opus, xhigh (schema migration and backup format). Revie
   - It runs after the status is READY, after finishing interrupted deletes and the purge. It also runs in the start that needed the safety copy (which skips the two delete steps), because it deletes nothing and only fills NULL columns.
   - One page at a time, under `storageMutex` (hash, then the conditional `UPDATE … AND sha256 IS NULL`), so it never races a restore's repair or a permanent delete; a save's commit waits at most one page.
   - A page whose file is missing, empty or unreadable stays NULL and is tried again at the next start. Nothing waits for the fill-in; a failure is logged only.
+  - Each page re-checks `isDatabaseFailed()` under the lock before its `UPDATE`; once the database is FAILED the fill-in stops, as `finishPendingDeletesLocked` does.
 - A page that is still NULL follows ④'s current rules everywhere (export, restore, display shows no tag).
 
 ## 4. Export and backup format 2
 
 - `ArchiveExporter.preRead` already computes each page's SHA-256 on its first read. A page is **damaged** when its stored fingerprint is not NULL and differs from that hash. It is still exported as it is (left out only for ④'s reasons: missing, empty, unreadable, invalid name) and counted in a new `ExportResult.Saved.damagedPages`.
-- Format 2 adds one key to each page object in `receipts.json`: `"saved_sha256"`, always present, the stored fingerprint or null. `"sha256"` keeps its v1 meaning (the hash of the bytes in this ZIP file), so a page is marked damaged when `"saved_sha256"` is not null and differs from `"sha256"`. Manifest and layout are unchanged apart from `format_version: 2`.
+- Format 2 adds one key to each page object in `receipts.json`: `"saved_sha256"`, always present, the stored fingerprint or null. `"sha256"` keeps its v1 meaning (the hash of the bytes in this ZIP file), so a page is marked damaged when `"saved_sha256"` is not null and differs from `"sha256"`. Manifest and layout are unchanged apart from `format_version: 2`. The v2 reader accepts `"saved_sha256"` only as null or 64 lowercase hex digits (`ArchiveFormat.isSha256Hex`, as for `"sha256"`).
 - `ArchiveFormat.CURRENT_VERSION = 2`; the writer writes only 2. `ArchiveJson`'s current receipts reader becomes the frozen v1 reader (unchanged code), and a v2 reader accepts the one extra key; restore picks the reader by the manifest's `format_version`. `ArchivePage` gets `savedSha256: String?` (always null from v1).
 - `COLUMN_MAPPING` gets `"receipt_pages.sha256" to "\"saved_sha256\" (null when the phone had none)"`, so `ArchiveColumnCoverageTest` passes.
 - The export result (`exportSavedLines`) gets one red count row, **"Pages damaged"** (`stat_pages_damaged`, `warning = true`), right after "Pages", shown only when non-zero like the other count rows. No explanatory line.
@@ -50,7 +51,8 @@ Implementation subagent: opus, xhigh (schema migration and backup format). Revie
   - it is repaired only with a backup copy whose `"sha256"` equals F (checked again when staged, as today); this closes ④'s residual repair risk;
   - when the backup has no such copy, the page is left as it is and nothing is counted (it keeps showing "Damaged").
 - Page with a NULL fingerprint: ④'s rule unchanged (repair when missing or different from the backup's `"sha256"`); its fingerprint stays NULL and the next start's fill-in records it.
-- No missing page is ever filled from a copy marked damaged. ④'s question and result texts are unchanged.
+- A copy marked damaged is never used to repair or fill any page on the phone, whether the page has a fingerprint or not. ④'s question and result texts are unchanged.
+- Two hashes stay separate: `RestoredReceipt.pageSha256` remains the backup's `"sha256"` (the staged bytes), which ④'s leftover rule compares; the fingerprint is a separate field. `repairLocked` takes F from the row it reads under the lock, not from phase A's snapshot.
 - After a receipt's pages are repaired, its entries in the display check (section 6) are cleared, so it is checked again the next time its row appears.
 
 ## 6. Display
@@ -81,7 +83,7 @@ Implementation subagent: opus, xhigh (schema migration and backup format). Revie
 
 ## 9. Risks
 
-- A page damaged before the upgrade is recorded as damaged-as-found and is never marked (owner's Q3 (i), accepted).
+- A page damaged before the upgrade is recorded as damaged-as-found: it is never marked, and a restore no longer repairs it from an older backup (main repairs it today) (owner's Q3 (i), accepted).
 - The first start after the update hashes every page once in the background; on a large vault this takes seconds and delays nothing.
 - The display check reads whole page files; it runs one receipt at a time off the main thread, so scrolling must stay smooth (manual step 6).
 - A backup restored on a phone with an app older than this step is refused as "made by a newer version" (format 2), as designed in ④.
