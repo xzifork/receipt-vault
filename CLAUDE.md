@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); ④d removed (`chore/remove-4d`). Next: step ④e "Page fingerprints" (plan mode) on branch `feat/4e-page-fingerprints`, then the `0.1.0` release (settle how CI builds the release APK first), then step ⑤.
+**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); ④d removed (`chore/remove-4d`). Next: step ④e "Page fingerprints" (plan mode) on branch `feat/4e-page-fingerprints`, then step ④f "Simplify", then the `0.1.0` release (settle how CI builds the release APK first), then step ⑤.
 
 ## Required reading
 
@@ -122,6 +122,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - CI artifacts: `ReceiptVault-debug-runN-<sha>.apk` (not zipped, can be downloaded and installed directly on the phone) and `screenshots-runN-<sha>` (zip of screenshots).
 - Keep all progress and decisions in the repository docs (see "Required reading"), not in conversation memory.
 - Docs hold only approved content (owner decision): owner decisions, owner-approved plans (and those parts as implemented), and facts or constraints about the merged code verified by an independent review subagent. Never write your own ideas or proposals into docs; raise them with the owner. New ideas (IDEAS.md) and decisions always need the owner. A plan draft starts with "Draft — not approved" until the owner approves it.
+- Plans are short: what changes for the owner, data-safety points, tests and the manual test. Docs record decisions and constraints, not per-step edge-case rules, and never repeat a rule stated elsewhere (approved by the owner, 2026-12-04).
 - Never record the owner's personal details (where they live, which receipts they have, etc.) anywhere in the repository: code, docs, commit messages or PR text.
 - If content that must not be in the repository gets committed, rewrite the branch history (amend or rebuild) instead of adding a fix commit on top. Never rewrite `main`.
 - As the last commit of a step's PR before merging: tick the step in `docs/ROADMAP.md` and update the status line at the top of this file (`main` is never pushed to directly).
@@ -132,6 +133,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - A PR with nothing to verify on the phone (docs, license or tooling only; its "Manual test on device" section says "None") is squash-merged by the coordinator once CI is green and the review left nothing unresolved, then the owner is told (owner decision).
 - After opening a PR, tell the owner the device test steps and stop. When the owner replies with approval, tick the step (see Workflow), wait for CI to be green, squash-merge, and start the next step. When the owner describes a problem, spawn a subagent to fix it on the same branch.
 - When the coordinator is unsure about a decision, it may spawn an independent subagent given only the project background and goals (not its own conclusions or plan) to argue the options, then weigh the arguments. For an important decision it may run a debate instead: several rounds between itself and that subagent, or between two subagents each arguing one side. Whether to use either is the coordinator's call (owner decision).
+- Rare edge cases and failure details are decided by the coordinator with the simplest behaviour that cannot lose data; they are not owner questions. The owner is asked only about what they see and use, scope, and anything that could lose data (approved by the owner, 2026-12-04).
 - Before recommending an option to the owner, verify the facts and the platform's usual convention, and say what was checked (owner decision).
 - Implementation subagents work in their own git worktree (`isolation: "worktree"`) and push to the step's branch, so the main working tree stays clean while they work (owner decision).
 - Steps marked "plan mode" in `docs/ROADMAP.md` start in plan mode: write the plan to `docs/plans/`, present it and wait for the owner's approval before implementing.
