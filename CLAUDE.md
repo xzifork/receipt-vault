@@ -107,6 +107,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 ## Workflow
 
 - One PR per roadmap step. Never push or force-push to `main`. Rewriting history on your own feature branch is fine.
+- Small docs or rule changes the owner approves between steps go into the current step's PR (or the next one if none is open), not a PR of their own.
 - Branch naming: `<prefix>/<step-id>-<slug>`. The owner has explicitly allowed pushing to branches named this way.
   - `feat/` for roadmap feature steps (e.g. `feat/2-scan-save`)
   - `chore/` for tooling, CI, signing and docs steps (e.g. `chore/1b-release-signing`)
