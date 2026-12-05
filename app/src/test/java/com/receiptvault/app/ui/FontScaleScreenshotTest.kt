@@ -29,7 +29,6 @@ import com.receiptvault.app.ui.detail.DetailSamples
 import com.receiptvault.app.ui.detail.ReceiptDetail
 import com.receiptvault.app.ui.detail.ReceiptDetailScreen
 import com.receiptvault.app.ui.detail.SaveQuestion
-import com.receiptvault.app.ui.detail.SharePartialQuestion
 import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
 import com.receiptvault.app.ui.home.HomeMessage
 import com.receiptvault.app.ui.home.HomeScreen
@@ -231,8 +230,8 @@ class FontScaleScreenshotTest {
         receipt: ReceiptDetail,
         expanded: Boolean = false,
         showMoveToTrashDialog: Boolean = false,
-        sharePartialQuestion: SharePartialQuestion? = null,
         saveQuestion: SaveQuestion? = null,
+        isSavingToGallery: Boolean = false,
     ) = setScreen {
         ReceiptDetailScreen(
             receipt = receipt,
@@ -248,8 +247,8 @@ class FontScaleScreenshotTest {
             onNoteSave = {},
             onNoteCancel = {},
             infoExpanded = expanded,
-            sharePartialQuestion = sharePartialQuestion,
             saveQuestion = saveQuestion,
+            isSavingToGallery = isSavingToGallery,
         )
     }
 
@@ -293,20 +292,22 @@ class FontScaleScreenshotTest {
         capture("font200_tiny_detail_collapsed")
     }
 
-    /** "Share 2 of 3 pages?" at 200 % on a narrow phone: the texts wrap; the buttons stack only when they do not fit. */
+    /** "Save 2 pages to gallery?" at 200 % on a narrow phone: the title wraps; the buttons stay reachable. */
     @Test
     @Config(qualifiers = NARROW_PHONE)
-    fun font200_narrow_share_partial_dialog() {
-        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
-        captureScreen("font200_narrow_share_partial_dialog")
+    fun font200_narrow_save_question_dialog() {
+        detail(DetailSamples.scanTwoPages, saveQuestion = SaveQuestion(2))
+        captureScreen("font200_narrow_save_question_dialog")
     }
 
-    /** "Save 2 of 3 pages to gallery?" at 200 % on a narrow phone: its three lines wrap; the buttons stay reachable. */
+    /** "Saving…" with its spinner at 200 % on a narrow phone. The spinner turns forever, so the clock is paused. */
     @Test
     @Config(qualifiers = NARROW_PHONE)
-    fun font200_narrow_save_partial_dialog() {
-        detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
-        captureScreen("font200_narrow_save_partial_dialog")
+    fun font200_narrow_saving_dialog() {
+        composeRule.mainClock.autoAdvance = false
+        detail(DetailSamples.scanTwoPages, isSavingToGallery = true)
+        composeRule.mainClock.advanceTimeBy(1_000)
+        captureScreen("font200_narrow_saving_dialog")
     }
 
     /**

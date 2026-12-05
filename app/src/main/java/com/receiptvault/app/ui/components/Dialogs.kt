@@ -14,16 +14,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -131,6 +134,38 @@ fun BlockingDialog(
                 style = AppButtonStyle.AccentText,
                 modifier = Modifier.testTag(okTag),
             )
+        }
+    }
+}
+
+/**
+ * A short wait the screen must not leave (Save to gallery, docs/plans/step-4f-simplify.md, B6): a spinner beside
+ * [title], no buttons. Back and a tap outside do nothing; the caller removes it when the wait is over.
+ */
+@Composable
+fun ProgressDialog(title: String, modifier: Modifier = Modifier) {
+    AppDialog(
+        onDismissRequest = {},
+        title = title,
+        modifier = modifier,
+        dismissOnClickOutside = false,
+        dismissOnBackPress = false,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        ) {
+            CircularProgressIndicator(
+                color = ReceiptVaultTheme.colors.accent,
+                strokeWidth = 3.dp,
+                trackColor = Color.Transparent,
+                // TalkBack reads the dialog's title instead of a separate progress item.
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .size(28.dp),
+            )
+            Spacer(Modifier.width(16.dp))
+            DialogTitle(title)
         }
     }
 }

@@ -5,7 +5,6 @@ import android.util.Log
 import com.receiptvault.app.data.AppPreferences
 import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.data.DatabaseStatus
-import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.data.GallerySaver
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
@@ -112,11 +111,11 @@ class AppContainer(
 
     val preferences: AppPreferences = AppPreferences(appContext)
 
-    /** Save to gallery (step 4c, section 10): copies of one receipt's pages into the gallery, only on the user's tap. */
+    /**
+     * Save to gallery (step 4c, section 10): copies of one receipt's pages into the gallery, only on the user's tap. The
+     * receipt screen runs each save while it shows its progress dialog (docs/plans/step-4f-simplify.md, B6).
+     */
     val gallerySaver: GallerySaver = gallerySaver ?: GallerySaver(appContext)
-
-    /** Saves to the gallery run in [appScope], so leaving the receipt screen never stops one. */
-    val galleryJobs: GallerySaveJobs = GallerySaveJobs(appScope, this.gallerySaver::save)
 
     /**
      * Backup export and restore (docs/plans/step-4-zip-export-restore.md): one job at a time, in [appScope], so it keeps

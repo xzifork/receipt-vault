@@ -41,8 +41,8 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Share in the real app (docs/plans/step-4c-share-receipt.md, section 7): the share sheet's URIs reach the stored bytes
- * through the app's own provider, "Share 2 of 3 pages?" survives a rotation, and a receipt opened from the trash has
- * no Share.
+ * through the app's own provider, a missing page is left out without a question
+ * (docs/plans/step-4f-simplify.md, B8), and a receipt opened from the trash has no Share.
  */
 @RunWith(AndroidJUnit4::class)
 class ShareNavigationTest {
@@ -128,30 +128,23 @@ class ShareNavigationTest {
         assertEquals(Intent.ACTION_SEND, second.action)
     }
 
+    /** A missing page file is left out without a question (B8): the other pages are shared at once. */
     @Test
-    fun theShare2Of3Question_survivesARotation() {
+    fun aMissingPage_isLeftOut_andTheOtherPagesAreShared() {
         val pages = openAReceipt(pages = 3)
         assertTrue(pages[1].delete())
 
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
-
-        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 2 is missing.").assertIsDisplayed()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
 
         val send = startedSendIntent()
         val names = send.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.map { it.lastPathSegment }
         assertEquals(listOf(pages[0].name, pages[2].name), names)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
     }
 
-    /** Save to gallery's question (step 4c, section 10) survives a rotation too; Cancel then saves nothing. */
+    /**
+     * Save to gallery's question (step 4c, section 10) survives a rotation; it counts only the pages that can be read
+     * (B8). Cancel then saves nothing.
+     */
     @Test
     fun theSaveToGalleryQuestion_survivesARotation() {
         val pages = openAReceipt(pages = 3)
@@ -159,13 +152,13 @@ class ShareNavigationTest {
 
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Save 2 of 3 pages to gallery?").assertIsDisplayed()
+        composeRule.onNodeWithText("Save 2 pages to gallery?").assertIsDisplayed()
 
         composeRule.activityRule.scenario.recreate()
         composeRule.waitForIdle()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Save 2 of 3 pages to gallery?").assertIsDisplayed()
+        composeRule.onNodeWithText("Save 2 pages to gallery?").assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_CANCEL).performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG).assertCountEquals(0)

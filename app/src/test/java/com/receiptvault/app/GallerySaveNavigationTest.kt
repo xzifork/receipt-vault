@@ -3,7 +3,6 @@ package com.receiptvault.app
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -29,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -38,9 +38,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Save to gallery in the real app (docs/plans/step-4c-share-receipt.md, section 10, as implemented after the UX
- * review), against a fake gallery: while a save runs, the receipt's other actions are disabled; leaving the receipt
- * screen does not stop it, and its result shows on the list.
+ * Save to gallery in the real app (docs/plans/step-4c-share-receipt.md, section 10; docs/plans/step-4f-simplify.md,
+ * B6), against a fake gallery: while a save runs, "Saving…" blocks the receipt screen and Back does not leave it; the
+ * result shows on the receipt screen.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = GalleryTestApp::class)
@@ -57,10 +57,11 @@ class GallerySaveNavigationTest {
     private val entered = CountDownLatch(1)
     private val release = CountDownLatch(1)
 
+
     @Before
     fun setUp() {
         media = FakeMediaStore.install(folder.newFolder("media"))
-        // The first insert waits, so the test can leave the receipt screen while the save runs.
+        // The first insert waits, so the test can look at the receipt screen while the save runs.
         media.onInsert = { n ->
             if (n == 1) {
                 entered.countDown()
@@ -91,43 +92,46 @@ class GallerySaveNavigationTest {
         }
     }
 
-    private fun leaveTheReceipt() {
-        Espresso.pressBack()
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SCREEN).fetchSemanticsNodes().isEmpty()
-        }
-        composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).assertIsDisplayed()
-    }
+    private fun receiptScreenCount() = composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SCREEN).fetchSemanticsNodes().size
 
     @Test
-    fun whileSaving_theReceiptsOtherActionsAreDisabled_andLeavingDoesNotStopTheSave_whoseResultShowsOnTheList() {
+    fun whileSaving_aProgressDialogBlocksTheScreen_andBackIsIgnored_thenTheResultShowsOnTheReceiptScreen() {
         openAReceiptAndSaveIt(pages = 2)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Saving…").assertIsDisplayed()
 
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertIsNotEnabled()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsNotEnabled()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsNotEnabled()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsNotEnabled()
+        // Back, in the dialog's window and on the activity: the receipt screen stays.
+        Espresso.pressBackUnconditionally()
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertEquals(1, receiptScreenCount())
+        assertFalse(composeRule.activity.isFinishing)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertIsDisplayed()
 
-        leaveTheReceipt()
         release.countDown()
 
         composeRule.waitUntilExactlyOneExists(hasText("Saved to the Receipt Vault folder."), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).assertIsDisplayed()
+        assertEquals(1, receiptScreenCount())
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertCountEquals(0)
         val ours = media.items.filterValues { it.values.containsKey(android.provider.MediaStore.MediaColumns.RELATIVE_PATH) }
         assertEquals(2, ours.size)
         assertTrue("Every copy is published", ours.values.none { it.pending })
-        assertTrue(container.galleryJobs.running.value.isEmpty())
+
+        // Back works again: it leaves the receipt.
+        Espresso.pressBack()
+        composeRule.waitUntil(10_000) { receiptScreenCount() == 0 }
+        composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).assertIsDisplayed()
     }
 
     @Test
-    fun notEnoughSpace_afterTheReceiptWasLeft_isShownOnTheList() {
+    fun notEnoughSpace_isShownOnTheReceiptScreen() {
         media.openForWrite = { ParcelFileDescriptor.open(File("/dev/full"), ParcelFileDescriptor.MODE_WRITE_ONLY) }
         openAReceiptAndSaveIt(pages = 1)
 
-        leaveTheReceipt()
         release.countDown()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG), timeoutMillis = 10_000)
+        assertEquals(1, receiptScreenCount())
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
         // The free space is unknown in this app, so no amount: the title alone.
         composeRule.onAllNodesWithText("Free", substring = true).assertCountEquals(0)

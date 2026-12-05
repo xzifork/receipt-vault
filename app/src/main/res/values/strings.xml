@@ -115,19 +115,6 @@
     <string name="detail_share">Share</string>
     <!-- The share sheet's title; Android may not show it for images. -->
     <string name="share_chooser_title">Share receipt</string>
-    <!-- Asked when some pages are missing or can't be read: %1$d the pages that are shared, %2$d all pages (quantity: %2$d). -->
-    <plurals name="share_partial_title">
-        <item quantity="one">Share %1$d of %2$d page?</item>
-        <item quantity="other">Share %1$d of %2$d pages?</item>
-    </plurals>
-    <!-- %s: the pages whose files are missing or can't be read, for example "2" or "2 and 3" (quantity: how many).
-         Not "can't be shown": a page this phone can't decode is still shared. -->
-    <plurals name="share_partial_message">
-        <item quantity="one">Page %s is missing.</item>
-        <item quantity="other">Pages %s are missing.</item>
-    </plurals>
-    <string name="share_partial_confirm">Share</string>
-    <string name="share_partial_cancel">Cancel</string>
     <string name="share_no_images">No images to share.</string>
     <string name="share_failed">Couldn\'t open the share sheet.</string>
     <!-- No app on the phone can receive images: a dialog with OK. -->
@@ -138,21 +125,15 @@
     <string name="detail_save_to_gallery">To gallery</string>
     <!-- What TalkBack reads for the "To gallery" button. -->
     <string name="detail_save_to_gallery_description">Save to gallery</string>
-    <!-- TalkBack's state of the "To gallery" button while it saves (it shows a spinner). -->
-    <string name="detail_save_to_gallery_saving">Saving…</string>
-    <!-- Asked before every save when every page can be read (quantity: the pages saved); the title is the whole question. -->
+    <!-- Asked before every save (quantity: the pages that can be read, which are saved); the title is the whole question. -->
     <plurals name="gallery_save_question_title">
         <item quantity="one">Save %d page to gallery?</item>
         <item quantity="other">Save %d pages to gallery?</item>
     </plurals>
-    <!-- Asked when some pages are missing or can't be read: %1$d the pages saved, %2$d all pages (quantity: %2$d).
-         The line under it is share_partial_message ("Page 2 is missing."). -->
-    <plurals name="gallery_save_partial_title">
-        <item quantity="one">Save %1$d of %2$d page to gallery?</item>
-        <item quantity="other">Save %1$d of %2$d pages to gallery?</item>
-    </plurals>
     <string name="gallery_save_confirm">Save</string>
     <string name="gallery_save_cancel">Cancel</string>
+    <!-- The blocking dialog with a spinner while the copies are written; the receipt screen cannot be left meanwhile. -->
+    <string name="gallery_saving">Saving…</string>
     <!-- "Folder": Google Photos lists it under "Photos on device" as a folder. -->
     <string name="gallery_save_done">Saved to the Receipt Vault folder.</string>
     <string name="gallery_save_no_images">No images to save.</string>

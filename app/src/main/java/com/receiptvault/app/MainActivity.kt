@@ -79,7 +79,6 @@ class MainActivity : ComponentActivity() {
                     backup = remember(backupViewModel, exportLauncher, restoreLauncher) {
                         BackupUi(backupViewModel, exportLauncher, restoreLauncher)
                     },
-                    galleryJobs = container.galleryJobs,
                 )
             }
         }

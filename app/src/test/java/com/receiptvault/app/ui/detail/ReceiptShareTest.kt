@@ -24,7 +24,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptEntity
-import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
@@ -58,9 +57,9 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Share on the receipt screen with the real view model, files and database (docs/plans/step-4c-share-receipt.md,
- * sections 1, 3 and 7): one share sheet per tap (also after a double tap), "Share 2 of 3 pages?" when a page cannot
- * be read, "No images to share.", "Can't share", "Couldn't open the share sheet.", the question's check again, no
- * Share in the trash, and that a share writes no file.
+ * sections 1, 3 and 7): one share sheet per tap (also after a double tap), a page that cannot be read left out without
+ * a question (docs/plans/step-4f-simplify.md, B8), "No images to share.", "Can't share", "Couldn't open the share
+ * sheet.", no Share in the trash, and that a share writes no file.
  */
 @RunWith(AndroidJUnit4::class)
 class ReceiptShareTest {
@@ -120,7 +119,7 @@ class ReceiptShareTest {
         savedStateHandle = handle,
         writeScope = scope,
         onLoadFailed = {},
-        galleryJobs = GallerySaveJobs(scope) { GallerySaveResult.Failed },
+        saveToGallery = { GallerySaveResult.Failed },
         checkSharePages = checkSharePages,
     )
 
@@ -240,30 +239,15 @@ class ReceiptShareTest {
     }
 
     @Test
-    fun aMissingPage_asksShare2Of3_cancelStartsNothing_shareSendsPages1And3() {
+    fun aMissingPage_isLeftOut_andTheOtherPagesAreSharedWithTheirOwnNumbers() {
         val saved = save(pages = 3)
         assertTrue(saved.pageFiles[1].delete())
         show(viewModel(saved.id))
 
         tapShare()
-        waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
-        composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 2 is missing.").assertIsDisplayed()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).performClick()
-        composeRule.waitForIdle()
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
-        assertEquals(0, started.size)
-
-        // Cancel lets Share be tapped again; Share in the question sends the readable pages with their own numbers.
-        composeRule.mainClock.advanceTimeBy(1_000)
-        tapShare()
-        waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
         waitForStarted(1)
-        composeRule.waitForIdle()
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
         val send = innerIntent(started.single())
+        assertEquals(Intent.ACTION_SEND_MULTIPLE, send.action)
         assertEquals(
             listOf("receipt-2026-11-03-1910-page-1-of-3.jpg", "receipt-2026-11-03-1910-page-3-of-3.jpg"),
             streamNames(send),
@@ -271,48 +255,17 @@ class ReceiptShareTest {
     }
 
     @Test
-    fun theQuestionsShare_checksTheFilesAgain_andAsksAgainWhenTheyChanged() {
+    fun oneReadablePageOfThree_isSharedAlone() {
         val saved = save(pages = 3)
-        assertTrue(saved.pageFiles[1].delete())
-        show(viewModel(saved.id))
-        tapShare()
-        waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
-        composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-
-        // Meanwhile page 3 became unreadable too (empty).
+        assertTrue(saved.pageFiles[0].delete())
         saved.pageFiles[2].writeBytes(ByteArray(0))
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Share 1 of 3 pages?"), timeoutMillis = 10_000)
-        composeRule.onNodeWithText("Pages 2 and 3 are missing.").assertIsDisplayed()
-        assertEquals(0, started.size)
+        show(viewModel(saved.id))
 
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
+        tapShare()
         waitForStarted(1)
         val send = innerIntent(started.single())
         assertEquals(Intent.ACTION_SEND, send.action)
-        assertEquals(listOf("receipt-2026-11-03-1910-page-1-of-3.jpg"), streamNames(send))
-    }
-
-    @Test
-    fun theQuestionsShare_sharesEveryPage_whenThePageCameBack() {
-        val saved = save(pages = 2)
-        val bytes = saved.pageFiles[1].readBytes()
-        assertTrue(saved.pageFiles[1].delete())
-        show(viewModel(saved.id))
-        tapShare()
-        waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
-        composeRule.onNodeWithText("Share 1 of 2 pages?").assertIsDisplayed()
-
-        saved.pageFiles[1].writeBytes(bytes)
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
-        waitForStarted(1)
-        assertEquals(
-            listOf("receipt-2026-11-03-1910-page-1-of-2.jpg", "receipt-2026-11-03-1910-page-2-of-2.jpg"),
-            streamNames(innerIntent(started.single())),
-        )
+        assertEquals(listOf("receipt-2026-11-03-1910-page-2-of-3.jpg"), streamNames(send))
     }
 
     @Test
@@ -323,7 +276,6 @@ class ReceiptShareTest {
 
         tapShare()
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.share_no_images)), timeoutMillis = 10_000)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
         assertEquals(0, started.size)
     }
 
@@ -349,7 +301,6 @@ class ReceiptShareTest {
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertIsDisplayed()
         assertEquals(0, started.size)
         assertNull(viewModel.pendingShare)
-        assertNull(viewModel.sharePartialQuestion)
         assertNull(viewModel.shareMessage)
 
         // The editor closes; Share works again (the "share starting" flag was reset).
@@ -382,7 +333,6 @@ class ReceiptShareTest {
 
         assertEquals(0, started.size)
         assertNull(viewModel.pendingShare)
-        assertNull(viewModel.sharePartialQuestion)
         assertNull(viewModel.shareMessage)
     }
 
@@ -492,45 +442,22 @@ class ReceiptShareTest {
         composeRule.waitForIdle()
         assertEquals(0, started.size)
         assertNull(viewModel.pendingShare)
-        assertNull(viewModel.sharePartialQuestion)
     }
 
     @Test
-    fun theQuestion_andCantShare_areSavedState() {
-        val saved = save(pages = 3)
-        assertTrue(saved.pageFiles[0].delete())
-        val handle = SavedStateHandle()
-        val first = viewModel(saved.id, handle = handle)
-        show(first)
-        tapShare()
-        waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
-
-        // A new view model on the same saved state (as after process death) asks the same question.
-        val restored = viewModel(saved.id, handle = handle)
-        assertEquals(SharePartialQuestion(leftOut = listOf(1), total = 3), restored.sharePartialQuestion)
-        show(restored)
-        waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
-        composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 1 is missing.").assertIsDisplayed()
-
-        // Its Share checks again and sends pages 2 and 3.
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
-        waitForStarted(1)
-        assertEquals(
-            listOf("receipt-2026-11-03-1910-page-2-of-3.jpg", "receipt-2026-11-03-1910-page-3-of-3.jpg"),
-            streamNames(innerIntent(started.single())),
-        )
-
-        // "Can't share" too.
+    fun cantShare_isSavedState() {
         val unavailable = SavedStateHandle()
         startActivity = { throw ActivityNotFoundException() }
-        val other = save(pages = 1)
-        composeRule.mainClock.advanceTimeBy(1_000)
-        show(viewModel(other.id, handle = unavailable))
+        val saved = save(pages = 1)
+        show(viewModel(saved.id, handle = unavailable))
         tapShare()
         waitForDialog(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG)
-        assertTrue(viewModel(other.id, handle = unavailable).isShareUnavailableOpen)
+
+        // A new view model on the same saved state (as after process death) shows it again.
+        val restored = viewModel(saved.id, handle = unavailable)
+        assertTrue(restored.isShareUnavailableOpen)
+        show(restored)
+        waitForDialog(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG)
     }
 
     /** Hard constraint 2: sharing writes nothing, anywhere in the app's storage. */
@@ -543,9 +470,6 @@ class ReceiptShareTest {
         val before = snapshot()
 
         tapShare()
-        waitForDialog(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG)
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).performClick()
         waitForStarted(1)
         composeRule.waitForIdle()
 

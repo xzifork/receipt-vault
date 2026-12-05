@@ -68,8 +68,7 @@ import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
  *
  * - Active mode ([trash] null): collapsed, the first time line, the note's first line, and "Edit note" / "Add note"
  *   (one tap) with "To gallery" and "Share" at the other end of the same row (step 4c; [StripButtons]; neither for a
- *   receipt without stored pages); expanded, every time line and the whole note, with the same buttons. While
- *   [isSavingToGallery], "To gallery" shows a spinner and every button of the row is disabled.
+ *   receipt without stored pages); expanded, every time line and the whole note, with the same buttons.
  * - Trashed mode: collapsed, the red banner ("In the trash, 12 days left", "Moved …") and a full-width Restore, so
  *   the page stays fully visible; expanded, also the time lines and the note (read only).
  *
@@ -88,7 +87,6 @@ internal fun InfoStrip(
     modifier: Modifier = Modifier,
     onShareClick: () -> Unit = {},
     onSaveToGalleryClick: () -> Unit = {},
-    isSavingToGallery: Boolean = false,
 ) {
     val colors = ReceiptVaultTheme.colors
     val currentExpanded by rememberUpdatedState(expanded)
@@ -173,7 +171,6 @@ internal fun InfoStrip(
             EditNoteButton(
                 receipt = receipt,
                 onClick = onEditNoteClick,
-                enabled = !isSavingToGallery,
                 modifier = Modifier
                     .padding(top = 4.dp)
                     // The text button's own padding is pulled back, so its icon lines up with the text above.
@@ -181,7 +178,7 @@ internal fun InfoStrip(
             )
         } else if (trash == null) {
             StripButtons(
-                editNote = { EditNoteButton(receipt = receipt, onClick = onEditNoteClick, enabled = !isSavingToGallery) },
+                editNote = { EditNoteButton(receipt = receipt, onClick = onEditNoteClick) },
                 saveToGallery = {
                     AppButton(
                         text = stringResource(R.string.detail_save_to_gallery),
@@ -189,14 +186,7 @@ internal fun InfoStrip(
                         style = AppButtonStyle.InkText,
                         size = AppButtonSize.Small,
                         icon = R.drawable.ic_download,
-                        enabled = !isSavingToGallery,
-                        busy = isSavingToGallery,
                         contentDescription = stringResource(R.string.detail_save_to_gallery_description),
-                        stateDescription = if (isSavingToGallery) {
-                            stringResource(R.string.detail_save_to_gallery_saving)
-                        } else {
-                            null
-                        },
                         modifier = Modifier.testTag(ReceiptDetailTestTags.SAVE_TO_GALLERY),
                     )
                 },
@@ -208,7 +198,6 @@ internal fun InfoStrip(
                         style = AppButtonStyle.InkText,
                         size = AppButtonSize.Small,
                         icon = R.drawable.ic_share,
-                        enabled = !isSavingToGallery,
                         modifier = Modifier.testTag(ReceiptDetailTestTags.SHARE),
                     )
                 },

@@ -38,11 +38,11 @@ sealed interface SharePlan {
     data object NoImages : SharePlan
 
     /**
-     * The readable [pages] in page order, of the receipt's [total] stored pages; [leftOut] are the numbers of the pages
-     * that cannot be read (empty: every page is shared without a question).
+     * The readable [pages] in page order; pages that cannot be read are left out without a question
+     * (docs/plans/step-4f-simplify.md, B8).
      */
     @Immutable
-    data class Ready(val pages: List<SharedPage>, val total: Int, val leftOut: List<Int>) : SharePlan {
+    data class Ready(val pages: List<SharedPage>) : SharePlan {
         /** The share's type: the pages' common MIME type, or the generic image type when their formats differ. */
         val mimeType: String get() = pages.map { it.mimeType }.distinct().singleOrNull() ?: ShareRequest.MIXED_IMAGES
     }
@@ -50,11 +50,11 @@ sealed interface SharePlan {
 
 /**
  * Builds the share of one receipt (docs/plans/step-4c-share-receipt.md, section 2): which pages, the names other apps
- * see, their MIME types and the pages left out ([plan], pure), the page check ([checkPages], file reads only), and the
- * intent ([chooserIntent], which needs a Context to turn files into [ReceiptShareProvider] URIs).
+ * see and their MIME types ([plan], pure), the page check ([checkPages], file reads only), and the intent
+ * ([chooserIntent], which needs a Context to turn files into [ReceiptShareProvider] URIs).
  *
  * Nothing is written: the other app reads the stored originals through a temporary, read-only grant. Save to gallery
- * (plan section 10) uses the same page check, names and "N of M" logic ([checkPages], [plan]).
+ * (plan section 10) uses the same page check and names ([checkPages], [plan]).
  */
 object ShareRequest {
 
@@ -100,9 +100,7 @@ object ShareRequest {
             val mimeType = ReceiptShareProvider.mimeTypeOf(extension) ?: return@mapNotNull null
             SharedPage(page.number, file, displayName(capturedAtMillis, zone, page.number, total, extension), mimeType)
         }
-        if (shared.isEmpty()) return SharePlan.NoImages
-        val sharedNumbers = shared.mapTo(HashSet()) { it.number }
-        return SharePlan.Ready(shared, total, pages.map { it.number }.filterNot { it in sharedNumbers })
+        return if (shared.isEmpty()) SharePlan.NoImages else SharePlan.Ready(shared)
     }
 
     /**

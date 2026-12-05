@@ -49,7 +49,6 @@ import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
 import com.receiptvault.app.R
 import com.receiptvault.app.data.ReceiptDatabase
-import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
@@ -125,11 +124,10 @@ class ReceiptDetailScreenTest {
         trash: TrashedReceiptInfo? = null,
         showDeletePermanentlyDialog: Boolean = false,
         expanded: Boolean = false,
-        sharePartialQuestion: SharePartialQuestion? = null,
-        isShareRechecking: Boolean = false,
         showShareUnavailable: Boolean = false,
         isSavingToGallery: Boolean = false,
         saveQuestion: SaveQuestion? = null,
+        saveNoSpace: SaveNoSpace? = null,
     ) {
         composeRule.setContent {
             ReceiptVaultTheme {
@@ -157,10 +155,6 @@ class ReceiptDetailScreenTest {
                     onDeletePermanentlyConfirm = { calls += "deletePermanentlyConfirm" },
                     onDeletePermanentlyDismiss = { calls += "deletePermanentlyDismiss" },
                     onShareClick = { calls += "share" },
-                    sharePartialQuestion = sharePartialQuestion,
-                    isShareRechecking = isShareRechecking,
-                    onSharePartialConfirm = { calls += "shareConfirm" },
-                    onSharePartialDismiss = { calls += "shareDismiss" },
                     showShareUnavailable = showShareUnavailable,
                     onShareUnavailableOk = { calls += "shareUnavailableOk" },
                     onSaveToGalleryClick = { calls += "saveToGallery" },
@@ -168,6 +162,8 @@ class ReceiptDetailScreenTest {
                     saveQuestion = saveQuestion,
                     onSaveConfirm = { calls += "saveConfirm" },
                     onSaveDismiss = { calls += "saveDismiss" },
+                    saveNoSpace = saveNoSpace,
+                    onSaveNoSpaceOk = { calls += "saveNoSpaceOk" },
                 )
             }
         }
@@ -538,52 +534,40 @@ class ReceiptDetailScreenTest {
         assertEquals(listOf("share"), calls)
     }
 
-    // --- Save to gallery (step 4c, section 10) ---
+    // --- Save to gallery (step 4c, section 10; step 4f, B6 and B8) ---
 
+    /** While saving, "Saving…" with a spinner covers the screen; the buttons beneath show no progress of their own. */
     @Test
-    fun toGallery_isDisabled_andShowsProgress_whileSaving() {
+    fun whileSaving_aBlockingDialogSaysSaving() {
         // The spinner turns forever; the clock is paused so the test does not wait on it.
         composeRule.mainClock.autoAdvance = false
         setScreen(isSavingToGallery = true)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY)
-            .assertIsNotEnabled()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Saving…"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Save to gallery")))
-        composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(1)
-        // "Move to trash", Share and "Edit note" wait for the save.
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE).assertIsNotEnabled()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsNotEnabled()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertIsNotEnabled()
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Saving…").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(0)
     }
 
-    /** The spinner takes the icon's place and width, so a running save never changes the row or stack layout. */
+    /** The screen cannot be left while saving (B6): Back (in the dialog or on the screen) and a tap outside do nothing. */
     @Test
-    @Config(qualifiers = NARROW_PHONE, fontScale = 2f)
-    fun aRunningSave_keepsEveryButtonWhereItWas() {
+    fun whileSaving_backAndATapOutside_doNothing() {
         composeRule.mainClock.autoAdvance = false
-        var saving by mutableStateOf(false)
-        composeRule.setContent {
-            ReceiptVaultTheme {
-                ReceiptDetailScreen(
-                    receipt = receipt(note = "Lunch"),
-                    isWriting = false, showMoveToTrashDialog = false, noteEditor = null, onBack = {},
-                    onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
-                    onEditNoteClick = {}, onNoteTextChange = {}, onNoteSave = {}, onNoteCancel = {},
-                    isSavingToGallery = saving,
-                )
-            }
-        }
-        composeRule.mainClock.advanceTimeBy(500)
-        val tags = listOf(ReceiptDetailTestTags.EDIT_NOTE, ReceiptDetailTestTags.SAVE_TO_GALLERY, ReceiptDetailTestTags.SHARE)
-        val before = tags.map { bounds(it) }
-        saving = true
-        composeRule.mainClock.advanceTimeBy(500)
-        assertEquals(before, tags.map { bounds(it) })
+        setScreen(isSavingToGallery = true)
+        composeRule.mainClock.advanceTimeBy(100)
+
+        Espresso.pressBackUnconditionally()
+        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        tapOutsideTheDialog()
+        composeRule.mainClock.advanceTimeBy(100)
+
+        assertEquals(emptyList<String>(), calls)
+        assertFalse(composeRule.activity.isFinishing)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertIsDisplayed()
     }
 
     @Test
-    fun saveQuestion_allPages_textsButtonsAndThumbnail_cancelAndSaveCallBack() {
-        setScreen(receipt(pages = 3), saveQuestion = SaveQuestion(emptyList(), 3))
+    fun saveQuestion_textsButtonsAndThumbnail_cancelAndSaveCallBack() {
+        setScreen(receipt(pages = 3), saveQuestion = SaveQuestion(3))
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Save 3 pages to gallery?").assertIsDisplayed()
         // The title is the whole question: no other line.
@@ -597,77 +581,44 @@ class ReceiptDetailScreenTest {
         assertEquals(listOf("saveConfirm", "saveDismiss"), calls)
     }
 
+    /** B8: the question counts the pages that can be read, without naming the missing ones. */
     @Test
-    fun saveQuestion_onePage_andSeveralMissingPages() {
-        setScreen(receipt(pages = 4), saveQuestion = SaveQuestion(listOf(2, 4), 4))
-        composeRule.onNodeWithText("Save 2 of 4 pages to gallery?").assertIsDisplayed()
-        composeRule.onNodeWithText("Pages 2 and 4 are missing.").assertIsDisplayed()
+    fun saveQuestion_withMissingPages_countsTheReadablePages_only() {
+        setScreen(receipt(pages = 4, files = listOf(null, File("p2.jpg"), null, File("p4.jpg"))), saveQuestion = SaveQuestion(2))
+        composeRule.onNodeWithText("Save 2 pages to gallery?").assertIsDisplayed()
+        composeRule.onAllNodesWithText("missing", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("of 4", substring = true).assertCountEquals(0)
     }
 
     @Test
     fun saveQuestion_forASinglePage_saysPage() {
-        setScreen(receipt(pages = 1), saveQuestion = SaveQuestion(emptyList(), 1))
+        setScreen(receipt(pages = 1), saveQuestion = SaveQuestion(1))
         composeRule.onNodeWithText("Save 1 page to gallery?").assertIsDisplayed()
     }
 
     @Test
     fun aTapOutsideTheSaveQuestion_cancelsIt() {
-        setScreen(receipt(pages = 2), saveQuestion = SaveQuestion(emptyList(), 2))
+        setScreen(receipt(pages = 2), saveQuestion = SaveQuestion(2))
         tapOutsideTheDialog()
         assertEquals(listOf("saveDismiss"), calls)
     }
 
     @Test
-    fun notEnoughSpace_saysHowMuchToFree_orIsTheTitleAlone_andOkCallsBack() {
-        var amount: Long? by mutableStateOf(12_000_000L)
-        composeRule.setContent {
-            ReceiptVaultTheme { GallerySaveNoSpaceDialog(bytesToFree = amount, onOk = { calls += "ok" }) }
-        }
+    fun notEnoughSpace_saysHowMuchToFree_andOkCallsBack() {
+        setScreen(saveNoSpace = SaveNoSpace(12_000_000L))
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
         composeRule.onNodeWithText("Free 12 MB, then try again.").assertIsDisplayed()
-        amount = null
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
-        composeRule.onAllNodesWithText("Free", substring = true).assertCountEquals(0)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_OK).performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf("ok"), calls)
+        assertEquals(listOf("saveNoSpaceOk"), calls)
     }
 
     @Test
-    fun sharePartialQuestion_textsButtonsAndThumbnail_cancelAndShareCallBack() {
-        setScreen(receipt(pages = 3), sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertIsDisplayed()
-        composeRule.onNodeWithText("Share 2 of 3 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Page 2 is missing.").assertIsDisplayed()
-        composeRule.onNodeWithTag(DialogTestTags.THUMBNAIL).assertIsDisplayed()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).assertTextEquals("Cancel")
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).assertTextEquals("Share").performClick()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).performClick()
-        composeRule.waitForIdle()
-        assertEquals(listOf("shareConfirm", "shareDismiss"), calls)
-    }
-
-    @Test
-    fun sharePartialQuestion_listsSeveralPages_andOnePageOfTwo() {
-        setScreen(receipt(pages = 4), sharePartialQuestion = SharePartialQuestion(listOf(1, 3, 4), 4))
-        composeRule.onNodeWithText("Share 1 of 4 pages?").assertIsDisplayed()
-        composeRule.onNodeWithText("Pages 1, 3, and 4 are missing.").assertIsDisplayed()
-    }
-
-    @Test
-    fun sharePartialQuestion_buttonsAreDisabledWhileTheFilesAreCheckedAgain() {
-        setScreen(receipt(pages = 3), sharePartialQuestion = SharePartialQuestion(listOf(2), 3), isShareRechecking = true)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CONFIRM).assertIsNotEnabled()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_CANCEL).assertIsNotEnabled()
-    }
-
-    @Test
-    fun aTapOutsideTheShareQuestion_cancelsIt() {
-        setScreen(receipt(pages = 3), sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
-        tapOutsideTheDialog()
-        assertEquals(listOf("shareDismiss"), calls)
+    fun notEnoughSpace_withAnUnknownAmount_isTheTitleAlone() {
+        setScreen(saveNoSpace = SaveNoSpace(null))
+        composeRule.onNodeWithText("Not enough space").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Free", substring = true).assertCountEquals(0)
     }
 
     @Test
@@ -686,14 +637,16 @@ class ReceiptDetailScreenTest {
         setScreen(
             receipt(pages = 3),
             trash = TrashedReceiptInfo(1_795_800_000_000L, daysLeft = 12),
-            sharePartialQuestion = SharePartialQuestion(listOf(2), 3),
             showShareUnavailable = true,
-            saveQuestion = SaveQuestion(emptyList(), 3),
+            isSavingToGallery = true,
+            saveQuestion = SaveQuestion(3),
+            saveNoSpace = SaveNoSpace(12_000_000L),
         )
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_QUESTION_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_PARTIAL_DIALOG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG).assertCountEquals(0)
     }
 
@@ -984,7 +937,7 @@ class ReceiptDetailScreenTest {
                 savedStateHandle = SavedStateHandle(),
                 writeScope = scope,
                 onLoadFailed = {},
-                galleryJobs = GallerySaveJobs(scope) { GallerySaveResult.Failed },
+                saveToGallery = { GallerySaveResult.Failed },
             )
             composeRule.setContent { ReceiptVaultTheme { ReceiptDetailRoute(viewModel = viewModel, onClose = { calls += "close" }) } }
             composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDIT_NOTE), timeoutMillis = 10_000)

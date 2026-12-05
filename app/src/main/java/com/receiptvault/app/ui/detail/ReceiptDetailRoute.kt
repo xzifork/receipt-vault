@@ -20,7 +20,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.receiptvault.app.R
-import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.ui.components.LocalScreenInert
 
 /**
@@ -39,8 +38,8 @@ import com.receiptvault.app.ui.components.LocalScreenInert
  * Android's share sheet with [startActivity] (the activity's own; replaced only by tests) and reports how it went: no
  * app at all (`ActivityNotFoundException`) shows "Can't share", any other failure "Couldn't open the share sheet.".
  * Every resume of the activity (for example back from the share sheet) lets Share be tapped again. Save to gallery's
- * own messages ("No images to save.") are shown here, and so is a finished save of [galleryJobs] while this screen is on
- * top ([GallerySaveOutcomeHost]).
+ * messages ("Saved to the Receipt Vault folder.", "No images to save.", "Couldn't save to gallery. Try again.") are
+ * shown here.
  */
 @Composable
 fun ReceiptDetailRoute(
@@ -52,7 +51,6 @@ fun ReceiptDetailRoute(
     onInfoStripExpandedChange: (Boolean) -> Unit = {},
     onBack: () -> Unit = onClose,
     startActivity: ((Intent) -> Unit)? = null,
-    galleryJobs: GallerySaveJobs? = null,
 ) {
     val content by viewModel.content.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResumed() }
@@ -112,6 +110,7 @@ fun ReceiptDetailRoute(
     if (saveMessage != null) {
         val message = stringResource(
             when (saveMessage) {
+                SaveMessage.SAVED -> R.string.gallery_save_done
                 SaveMessage.NO_IMAGES -> R.string.gallery_save_no_images
                 SaveMessage.FAILED -> R.string.gallery_save_failed
             },
@@ -121,8 +120,6 @@ fun ReceiptDetailRoute(
             viewModel.onSaveMessageShown()
         }
     }
-    // A finished save to the gallery (of this or any receipt), shown while this screen is on top.
-    GallerySaveOutcomeHost(galleryJobs, snackbarHostState)
     val pendingShare = viewModel.pendingShare
     // Not from a screen that no longer takes input (sliding away after Back while the files were checked): the share
     // sheet would open over the list. Its view model is cleared once it is gone.
@@ -181,10 +178,6 @@ fun ReceiptDetailRoute(
         onDiscardKeepEditing = viewModel::onDiscardKeepEditing,
         onDiscardConfirm = viewModel::onDiscardConfirm,
         onShareClick = viewModel::onShareClick,
-        sharePartialQuestion = viewModel.sharePartialQuestion,
-        isShareRechecking = viewModel.isShareRechecking,
-        onSharePartialConfirm = viewModel::onSharePartialConfirm,
-        onSharePartialDismiss = viewModel::onSharePartialDismiss,
         showShareUnavailable = viewModel.isShareUnavailableOpen,
         onShareUnavailableOk = viewModel::onShareUnavailableOk,
         onSaveToGalleryClick = viewModel::onSaveToGalleryClick,
@@ -192,6 +185,8 @@ fun ReceiptDetailRoute(
         saveQuestion = viewModel.saveQuestion,
         onSaveConfirm = viewModel::onSaveConfirm,
         onSaveDismiss = viewModel::onSaveDismiss,
+        saveNoSpace = viewModel.saveNoSpace,
+        onSaveNoSpaceOk = viewModel::onSaveNoSpaceOk,
         infoExpanded = infoStripExpanded,
         onInfoExpandedChange = onInfoStripExpandedChange,
         snackbarHostState = snackbarHostState,
