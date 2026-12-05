@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.printToString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptSource
@@ -37,8 +36,8 @@ import org.junit.runner.RunWith
  * still visible does nothing (it is inert), and a tap on the part of the list it has already uncovered reaches the
  * list. The list's ⋮ and the trash's "Empty trash" sit at the same place in the app bar, so a tap there while the
  * trash slides away never asks to empty the trash, and one after the slide opens the ⋮ menu. A screen being
- * opened slides in above the list, which takes no tap meanwhile, and ignores taps for a moment after it appears (the tap
- * guard); a screen returned to with Back has no such guard, also after a rotation.
+ * opened slides in above the list, which takes no tap meanwhile; the screen itself takes taps at once, as does a screen
+ * returned to with Back, also after a rotation (docs/plans/step-4f-simplify.md, B17).
  */
 @RunWith(AndroidJUnit4::class)
 class TransitionTapTest {
@@ -194,19 +193,18 @@ class TransitionTapTest {
         assertTrue(bounds(ReceiptDetailTestTags.MOVE_TO_TRASH).contains(backup))
         tapAt(backup)
         advanceFrames(3)
-        // Neither the receipt screen just opened nor the list beneath it reacts: no question, no ⋮ menu.
-        assertEquals(0, count(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG))
+        // The list beneath never reacts: no ⋮ menu.
         assertEquals(0, count(HomeTestTags.MENU))
         composeRule.mainClock.autoAdvance = true
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SCREEN), timeoutMillis = 10_000)
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
-        back()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
-        composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(HomeTestTags.MENU).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
+        // The receipt screen just opened takes the tap (screens have no pause after they appear), and its "Move to
+        // trash" only asks.
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG).assertCountEquals(1)
+        assertEquals(0, trashCount())
     }
 
     @Test

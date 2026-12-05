@@ -57,8 +57,7 @@ import kotlinx.coroutines.launch
  *
  * What you see is what you tap: for a moment after the sheet appears its content and its scrim ignore taps (the second
  * tap of the double tap that opened it neither presses an item nor closes it again), while Back closes it at once;
- * once it starts to slide away its items no longer react and a touch no longer catches it; and when it is gone the
- * screen beneath ignores taps for a moment ([GuardTheScreenBeneathOnClose]).
+ * and once it starts to slide away its items no longer react and a touch no longer catches it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +86,6 @@ fun CaptureSheet(
         },
     )
     val scope = rememberCoroutineScope()
-    GuardTheScreenBeneathOnClose()
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,

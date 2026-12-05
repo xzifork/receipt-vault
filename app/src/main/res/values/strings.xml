@@ -2,6 +2,12 @@
 <resources>
     <string name="app_name">Receipt Vault</string>
 
+    <!-- Shared texts -->
+    <!-- The only button of a dialog or result that offers no choice. -->
+    <string name="ok">OK</string>
+    <!-- The title when the phone's storage is too full (saving to the gallery, importing). -->
+    <string name="no_space_title">Not enough space</string>
+
     <!-- Home screen -->
     <string name="home_title">Receipt Vault</string>
     <string name="home_empty">No receipts yet</string>
@@ -138,9 +144,8 @@
     <string name="gallery_save_done">Saved to the Receipt Vault folder.</string>
     <string name="gallery_save_no_images">No images to save.</string>
     <string name="gallery_save_failed">Couldn\'t save to gallery. Try again.</string>
-    <!-- Not enough storage for the copies: a dialog with OK (the title alone when the amount is unknown). -->
-    <string name="gallery_save_no_space_title">Not enough space</string>
-    <!-- %1$s: how much more space the pages need, for example "12 MB". -->
+    <!-- Not enough storage for the copies: a dialog titled no_space_title with OK, and this line when the amount is
+         known. %1$s: how much more space the pages need, for example "12 MB". -->
     <string name="gallery_save_no_space_free">Free %1$s, then try again.</string>
 
     <!-- Note editor (full screen) -->
@@ -246,7 +251,6 @@
     <string name="backup_keep_open">Keep the app open. Leaving may stop it.</string>
     <string name="backup_cancel">Cancel</string>
     <string name="backup_cancelling">Cancelling…</string>
-    <string name="backup_ok">OK</string>
     <string name="backup_done">Done</string>
     <!-- %1$s: a short code for a problem report, for example "export-verify" (an identifier; never translated). -->
     <string name="backup_problem_code">Problem code %1$s</string>
@@ -273,8 +277,6 @@
 
     <!-- A file that cannot be imported -->
     <string name="restore_error_title">Can\'t import this file</string>
-    <!-- The title for the no-space reason only. -->
-    <string name="restore_error_no_space_title">Not enough space</string>
     <string name="restore_error_not_backup">This isn\'t a file exported by Receipt Vault.</string>
     <string name="restore_error_newer">It was made by a newer version. Install the newest version, then import again.</string>
     <string name="restore_error_damaged">The file is damaged.</string>
@@ -282,9 +284,6 @@
     <!-- %1$s: how much storage to free, for example "250 MB". -->
     <string name="restore_error_no_space">Free %1$s and try again.</string>
     <string name="restore_error_other">Something went wrong reading it.</string>
-
-    <!-- A failure whose fix lies outside the app: the dialog's only button. -->
-    <string name="blocking_ok">OK</string>
 
     <!-- The safety screen's first line, "Don't uninstall the app. That deletes all receipts." (first sentence in bold). -->
     <string name="do_not_uninstall">Don\'t uninstall the app.</string>

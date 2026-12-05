@@ -583,7 +583,7 @@ class HomeScreenTest {
         setHome(blockingProblem = HomeBlockingProblem.SCANNER_UNAVAILABLE)
         composeRule.onNodeWithText(string(R.string.scan_unavailable_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.scan_unavailable_message)).assertIsDisplayed()
-        composeRule.onNodeWithTag(DialogTestTags.OK).assertTextEquals(string(R.string.blocking_ok)).performClick()
+        composeRule.onNodeWithTag(DialogTestTags.OK).assertTextEquals(string(R.string.ok)).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("ok"), calls)
     }

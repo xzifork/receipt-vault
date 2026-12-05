@@ -68,7 +68,6 @@ import com.receiptvault.app.ui.components.AppSnackbarHost
 import com.receiptvault.app.ui.components.BlockingDialog
 import com.receiptvault.app.ui.components.ConfirmDialog
 import com.receiptvault.app.ui.components.ConfirmStyle
-import com.receiptvault.app.ui.components.GuardTheScreenBeneathOnClose
 import com.receiptvault.app.ui.components.ProgressDialog
 import com.receiptvault.app.ui.components.ReceiptImage
 import com.receiptvault.app.ui.components.tapGuard
@@ -418,7 +417,7 @@ private fun GallerySaveNoSpaceDialog(bytesToFree: Long?, onOk: () -> Unit) {
         stringResource(R.string.gallery_save_no_space_free, Formatter.formatShortFileSize(context, roundUpToWholeMegabytes(it)))
     }
     BlockingDialog(
-        title = stringResource(R.string.gallery_save_no_space_title),
+        title = stringResource(R.string.no_space_title),
         message = message,
         onOk = onOk,
         modifier = Modifier.testTag(ReceiptDetailTestTags.SAVE_NO_SPACE_DIALOG),
@@ -541,9 +540,7 @@ private fun PagePill(current: Int, count: Int, modifier: Modifier = Modifier) {
  * and Back are disabled (Back is still taken, so it never leaves the screen), Save says "Saving…" and the text cannot
  * change. A failed save keeps the text and shows "Couldn't save the note." under it.
  *
- * What you see is what you tap: the editor ignores taps for a moment after it opens, and when it closes the receipt
- * screen does ([GuardTheScreenBeneathOnClose]), so the second tap of a double tap on Save or ✕ never presses "Move to
- * trash" or Back beneath them.
+ * What you see is what you tap: the editor ignores taps for a moment after it opens.
  */
 @Composable
 private fun NoteEditor(
@@ -556,7 +553,6 @@ private fun NoteEditor(
     val type = ReceiptVaultTheme.type
     val title = stringResource(R.string.note_dialog_title)
     BackHandler { if (!state.isSaving) onCancel() }
-    GuardTheScreenBeneathOnClose()
     Column(
         Modifier
             .fillMaxSize()

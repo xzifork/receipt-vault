@@ -49,7 +49,6 @@ import com.receiptvault.app.ui.components.StageState
 import com.receiptvault.app.ui.components.StatRow
 import com.receiptvault.app.ui.components.StatRows
 import com.receiptvault.app.ui.components.statRows
-import com.receiptvault.app.ui.components.tapGuard
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 object BackupTestTags {
@@ -111,9 +110,7 @@ fun BackupBlockingDialog(problem: BackupBlockingProblem, onOk: () -> Unit) {
 /**
  * The full-screen job surface of export and import (docs/plans/step-4b-ui-polish.md, sections 1.13, 2.1 and 2.5;
  * docs/plans/step-4f-simplify.md), stateless. One screen that changes in place, cross-fading 150 ms between its kinds:
- * progress → result. From the frame the kind changes, the surface ignores taps for longer than the fade ([tapGuard]),
- * so neither the outgoing kind's buttons nor the barely visible incoming ones can be pressed by a tap aimed at what was
- * there (a Cancel just as a job finishes never presses Done).
+ * progress → result.
  * - It fills the window on the screen background and its bottom layer consumes every pointer event its content does
  *   not take, so nothing beneath can be touched; it is a traversal group for TalkBack (the caller hides the content
  *   beneath from accessibility).
@@ -148,14 +145,10 @@ fun BackupSurface(
                 .fillMaxSize()
                 .consumeAllPointerInput(),
         )
-        // The guard sits outside the cross-fade, so it covers both contents and is restarted in the same composition
-        // that changes the kind, before the incoming content can take a tap. Progress updates of the same kind change
-        // in place and leave it alone.
+        // Progress updates of the same kind change in place; only a new kind cross-fades.
         AnimatedContent(
             targetState = state,
-            modifier = Modifier
-                .fillMaxSize()
-                .tapGuard(key = state::class),
+            modifier = Modifier.fillMaxSize(),
             contentKey = { it::class },
             transitionSpec = { fadeIn(tween(CROSS_FADE_MILLIS)) togetherWith fadeOut(tween(CROSS_FADE_MILLIS)) },
             label = "backup surface",
@@ -171,7 +164,6 @@ fun BackupSurface(
     }
 }
 
-/** Shorter than [com.receiptvault.app.ui.components.TAP_GUARD_MILLIS], so the guard outlasts the fade. */
 private const val CROSS_FADE_MILLIS = 150
 
 /** Consumes every change of every pointer event that reaches it (presses, moves, scrolls, not only clicks). */
@@ -273,7 +265,7 @@ private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk:
         title = stringResource(R.string.export_failed_title),
         icon = R.drawable.ic_alert,
         tone = JobTone.Problem,
-        button = stringResource(R.string.backup_ok),
+        button = stringResource(R.string.ok),
         onButton = onOk,
     ) {
         JobLine(R.drawable.ic_restore, stringResource(R.string.export_failed_message))
@@ -299,11 +291,11 @@ private fun RestoreDoneContent(summary: RestoreSummary, onDone: () -> Unit) {
 private fun RestoreErrorContent(state: BackupDialogState.RestoreError, onOk: () -> Unit) {
     ResultSurface(
         title = stringResource(
-            if (state.reason == RestoreRefusal.NO_SPACE) R.string.restore_error_no_space_title else R.string.restore_error_title,
+            if (state.reason == RestoreRefusal.NO_SPACE) R.string.no_space_title else R.string.restore_error_title,
         ),
         icon = R.drawable.ic_alert,
         tone = JobTone.Problem,
-        button = stringResource(R.string.backup_ok),
+        button = stringResource(R.string.ok),
         onButton = onOk,
     ) {
         val (icon, text) = when (state.reason) {

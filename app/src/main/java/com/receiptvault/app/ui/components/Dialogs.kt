@@ -129,7 +129,7 @@ fun BlockingDialog(
         Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             AppButton(
-                text = stringResource(R.string.blocking_ok),
+                text = stringResource(R.string.ok),
                 onClick = onOk,
                 style = AppButtonStyle.AccentText,
                 modifier = Modifier.testTag(okTag),
@@ -184,9 +184,8 @@ object DialogTestTags {
  * corners, the theme's scrim behind it. Its content scrolls when it is taller than the window (very large font).
  *
  * What you see is what you tap: for a moment after the dialog appears its buttons ignore taps and a tap outside it
- * does not close it (the second tap of the double tap that opened it; Back closes it at once), and when it closes the
- * screen beneath ignores taps for a moment ([GuardTheScreenBeneathOnClose]); its window stops taking taps at once while
- * its fade-out is still drawn, so a tap aimed at the dialog would otherwise press the screen.
+ * does not close it (the second tap of the double tap that opened it; Back closes it at once). The screen beneath takes
+ * taps again as soon as the dialog closes (docs/plans/step-4f-simplify.md, B17).
  */
 @Composable
 fun AppDialog(
@@ -201,7 +200,6 @@ fun AppDialog(
     if (LocalScreenInert.current) return
     val colors = ReceiptVaultTheme.colors
     val appearGuardPassed = rememberAppearGuardPassed()
-    GuardTheScreenBeneathOnClose()
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(
