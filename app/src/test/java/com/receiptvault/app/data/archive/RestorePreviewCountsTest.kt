@@ -62,9 +62,12 @@ class RestorePreviewCountsTest {
     }
 
     /** The import's result counts what the preview said. */
-    private fun assertImportMatches(preview: RestorePreview, uri: Uri) {
+    private fun assertImportMatches(preview: RestorePreview, uri: Uri): RestoreSummary {
         val summary = vault.restore(uri)
-        assertEquals(RestoreSummary(added = preview.toAdd, present = preview.present), summary)
+        assertEquals(preview.toAdd, summary.added)
+        assertEquals(preview.present, summary.present)
+        assertEquals(0, summary.failed)
+        return summary
     }
 
     @Test
@@ -103,7 +106,7 @@ class RestorePreviewCountsTest {
 
         assertEquals(1, preview.toAdd)
         assertEquals(0, preview.present)
-        assertImportMatches(preview, vault.docs.uri("backup.zip"))
+        assertEquals(1, assertImportMatches(preview, vault.docs.uri("backup.zip")).addedToTrash)
         assertEquals(listOf(trashed), vault.trashUuids())
     }
 
@@ -127,7 +130,7 @@ class RestorePreviewCountsTest {
     @Test
     fun theSameFileAgain_hasNothingToAdd() {
         val uri = vault.document("format-v1.zip", fixture)
-        assertEquals(RestoreSummary(added = 5), vault.restore(uri))
+        assertEquals(RestoreSummary(added = 5, addedToTrash = 1), vault.restore(uri))
 
         val preview = checkWritesNothing(uri)
 

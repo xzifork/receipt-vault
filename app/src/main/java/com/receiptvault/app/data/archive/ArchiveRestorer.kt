@@ -46,11 +46,13 @@ data class RestoreProgress(val phase: RestorePhase, val done: Long, val total: L
  */
 data class RestoreSummary(
     val added: Int = 0,
+    /** Of [added], those that went into the trash (they were in the file's trash). */
+    val addedToTrash: Int = 0,
     /** Receipts of the file that are already on this phone: none of their values or files changed. */
     val present: Int = 0,
     /** Could not be added: damaged or missing in the file, a leftover that did not match, or not saved. */
     val failed: Int = 0,
-    /** Stopped by Cancel before every receipt was handled: the result is "Import cancelled", with the counts so far. */
+    /** Stopped by Cancel before every receipt was handled: the result is "Import cancelled" with [added] only. */
     val cancelled: Boolean = false,
 )
 
@@ -287,6 +289,7 @@ class ArchiveRestorer(
         report: (RestoreProgress, Boolean) -> Unit,
     ): RestoreSummary {
         var added = 0
+        var addedToTrash = 0
         var present = 0
         var failed = 0
         var cancelled = false
@@ -325,7 +328,10 @@ class ArchiveRestorer(
                     }
                     aroundCommitForTest(item.uuid, false)
                     when (result) {
-                        RestoreCommitResult.Added -> added++
+                        RestoreCommitResult.Added -> {
+                            added++
+                            if (item.archive.deletedAtMillis != null) addedToTrash++
+                        }
                         RestoreCommitResult.AlreadyPresent -> present++
                         RestoreCommitResult.Expired -> Unit
                         is RestoreCommitResult.NotRestored, null -> failed++
@@ -335,7 +341,7 @@ class ArchiveRestorer(
             }
             report(RestoreProgress(RestorePhase.ADDING, index + 1L, total), false)
         }
-        val summary = RestoreSummary(added, present, failed, cancelled)
+        val summary = RestoreSummary(added, addedToTrash, present, failed, cancelled)
         Log.i(TAG, "Import: $summary")
         return summary
     }

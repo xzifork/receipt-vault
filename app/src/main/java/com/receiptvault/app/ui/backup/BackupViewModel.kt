@@ -36,9 +36,6 @@ enum class BackupPhase(@param:StringRes val text: Int) {
     READING_RECEIPTS(R.string.backup_phase_reading_receipts),
     WRITING(R.string.backup_phase_writing),
     VERIFYING(R.string.backup_phase_verifying),
-
-    /** The preview's only stage: the picked file's index is read; nothing is changed. */
-    READING_FILE(R.string.backup_phase_reading_file),
     CHECKING(R.string.backup_phase_checking),
 
     /** Its amount is "57 of 214 receipts" ([BackupDialogState.Progress.done] of [BackupDialogState.Progress.total]). */
@@ -73,6 +70,12 @@ sealed interface BackupDialogState {
         val unreadablePages: Int,
         val skippedReceipts: Int,
     ) : BackupDialogState
+
+    /**
+     * "Reading the file…" while the picked file is read for the preview: a progress dialog with Cancel, not the job
+     * surface, because nothing is imported yet.
+     */
+    data object ReadingFile : BackupDialogState
 
     /**
      * The import's preview (docs/plans/step-4f-simplify.md, B1): when the file was exported ([exportDate], formatted in
@@ -115,7 +118,7 @@ class BackupViewModel(
     private val jobs: ArchiveJobs,
     private val clock: Clock,
     private val formatSize: (Long) -> String,
-    /** The export date of a file for the preview, for example "3 Dec 2026", in the phone's zone. */
+    /** The export time of a file for the preview, for example "5 Dec 2026, 14:03", in the phone's zone. */
     private val formatDate: (Long) -> String,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
@@ -219,8 +222,7 @@ class BackupViewModel(
                 )
             }
         }
-        ArchiveJobState.RestoreChecking ->
-            BackupDialogState.Progress(true, BackupPhase.READING_FILE, fraction = null)
+        ArchiveJobState.RestoreChecking -> BackupDialogState.ReadingFile
         is ArchiveJobState.RestoreReady -> BackupDialogState.RestoreQuestion(
             exportDate = formatDate(state.preview.exportedAt.epochMillis),
             toAdd = state.preview.toAdd,
@@ -291,12 +293,13 @@ class BackupViewModel(
                         clock = container.clock,
                         // A no-break space keeps "250 MB" on one line.
                         formatSize = { bytes -> Formatter.formatShortFileSize(appContext, bytes).replace(' ', '\u00A0') },
-                        // Like the trash's dates, without the weekday: "3 Dec 2026" in the phone's zone and locale.
+                        // "5 Dec 2026, 14:03" in the phone's zone, locale and 12/24-hour setting.
                         formatDate = { millis ->
                             DateUtils.formatDateTime(
                                 appContext,
                                 millis,
-                                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
+                                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or
+                                    DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
                             )
                         },
                         savedStateHandle = createSavedStateHandle(),

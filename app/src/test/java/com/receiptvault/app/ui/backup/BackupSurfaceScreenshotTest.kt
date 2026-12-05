@@ -188,10 +188,17 @@ class BackupSurfaceScreenshotTest {
     @Test @Config(qualifiers = "+night")
     fun backup_export_cancelled_dark() = capture("backup_export_cancelled_dark", BackupSamples.exportCancelled)
 
-    @Test fun backup_restore_reading_light() = capture("backup_restore_reading_light", BackupSamples.restoreReading)
+    /** "Reading the file…" is a dialog: every window is captured. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun captureReading(name: String) {
+        overList { BackupSurface(state = BackupSamples.restoreReading, onCancel = {}, onDone = {}) }
+        captureNotBlank(name) { captureScreenRoboImage(it) }
+    }
+
+    @Test fun backup_restore_reading_light() = captureReading("backup_restore_reading_light")
 
     @Test @Config(qualifiers = "+night")
-    fun backup_restore_reading_dark() = capture("backup_restore_reading_dark", BackupSamples.restoreReading)
+    fun backup_restore_reading_dark() = captureReading("backup_restore_reading_dark")
 
     @Test fun backup_restore_preview_light() = capture("backup_restore_preview_light", BackupSamples.restorePreview)
 

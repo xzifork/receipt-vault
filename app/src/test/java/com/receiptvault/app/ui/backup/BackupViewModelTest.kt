@@ -76,7 +76,7 @@ class BackupViewModelTest {
             jobs = jobs,
             clock = clock,
             formatSize = { "$it B" },
-            formatDate = { millis -> Instant.ofEpochMilli(millis).atZone(clock.zone).toLocalDate().toString() },
+            formatDate = { millis -> Instant.ofEpochMilli(millis).atZone(clock.zone).toLocalDateTime().toString() },
             savedStateHandle = savedStateHandle,
         )
     }
@@ -175,8 +175,8 @@ class BackupViewModelTest {
         assertTrue(vm.onRestoreClick())
         vm.onRestoreDocumentPicked(vault.docs.uri("backup.zip"))
 
-        // The export time 2026-12-02T13:03Z is that date in the phone's zone (Paris).
-        assertEquals(BackupDialogState.RestoreQuestion("2026-12-02", toAdd = 1, present = 1), vm.await<BackupDialogState.RestoreQuestion>())
+        // The export time 2026-12-02T13:03Z in the phone's zone (Paris).
+        assertEquals(BackupDialogState.RestoreQuestion("2026-12-02T14:03", toAdd = 1, present = 1), vm.await<BackupDialogState.RestoreQuestion>())
         assertEquals(listOf(kept), vault.listUuids())
         vm.onConfirmRestore()
         val done = vm.await<BackupDialogState.RestoreDone>()
@@ -267,7 +267,7 @@ class BackupViewModelTest {
     }
 
     @Test
-    fun whilePreviewReadsTheFile_itShowsOneStage_andCancelClosesAtOnce() {
+    fun whilePreviewReadsTheFile_itShowsReadingTheFile_andCancelClosesAtOnce() {
         vault.scan(jpegBytes())
         vault.export()
         val release = java.util.concurrent.CountDownLatch(1)
@@ -277,7 +277,7 @@ class BackupViewModelTest {
         }
         val vm = viewModel()
         vm.onRestoreDocumentPicked(vault.docs.uri("backup.zip"))
-        assertEquals(BackupDialogState.Progress(true, BackupPhase.READING_FILE, fraction = null), vm.dialog.value)
+        assertEquals(BackupDialogState.ReadingFile, vm.dialog.value)
 
         vm.onCancel()
 

@@ -446,7 +446,6 @@ class MainActivityBackupTest {
         release.countDown()
 
         awaitText(string(R.string.export_cancelled_title))
-        awaitText(string(R.string.export_cancelled_message))
         composeRule.onAllNodesWithText(string(R.string.export_failed_title)).assertCountEquals(0)
         assertFalse(app.docs.file(app.docs.uri("backup.zip")).exists())
         composeRule.onNodeWithTag(BackupTestTags.OK).assertTextEquals(string(R.string.ok)).performClick()

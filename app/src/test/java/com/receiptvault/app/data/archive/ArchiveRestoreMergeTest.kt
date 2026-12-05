@@ -221,7 +221,7 @@ class ArchiveRestoreMergeTest {
 
         val summary = vault.restore(uri)
 
-        assertEquals(RestoreSummary(added = 2), summary)
+        assertEquals(RestoreSummary(added = 2, addedToTrash = 1), summary)
         assertEquals(listOf(inTrash.receipt.uuid), vault.trashUuids())
         val trashedRow = vault.row(inTrash.receipt.uuid)
         assertEquals(future, trashedRow.capturedAt)

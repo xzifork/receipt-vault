@@ -239,8 +239,6 @@
     <string name="backup_phase_reading_receipts">Reading receipts</string>
     <string name="backup_phase_writing">Saving the file</string>
     <string name="backup_phase_verifying">Checking the saved file</string>
-    <!-- The only stage before the import's preview: the picked file's index is read, nothing is added yet. -->
-    <string name="backup_phase_reading_file">Reading the file</string>
     <string name="backup_phase_checking">Checking the file</string>
     <string name="backup_phase_adding">Adding receipts</string>
     <!-- Under "Adding receipts": receipts of the file checked so far (quantity: the total), for example "57 of 214 receipts". Every receipt of the file is walked; only the missing ones are added. -->
@@ -271,16 +269,17 @@
     <!-- Export result -->
     <!-- Shown only after the saved file was read back and checked. -->
     <string name="export_done_title">Export finished</string>
-    <!-- After Cancel: nothing was saved (the unfinished file is deleted); OK only. -->
+    <!-- After Cancel: the title alone, and OK. -->
     <string name="export_cancelled_title">Export cancelled</string>
-    <string name="export_cancelled_message">No file was saved.</string>
     <string name="export_not_encrypted">The file isn\'t encrypted. Anyone with it can see every receipt.</string>
     <string name="export_failed_title">Export failed</string>
     <string name="export_failed_message">Export again.</string>
 
     <!-- Import preview, after the file is picked and before anything is added. -->
+    <!-- A progress dialog with Cancel while the picked file is read for the preview; nothing is added yet. -->
+    <string name="restore_reading">Reading the file…</string>
     <string name="restore_preview_title">Import this file?</string>
-    <!-- %1$s: the date the file was exported, for example "3 Dec 2026". -->
+    <!-- %1$s: the date and time the file was exported, for example "5 Dec 2026, 14:03". -->
     <string name="restore_preview_exported">Exported %1$s</string>
     <!-- Receipts the import will add, also those that go into the trash; followed by restore_preview_present when not zero. -->
     <plurals name="restore_preview_adds">
@@ -295,13 +294,17 @@
     <!-- The preview when the import would add nothing: OK only. -->
     <string name="restore_preview_nothing_title">Nothing to import</string>
     <plurals name="restore_preview_all_present">
-        <item quantity="one">Its %d receipt is already on this phone.</item>
+        <item quantity="one">The file\'s %d receipt is already on this phone.</item>
         <item quantity="other">All %d receipts are already on this phone.</item>
     </plurals>
 
-    <!-- Import result (after Cancel the title says so, the rows count what was done, and the button is OK) -->
+    <!-- Import result -->
     <string name="restore_done_title">Import finished</string>
+    <!-- Only when some receipts couldn't be added: another copy of the file may hold them intact. -->
+    <string name="restore_done_failed_hint">Import another copy of the file to add them.</string>
+    <!-- After Cancel: "Added" only, this line and OK. -->
     <string name="restore_cancelled_title">Import cancelled</string>
+    <string name="restore_cancelled_message">Import the file again to add the rest.</string>
 
     <!-- A file that cannot be imported -->
     <string name="restore_error_title">Import failed</string>
@@ -311,7 +314,7 @@
     <string name="restore_error_unreadable">The file couldn\'t be read. If it\'s stored online, make it available and try again.</string>
     <!-- %1$s: how much storage to free, for example "250 MB". -->
     <string name="restore_error_no_space">Free %1$s, then try again.</string>
-    <string name="restore_error_other">Something went wrong reading it.</string>
+    <string name="restore_error_other">Something went wrong reading the file.</string>
 
     <!-- The safety screen's first line, "Don't uninstall the app. That deletes all receipts." (first sentence in bold). -->
     <string name="do_not_uninstall">Don\'t uninstall the app.</string>

@@ -122,10 +122,11 @@ class StatRowsTest {
         assertEquals(
             listOf(
                 row(StatLabel.ADDED, "10"),
+                row(StatLabel.IN_TRASH, "2", indent = true),
                 row(StatLabel.PRESENT, "202"),
                 row(StatLabel.FAILED, "1", warning = true),
             ),
-            statRows(restoreDoneLines(RestoreSummary(added = 10, present = 202, failed = 1), texts)),
+            statRows(restoreDoneLines(RestoreSummary(added = 10, addedToTrash = 2, present = 202, failed = 1), texts)),
         )
     }
 
@@ -135,7 +136,16 @@ class StatRowsTest {
             listOf(row(StatLabel.ADDED, "0"), row(StatLabel.PRESENT, "5")),
             statRows(restoreDoneLines(RestoreSummary(present = 5), texts)),
         )
-        // Cancelled before anything was walked: still "Added 0".
         assertEquals(listOf(row(StatLabel.ADDED, "0")), statRows(restoreDoneLines(RestoreSummary(), texts)))
+    }
+
+    @Test
+    fun importCancelled_showsAddedOnly() {
+        assertEquals(
+            listOf(row(StatLabel.ADDED, "4")),
+            statRows(restoreDoneLines(RestoreSummary(added = 4, addedToTrash = 1, present = 9, failed = 1, cancelled = true), texts)),
+        )
+        // Cancelled while the file was checked: "Added 0".
+        assertEquals(listOf(row(StatLabel.ADDED, "0")), statRows(restoreDoneLines(RestoreSummary(cancelled = true), texts)))
     }
 }

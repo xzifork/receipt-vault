@@ -139,17 +139,25 @@ fun BlockingDialog(
 }
 
 /**
- * A short wait the screen must not leave (Save to gallery, docs/plans/step-4f-simplify.md, B6): a spinner beside
- * [title], no buttons. Back and a tap outside do nothing; the caller removes it when the wait is over.
+ * A short wait (Save to gallery, docs/plans/step-4f-simplify.md, B6; reading a file for the import's preview, B1): a
+ * spinner beside [title]. Without [cancelLabel] it has no buttons and Back and a tap outside do nothing; with it, a
+ * [cancelLabel] button (placed like a dialog's single button) and Back call [onCancel]. A tap outside does nothing.
+ * The caller removes it when the wait is over.
  */
 @Composable
-fun ProgressDialog(title: String, modifier: Modifier = Modifier) {
+fun ProgressDialog(
+    title: String,
+    modifier: Modifier = Modifier,
+    cancelLabel: String? = null,
+    onCancel: () -> Unit = {},
+    cancelTag: String = DialogTestTags.DISMISS,
+) {
     AppDialog(
-        onDismissRequest = {},
+        onDismissRequest = onCancel,
         title = title,
         modifier = modifier,
         dismissOnClickOutside = false,
-        dismissOnBackPress = false,
+        dismissOnBackPress = cancelLabel != null,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -166,6 +174,16 @@ fun ProgressDialog(title: String, modifier: Modifier = Modifier) {
             )
             Spacer(Modifier.width(16.dp))
             DialogTitle(title)
+        }
+        if (cancelLabel != null) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                AppButton(
+                    text = cancelLabel,
+                    onClick = onCancel,
+                    style = AppButtonStyle.AccentText,
+                    modifier = Modifier.testTag(cancelTag),
+                )
+            }
         }
     }
 }

@@ -52,7 +52,7 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
 
 /**
- * How a full-screen surface's title icon is tinted: accent for a job and a good result, faded ink for a cancelled job
+ * How a full-screen surface's title icon is tinted: accent for a job and a good result, ink for a cancelled job
  * (neither success nor failure), red for a failure.
  */
 enum class JobTone { Normal, Neutral, Problem }
@@ -122,7 +122,7 @@ fun JobSurface(
                             contentDescription = null,
                             tint = when (tone) {
                                 JobTone.Normal -> colors.accent
-                                JobTone.Neutral -> colors.fadedInk
+                                JobTone.Neutral -> colors.ink
                                 JobTone.Problem -> colors.red
                             },
                             modifier = Modifier

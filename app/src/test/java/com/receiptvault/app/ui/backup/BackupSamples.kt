@@ -28,17 +28,17 @@ object BackupSamples {
     /** Not saved, with its problem code. */
     val exportFailed = BackupDialogState.ExportNotSaved(code = "export-write")
 
-    /** After Cancel: "No file was saved." */
+    /** After Cancel: the title alone. */
     val exportCancelled = BackupDialogState.ExportCancelled
 
-    /** The picked file's index is read for the preview: one stage. */
-    val restoreReading = BackupDialogState.Progress(restore = true, phase = BackupPhase.READING_FILE, fraction = null)
+    /** The picked file's index is read for the preview: a progress dialog with Cancel. */
+    val restoreReading = BackupDialogState.ReadingFile
 
     /** The import's preview: the export date and the counts. */
-    val restorePreview = BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 12, present = 40)
+    val restorePreview = BackupDialogState.RestoreQuestion("5 Dec 2026, 14:03", toAdd = 12, present = 40)
 
     /** The preview of a file whose receipts are all on this phone. */
-    val restorePreviewNothing = BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 0, present = 52)
+    val restorePreviewNothing = BackupDialogState.RestoreQuestion("5 Dec 2026, 14:03", toAdd = 0, present = 52)
 
     /** An import before its first report: the first stage, without an amount. */
     val restoreStarting = BackupDialogState.Progress(restore = true, phase = BackupPhase.CHECKING, fraction = null)
@@ -53,13 +53,13 @@ object BackupSamples {
 
     val restoreProgress = BackupDialogState.Progress(true, BackupPhase.ADDING, fraction = 0.27f, done = 57, total = 214)
 
-    /** Every row of an import's result, with one that couldn't be added. */
-    val restoreDone = BackupDialogState.RestoreDone(RestoreSummary(added = 10, present = 202, failed = 1))
+    /** Every row of an import's result, with some added to the trash and one that couldn't be added. */
+    val restoreDone = BackupDialogState.RestoreDone(RestoreSummary(added = 10, addedToTrash = 2, present = 202, failed = 1))
 
     /** The same file imported again: nothing added. */
     val restoreDoneNothing = BackupDialogState.RestoreDone(RestoreSummary(present = 214))
 
-    /** Cancelled while adding: the rows so far. */
+    /** Cancelled while adding: "Added" so far. */
     val restoreCancelled = BackupDialogState.RestoreDone(RestoreSummary(added = 4, present = 53, cancelled = true))
 
     val errorNewer = BackupDialogState.RestoreError(RestoreRefusal.NEWER, null)

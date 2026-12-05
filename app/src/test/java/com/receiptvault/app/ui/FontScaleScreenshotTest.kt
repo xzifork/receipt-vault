@@ -386,7 +386,7 @@ class FontScaleScreenshotTest {
     @Test
     fun font200_restore_reading() {
         backupSurface(BackupSamples.restoreReading)
-        capture("font200_restore_reading")
+        captureScreen("font200_restore_reading")
     }
 
     @Test
@@ -431,7 +431,7 @@ class FontScaleScreenshotTest {
         capture("font200_restore_error_no_space")
     }
 
-    /** On a narrow phone the preview's buttons do not fit side by side: Import on top, Cancel below it. */
+    /** On a narrow phone at 200 % the preview's Cancel and Import still fit side by side, neither cut. */
     @Test
     @Config(qualifiers = NARROW_PHONE)
     fun font200_narrow_restore_preview() {

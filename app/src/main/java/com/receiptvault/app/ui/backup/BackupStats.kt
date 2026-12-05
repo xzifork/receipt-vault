@@ -45,12 +45,20 @@ fun exportSavedLines(state: BackupDialogState.ExportSaved, texts: StatTexts): Li
 )
 
 /**
- * The import result (docs/plans/step-4f-simplify.md, A1): "Added" always, then "Already on this phone" and "Couldn't
- * add" (red) when they are not zero. The same rows after a Cancel ("Import cancelled"): the counts are those of the
- * receipts handled until then.
+ * The import result (docs/plans/step-4f-simplify.md, A1): "Added" always, with "In the trash" under it (those of them
+ * that went into the trash, like the export's), then "Already on this phone" and "Couldn't add" (red) when they are
+ * not zero. After a Cancel ("Import cancelled") only "Added": the receipts added until then.
  */
-fun restoreDoneLines(summary: RestoreSummary, texts: StatTexts): List<StatLine> = listOf(
-    countLine(texts.label(StatLabel.ADDED), summary.added.toLong(), always = true),
-    countLine(texts.label(StatLabel.PRESENT), summary.present.toLong()),
-    countLine(texts.label(StatLabel.FAILED), summary.failed.toLong(), warning = true),
-)
+fun restoreDoneLines(summary: RestoreSummary, texts: StatTexts): List<StatLine> {
+    if (summary.cancelled) return listOf(countLine(texts.label(StatLabel.ADDED), summary.added.toLong(), always = true))
+    return listOf(
+        countLine(
+            texts.label(StatLabel.ADDED),
+            summary.added.toLong(),
+            always = true,
+            subRows = listOf(countLine(texts.label(StatLabel.IN_TRASH), summary.addedToTrash.toLong())),
+        ),
+        countLine(texts.label(StatLabel.PRESENT), summary.present.toLong()),
+        countLine(texts.label(StatLabel.FAILED), summary.failed.toLong(), warning = true),
+    )
+}

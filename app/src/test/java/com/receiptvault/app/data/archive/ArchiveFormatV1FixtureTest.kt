@@ -142,7 +142,7 @@ class ArchiveFormatV1FixtureTest {
     fun restoresEveryValueAsWritten() {
         val summary = vault.restore(vault.document("format-v1.zip", fixture))
 
-        assertEquals(RestoreSummary(added = 5), summary)
+        assertEquals(RestoreSummary(added = 5, addedToTrash = 1), summary)
         assertEquals(1, vault.trashUuids().size)
         val rows = vault.database.allReceipts()
         assertEquals(expectedRows, rows.map { it.copy(id = 0) })

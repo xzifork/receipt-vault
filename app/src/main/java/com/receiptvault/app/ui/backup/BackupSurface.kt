@@ -45,6 +45,7 @@ import com.receiptvault.app.ui.components.JobSurfaceTestTags
 import com.receiptvault.app.ui.components.JobTone
 import com.receiptvault.app.ui.components.NoticeCard
 import com.receiptvault.app.ui.components.ProblemCodeChip
+import com.receiptvault.app.ui.components.ProgressDialog
 import com.receiptvault.app.ui.components.SegmentedProgressBar
 import com.receiptvault.app.ui.components.StageList
 import com.receiptvault.app.ui.components.StageState
@@ -65,6 +66,9 @@ object BackupTestTags {
     /** The current stage: its label and its amount ("Saving the file", "120 MB of 1.2 GB"). */
     const val PHASE = JobSurfaceTestTags.CURRENT_STAGE
     const val CANCEL = "backup_cancel"
+
+    /** "Reading the file…": the progress dialog before the preview. */
+    const val READING = "backup_reading"
 
     /** Import on the preview. */
     const val IMPORT = "backup_import"
@@ -139,6 +143,17 @@ fun BackupSurface(
     modifier: Modifier = Modifier,
     onImport: () -> Unit = {},
 ) {
+    if (state is BackupDialogState.ReadingFile) {
+        // Not importing yet: a progress dialog over the screen, not the job surface.
+        ProgressDialog(
+            title = stringResource(R.string.restore_reading),
+            cancelLabel = stringResource(R.string.backup_cancel),
+            onCancel = onCancel,
+            cancelTag = BackupTestTags.CANCEL,
+            modifier = Modifier.testTag(BackupTestTags.READING),
+        )
+        return
+    }
     if (state is BackupDialogState.Progress) KeepScreenOn()
     val currentState by rememberUpdatedState(state)
     val currentOnCancel by rememberUpdatedState(onCancel)
@@ -170,13 +185,12 @@ fun BackupSurface(
             label = "backup surface",
         ) { target ->
             when (target) {
+                BackupDialogState.ReadingFile -> Unit
                 is BackupDialogState.Progress -> ProgressContent(target, onCancel)
                 is BackupDialogState.RestoreQuestion -> QuestionContent(target, onImport, onCancel, onDone)
                 is BackupDialogState.ExportSaved -> ExportSavedContent(target, onDone)
                 is BackupDialogState.ExportNotSaved -> ExportNotSavedContent(target, onDone)
-                BackupDialogState.ExportCancelled -> CancelledContent(R.string.export_cancelled_title, onDone) {
-                    JobLine(R.drawable.ic_file, stringResource(R.string.export_cancelled_message))
-                }
+                BackupDialogState.ExportCancelled -> CancelledContent(R.string.export_cancelled_title, onDone) {}
                 is BackupDialogState.RestoreDone -> RestoreDoneContent(target.summary, onDone)
                 is BackupDialogState.RestoreError -> RestoreErrorContent(target, onDone)
             }
@@ -206,14 +220,14 @@ private fun KeepScreenOn() {
 }
 
 /**
- * The stages of a job and where [phase] stands among them: an export has three (reading, saving, checking), the
- * preview's reading one (reading the file), an import two (checking, adding).
+ * The stages of a job and where [phase] stands among them: an export has three (reading, saving, checking), an import
+ * two (checking, adding).
  */
 internal fun backupStageStates(restore: Boolean, phase: BackupPhase): List<Pair<BackupPhase, StageState>> {
-    val phases = when {
-        !restore -> listOf(BackupPhase.READING_RECEIPTS, BackupPhase.WRITING, BackupPhase.VERIFYING)
-        phase == BackupPhase.READING_FILE -> listOf(BackupPhase.READING_FILE)
-        else -> listOf(BackupPhase.CHECKING, BackupPhase.ADDING)
+    val phases = if (restore) {
+        listOf(BackupPhase.CHECKING, BackupPhase.ADDING)
+    } else {
+        listOf(BackupPhase.READING_RECEIPTS, BackupPhase.WRITING, BackupPhase.VERIFYING)
     }
     val current = phases.indexOf(phase)
     return phases.mapIndexed { index, stage ->
@@ -352,10 +366,10 @@ private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk:
 }
 
 /**
- * "Export cancelled" / "Import cancelled" (owner decisions, 2026-12-05: export and import mirror each other, and each
- * cancelled result mirrors its finished one): laid out like the finished result, but with the stop icon in faded ink
- * (never the finished result's accent check, never the failure's red) and OK instead of Done, so it is never taken
- * for a success. [content]: "No file was saved." for an export, the finished result's rows so far for an import.
+ * "Export cancelled" / "Import cancelled" (owner decisions, 2026-12-05: export and import mirror each other, and a
+ * cancelled result is never taken for a finished one): laid out like the finished result, but with the stop icon in
+ * ink (never the finished result's accent check, never the failure's red) and a neutral OK instead of the filled Done.
+ * [content]: nothing for an export; "Added" and "Import the file again to add the rest." for an import.
  */
 @Composable
 private fun CancelledContent(@StringRes title: Int, onOk: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
@@ -365,13 +379,15 @@ private fun CancelledContent(@StringRes title: Int, onOk: () -> Unit, content: @
         tone = JobTone.Neutral,
         button = stringResource(R.string.ok),
         onButton = onOk,
+        buttonStyle = AppButtonStyle.Tonal,
         content = content,
     )
 }
 
 /**
- * The import's result: "Import finished" with "Added", "Already on this phone" and "Couldn't add" and Done; after a
- * Cancel "Import cancelled" with the same rows for the receipts handled until then ("Added" always) and OK.
+ * The import's result: "Import finished" with "Added" (and those of them in the trash), "Already on this phone" and
+ * "Couldn't add" (then "Import another copy of the file to add them.") and Done; after a Cancel "Import cancelled"
+ * with "Added" only, "Import the file again to add the rest." and OK.
  */
 @Composable
 private fun RestoreDoneContent(summary: RestoreSummary, onDone: () -> Unit) {
@@ -379,6 +395,7 @@ private fun RestoreDoneContent(summary: RestoreSummary, onDone: () -> Unit) {
     if (summary.cancelled) {
         CancelledContent(R.string.restore_cancelled_title, onDone) {
             ResultRows(statRows(restoreDoneLines(summary, texts)))
+            JobLine(R.drawable.ic_restore, stringResource(R.string.restore_cancelled_message))
         }
         return
     }
@@ -389,6 +406,7 @@ private fun RestoreDoneContent(summary: RestoreSummary, onDone: () -> Unit) {
         onButton = onDone,
     ) {
         ResultRows(statRows(restoreDoneLines(summary, texts)))
+        if (summary.failed > 0) JobLine(R.drawable.ic_restore, stringResource(R.string.restore_done_failed_hint))
     }
 }
 
@@ -405,7 +423,7 @@ private fun RestoreErrorContent(state: BackupDialogState.RestoreError, onOk: () 
     ) {
         val (icon, text) = when (state.reason) {
             RestoreRefusal.NOT_BACKUP -> R.drawable.ic_file to stringResource(R.string.restore_error_not_backup)
-            RestoreRefusal.NEWER -> R.drawable.ic_update to stringResource(R.string.restore_error_newer)
+            RestoreRefusal.NEWER -> R.drawable.ic_info to stringResource(R.string.restore_error_newer)
             RestoreRefusal.DAMAGED -> R.drawable.ic_broken_image to stringResource(R.string.restore_error_damaged)
             RestoreRefusal.UNREADABLE -> R.drawable.ic_file to stringResource(R.string.restore_error_unreadable)
             RestoreRefusal.NO_SPACE ->
@@ -417,7 +435,7 @@ private fun RestoreErrorContent(state: BackupDialogState.RestoreError, onOk: () 
     }
 }
 
-/** A result: its content, then one full-width button (Done or OK). */
+/** A result: its content, then one full-width button (Done or OK; neutral after a Cancel). */
 @Composable
 private fun ResultSurface(
     title: String,
@@ -425,22 +443,24 @@ private fun ResultSurface(
     button: String,
     onButton: () -> Unit,
     tone: JobTone = JobTone.Normal,
+    buttonStyle: AppButtonStyle = AppButtonStyle.Accent,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     JobSurface(
         title = title,
         icon = icon,
         tone = tone,
-        bottomBar = { FullWidthButton(button, onButton) },
+        bottomBar = { FullWidthButton(button, onButton, buttonStyle) },
         content = content,
     )
 }
 
 @Composable
-private fun RowScope.FullWidthButton(text: String, onClick: () -> Unit) {
+private fun RowScope.FullWidthButton(text: String, onClick: () -> Unit, style: AppButtonStyle = AppButtonStyle.Accent) {
     AppButton(
         text = text,
         onClick = onClick,
+        style = style,
         modifier = Modifier
             .weight(1f)
             .testTag(BackupTestTags.OK),
