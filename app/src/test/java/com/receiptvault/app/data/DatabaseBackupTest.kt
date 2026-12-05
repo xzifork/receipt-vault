@@ -54,8 +54,8 @@ class DatabaseBackupTest {
     private fun backup(
         targetVersion: Int = 2,
         readInfo: (File, Int) -> DatabaseInfo = DatabaseBackup::readDatabaseInfo,
-        copyFile: (File, File) -> Unit = DatabaseBackup::copyAndSync,
-        sha256: (File) -> String = DatabaseBackup::sha256Hex,
+        copyFile: (File, File) -> Unit = DatabaseBackup::copyFileAndSync,
+        sha256: (File) -> String = FileTrees::sha256Hex,
         usableSpace: (File) -> Long = { it.usableSpace },
         syncDirectory: (File) -> Unit = FileTrees::syncDirectoryOrThrow,
     ) = DatabaseBackup(databaseFile, backupsRoot, targetVersion, readInfo, copyFile, sha256, usableSpace, syncDirectory)

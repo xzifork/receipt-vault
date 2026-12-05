@@ -2,7 +2,10 @@ package com.receiptvault.app.data
 
 import android.util.Log
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.channels.FileChannel
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -11,10 +14,12 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
 
 /**
- * The app's one recursive delete and its directory sync, shared by [ReceiptFiles] (receipt directories, staging)
- * and [DatabaseBackup] (copies in filesDir/db-backups/), so the app has exactly one recursive delete.
+ * The app's one recursive delete, directory sync, copy-and-sync and SHA-256, shared by [ReceiptFiles] (receipt
+ * directories, staging), [ReceiptRepository], [DatabaseBackup] (copies in filesDir/db-backups/) and the archive code,
+ * so each exists exactly once (docs/plans/step-4f-simplify.md, B19).
  */
 object FileTrees {
     private const val TAG = "FileTrees"
@@ -101,4 +106,49 @@ object FileTrees {
             Log.w(TAG, "Could not sync directory $dir", e)
         }
     }
+
+    /**
+     * Copies [input] as it is (streamed, nothing decoded) into the new file [target], then flushes and fsyncs it, so
+     * the copy is on storage when this returns. [input] is closed afterwards.
+     */
+    fun copyAndSync(input: InputStream, target: File) {
+        input.use { source ->
+            FileOutputStream(target).use { out ->
+                source.copyTo(out)
+                out.flush()
+                out.fd.sync()
+            }
+        }
+    }
+
+    /** The SHA-256 of [file], as 64 lowercase hex digits. */
+    fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return sha256Hex(digest)
+    }
+
+    /**
+     * The SHA-256 that [digest] has taken so far (which resets it), as 64 lowercase hex digits: for a hash taken while
+     * the bytes stream past.
+     */
+    fun sha256Hex(digest: MessageDigest): String {
+        val bytes = digest.digest()
+        val chars = CharArray(bytes.size * 2)
+        bytes.forEachIndexed { i, b ->
+            val v = b.toInt() and 0xFF
+            chars[i * 2] = HEX[v ushr 4]
+            chars[i * 2 + 1] = HEX[v and 0x0F]
+        }
+        return String(chars)
+    }
+
+    private val HEX = "0123456789abcdef".toCharArray()
 }

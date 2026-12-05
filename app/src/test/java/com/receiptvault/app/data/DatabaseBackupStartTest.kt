@@ -124,7 +124,7 @@ class DatabaseBackupStartTest {
     /** A new app start on [name]: a container (not yet opened) with test migrations and safety-copy seams. */
     private fun container(
         migrations: Array<Migration> = arrayOf(recordingMigration),
-        copyFile: (File, File) -> Unit = DatabaseBackup::copyAndSync,
+        copyFile: (File, File) -> Unit = DatabaseBackup::copyFileAndSync,
         usableSpace: (File) -> Long = { it.usableSpace },
         wrapDao: (ReceiptDao) -> ReceiptDao = { it },
     ): AppContainer = AppContainer(

@@ -1,6 +1,7 @@
 package com.receiptvault.app.data.archive
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.FileTrees
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -32,7 +33,8 @@ class ArchiveZip64Test {
         file.delete()
     }
 
-    private fun sha256(bytes: ByteArray) = ArchiveReader.hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+    private fun sha256(bytes: ByteArray) =
+        FileTrees.sha256Hex(MessageDigest.getInstance("SHA-256").apply { update(bytes) })
 
     @Test
     fun moreThan65535Entries_zip64EndRecords_andTheStreamReaderReadsEveryEntry() {

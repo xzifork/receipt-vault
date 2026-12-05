@@ -7,11 +7,9 @@ import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -204,7 +202,7 @@ class ReceiptRepository(
             val page = index + 1
             val pageUuid = files.newPageUuid()
             val part = files.stagingPartFile(uuid, pageUuid)
-            copyAndSync(uri, part)
+            stageSource(uri, part)
             if (part.length() <= 0L) throw IOException("Page $page is empty")
 
             // The format comes from the staged file's own bytes, never from the source's MIME type.
@@ -402,7 +400,9 @@ class ReceiptRepository(
         val entries = Files.newDirectoryStream(path).use { stream -> stream.toList() }
         for (entry in entries) {
             if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) return "${entry.fileName} is not a regular file"
-            if (sha256Hex(entry.toFile()) !in committed) return "${entry.fileName} differs from every page in the file"
+            if (FileTrees.sha256Hex(entry.toFile()) !in committed) {
+                return "${entry.fileName} differs from every page in the file"
+            }
         }
         return null
     }
@@ -675,16 +675,10 @@ class ReceiptRepository(
     }
 
     /** Copies [uri] as it is (streamed, nothing decoded or peeked) into [target], then syncs it to storage. */
-    private fun copyAndSync(uri: Uri, target: File) {
+    private fun stageSource(uri: Uri, target: File) {
         try {
             val input = contentResolver.openInputStream(uri) ?: throw IOException("Could not open $uri")
-            input.use { stream ->
-                FileOutputStream(target).use { out ->
-                    stream.copyTo(out)
-                    out.flush()
-                    out.fd.sync()
-                }
-            }
+            FileTrees.copyAndSync(input, target)
         } catch (e: SecurityException) {
             // A picked photo's read grant ends with MainActivity's task (docs/plans/step-3a-gallery-import.md, R6);
             // it can end while the photo is opened or while it is being read.
@@ -733,26 +727,6 @@ class ReceiptRepository(
 
         /** A note as stored: trimmed, and NULL when blank. */
         fun normalizeNote(text: String): String? = text.trim().ifEmpty { null }
-
-        /** The SHA-256 of [file], as 64 lowercase hex digits. */
-        fun sha256Hex(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            FileInputStream(file).use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    digest.update(buffer, 0, n)
-                }
-            }
-            val hex = "0123456789abcdef"
-            return buildString(64) {
-                for (b in digest.digest()) {
-                    append(hex[(b.toInt() ushr 4) and 0x0F])
-                    append(hex[b.toInt() and 0x0F])
-                }
-            }
-        }
     }
 }
 

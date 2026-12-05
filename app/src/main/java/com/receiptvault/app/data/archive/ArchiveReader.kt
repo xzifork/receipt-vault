@@ -1,5 +1,6 @@
 package com.receiptvault.app.data.archive
 
+import com.receiptvault.app.data.FileTrees
 import java.io.EOFException
 import java.io.FilterInputStream
 import java.io.IOException
@@ -296,7 +297,7 @@ class ArchiveReader(private val limits: Limits = Limits()) {
                     return PageReadResult.CORRUPT
                 }
                 return when {
-                    hex(digest.digest()) != page.sha256 -> PageReadResult.WRONG_SHA256
+                    FileTrees.sha256Hex(digest) != page.sha256 -> PageReadResult.WRONG_SHA256
                     sinkFailed -> PageReadResult.SINK_FAILED
                     else -> PageReadResult.OK
                 }
@@ -397,7 +398,7 @@ class ArchiveReader(private val limits: Limits = Limits()) {
 
         override fun markSupported() = false
 
-        fun sha256Hex(): String = hex(digest.digest())
+        fun sha256Hex(): String = FileTrees.sha256Hex(digest)
     }
 
     /** Turns the source's IOExceptions into [SourceReadException], so they pass through the ZIP and JSON code. */
@@ -453,17 +454,5 @@ class ArchiveReader(private val limits: Limits = Limits()) {
         private fun notBackup(message: String) = ArchiveRefusedException(RestoreRefusal.NOT_BACKUP, message)
 
         private fun damaged(message: String) = ArchiveRefusedException(RestoreRefusal.DAMAGED, message)
-
-        fun hex(bytes: ByteArray): String {
-            val chars = CharArray(bytes.size * 2)
-            bytes.forEachIndexed { i, b ->
-                val v = b.toInt() and 0xFF
-                chars[i * 2] = HEX[v ushr 4]
-                chars[i * 2 + 1] = HEX[v and 0x0F]
-            }
-            return String(chars)
-        }
-
-        private val HEX = "0123456789abcdef".toCharArray()
     }
 }

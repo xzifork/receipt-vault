@@ -6,11 +6,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 import java.util.Locale
 
 /** Why the safety copy before a database upgrade could not be made (docs/plans/step-3c-trash.md, section 3.5). */
@@ -82,8 +80,8 @@ class DatabaseBackup(
     private val backupsRoot: File,
     private val targetVersion: Int,
     private val readInfo: (file: File, countRowsBelowVersion: Int) -> DatabaseInfo = ::readDatabaseInfo,
-    private val copyFile: (from: File, to: File) -> Unit = ::copyAndSync,
-    private val sha256: (File) -> String = ::sha256Hex,
+    private val copyFile: (from: File, to: File) -> Unit = ::copyFileAndSync,
+    private val sha256: (File) -> String = FileTrees::sha256Hex,
     private val usableSpace: (File) -> Long = { it.usableSpace },
     /** Syncs a directory and throws when that fails (the copy's own steps); replaceable only for tests. */
     private val syncDirectory: (File) -> Unit = FileTrees::syncDirectoryOrThrow,
@@ -321,28 +319,7 @@ class DatabaseBackup(
                 cursor.getLong(0)
             }
 
-        /** Copies [from] to the new file [to], then flushes and fsyncs it. */
-        fun copyAndSync(from: File, to: File) {
-            FileInputStream(from).use { input ->
-                FileOutputStream(to).use { out ->
-                    input.copyTo(out)
-                    out.flush()
-                    out.fd.sync()
-                }
-            }
-        }
-
-        fun sha256Hex(file: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            FileInputStream(file).use { input ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    digest.update(buffer, 0, read)
-                }
-            }
-            return digest.digest().joinToString("") { "%02x".format(it) }
-        }
+        /** Copies [from] to the new file [to], then flushes and fsyncs it ([FileTrees.copyAndSync]). */
+        fun copyFileAndSync(from: File, to: File) = FileTrees.copyAndSync(FileInputStream(from), to)
     }
 }

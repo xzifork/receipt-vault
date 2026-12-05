@@ -1,12 +1,12 @@
 package com.receiptvault.app.testutil
 
 import android.net.Uri
+import com.receiptvault.app.data.FileTrees
 import com.receiptvault.app.data.archive.ArchiveDocuments
 import com.receiptvault.app.data.archive.ArchiveFormat
 import com.receiptvault.app.data.archive.ArchiveJson
 import com.receiptvault.app.data.archive.ArchiveManifest
 import com.receiptvault.app.data.archive.ArchivePage
-import com.receiptvault.app.data.archive.ArchiveReader
 import com.receiptvault.app.data.archive.ArchiveReceipt
 import com.receiptvault.app.data.archive.TimeCodec
 import java.io.ByteArrayOutputStream
@@ -105,7 +105,8 @@ class TempDocuments {
     }
 }
 
-fun sha256Hex(bytes: ByteArray): String = ArchiveReader.hex(MessageDigest.getInstance("SHA-256").digest(bytes))
+fun sha256Hex(bytes: ByteArray): String =
+    FileTrees.sha256Hex(MessageDigest.getInstance("SHA-256").apply { update(bytes) })
 
 fun sha256Hex(file: File): String = sha256Hex(file.readBytes())
 
