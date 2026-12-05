@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.sp
  */
 @Immutable
 data class ReceiptVaultType(
-    /** Full-screen surface titles ("Backup saved and checked"), 24/30 700. */
+    /** Full-screen surface titles ("Export finished"), 24/30 700. */
     val surfaceTitle: TextStyle,
     /** The list's day number and the trash's days left, 22/24 700, tabular. */
     val dayStub: TextStyle,

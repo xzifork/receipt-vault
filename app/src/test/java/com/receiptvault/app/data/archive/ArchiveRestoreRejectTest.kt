@@ -29,8 +29,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Files that are refused as a whole (docs/plans/step-4-zip-export-restore.md, section 5.2) before anything is added:
- * afterwards the database, receipts/, pending-deletes/ and staging/ are unchanged.
+ * Files that are refused as a whole (docs/plans/step-4-zip-export-restore.md, section 5.2), both by the preview's check
+ * (so the refusal shows instead of the preview, docs/plans/step-4f-simplify.md, B1) and by the import before anything
+ * is added: afterwards the database, receipts/, pending-deletes/ and staging/ are unchanged.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -61,7 +62,10 @@ class ArchiveRestoreRejectTest {
         vault.close()
     }
 
+    /** Refused by the preview's check (before the preview is shown) and by the import itself. */
     private fun assertRefused(uri: Uri, reason: RestoreRefusal): ArchiveRefusedException {
+        val inCheck = assertThrows(ArchiveRefusedException::class.java) { vault.check(uri) }
+        assertEquals(inCheck.message, reason, inCheck.reason)
         val inRestore = assertThrows(ArchiveRefusedException::class.java) { vault.restore(uri) }
         assertEquals(inRestore.message, reason, inRestore.reason)
         // Nothing on the phone changed.
@@ -116,8 +120,8 @@ class ArchiveRestoreRejectTest {
 
         refused("photos.zip", photos, RestoreRefusal.NOT_BACKUP)
 
-        // Only the first entry's header and a buffer.
-        assertTrue("Read ${read.get()} bytes", read.get() < 64 * 1024)
+        // Twice (the preview's check and the import), each only the first entry's header and a buffer.
+        assertTrue("Read ${read.get()} bytes", read.get() < 2 * 64 * 1024)
     }
 
     @Test

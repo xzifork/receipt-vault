@@ -164,7 +164,7 @@ class ArchiveRestoreFailureTest {
             }
         }
 
-        // Nothing was added, so there is nothing to report: the job surface closes (ArchiveJobs maps it to Idle).
+        // Nothing was added: ArchiveJobs shows "Import cancelled" with "Added 0".
         assertThrows(JobCancelledException::class.java) { vault.restore(backup, cancel) }
 
         assertTrue(vault.snapshot().isEmpty())
@@ -173,9 +173,10 @@ class ArchiveRestoreFailureTest {
     }
 
     @Test
-    fun cancelBeforeTheFileIsRead_throwsAndChangesNothing() {
+    fun cancelBeforeTheFileIsRead_inThePreviewOrTheImport_throwsAndChangesNothing() {
         val cancel = CancelSignal().apply { cancel() }
 
+        assertThrows(JobCancelledException::class.java) { vault.check(backup, cancel) }
         assertThrows(JobCancelledException::class.java) { vault.restore(backup, cancel) }
         assertTrue(vault.snapshot().isEmpty())
         assertTrue(vault.stagingIsEmpty())
@@ -188,7 +189,7 @@ class ArchiveRestoreFailureTest {
 
         val summary = vault.restore(backup, cancel)
 
-        assertEquals(RestoreSummary(added = 1), summary)
+        assertEquals(RestoreSummary(added = 1, cancelled = true), summary)
         assertNotNull(vault.database.findReceiptByUuid(uuids[0]))
         assertNull(vault.database.findReceiptByUuid(uuids[1]))
         assertTrue(vault.stagingIsEmpty())
@@ -203,7 +204,7 @@ class ArchiveRestoreFailureTest {
 
         val summary = vault.restore(backup, cancel)
 
-        assertEquals(RestoreSummary(), summary)
+        assertEquals(RestoreSummary(cancelled = true), summary)
         assertTrue(vault.snapshot().isEmpty())
         assertTrue(vault.stagingIsEmpty())
         assertTrue(vault.files.receiptsRoot.list().orEmpty().isEmpty())
@@ -218,7 +219,7 @@ class ArchiveRestoreFailureTest {
 
         val summary = vault.restore(backup, cancel)
 
-        assertEquals(RestoreSummary(added = 1, present = 1), summary)
+        assertEquals(RestoreSummary(added = 1, present = 1, cancelled = true), summary)
         assertNotNull(vault.database.findReceiptByUuid(uuids[1]))
         assertNull(vault.database.findReceiptByUuid(uuids[2]))
         assertFalse(vault.files.receiptDir(uuids[2]).exists())

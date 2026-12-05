@@ -31,6 +31,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -49,8 +51,11 @@ import com.receiptvault.app.ui.theme.ReceiptVaultShapes
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
 
-/** How a full-screen surface's title icon is tinted: accent for a job and a good result, red for a failure. */
-enum class JobTone { Normal, Problem }
+/**
+ * How a full-screen surface's title icon is tinted: accent for a job and a good result, faded ink for a cancelled job
+ * (neither success nor failure), red for a failure.
+ */
+enum class JobTone { Normal, Neutral, Problem }
 
 object JobSurfaceTestTags {
     const val SURFACE = "job_surface"
@@ -115,7 +120,11 @@ fun JobSurface(
                         Icon(
                             painter = painterResource(icon),
                             contentDescription = null,
-                            tint = if (tone == JobTone.Problem) colors.red else colors.accent,
+                            tint = when (tone) {
+                                JobTone.Normal -> colors.accent
+                                JobTone.Neutral -> colors.fadedInk
+                                JobTone.Problem -> colors.red
+                            },
                             modifier = Modifier
                                 .padding(top = firstLineInset(titleStyle.lineHeight, 26.dp))
                                 .size(26.dp),
@@ -145,6 +154,40 @@ fun JobSurface(
             verticalAlignment = Alignment.CenterVertically,
             content = bottomBar,
         )
+    }
+}
+
+/**
+ * A surface's two bottom buttons: side by side with equal widths, [dismiss] on the left and [confirm] on the right,
+ * when both labels fit in half the width; otherwise stacked full-width, confirm on top and dismiss at the bottom (the
+ * button nearest the thumb is the harmless one).
+ */
+@Composable
+fun SurfaceButtons(dismiss: @Composable () -> Unit, confirm: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Layout(contents = listOf(dismiss, confirm), modifier = modifier.fillMaxWidth()) { (dismissList, confirmList), constraints ->
+        val dismissMeasurable = dismissList.single()
+        val confirmMeasurable = confirmList.single()
+        val width = constraints.maxWidth
+        val gap = 10.dp.roundToPx()
+        val half = (width - gap) / 2
+        val fits = dismissMeasurable.maxIntrinsicWidth(Constraints.Infinity) <= half &&
+            confirmMeasurable.maxIntrinsicWidth(Constraints.Infinity) <= half
+        if (fits) {
+            val dismissPlaceable = dismissMeasurable.measure(Constraints.fixedWidth(half))
+            val confirmPlaceable = confirmMeasurable.measure(Constraints.fixedWidth(half))
+            val height = maxOf(dismissPlaceable.height, confirmPlaceable.height)
+            layout(width, height) {
+                dismissPlaceable.placeRelative(0, (height - dismissPlaceable.height) / 2)
+                confirmPlaceable.placeRelative(width - half, (height - confirmPlaceable.height) / 2)
+            }
+        } else {
+            val confirmPlaceable = confirmMeasurable.measure(Constraints.fixedWidth(width))
+            val dismissPlaceable = dismissMeasurable.measure(Constraints.fixedWidth(width))
+            layout(width, confirmPlaceable.height + gap + dismissPlaceable.height) {
+                confirmPlaceable.placeRelative(0, 0)
+                dismissPlaceable.placeRelative(0, confirmPlaceable.height + gap)
+            }
+        }
     }
 }
 

@@ -30,7 +30,7 @@ fun interface StatTexts {
  * non-zero ones (and those always shown) with their sub-rows.
  */
 
-/** "Export saved and checked": the receipts (always) with those in the trash, the pages, what was left out, the size. */
+/** "Export finished": the receipts (always) with those in the trash, the pages, what was left out, the size. */
 fun exportSavedLines(state: BackupDialogState.ExportSaved, texts: StatTexts): List<StatLine> = listOf(
     countLine(
         texts.label(StatLabel.RECEIPTS),
@@ -46,7 +46,8 @@ fun exportSavedLines(state: BackupDialogState.ExportSaved, texts: StatTexts): Li
 
 /**
  * The import result (docs/plans/step-4f-simplify.md, A1): "Added" always, then "Already on this phone" and "Couldn't
- * add" (red) when they are not zero. The same after a Cancel: the counts are those of what was done.
+ * add" (red) when they are not zero. The same rows after a Cancel ("Import cancelled"): the counts are those of the
+ * receipts handled until then.
  */
 fun restoreDoneLines(summary: RestoreSummary, texts: StatTexts): List<StatLine> = listOf(
     countLine(texts.label(StatLabel.ADDED), summary.added.toLong(), always = true),

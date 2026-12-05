@@ -21,6 +21,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
+/**
+ * What the import's preview shows before anything changes (docs/plans/step-4f-simplify.md, B1). Counted like the
+ * import's result: [toAdd] are the receipts the import will add (also those that go into the trash), [present] those
+ * already on this phone; receipts of the file whose 30 days in the trash are over are in neither.
+ */
+data class RestorePreview(
+    val exportedAt: TimeCodec.ParsedTime,
+    val toAdd: Int,
+    val present: Int,
+)
+
 /** What an import does right now. */
 enum class RestorePhase { CHECKING, ADDING }
 
@@ -39,6 +50,8 @@ data class RestoreSummary(
     val present: Int = 0,
     /** Could not be added: damaged or missing in the file, a leftover that did not match, or not saved. */
     val failed: Int = 0,
+    /** Stopped by Cancel before every receipt was handled: the result is "Import cancelled", with the counts so far. */
+    val cancelled: Boolean = false,
 )
 
 /**
@@ -50,7 +63,8 @@ data class RestoreSummary(
  * section 5.2), asks the database which receipts are on the phone, and checks the free space for the additions; a file
  * that fails any of these throws [ArchiveRefusedException] before anything is written. It then reads every image,
  * checks it, and stages the receipts it will add in filesDir/staging/ (synced); nothing else is written. Phase B
- * commits them receipt by receipt under the storage lock ([ReceiptRepository.commitRestoredReceipt]).
+ * commits them receipt by receipt under the storage lock ([ReceiptRepository.commitRestoredReceipt]). Before the import,
+ * [check] runs the same index and space checks for the preview and writes nothing.
  *
  * No path ever comes from the archive; staged files are named by validated uuids and page ids only.
  */
@@ -81,6 +95,28 @@ class ArchiveRestorer(
         val seenPages = HashSet<Int>()
 
         var stagingCreated = false
+    }
+
+    // ---- Preview ----
+
+    /**
+     * The preview (B1): reads only README, manifest and receipts.json (every index check of
+     * docs/plans/step-4-zip-export-restore.md, section 5.2), asks the database which receipts are on the phone and
+     * checks the free space for the additions, exactly as phase A starts; throws [ArchiveRefusedException] for a file
+     * the import would refuse. Writes nothing.
+     */
+    suspend fun check(uri: Uri, cancel: CancelSignal): RestorePreview = withContext(ioDispatcher) {
+        if (repository.isDatabaseFailed()) throw DatabaseFailedException()
+        val session = ArchiveReader(readerLimits).open(openArchive(uri, cancel))
+        session.use {
+            val items = plan(session.index.receipts)
+            requireSpace(bytesToAdd(items))
+            RestorePreview(
+                exportedAt = session.index.manifest.exportedAt,
+                toAdd = items.count { it.action == Action.ADD },
+                present = items.count { it.action == Action.PRESENT },
+            )
+        }
     }
 
     // ---- Import ----
@@ -253,11 +289,13 @@ class ArchiveRestorer(
         var added = 0
         var present = 0
         var failed = 0
+        var cancelled = false
         val total = items.size.toLong()
         report(RestoreProgress(RestorePhase.ADDING, 0, total), true)
         for ((index, item) in items.withIndex()) {
             if (cancel.isCancelled) {
                 Log.i(TAG, "Import cancelled after $index of ${items.size} receipts")
+                cancelled = true
                 break
             }
             if (repository.isDatabaseFailed()) {
@@ -297,7 +335,7 @@ class ArchiveRestorer(
             }
             report(RestoreProgress(RestorePhase.ADDING, index + 1L, total), false)
         }
-        val summary = RestoreSummary(added, present, failed)
+        val summary = RestoreSummary(added, present, failed, cancelled)
         Log.i(TAG, "Import: $summary")
         return summary
     }

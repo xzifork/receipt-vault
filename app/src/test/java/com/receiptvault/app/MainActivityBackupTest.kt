@@ -58,9 +58,10 @@ import org.robolectric.annotation.Config
 /**
  * The export and import flows in the real app (docs/plans/step-4-zip-export-restore.md, section 11; docs/plans/
  * step-4b-ui-polish.md, sections 2.1 and 6.2; docs/plans/step-4f-simplify.md, A3, B1 and B2): ⋮ → Export → the save
- * screen's document → progress → "Export saved and checked" → Done; Cancel during an export closes the surface; ⋮ →
- * Import → the open screen's document → the result → the receipts in the list; a rotation keeps each state of the job
- * surface; a foreign file shows the error. The job surface covers the app: touches and TalkBack do not reach the
+ * screen's document → progress → "Export finished" → Done; Cancel during an export shows "Export cancelled" → OK; ⋮ →
+ * Import → the open screen's document → the preview → Import → the result → the receipts in the list; Cancel on the
+ * preview adds nothing; a rotation keeps each state of the job surface; a foreign file shows the error instead of the
+ * preview. The job surface covers the app: touches and TalkBack do not reach the
  * screens beneath, and Back, dispatched through the activity's real OnBackPressedDispatcher (as Navigation 3 receives
  * it), neither leaves the app from the list nor pops a receipt screen. F3: no app to save or open files is a dialog
  * with OK that survives recreation.
@@ -233,7 +234,7 @@ class MainActivityBackupTest {
     }
 
     @Test
-    fun import_openScreen_startsAtOnce_summary_andTheReceiptsAreInTheList() {
+    fun import_openScreen_preview_import_summary_andTheReceiptsAreInTheList() {
         awaitHome()
         val kept = saveReceipt(jpegBytes(width = 40))
         val deleted = saveReceipt(jpegBytes(width = 41), jpegBytes(width = 42))
@@ -262,8 +263,16 @@ class MainActivityBackupTest {
 
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
         assertArrayEquals(RESTORE_MIME_TYPES, intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
-        // No question: picking the file starts the import (docs/plans/step-4f-simplify.md, B1).
         deliver(intent, "backup.zip")
+
+        // The preview (docs/plans/step-4f-simplify.md, B1): nothing is added before Import.
+        awaitText(string(R.string.restore_preview_title))
+        awaitText("Adds 1 receipt. 1 is already on this phone.")
+        recreate()
+        awaitText(string(R.string.restore_preview_title))
+        assertEquals(listOf(kept), runBlocking { container.receiptRepository.observeReceiptList().first() }.map { it.uuid })
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithTag(BackupTestTags.IMPORT).performClick()
 
         awaitText(string(R.string.restore_done_title))
         awaitRow(string(R.string.stat_added), "1")
@@ -285,6 +294,35 @@ class MainActivityBackupTest {
                 .map { container.receiptFiles.pageFile(deleted, it.fileName).readBytes() }
         }
         deletedBytes.zip(restoredBytes).forEach { (before, after) -> assertArrayEquals(before, after) }
+    }
+
+    @Test
+    fun cancelOnThePreview_closesIt_andAddsNothing() {
+        awaitHome()
+        saveReceipt(jpegBytes())
+        assertTrue(container.archiveJobs.startExport(app.docs.uri("backup.zip")))
+        runBlocking { withTimeout(20_000) { container.archiveJobs.state.first { it is ArchiveJobState.ExportFinished } } }
+        composeRule.onNodeWithTag(BackupTestTags.OK).performClick()
+        awaitSurfaceGone()
+        runBlocking {
+            val repo = container.receiptRepository
+            val row = repo.observeReceiptList().first().single()
+            repo.moveToTrash(row.id)
+            val trashed = repo.observeTrash().first().single()
+            repo.deletePermanently(listOf(com.receiptvault.app.data.TrashedRef(trashed.id, trashed.deletedAt)))
+        }
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().isEmpty()
+        }
+
+        deliver(menu(HomeTestTags.MENU_IMPORT), "backup.zip")
+        awaitText(string(R.string.restore_preview_title))
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithTag(BackupTestTags.CANCEL).performClick()
+
+        awaitSurfaceGone()
+        assertEquals(ArchiveJobState.Idle, container.archiveJobs.state.value)
+        assertTrue(runBlocking { container.receiptRepository.observeReceiptList().first() }.isEmpty())
     }
 
     @Test
@@ -398,7 +436,7 @@ class MainActivityBackupTest {
     }
 
     @Test
-    fun cancelDuringAnExport_closesTheSurface_withoutAMessage() {
+    fun cancelDuringAnExport_showsExportCancelled_untilOk() {
         awaitHome()
         saveReceipt(jpegBytes())
         startHeldExport()
@@ -407,11 +445,14 @@ class MainActivityBackupTest {
         composeRule.onNodeWithTag(BackupTestTags.CANCEL).assertIsNotEnabled()
         release.countDown()
 
+        awaitText(string(R.string.export_cancelled_title))
+        awaitText(string(R.string.export_cancelled_message))
+        composeRule.onAllNodesWithText(string(R.string.export_failed_title)).assertCountEquals(0)
+        assertFalse(app.docs.file(app.docs.uri("backup.zip")).exists())
+        composeRule.onNodeWithTag(BackupTestTags.OK).assertTextEquals(string(R.string.ok)).performClick()
         awaitSurfaceGone()
         assertEquals(ArchiveJobState.Idle, container.archiveJobs.state.value)
-        composeRule.onAllNodesWithText(string(R.string.export_failed_title)).assertCountEquals(0)
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_ROW).assertIsDisplayed()
-        assertFalse(app.docs.file(app.docs.uri("backup.zip")).exists())
     }
 
     @Test

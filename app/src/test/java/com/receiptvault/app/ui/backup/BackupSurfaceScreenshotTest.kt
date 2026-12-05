@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi screenshots of every state of the backup's job surface, drawn over the list as AppContent draws it, and
+ * Roborazzi screenshots of every state of the export's and import's job surface (with the import's preview), drawn over the list as AppContent draws it, and
  * F3's two dialogs over the list, in light and dark mode (docs/plans/step-4b-ui-polish.md, section 6.1; replaces step
  * ④'s BackupDialogScreenshotTest). Output goes to app/build/outputs/roborazzi/.
  */
@@ -182,4 +182,29 @@ class BackupSurfaceScreenshotTest {
 
     @Test @Config(qualifiers = "+night")
     fun backup_restore_error_no_space_dark() = capture("backup_restore_error_no_space_dark", BackupSamples.errorNoSpace)
+
+    @Test fun backup_export_cancelled_light() = capture("backup_export_cancelled_light", BackupSamples.exportCancelled)
+
+    @Test @Config(qualifiers = "+night")
+    fun backup_export_cancelled_dark() = capture("backup_export_cancelled_dark", BackupSamples.exportCancelled)
+
+    @Test fun backup_restore_reading_light() = capture("backup_restore_reading_light", BackupSamples.restoreReading)
+
+    @Test @Config(qualifiers = "+night")
+    fun backup_restore_reading_dark() = capture("backup_restore_reading_dark", BackupSamples.restoreReading)
+
+    @Test fun backup_restore_preview_light() = capture("backup_restore_preview_light", BackupSamples.restorePreview)
+
+    @Test @Config(qualifiers = "+night")
+    fun backup_restore_preview_dark() = capture("backup_restore_preview_dark", BackupSamples.restorePreview)
+
+    @Test fun backup_restore_preview_nothing_light() = capture("backup_restore_preview_nothing_light", BackupSamples.restorePreviewNothing)
+
+    @Test @Config(qualifiers = "+night")
+    fun backup_restore_preview_nothing_dark() = capture("backup_restore_preview_nothing_dark", BackupSamples.restorePreviewNothing)
+
+    @Test fun backup_restore_cancelled_light() = capture("backup_restore_cancelled_light", BackupSamples.restoreCancelled)
+
+    @Test @Config(qualifiers = "+night")
+    fun backup_restore_cancelled_dark() = capture("backup_restore_cancelled_dark", BackupSamples.restoreCancelled)
 }

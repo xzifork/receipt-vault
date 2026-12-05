@@ -2,6 +2,7 @@ package com.receiptvault.app.ui.backup
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalResources
@@ -48,7 +50,9 @@ import com.receiptvault.app.ui.components.StageList
 import com.receiptvault.app.ui.components.StageState
 import com.receiptvault.app.ui.components.StatRow
 import com.receiptvault.app.ui.components.StatRows
+import com.receiptvault.app.ui.components.SurfaceButtons
 import com.receiptvault.app.ui.components.statRows
+import com.receiptvault.app.ui.components.tapGuard
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 object BackupTestTags {
@@ -62,6 +66,9 @@ object BackupTestTags {
     const val PHASE = JobSurfaceTestTags.CURRENT_STAGE
     const val CANCEL = "backup_cancel"
 
+    /** Import on the preview. */
+    const val IMPORT = "backup_import"
+
     /** Done or OK on a result. */
     const val OK = "backup_ok"
     const val PROBLEM_CODE = "backup_problem_code"
@@ -70,9 +77,9 @@ object BackupTestTags {
 }
 
 /**
- * [BackupViewModel]'s job surface while a job or its result is showing, and F3's dialogs when the save or open screen
- * cannot be shown. Drawn by AppContent above the back stack while the database is READY, so it covers every
- * screen; its BackHandler is composed after NavDisplay's, so Back never reaches the screen beneath.
+ * [BackupViewModel]'s job surface while a job, the import's preview or a result is showing, and F3's dialogs when the
+ * save or open screen cannot be shown. Drawn by AppContent above the back stack while the database is READY, so it
+ * covers every screen; its BackHandler is composed after NavDisplay's, so Back never reaches the screen beneath.
  */
 @Composable
 fun BackupRoute(viewModel: BackupViewModel) {
@@ -83,6 +90,7 @@ fun BackupRoute(viewModel: BackupViewModel) {
             state = it,
             onCancel = viewModel::onCancel,
             onDone = viewModel::onOk,
+            onImport = viewModel::onConfirmRestore,
         )
     }
     problem?.let { BackupBlockingDialog(it, onOk = viewModel::onBlockingProblemAcknowledged) }
@@ -110,15 +118,18 @@ fun BackupBlockingDialog(problem: BackupBlockingProblem, onOk: () -> Unit) {
 /**
  * The full-screen job surface of export and import (docs/plans/step-4b-ui-polish.md, sections 1.13, 2.1 and 2.5;
  * docs/plans/step-4f-simplify.md), stateless. One screen that changes in place, cross-fading 150 ms between its kinds:
- * progress → result.
+ * progress → result; an import: reading the file → preview → progress → result.
  * - It fills the window on the screen background and its bottom layer consumes every pointer event its content does
  *   not take, so nothing beneath can be touched; it is a traversal group for TalkBack (the caller hides the content
  *   beneath from accessibility).
  * - Running ([BackupDialogState.Progress]): numbered stages with the segmented bar, the current amount, "Keep the app
  *   open. Leaving may stop it." and a full-width Cancel ("Cancelling…", disabled, after a tap). Only then is the
  *   screen kept on.
+ * - The import's preview ([BackupDialogState.RestoreQuestion], B1): the export date and the counts, Cancel and Import
+ *   ("Nothing to import" with OK when nothing would be added); Back = Cancel. Its buttons ignore taps for a moment
+ *   after it appears ([tapGuard]), so a late tap on the reading stage's Cancel never presses Import.
  * - Results: rows of labels and numbers (only the non-zero ones), at most two short lines, a problem code, and Done or OK.
- * - Back does nothing, so it never reaches the screen beneath and never leaves the app.
+ * - Back does nothing except on the preview, so it never reaches the screen beneath and never leaves the app.
  */
 @Composable
 fun BackupSurface(
@@ -126,10 +137,15 @@ fun BackupSurface(
     onCancel: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    onImport: () -> Unit = {},
 ) {
     if (state is BackupDialogState.Progress) KeepScreenOn()
-    // Takes Back while the surface shows, so it never reaches the screen beneath.
-    BackHandler {}
+    val currentState by rememberUpdatedState(state)
+    val currentOnCancel by rememberUpdatedState(onCancel)
+    // Takes Back while the surface shows, so it never reaches the screen beneath; on the preview it is Cancel.
+    BackHandler {
+        if (currentState is BackupDialogState.RestoreQuestion) currentOnCancel()
+    }
     Box(
         modifier
             .fillMaxSize()
@@ -155,8 +171,12 @@ fun BackupSurface(
         ) { target ->
             when (target) {
                 is BackupDialogState.Progress -> ProgressContent(target, onCancel)
+                is BackupDialogState.RestoreQuestion -> QuestionContent(target, onImport, onCancel, onDone)
                 is BackupDialogState.ExportSaved -> ExportSavedContent(target, onDone)
                 is BackupDialogState.ExportNotSaved -> ExportNotSavedContent(target, onDone)
+                BackupDialogState.ExportCancelled -> CancelledContent(R.string.export_cancelled_title, onDone) {
+                    JobLine(R.drawable.ic_file, stringResource(R.string.export_cancelled_message))
+                }
                 is BackupDialogState.RestoreDone -> RestoreDoneContent(target.summary, onDone)
                 is BackupDialogState.RestoreError -> RestoreErrorContent(target, onDone)
             }
@@ -186,14 +206,14 @@ private fun KeepScreenOn() {
 }
 
 /**
- * The stages of a job and where [phase] stands among them: an export has three (reading, saving, checking), an import
- * two (checking, adding).
+ * The stages of a job and where [phase] stands among them: an export has three (reading, saving, checking), the
+ * preview's reading one (reading the file), an import two (checking, adding).
  */
 internal fun backupStageStates(restore: Boolean, phase: BackupPhase): List<Pair<BackupPhase, StageState>> {
-    val phases = if (restore) {
-        listOf(BackupPhase.CHECKING, BackupPhase.ADDING)
-    } else {
-        listOf(BackupPhase.READING_RECEIPTS, BackupPhase.WRITING, BackupPhase.VERIFYING)
+    val phases = when {
+        !restore -> listOf(BackupPhase.READING_RECEIPTS, BackupPhase.WRITING, BackupPhase.VERIFYING)
+        phase == BackupPhase.READING_FILE -> listOf(BackupPhase.READING_FILE)
+        else -> listOf(BackupPhase.CHECKING, BackupPhase.ADDING)
     }
     val current = phases.indexOf(phase)
     return phases.mapIndexed { index, stage ->
@@ -244,6 +264,64 @@ private fun ProgressContent(state: BackupDialogState.Progress, onCancel: () -> U
     }
 }
 
+/**
+ * The import's preview (B1): "Import this file?" with the export date and what the import adds, Cancel and Import; or
+ * "Nothing to import" with the date, the receipts already here and OK.
+ */
+@Composable
+private fun QuestionContent(
+    state: BackupDialogState.RestoreQuestion,
+    onImport: () -> Unit,
+    onCancel: () -> Unit,
+    onOk: () -> Unit,
+) {
+    val nothing = state.toAdd == 0
+    JobSurface(
+        title = stringResource(if (nothing) R.string.restore_preview_nothing_title else R.string.restore_preview_title),
+        icon = if (nothing) R.drawable.ic_info else R.drawable.ic_down,
+        modifier = Modifier.tapGuard(),
+        bottomBar = {
+            if (nothing) {
+                FullWidthButton(stringResource(R.string.ok), onOk)
+            } else {
+                SurfaceButtons(
+                    dismiss = {
+                        AppButton(
+                            text = stringResource(R.string.backup_cancel),
+                            onClick = onCancel,
+                            style = AppButtonStyle.Tonal,
+                            modifier = Modifier.testTag(BackupTestTags.CANCEL),
+                        )
+                    },
+                    confirm = {
+                        AppButton(
+                            text = stringResource(R.string.restore_preview_import),
+                            onClick = onImport,
+                            modifier = Modifier.testTag(BackupTestTags.IMPORT),
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        },
+    ) {
+        JobLine(R.drawable.ic_file, stringResource(R.string.restore_preview_exported, state.exportDate))
+        val counts = when {
+            !nothing -> listOfNotNull(
+                pluralStringResource(R.plurals.restore_preview_adds, state.toAdd, state.toAdd),
+                if (state.present > 0) {
+                    pluralStringResource(R.plurals.restore_preview_present, state.present, state.present)
+                } else {
+                    null
+                },
+            ).joinToString(" ")
+            state.present > 0 -> pluralStringResource(R.plurals.restore_preview_all_present, state.present, state.present)
+            else -> null
+        }
+        counts?.let { JobLine(R.drawable.ic_phone, it) }
+    }
+}
+
 @Composable
 private fun ExportSavedContent(state: BackupDialogState.ExportSaved, onDone: () -> Unit) {
     val texts = rememberStatTexts()
@@ -258,7 +336,7 @@ private fun ExportSavedContent(state: BackupDialogState.ExportSaved, onDone: () 
     }
 }
 
-/** "Export not saved": "Export again." and the problem code (B2). */
+/** "Export failed": "Export again." and the problem code (B2), like "Import failed" with its reason. */
 @Composable
 private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk: () -> Unit) {
     ResultSurface(
@@ -273,10 +351,37 @@ private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk:
     }
 }
 
-/** The import's one result, also after a Cancel: "Added", "Already on this phone" and "Couldn't add". */
+/**
+ * "Export cancelled" / "Import cancelled" (owner decisions, 2026-12-05: export and import mirror each other, and each
+ * cancelled result mirrors its finished one): laid out like the finished result, but with the stop icon in faded ink
+ * (never the finished result's accent check, never the failure's red) and OK instead of Done, so it is never taken
+ * for a success. [content]: "No file was saved." for an export, the finished result's rows so far for an import.
+ */
+@Composable
+private fun CancelledContent(@StringRes title: Int, onOk: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    ResultSurface(
+        title = stringResource(title),
+        icon = R.drawable.ic_stop,
+        tone = JobTone.Neutral,
+        button = stringResource(R.string.ok),
+        onButton = onOk,
+        content = content,
+    )
+}
+
+/**
+ * The import's result: "Import finished" with "Added", "Already on this phone" and "Couldn't add" and Done; after a
+ * Cancel "Import cancelled" with the same rows for the receipts handled until then ("Added" always) and OK.
+ */
 @Composable
 private fun RestoreDoneContent(summary: RestoreSummary, onDone: () -> Unit) {
     val texts = rememberStatTexts()
+    if (summary.cancelled) {
+        CancelledContent(R.string.restore_cancelled_title, onDone) {
+            ResultRows(statRows(restoreDoneLines(summary, texts)))
+        }
+        return
+    }
     ResultSurface(
         title = stringResource(R.string.restore_done_title),
         icon = R.drawable.ic_check_circle,

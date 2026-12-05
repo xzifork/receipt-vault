@@ -239,6 +239,8 @@
     <string name="backup_phase_reading_receipts">Reading receipts</string>
     <string name="backup_phase_writing">Saving the file</string>
     <string name="backup_phase_verifying">Checking the saved file</string>
+    <!-- The only stage before the import's preview: the picked file's index is read, nothing is added yet. -->
+    <string name="backup_phase_reading_file">Reading the file</string>
     <string name="backup_phase_checking">Checking the file</string>
     <string name="backup_phase_adding">Adding receipts</string>
     <!-- Under "Adding receipts": receipts of the file checked so far (quantity: the total), for example "57 of 214 receipts". Every receipt of the file is walked; only the missing ones are added. -->
@@ -267,16 +269,42 @@
     <string name="stat_failed">Couldn\'t add</string>
 
     <!-- Export result -->
-    <string name="export_done_title">Export saved and checked</string>
+    <!-- Shown only after the saved file was read back and checked. -->
+    <string name="export_done_title">Export finished</string>
+    <!-- After Cancel: nothing was saved (the unfinished file is deleted); OK only. -->
+    <string name="export_cancelled_title">Export cancelled</string>
+    <string name="export_cancelled_message">No file was saved.</string>
     <string name="export_not_encrypted">The file isn\'t encrypted. Anyone with it can see every receipt.</string>
-    <string name="export_failed_title">Export not saved</string>
+    <string name="export_failed_title">Export failed</string>
     <string name="export_failed_message">Export again.</string>
 
-    <!-- Import result (also after a Cancel: its rows count what was done) -->
+    <!-- Import preview, after the file is picked and before anything is added. -->
+    <string name="restore_preview_title">Import this file?</string>
+    <!-- %1$s: the date the file was exported, for example "3 Dec 2026". -->
+    <string name="restore_preview_exported">Exported %1$s</string>
+    <!-- Receipts the import will add, also those that go into the trash; followed by restore_preview_present when not zero. -->
+    <plurals name="restore_preview_adds">
+        <item quantity="one">Adds %d receipt.</item>
+        <item quantity="other">Adds %d receipts.</item>
+    </plurals>
+    <plurals name="restore_preview_present">
+        <item quantity="one">%d is already on this phone.</item>
+        <item quantity="other">%d are already on this phone.</item>
+    </plurals>
+    <string name="restore_preview_import">Import</string>
+    <!-- The preview when the import would add nothing: OK only. -->
+    <string name="restore_preview_nothing_title">Nothing to import</string>
+    <plurals name="restore_preview_all_present">
+        <item quantity="one">Its %d receipt is already on this phone.</item>
+        <item quantity="other">All %d receipts are already on this phone.</item>
+    </plurals>
+
+    <!-- Import result (after Cancel the title says so, the rows count what was done, and the button is OK) -->
     <string name="restore_done_title">Import finished</string>
+    <string name="restore_cancelled_title">Import cancelled</string>
 
     <!-- A file that cannot be imported -->
-    <string name="restore_error_title">Can\'t import this file</string>
+    <string name="restore_error_title">Import failed</string>
     <string name="restore_error_not_backup">This isn\'t a file exported by Receipt Vault.</string>
     <string name="restore_error_newer">It was made by a newer version. Install the newest version, then import again.</string>
     <string name="restore_error_damaged">The file is damaged.</string>

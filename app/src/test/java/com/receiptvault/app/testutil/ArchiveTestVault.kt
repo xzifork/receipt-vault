@@ -15,6 +15,7 @@ import com.receiptvault.app.data.archive.ArchiveReader
 import com.receiptvault.app.data.archive.ArchiveRestorer
 import com.receiptvault.app.data.archive.CancelSignal
 import com.receiptvault.app.data.archive.ExportResult
+import com.receiptvault.app.data.archive.RestorePreview
 import com.receiptvault.app.data.archive.RestoreProgress
 import com.receiptvault.app.data.archive.RestoreSummary
 import android.net.Uri
@@ -140,6 +141,10 @@ class ArchiveTestVault(
         check(result is ExportResult.Saved) { "Export failed: $result" }
         result
     }
+
+    /** The import's preview of [uri] (B1); it writes nothing. */
+    fun check(uri: Uri, cancel: CancelSignal = CancelSignal()): RestorePreview =
+        runBlocking { restorer().check(uri, cancel) }
 
     fun restore(
         uri: Uri,

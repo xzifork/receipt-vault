@@ -47,8 +47,10 @@ import org.junit.runner.RunWith
 
 /**
  * The stateless job surface [BackupSurface] (docs/plans/step-4b-ui-polish.md, sections 2.1, 2.5 and 6.2): each state's
- * texts and rows (only the non-zero ones), its callbacks, Back (nothing, and never the screen beneath), touches that
- * never reach the screen beneath, and keeping the screen on only while a job runs.
+ * texts and rows (only the non-zero ones), its callbacks, Back (nothing except Cancel on the import's preview, and never
+ * the screen beneath), touches that never reach the screen beneath, and keeping the screen on only while a job runs.
+ * The import's preview (docs/plans/step-4f-simplify.md, B1) and the mirrored finished, cancelled and failed results of
+ * export and import (owner decisions, 2026-12-05).
  * Also F3's two dialogs. Every behaviour step ④'s BackupDialogTest proved is kept here.
  */
 @RunWith(AndroidJUnit4::class)
@@ -59,6 +61,7 @@ class BackupSurfaceTest {
 
     private var cancels = 0
     private var oks = 0
+    private var imports = 0
 
     /** Back and pointer events that reached the "screen beneath" (a stand-in for NavDisplay and its list). */
     private var backsBeneath = 0
@@ -89,6 +92,7 @@ class BackupSurfaceTest {
                         state = it,
                         onCancel = { cancels++ },
                         onDone = { oks++ },
+                        onImport = { imports++ },
                     )
                 }
             }
@@ -237,7 +241,6 @@ class BackupSurfaceTest {
 
     @Test
     fun anImportBeforeItsFirstReport_isTheCheckingStage_withoutAnAmount_andBackDoesNothing() {
-        // Picking the file starts the import at once (docs/plans/step-4f-simplify.md, B1): no reading stage, no question.
         show(BackupDialogState.Progress(true, BackupPhase.CHECKING, fraction = null))
 
         title().assertTextEquals("Importing")
@@ -253,10 +256,101 @@ class BackupSurfaceTest {
     }
 
     @Test
+    fun readingTheFileForThePreview_isOneStage_andCancelCallsBack() {
+        show(BackupDialogState.Progress(true, BackupPhase.READING_FILE, fraction = null))
+
+        title().assertTextEquals("Importing")
+        composeRule.onNodeWithTag(BackupTestTags.PHASE).assertTextContains("Reading the file")
+        assertNoText("Adding receipts")
+        assertNoText("Checking the file")
+        composeRule.onNodeWithTag(BackupTestTags.CANCEL).performClick()
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun thePreview_showsTheDateAndTheCounts_cancelAndImportCallBack() {
+        show(BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 12, present = 40))
+
+        title().assertTextEquals("Import this file?")
+        assertText("Exported 3 Dec 2026")
+        assertText("Adds 12 receipts. 40 are already on this phone.")
+        // No warning about deleted receipts and no space numbers.
+        assertNoText("deleted")
+        assertNoText("MB")
+        composeRule.onAllNodesWithTag(StatRowsTestTags.CARD).assertCountEquals(0)
+        assertFalse(screenKeptOn())
+
+        composeRule.onNodeWithTag(BackupTestTags.CANCEL).assertTextEquals("Cancel").performClick()
+        assertEquals(1, cancels)
+        composeRule.onNodeWithTag(BackupTestTags.IMPORT).assertTextEquals("Import").performClick()
+        assertEquals(1, imports)
+        assertEquals(0, oks)
+    }
+
+    @Test
+    fun thePreview_singular_andNothingAlreadyHere() {
+        show(BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 1, present = 0))
+
+        assertText("Adds 1 receipt.")
+        assertNoText("already")
+
+        update(BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 2, present = 1))
+        assertText("Adds 2 receipts. 1 is already on this phone.")
+    }
+
+    @Test
+    fun thePreview_backIsCancel_andNeverReachesTheScreenBeneath() {
+        show(BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 12, present = 40))
+
+        pressBack()
+
+        assertEquals(1, cancels)
+        assertEquals(0, imports + oks + backsBeneath)
+    }
+
+    @Test
+    fun thePreview_ignoresATapRightAsItAppears() {
+        // The second tap of a double tap on the reading stage's Cancel must not press Import.
+        show(BackupDialogState.Progress(true, BackupPhase.READING_FILE, fraction = null))
+        composeRule.mainClock.autoAdvance = false
+        update(BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 12, present = 40))
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.onNodeWithTag(BackupTestTags.IMPORT).performClick()
+        composeRule.mainClock.advanceTimeBy(100)
+        assertEquals(0, imports)
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.onNodeWithTag(BackupTestTags.IMPORT).performClick()
+        assertEquals(1, imports)
+    }
+
+    @Test
+    fun nothingToImport_showsTheDateAndWhatIsHere_withOkOnly() {
+        show(BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 0, present = 52))
+
+        title().assertTextEquals("Nothing to import")
+        assertText("Exported 3 Dec 2026")
+        assertText("All 52 receipts are already on this phone.")
+        composeRule.onAllNodesWithTag(BackupTestTags.IMPORT).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(BackupTestTags.CANCEL).assertCountEquals(0)
+        composeRule.onNodeWithTag(BackupTestTags.OK).assertTextEquals("OK").performClick()
+        assertEquals(1, oks)
+        assertEquals(0, imports)
+
+        update(BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 0, present = 1))
+        assertText("Its 1 receipt is already on this phone.")
+        // A file with nothing in it (or only expired trash receipts): the date alone.
+        update(BackupDialogState.RestoreQuestion("3 Dec 2026", toAdd = 0, present = 0))
+        title().assertTextEquals("Nothing to import")
+        assertNoText("already")
+    }
+
+    @Test
     fun exportSaved_withEveryRow_backDoesNothing_andDone() {
         show(BackupDialogState.ExportSaved(120, 3, 300, "1.2 GB", unreadablePages = 1, skippedReceipts = 2))
 
-        title().assertTextEquals("Export saved and checked")
+        title().assertTextEquals("Export finished")
         assertEquals(
             listOf(
                 "Receipts 120",
@@ -287,10 +381,10 @@ class BackupSurfaceTest {
     }
 
     @Test
-    fun exportNotSaved_showsExportAgain_andTheCode_only() {
+    fun exportFailed_showsExportAgain_andTheCode_only() {
         show(BackupDialogState.ExportNotSaved("export-verify"))
 
-        title().assertTextEquals("Export not saved")
+        title().assertTextEquals("Export failed")
         assertText("Export again.")
         composeRule.onNodeWithTag(BackupTestTags.PROBLEM_CODE).assertTextEquals("Problem code export-verify")
         // No line about the file (docs/plans/step-4f-simplify.md, B2) and no rows.
@@ -328,10 +422,42 @@ class BackupSurfaceTest {
         title().assertTextEquals("Import finished")
         assertEquals(listOf("Added 0", "Already on this phone 2"), rows())
 
-        // Cancelled before any receipt was walked: the same screen with "Added 0".
         update(BackupDialogState.RestoreDone(RestoreSummary()))
         title().assertTextEquals("Import finished")
         assertEquals(listOf("Added 0"), rows())
+    }
+
+    @Test
+    fun importCancelled_showsTheRowsSoFar_andOk() {
+        show(BackupDialogState.RestoreDone(RestoreSummary(added = 4, present = 9, cancelled = true)))
+
+        title().assertTextEquals("Import cancelled")
+        assertEquals(listOf("Added 4", "Already on this phone 9"), rows())
+        assertNoText("finished")
+        pressBack()
+        assertEquals(0, oks + backsBeneath)
+        composeRule.onNodeWithTag(BackupTestTags.OK).assertTextEquals("OK").performClick()
+        assertEquals(1, oks)
+
+        // Cancelled while the file was checked: "Added 0".
+        update(BackupDialogState.RestoreDone(RestoreSummary(cancelled = true)))
+        title().assertTextEquals("Import cancelled")
+        assertEquals(listOf("Added 0"), rows())
+    }
+
+    @Test
+    fun exportCancelled_saysNoFileWasSaved_andOk() {
+        show(BackupDialogState.ExportCancelled)
+
+        title().assertTextEquals("Export cancelled")
+        assertText("No file was saved.")
+        composeRule.onAllNodesWithTag(StatRowsTestTags.CARD).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(BackupTestTags.PROBLEM_CODE).assertCountEquals(0)
+        assertFalse(screenKeptOn())
+        pressBack()
+        assertEquals(0, oks + backsBeneath)
+        composeRule.onNodeWithTag(BackupTestTags.OK).assertTextEquals("OK").performClick()
+        assertEquals(1, oks)
     }
 
     @Test
@@ -347,7 +473,7 @@ class BackupSurfaceTest {
         show(null)
         expected.forEach { (reason, text) ->
             update(BackupDialogState.RestoreError(reason, if (reason == RestoreRefusal.NO_SPACE) "250 MB" else null))
-            title().assertTextEquals(if (reason == RestoreRefusal.NO_SPACE) "Not enough space" else "Can't import this file")
+            title().assertTextEquals(if (reason == RestoreRefusal.NO_SPACE) "Not enough space" else "Import failed")
             assertText(text)
             composeRule.onNodeWithTag(BackupTestTags.PROBLEM_CODE).assertTextEquals("Problem code ${reason.code}")
             assertNoText("Nothing on this phone was changed.")

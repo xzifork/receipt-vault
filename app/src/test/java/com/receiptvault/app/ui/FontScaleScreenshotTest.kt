@@ -358,6 +358,87 @@ class FontScaleScreenshotTest {
         capture("font200_restore_done")
     }
 
+    /** Every state of export and import at 200 %, so their corresponding states can be compared side by side. */
+    @Test
+    fun font200_export_reading() {
+        backupSurface(BackupSamples.exportReading)
+        capture("font200_export_reading")
+    }
+
+    @Test
+    fun font200_export_progress() {
+        backupSurface(BackupSamples.exportProgress)
+        capture("font200_export_progress")
+    }
+
+    @Test
+    fun font200_export_cancelled() {
+        backupSurface(BackupSamples.exportCancelled)
+        capture("font200_export_cancelled")
+    }
+
+    @Test
+    fun font200_export_failed() {
+        backupSurface(BackupSamples.exportFailed)
+        capture("font200_export_failed")
+    }
+
+    @Test
+    fun font200_restore_reading() {
+        backupSurface(BackupSamples.restoreReading)
+        capture("font200_restore_reading")
+    }
+
+    @Test
+    fun font200_restore_preview() {
+        backupSurface(BackupSamples.restorePreview)
+        capture("font200_restore_preview")
+    }
+
+    @Test
+    fun font200_restore_preview_nothing() {
+        backupSurface(BackupSamples.restorePreviewNothing)
+        capture("font200_restore_preview_nothing")
+    }
+
+    @Test
+    fun font200_restore_checking() {
+        backupSurface(BackupSamples.restoreChecking)
+        capture("font200_restore_checking")
+    }
+
+    @Test
+    fun font200_restore_progress() {
+        backupSurface(BackupSamples.restoreProgress)
+        capture("font200_restore_progress")
+    }
+
+    @Test
+    fun font200_restore_cancelled() {
+        backupSurface(BackupSamples.restoreCancelled)
+        capture("font200_restore_cancelled")
+    }
+
+    @Test
+    fun font200_restore_error_newer() {
+        backupSurface(BackupSamples.errorNewer)
+        capture("font200_restore_error_newer")
+    }
+
+    @Test
+    fun font200_restore_error_no_space() {
+        backupSurface(BackupSamples.errorNoSpace)
+        capture("font200_restore_error_no_space")
+    }
+
+    /** On a narrow phone the preview's buttons do not fit side by side: Import on top, Cancel below it. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_restore_preview() {
+        backupSurface(BackupSamples.restorePreview)
+        capture("font200_narrow_restore_preview")
+    }
+
     /** The content scrolls and "Close app" stays at the bottom. */
     @Test
     fun font200_database_backup_failed() {
