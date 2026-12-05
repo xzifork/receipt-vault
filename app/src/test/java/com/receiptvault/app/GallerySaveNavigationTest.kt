@@ -110,7 +110,7 @@ class GallerySaveNavigationTest {
 
         release.countDown()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Saved to the Receipt Vault folder."), timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Saved to the Receipt Vault Debug folder."), timeoutMillis = 10_000)
         assertEquals(1, receiptScreenCount())
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertCountEquals(0)
         val ours = media.items.filterValues { it.values.containsKey(android.provider.MediaStore.MediaColumns.RELATIVE_PATH) }

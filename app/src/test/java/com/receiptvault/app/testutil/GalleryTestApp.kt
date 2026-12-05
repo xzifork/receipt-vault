@@ -11,6 +11,6 @@ import com.receiptvault.app.data.GallerySaver
 class GalleryTestApp : ReceiptVaultApp() {
     override fun createContainer(): AppContainer = AppContainer(
         this,
-        gallerySaver = GallerySaver(contentResolver, { FakeMediaStore.COLLECTION }, { null }),
+        gallerySaver = GallerySaver(contentResolver, { FakeMediaStore.COLLECTION }, { null }, GallerySaver.relativePathFor(this)),
     )
 }

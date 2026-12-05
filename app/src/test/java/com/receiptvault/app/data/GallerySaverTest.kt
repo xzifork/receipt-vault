@@ -69,7 +69,7 @@ class GallerySaverTest {
         files.receiptsRoot.deleteRecursively()
     }
 
-    private fun saver() = GallerySaver(context.contentResolver, { collection }, { free })
+    private fun saver() = GallerySaver(context.contentResolver, { collection }, { free }, GallerySaver.relativePathFor(context))
 
     private fun page(number: Int, total: Int, bytes: ByteArray = jpegBytes(color = 0xFF000000.toInt() + number), extension: String = "jpg"): GalleryPage {
         val file = files.pageFile(receiptUuid, "${UUID.randomUUID()}.$extension").apply {
@@ -122,7 +122,7 @@ class GallerySaverTest {
             )
             assertEquals(page.displayName, values.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
             assertEquals(page.mimeType, values.getAsString(MediaStore.MediaColumns.MIME_TYPE))
-            assertEquals("Pictures/Receipt Vault", values.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
+            assertEquals("Pictures/Receipt Vault Debug", values.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
             assertEquals(1, values.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
             assertFalse("No DATE_TAKEN (plan Q12 b)", values.containsKey(MediaStore.MediaColumns.DATE_TAKEN))
             assertArrayEquals(page.file.readBytes(), media.fileOf(id).readBytes())
@@ -190,11 +190,22 @@ class GallerySaverTest {
         assertEarlierCopyUntouched()
     }
 
+    /**
+     * Unit tests run against the debug app, whose copies go to its own album so test pictures never land in the real
+     * app's album; the release app's album stays "Receipt Vault" (the main resource, read from the source here).
+     */
+    @Test
+    fun theAlbum_isReceiptVaultDebugInTheDebugApp_andReceiptVaultInTheReleaseApp() {
+        assertEquals("Pictures/Receipt Vault Debug", GallerySaver.relativePathFor(context))
+        val main = File("src/main/res/values/strings.xml").readText()
+        assertTrue(main.contains("<string name=\"gallery_album\" translatable=\"false\">Receipt Vault</string>"))
+    }
+
     /** A free-space reading of 0 (or none, or one that fails) means "unknown", never "no space". */
     @Test
     fun anUnknownFreeSpace_doesNotStopTheSave() {
         for (reading in listOf<() -> Long?>({ 0L }, { null }, { -1L }, { throw SecurityException("statfs") })) {
-            val saver = GallerySaver(context.contentResolver, { collection }, reading)
+            val saver = GallerySaver(context.contentResolver, { collection }, reading, GallerySaver.relativePathFor(context))
             assertEquals(GallerySaveResult.Saved(3), runBlocking { saver.save(threePages()) })
         }
     }

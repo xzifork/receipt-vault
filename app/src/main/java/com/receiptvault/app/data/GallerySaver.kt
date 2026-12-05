@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.system.ErrnoException
 import android.system.OsConstants
 import android.util.Log
+import com.receiptvault.app.R
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -40,8 +41,9 @@ sealed interface GallerySaveResult {
 
 /**
  * Save to gallery (step ④c, docs/plans/step-4c-share-receipt.md, section 10.2): writes a copy of chosen receipt pages,
- * byte for byte, into the album `Pictures/Receipt Vault` of the primary volume's images collection, the one narrow
- * exception to hard constraint 2 besides the user-started ZIP export. The originals stay in `filesDir`; nothing is
+ * byte for byte, into the album [relativePath] of the primary volume's images collection (`Pictures/Receipt Vault`;
+ * the debug app's is `Pictures/Receipt Vault Debug`, see [relativePathFor]), the one narrow exception to hard
+ * constraint 2 besides the user-started ZIP export. The originals stay in `filesDir`; nothing is
  * written anywhere else, no permission is needed (an app adds its own images from Android 10).
  *
  * All or nothing, as far as Android allows:
@@ -65,6 +67,7 @@ sealed interface GallerySaveResult {
  * touched. The app keeps no record of gallery copies and never reads, changes or deletes one afterwards.
  *
  * @param imagesCollection the primary volume's images collection, or null when there is no primary volume.
+ * @param relativePath the album the copies go to ([relativePathFor]).
  * @param freeBytes the primary volume's usable space; null, 0 or less counts as unknown (then only ENOSPC reports
  *   "no space").
  */
@@ -72,12 +75,14 @@ class GallerySaver(
     private val resolver: ContentResolver,
     private val imagesCollection: () -> Uri?,
     private val freeBytes: () -> Long?,
+    private val relativePath: String,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     constructor(context: Context) : this(
         resolver = context.applicationContext.contentResolver,
         imagesCollection = { primaryImagesCollection(context.applicationContext) },
         freeBytes = { primaryFreeBytes(context.applicationContext) },
+        relativePath = relativePathFor(context),
     )
 
     /** Saves [pages] (readable pages of one receipt, in page order) to the gallery. Cancellable until it publishes. */
@@ -100,7 +105,7 @@ class GallerySaver(
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, page.displayName)
                     put(MediaStore.MediaColumns.MIME_TYPE, page.mimeType)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, RELATIVE_PATH)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val returned = resolver.insert(collection, values) ?: throw IOException("The gallery refused page ${page.number}")
@@ -205,8 +210,12 @@ class GallerySaver(
         private const val TAG = "GallerySaver"
         private const val BUFFER_SIZE = 64 * 1024
 
-        /** The album (folder) the copies go to (plan Q8 a). */
-        const val RELATIVE_PATH = "Pictures/Receipt Vault"
+        /**
+         * The album (folder) the copies go to (plan Q8 a): `Pictures/` plus the string `gallery_album`, "Receipt Vault"
+         * in the release app and "Receipt Vault Debug" in the debug app (`src/debug/res`), so test copies never land in
+         * the real app's album.
+         */
+        fun relativePathFor(context: Context): String = "Pictures/" + context.getString(R.string.gallery_album)
 
         /**
          * The item URI for what an insert into [collection] [returned]: [collection] plus the returned id, when
