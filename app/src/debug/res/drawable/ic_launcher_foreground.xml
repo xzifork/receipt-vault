@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: the release foreground (src/main/res) plus an orange "DEV" pill over the receipt's lower edge
+     (owner decision, 2026-12-05). The pill has a 1.5dp ring in the background teal; everything stays inside the 66dp
+     safe zone. The letters are DejaVu Sans Bold outlines (Bitstream Vera licence) converted to paths. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38,30 L70,30 L70,78 L66,74 L62,78 L58,74 L54,78 L50,74 L46,78 L42,74 L38,78 Z" />
+    <path
+        android:fillColor="#FF1F6E5C"
+        android:pathData="M43,39 L65,39 L65,43 L43,43 Z M43,48 L65,48 L65,52 L43,52 Z M43,57 L56,57 L56,61 L43,61 Z" />
+    <!-- Ring: x 34.5-73.5, y 67.5-82.5, radius 7.5 -->
+    <path
+        android:fillColor="#FF0B6B70"
+        android:pathData="M42,67.5 L66,67.5 A7.5,7.5 0 0,1 66,82.5 L42,82.5 A7.5,7.5 0 0,1 42,67.5 Z" />
+    <!-- Pill: x 36-72, y 69-81, radius 6 -->
+    <path
+        android:fillColor="#FFFF6D00"
+        android:pathData="M42,69 L66,69 A6,6 0 0,1 66,81 L42,81 A6,6 0 0,1 42,69 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M45.51 72.92V77.08H46.14Q47.22 77.08 47.79 76.55Q48.36 76.01 48.36 74.99Q48.36 73.98 47.79 73.45Q47.22 72.92 46.14 72.92ZM43.75 71.59H45.6Q47.16 71.59 47.92 71.81Q48.68 72.03 49.22 72.56Q49.7 73.02 49.94 73.63Q50.17 74.23 50.17 74.99Q50.17 75.77 49.94 76.37Q49.7 76.98 49.22 77.44Q48.68 77.97 47.91 78.19Q47.14 78.41 45.6 78.41H43.75ZM51.52 71.59H56.27V72.92H53.28V74.19H56.09V75.52H53.28V77.08H56.37V78.41H51.52ZM57.1 71.59H58.87L60.68 76.62L62.48 71.59H64.25L61.72 78.41H59.63Z" />
+</vector>

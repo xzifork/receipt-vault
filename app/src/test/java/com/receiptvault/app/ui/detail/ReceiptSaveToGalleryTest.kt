@@ -171,6 +171,9 @@ class ReceiptSaveToGalleryTest {
 
     private fun string(id: Int) = composeRule.activity.getString(id)
 
+    /** The message after a save; the debug app (which unit tests run) names its own album. */
+    private val savedMessage = "Saved to the Receipt Vault Debug folder."
+
     private fun tapToGallery() = composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).performClick()
 
     private fun waitForQuestion() = composeRule.waitUntilExactlyOneExists(
@@ -227,7 +230,7 @@ class ReceiptSaveToGalleryTest {
         tapToGallery()
         waitForQuestion()
         confirmAfterTheGuard()
-        waitForText(string(R.string.gallery_save_done))
+        waitForText(savedMessage)
         assertEquals(1, saved.size)
         assertEquals(
             listOf(
@@ -253,7 +256,7 @@ class ReceiptSaveToGalleryTest {
         composeRule.onNodeWithText("Save 2 pages to gallery?").assertIsDisplayed()
         assertEquals(setOf("Save 2 pages to gallery?", "Cancel", "Save"), questionTexts().toSet())
         confirmAfterTheGuard()
-        waitForText(string(R.string.gallery_save_done))
+        waitForText(savedMessage)
         assertEquals(
             listOf("receipt-2026-11-03-1910-page-1-of-3.jpg", "receipt-2026-11-03-1910-page-3-of-3.jpg"),
             saved.single().map { it.displayName },
@@ -274,7 +277,7 @@ class ReceiptSaveToGalleryTest {
         assertEquals(0, saved.size)
 
         confirmAfterTheGuard()
-        waitForText(string(R.string.gallery_save_done))
+        waitForText(savedMessage)
         assertEquals(listOf("receipt-2026-11-03-1910-page-2-of-2.jpg"), saved.single().map { it.displayName })
     }
 
@@ -403,8 +406,8 @@ class ReceiptSaveToGalleryTest {
 
         done.complete(GallerySaveResult.Saved(1))
         composeRule.mainClock.autoAdvance = true
-        waitForText(string(R.string.gallery_save_done))
-        assertEquals("Saved to the Receipt Vault folder.", string(R.string.gallery_save_done))
+        waitForText(savedMessage)
+        assertEquals(savedMessage, composeRule.activity.getString(R.string.gallery_save_done, string(R.string.gallery_album)))
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertCountEquals(0)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertIsEnabled()
         assertEquals(1, saved.size)

@@ -127,7 +127,9 @@
     <string name="share_unavailable_title">Can\'t share</string>
     <string name="share_unavailable_message">No app on this phone can share images.</string>
 
-    <!-- Save to gallery (step 4c, plan section 10): a copy of the receipt's pages in the album "Receipt Vault". -->
+    <!-- Save to gallery (step 4c, plan section 10): a copy of the receipt's pages in the album gallery_album. -->
+    <!-- The album (folder under Pictures/) the copies go to; the debug app overrides it in src/debug/res. -->
+    <string name="gallery_album" translatable="false">Receipt Vault</string>
     <string name="detail_save_to_gallery">To gallery</string>
     <!-- What TalkBack reads for the "To gallery" button. -->
     <string name="detail_save_to_gallery_description">Save to gallery</string>
@@ -140,8 +142,8 @@
     <string name="gallery_save_cancel">Cancel</string>
     <!-- The blocking dialog with a spinner while the copies are written; the receipt screen cannot be left meanwhile. -->
     <string name="gallery_saving">Saving to gallery…</string>
-    <!-- "Folder": Google Photos lists it under "Photos on device" as a folder. -->
-    <string name="gallery_save_done">Saved to the Receipt Vault folder.</string>
+    <!-- "Folder": Google Photos lists it under "Photos on device" as a folder. %1$s: gallery_album. -->
+    <string name="gallery_save_done">Saved to the %1$s folder.</string>
     <string name="gallery_save_no_images">No images to save.</string>
     <string name="gallery_save_failed">Couldn\'t save to gallery. Try again.</string>
     <!-- Not enough storage for the copies: a dialog titled no_space_title with OK, and this line when the amount is

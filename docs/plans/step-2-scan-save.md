@@ -1,5 +1,7 @@
 # Step ② "Scan + save": plan
 
+Done; superseded where `docs/DECISIONS.md` says otherwise.
+
 **Status: approved** by the owner.
 
 - Branch: `feat/2-scan-save`.

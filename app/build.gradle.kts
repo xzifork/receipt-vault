@@ -1,3 +1,6 @@
+import java.io.StringReader
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -8,7 +11,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
-// Fixed signing key for CI APKs (roadmap step 1b).
+// Fixed signing key for CI APKs and releases (roadmap step 1b).
 // Android only installs an update over an app signed with the same key; a different key forces an
 // uninstall, which deletes all receipts. CI therefore signs every APK with one fixed key that it
 // receives from GitHub Secrets through these three environment variables. The key itself is never
@@ -25,23 +28,41 @@ val ciKeyAlias = nonBlankEnv("SIGNING_KEY_ALIAS")
 val ciPassword = nonBlankEnv("SIGNING_PASSWORD")
 val useCiSigningKey = ciKeystoreFile != null && ciKeyAlias != null && ciPassword != null
 
-// App version (roadmap step 2). CI passes the GitHub run number and the short commit SHA through these two
-// environment variables: versionCode = run number, so every CI APK installs as an update over the previous
-// one, and versionName = "<semantic>-run<N>-<sha7>", so the phone's app info identifies the exact build.
-// Local builds set neither and get versionCode 1. The semantic part only changes on real releases.
-val semanticVersion = "0.1.0"
+// App version (docs/DECISIONS.md, "Versions and releases").
+// Debug app: android-ci.yml passes the GitHub run number and the short commit SHA through VERSION_RUN_NUMBER and
+// VERSION_COMMIT_SHA: versionCode = run number, so every CI APK installs as an update over the previous one, and
+// versionName = "run<N>-<sha7>", so the phone's app info identifies the exact build. Local builds: 1 and "dev".
+// Release app: versionCode comes from app/release.properties, which scripts/prepare-release.sh raises by 1 for each
+// release; versionName is the release tag without the "v" (tag v0.1.0 -> "0.1.0"), passed by release.yml through
+// VERSION_RELEASE_TAG. Release builds without a tag (local builds, android-ci.yml's build check) get "dev".
 val versionRunNumber = nonBlankEnv("VERSION_RUN_NUMBER")
 val versionCommitSha = nonBlankEnv("VERSION_COMMIT_SHA")
+val versionReleaseTag = nonBlankEnv("VERSION_RELEASE_TAG")
 if ((versionRunNumber == null) != (versionCommitSha == null)) {
     throw GradleException("Set both VERSION_RUN_NUMBER and VERSION_COMMIT_SHA, or neither")
 }
-val ciVersionCode: Int? = versionRunNumber?.let { value ->
-    // Google Play's upper limit for versionCode; a run number never gets close to it.
-    value.toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
-        ?: throw GradleException("VERSION_RUN_NUMBER must be a positive integer, got '$value'")
-}
+// 2100000000 is Google Play's upper limit for versionCode.
+fun parseVersionCode(value: String, source: String): Int =
+    value.trim().toIntOrNull()?.takeIf { it in 1..2_100_000_000 }
+        ?: throw GradleException("$source must be a positive integer, got '$value'")
+val ciVersionCode: Int? = versionRunNumber?.let { parseVersionCode(it, "VERSION_RUN_NUMBER") }
 if (versionCommitSha != null && !versionCommitSha.matches(Regex("[0-9a-f]{7}"))) {
     throw GradleException("VERSION_COMMIT_SHA must be 7 lowercase hex characters, got '$versionCommitSha'")
+}
+val debugVersionCode: Int = ciVersionCode ?: 1
+val debugVersionName: String = ciVersionCode?.let { "run$it-$versionCommitSha" } ?: "dev"
+
+val releaseVersionName: String = versionReleaseTag?.let { tag ->
+    Regex("v([0-9]+\\.[0-9]+\\.[0-9]+)").matchEntire(tag)?.groupValues?.get(1)
+        ?: throw GradleException("VERSION_RELEASE_TAG must look like v<major>.<minor>.<patch>, got '$tag'")
+} ?: "dev"
+val releaseVersionCode: Int = run {
+    val text = providers.fileContents(layout.projectDirectory.file("release.properties")).asText.orNull
+        ?: throw GradleException("app/release.properties is missing")
+    val properties = Properties().apply { load(StringReader(text)) }
+    val value = properties.getProperty("versionCode")
+        ?: throw GradleException("app/release.properties has no versionCode")
+    parseVersionCode(value, "versionCode in app/release.properties")
 }
 
 android {
@@ -56,8 +77,9 @@ android {
         applicationId = "com.receiptvault.app"
         minSdk = 30
         targetSdk = 37
-        versionCode = ciVersionCode ?: 1
-        versionName = if (ciVersionCode != null) "$semanticVersion-run$ciVersionCode-$versionCommitSha" else semanticVersion
+        // The debug app's version; the release app's is set in androidComponents below.
+        versionCode = debugVersionCode
+        versionName = debugVersionName
     }
 
     signingConfigs {
@@ -84,14 +106,21 @@ android {
     }
 
     buildTypes {
-        // CI APKs stay debug builds (debuggable test builds are fine for this personal app);
-        // only the signing key differs between CI and local builds.
+        // Both build types are signed with the same key: the fixed CI key when CI provides it, otherwise the
+        // committed debug key (local builds and tests).
+        // Debug builds are a separate app ("Receipt Vault Debug", com.receiptvault.app.debug), so test builds never
+        // replace the real app or touch its receipts (owner decision, 2026-12-05). Its launcher label comes from
+        // src/debug/res/values/strings.xml.
         debug {
+            applicationIdSuffix = ".debug"
             signingConfig = signingConfigs.getByName(if (useCiSigningKey) "ci" else "debug")
         }
+        // The real app (com.receiptvault.app). Releases are built from this build type, without R8, by
+        // .github/workflows/release.yml (owner decisions, 2026-12-05).
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName(if (useCiSigningKey) "ci" else "debug")
         }
     }
 
@@ -121,6 +150,17 @@ android {
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             }
+        }
+    }
+}
+
+// The release app's version (see "App version" above). A build type cannot set versionCode or versionName, so the
+// release variant's output gets them here.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(releaseVersionCode)
+            output.versionName.set(releaseVersionName)
         }
     }
 }

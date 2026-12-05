@@ -15,12 +15,14 @@ $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "buil
 echo "sdk.dir=/opt/android-sdk" > local.properties   # run from the repository root
 ```
 
+JDK 21 is required (CI uses 21; bytecode target 17).
+
 If the SDK cannot be installed, rely on GitHub Actions results and confirm CI is green.
 
 ## Gradle tips
 
-- Maven Central is occasionally rate-limited by the proxy (HTTP 429). Retry with `--max-workers=2`. On a fresh container (empty dependency cache) it can take several retries about a minute apart; each attempt downloads more before hitting the limit, so keep retrying rather than concluding the setup is broken (seen in the step-④b session, 2026-11-29).
-- If Maven Central keeps answering 429 (check with `curl -sSI <artifact URL>`: a long `retry-after`, e.g. 74806 s ≈ 21 h, means retrying is pointless), use Google's Maven Central mirror for this container only (owner decision, 2026-11-30). Create `~/.gradle/init.d/central-mirror.gradle` (outside the repository; never commit it, and CI keeps using Maven Central) with the content below, delete `.gradle/configuration-cache/`, and build again. The mirror serves the same artifacts; the project's own repositories still follow it unchanged.
+- Maven Central is occasionally rate-limited by the proxy (HTTP 429). Retry with `--max-workers=2`. On a fresh container (empty dependency cache) it can take several retries about a minute apart; each attempt downloads more before hitting the limit, so keep retrying rather than concluding the setup is broken.
+- If Maven Central keeps answering 429 (check with `curl -sSI <artifact URL>`: a long `retry-after`, e.g. 74806 s ≈ 21 h, means retrying is pointless), use Google's Maven Central mirror for this container only (owner decision, 2026-11-30). Create `~/.gradle/init.d/central-mirror.gradle` (outside the repository; never commit it, and CI keeps using Maven Central) with the content below, clear the configuration cache (below), and build again. The mirror serves the same artifacts; the project's own repositories still follow it unchanged.
 
   ```groovy
   def mirror = { repos ->
@@ -40,7 +42,3 @@ If the SDK cannot be installed, rely on GitHub Actions results and confirm CI is
   ```
 - After a failed download (for example HTTP 429), the configuration cache can replay the same failure on every later run without retrying the download. Delete `.gradle/configuration-cache/` (or run once with `--no-configuration-cache`) before retrying.
 - After deleting `app/build/outputs/roborazzi/`, the screenshots are only regenerated if the tests actually run. When Gradle considers the tests up to date, force them with `--rerun`, e.g. `./gradlew :app:testDebugUnitTest --rerun`.
-
-## Known test flakiness
-
-- `HomeViewModelTest` occasionally fails in a full local run with "Dispatchers.Main is used concurrently with setting it" (its tearDown's `resetMain` races another thread); it passes on rerun and has not failed on CI. Root cause not investigated yet (seen in the step-④c session, 2026-11-30).

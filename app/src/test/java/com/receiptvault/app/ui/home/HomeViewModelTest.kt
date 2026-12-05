@@ -2,7 +2,9 @@ package com.receiptvault.app.ui.home
 
 import android.content.Context
 import android.net.Uri
+import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,16 +38,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -56,8 +54,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowPausedLooper
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class HomeViewModelTest {
 
@@ -72,7 +71,6 @@ class HomeViewModelTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         database = Room.inMemoryDatabaseBuilder(context, ReceiptDatabase::class.java).build()
         files = ReceiptFiles(context.filesDir, context.cacheDir)
         preferences = AppPreferences(context)
@@ -87,8 +85,15 @@ class HomeViewModelTest {
         releases.forEach { it.countDown() }
         saveGate?.countDown()
         saveScope.cancel()
+        shownMessages.keys.forEach { it.viewModelScope.cancel() }
+        // Nothing this test started may still run when its database closes or the next test starts.
+        runMainUntil("the test's coroutines to end") {
+            Unit.takeIf {
+                saveScope.coroutineContext.job.isCompleted &&
+                    shownMessages.keys.all { it.viewModelScope.coroutineContext.job.isCompleted }
+            }
+        }
         database.close()
-        Dispatchers.resetMain()
     }
 
     private fun repository(
@@ -104,10 +109,47 @@ class HomeViewModelTest {
     )
 
     private fun viewModel(repository: ReceiptRepository = repository(), handle: SavedStateHandle = SavedStateHandle()) =
-        HomeViewModel(repository, files, preferences, saveScope, onListLoadFailed = {}, savedStateHandle = handle)
+        observe(HomeViewModel(repository, files, preferences, saveScope, onListLoadFailed = {}, savedStateHandle = handle))
 
-    private fun HomeViewModel.awaitState(predicate: (HomeUiState) -> Boolean): HomeUiState = runBlocking {
-        withTimeout(10_000) { uiState.first(predicate) }
+    /*
+     * Threads as in the app: the test thread is the main thread, and Dispatchers.Main is the real main looper (not
+     * replaced by a test dispatcher). So everything the view model does on the main thread runs on the test thread,
+     * in order: what background threads (saves, Room queries) hand to the main thread waits in the main looper until
+     * the helpers below run it. A state read after the main looper has run reflects every call made before it.
+     */
+
+    /** The messages each view model of this test has shown and the test has not taken yet, oldest first. */
+    private val shownMessages = mutableMapOf<HomeViewModel, ArrayDeque<HomeMessage>>()
+
+    /** Collects [vm]'s state and messages on the main thread, as the Home screen does. */
+    private fun observe(vm: HomeViewModel): HomeViewModel {
+        val shown = ArrayDeque<HomeMessage>().also { shownMessages[vm] = it }
+        vm.viewModelScope.launch { vm.uiState.collect {} }
+        vm.viewModelScope.launch { vm.messages.collect { shown += it } }
+        return vm
+    }
+
+    private val mainLooper get() = shadowOf(Looper.getMainLooper()) as ShadowPausedLooper
+
+    /** Runs what background threads hand to the main thread until [result] is not null; fails after 10 s. */
+    private fun <T : Any> runMainUntil(what: String, result: () -> T?): T {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (true) {
+            mainLooper.idle()
+            result()?.let { return it }
+            val leftMillis = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            if (leftMillis <= 0) throw AssertionError("Timed out waiting for $what")
+            mainLooper.poll(leftMillis)
+        }
+    }
+
+    private fun HomeViewModel.awaitState(predicate: (HomeUiState) -> Boolean): HomeUiState =
+        runMainUntil("the state") { uiState.value.takeIf(predicate) }
+
+    /** The state the screen shows now, once the main thread has run what was handed to it. */
+    private fun HomeViewModel.currentState(): HomeUiState {
+        mainLooper.idle()
+        return uiState.value
     }
 
     private fun page(name: String): Uri = scannerOutputFile(context, name, jpegBytes())
@@ -142,7 +184,9 @@ class HomeViewModelTest {
             override fun pageFile(uuid: String, fileName: String): File = throw IOException("canonicalFile failed")
         }
         var listLoadFailures = 0
-        val vm = HomeViewModel(repository(), throwingFiles, preferences, saveScope, onListLoadFailed = { listLoadFailures++ })
+        val vm = observe(
+            HomeViewModel(repository(), throwingFiles, preferences, saveScope, onListLoadFailed = { listLoadFailures++ }),
+        )
 
         val state = vm.awaitState { it.receipts != null || it.loadFailed }
 
@@ -199,12 +243,12 @@ class HomeViewModelTest {
 
         vm.onScanFinished(listOf(missing))
 
-        val message = runBlocking { withTimeout(10_000) { vm.messages.first() } }
+        val message = vm.awaitMessage()
         assertEquals(HomeMessage.SaveFailed, message)
         val state = vm.awaitState { !it.isSaving }
         assertEquals(emptyList<ReceiptRow>(), state.receipts)
         // Delivered once: no second message.
-        assertNull(runBlocking { withTimeoutOrNull(300) { vm.messages.first() } })
+        vm.assertNoMessage()
     }
 
     @Test
@@ -217,9 +261,9 @@ class HomeViewModelTest {
         assertTrue(vm.onScanClick())
         vm.onScanFinished(listOf(scan))
 
-        assertFalse(vm.uiState.value.isSaving)
+        assertFalse(vm.currentState().isSaving)
         // No message either: the database-error screen is showing.
-        assertNull(runBlocking { withTimeoutOrNull(300) { vm.messages.first() } })
+        vm.assertNoMessage()
         assertTrue(runBlocking { database.receiptDao().observeReceiptList().first() }.isEmpty())
         assertTrue("Nothing may be moved into receipts/", filesBelow(files.receiptsRoot).isEmpty())
         assertTrue(filesBelow(files.stagingRoot).isEmpty())
@@ -237,7 +281,7 @@ class HomeViewModelTest {
         assertTrue(vm.onScanClick())
         vm.onScanFinished(emptyList())
 
-        assertNull(runBlocking { withTimeoutOrNull(300) { vm.messages.first() } })
+        vm.assertNoMessage()
         assertEquals(emptyList<ReceiptRow>(), vm.awaitState { it.receipts != null }.receipts)
         // The launch is over, so Scan works again.
         assertTrue(vm.onScanClick())
@@ -288,10 +332,10 @@ class HomeViewModelTest {
 
         vm.onMovedToTrash()
 
-        val message = runBlocking { withTimeout(10_000) { vm.messages.first() } }
+        val message = vm.awaitMessage()
         assertEquals(HomeMessage.MovedToTrash, message)
         assertEquals(context.getString(R.string.moved_to_trash), message.text(context.resources))
-        assertNull(runBlocking { withTimeoutOrNull(300) { vm.messages.first() } })
+        vm.assertNoMessage()
     }
 
     @Test
@@ -359,10 +403,16 @@ class HomeViewModelTest {
         }
     }
 
-    private fun HomeViewModel.awaitMessage(): HomeMessage = runBlocking { withTimeout(10_000) { messages.first() } }
+    private fun HomeViewModel.awaitMessage(): HomeMessage =
+        runMainUntil("a message") { shownMessages.getValue(this).removeFirstOrNull() }
 
-    private fun HomeViewModel.assertNoMessage() =
-        assertNull(runBlocking { withTimeoutOrNull(300) { messages.first() } })
+    /** No (further) message: every save has finished, and none of them showed one. */
+    private fun HomeViewModel.assertNoMessage() {
+        runMainUntil("the saves to finish") { Unit.takeIf { saveScope.coroutineContext.job.children.none() } }
+        // A save hands its message to the main thread before it finishes.
+        mainLooper.idle()
+        assertNull(shownMessages.getValue(this).firstOrNull())
+    }
 
     /** The uuids of all receipts in creation order (oldest row first). */
     private fun receiptsInCreationOrder(): List<String> =
@@ -403,7 +453,7 @@ class HomeViewModelTest {
         vm.onImagesPicked(listOf(photo("q0"), photo("q1"), photo("q2")))
 
         assertEquals(3, vm.awaitState { it.importChoiceCount != null }.importChoiceCount)
-        assertFalse(vm.uiState.value.isSaving)
+        assertFalse(vm.currentState().isSaving)
         assertEquals(listOf(0, 0, 0), opens.values.map { it.get() })
         assertTrue(receiptsInCreationOrder().isEmpty())
         // The picker launch is over: Import works again.
@@ -518,7 +568,7 @@ class HomeViewModelTest {
         assertNull(vm.awaitState { it.importChoiceCount == null }.importChoiceCount)
         vm.onCombineChosen()
         vm.onImportSeparatelyChosen()
-        assertFalse(vm.uiState.value.isSaving)
+        assertFalse(vm.currentState().isSaving)
         assertEquals(listOf(0, 0), opens.values.map { it.get() })
         assertTrue(receiptsInCreationOrder().isEmpty())
         vm.assertNoMessage()
@@ -558,7 +608,7 @@ class HomeViewModelTest {
 
         assertFalse(vm.awaitState { !it.isSaving }.isSaving)
         assertTrue(receiptsInCreationOrder().isEmpty())
-        assertNull(vm.uiState.value.scrollToReceiptUuid)
+        assertNull(vm.currentState().scrollToReceiptUuid)
     }
 
     @Test
@@ -589,7 +639,7 @@ class HomeViewModelTest {
         // Cancelling the picker: nothing happens and no message is shown, but Import works again.
         vm.onImagesPicked(emptyList())
         vm.assertNoMessage()
-        assertNull(vm.uiState.value.importChoiceCount)
+        assertNull(vm.currentState().importChoiceCount)
         assertTrue(vm.onImportClick())
         // Scan and Import have separate guards.
         preferences.scanHintShown = true
@@ -641,8 +691,8 @@ class HomeViewModelTest {
         // While FAILED, a picked photo is not read at all.
         vm.onImagesPicked(listOf(photo("failed-later")))
         vm.onImagesPicked(listOf(photo("failed-later-0"), photo("failed-later-1")))
-        assertFalse(vm.uiState.value.isSaving)
-        assertNull(vm.uiState.value.importChoiceCount)
+        assertFalse(vm.currentState().isSaving)
+        assertNull(vm.currentState().importChoiceCount)
         assertEquals(0, opens.getValue("failed-later").get())
     }
 
@@ -704,7 +754,7 @@ class HomeViewModelTest {
         val uuid = vm.scan("marked")
 
         assertEquals(listOf(uuid), vm.awaitMarked { it.isNotEmpty() })
-        val state = vm.uiState.value
+        val state = vm.currentState()
         assertFalse(state.receipts!!.single { it.uuid == older }.isNew)
         val items = state.listItems!!.filterIsInstance<HomeListItem.Receipt>()
         assertTrue(items.single { it.row.uuid == uuid }.row.isNew)
@@ -780,7 +830,7 @@ class HomeViewModelTest {
         assertEquals(listOf(b), vm.awaitMarked { it.size == 1 })
         // Opening a receipt that is not marked changes nothing.
         vm.onReceiptOpened(a)
-        assertEquals(listOf(b), vm.uiState.value.marked())
+        assertEquals(listOf(b), vm.currentState().marked())
     }
 
     @Test
@@ -801,7 +851,7 @@ class HomeViewModelTest {
         vm.onRestoredFromTrash(restored)
 
         assertEquals(listOf(restored), vm.awaitMarked { it == listOf(restored) })
-        assertNull(vm.uiState.value.scrollToReceiptUuid)
+        assertNull(vm.currentState().scrollToReceiptUuid)
     }
 
     @Test
@@ -845,8 +895,8 @@ class HomeViewModelTest {
                 clock = Clock.fixed(Instant.parse("2026-10-31T23:30:00Z"), ZoneOffset.UTC),
             ).createReceipt(listOf(page("zone.jpg")), ReceiptSource.SCAN)
         }
-        val vm = HomeViewModel(
-            repo, files, preferences, saveScope, onListLoadFailed = {}, zone = { ZoneId.of("Europe/Berlin") },
+        val vm = observe(
+            HomeViewModel(repo, files, preferences, saveScope, onListLoadFailed = {}, zone = { ZoneId.of("Europe/Berlin") }),
         )
 
         val items = vm.awaitState { it.receipts?.size == 1 }.listItems!!

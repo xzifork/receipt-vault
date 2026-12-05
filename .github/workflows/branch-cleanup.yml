@@ -1,0 +1,64 @@
+name: Branch cleanup
+
+# Deletes branches, so nobody deletes them by hand (docs/DECISIONS.md, "Repository and workflow"); the rules are in
+# scripts/branch-cleanup.sh:
+# - when a pull request from this repository is merged, its branch;
+# - when started by hand (gh workflow run branch-cleanup.yml --ref main), every branch except main and the branches of
+#   open pull requests; unmerged work is first kept as the tag archive/<branch>.
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  merged:
+    name: Delete the merged branch
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    # One group per pull request, so merges in a row are each cleaned up instead of replacing each other in the queue.
+    concurrency:
+      group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The script as it is on the default branch, which now holds the merged pull request.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Delete the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: scripts/branch-cleanup.sh merged "$BRANCH" "$HEAD_SHA"
+
+  all:
+    name: Archive unmerged work and delete branches
+    # Only when started on main, with the script as it is on main.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    # Never two at the same time; a running cleanup is never cancelled halfway.
+    concurrency:
+      group: ${{ github.workflow }}-all
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Clean up branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/branch-cleanup.sh all

@@ -1,5 +1,7 @@
 # Step ④f Simplify — plan
 
+Done; superseded where `docs/DECISIONS.md` says otherwise.
+
 Section A is decided by the owner (2026-12-05) and is implemented in this step. Section B lists the simplification proposals; the owner decided the visible ones one by one and left the code-only ones to the coordinator (2026-12-05). The plan is approved by the owner (2026-12-05). Each proposal was checked against the code on `feat/4e-page-fingerprints` (2026-12-05).
 
 Rules for every change in ④f:

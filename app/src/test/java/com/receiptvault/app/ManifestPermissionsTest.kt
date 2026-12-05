@@ -110,9 +110,34 @@ class ManifestPermissionsTest {
         assertEquals(listOf(listOf("files-path", "receipts", "receipts/")), roots)
     }
 
+    /**
+     * Unit tests run against the debug build, which is a separate app with its own id and launcher label (owner
+     * decision, 2026-12-05). The release APK's id (`com.receiptvault.app`) and label ("Receipt Vault") are checked
+     * on the APK itself by the release workflow (`release.yml`, "Verify APK id, version and label").
+     */
     @Test
     fun applicationIdAndName() {
-        assertEquals("com.receiptvault.app", context.packageName)
-        assertEquals("Receipt Vault", context.getString(R.string.app_name))
+        assertEquals("com.receiptvault.app.debug", context.packageName)
+        assertEquals("Receipt Vault Debug", context.getString(R.string.app_name))
+        assertEquals("Receipt Vault Debug", context.applicationInfo.loadLabel(context.packageManager).toString())
+    }
+
+    /**
+     * The debug app's launcher icon is the release icon with an orange "DEV" label (owner decision, 2026-12-05): the
+     * background stays the release teal and only the foreground is overridden in `src/debug/res`. The release
+     * foreground is read from `src/main/res`, so this fails if the debug override is dropped.
+     */
+    @Test
+    fun debugLauncherIconIsReleaseIconWithDevLabel() {
+        assertEquals(0xFF0B6B70.toInt(), context.getColor(R.color.ic_launcher_background))
+        val parser = context.resources.getXml(R.drawable.ic_launcher_foreground)
+        var debugPaths = 0
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == XmlPullParser.START_TAG && parser.name == "path") debugPaths++
+        }
+        val releaseForeground = java.io.File("src/main/res/drawable/ic_launcher_foreground.xml").readText()
+        val releasePaths = Regex("<path").findAll(releaseForeground).count()
+        assertEquals("release foreground: receipt and lines", 2, releasePaths)
+        assertEquals("debug foreground: release paths plus ring, pill and DEV", releasePaths + 3, debugPaths)
     }
 }

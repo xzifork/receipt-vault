@@ -1,5 +1,7 @@
 name: Android CI
 
+# Builds and tests the debug app (the test app "Receipt Vault Debug"). Releases are built only by release.yml
+# (docs/DECISIONS.md, "Versions and releases"); here assembleRelease is only a build check.
 on:
   push:
     branches: [main]
@@ -90,17 +92,19 @@ jobs:
           fi
           echo "file=$KEYSTORE" >> "$GITHUB_OUTPUT"
 
-      - name: Build debug APK + unit tests + screenshot tests
+      # The debug build is a separate test app (com.receiptvault.app.debug, "Receipt Vault Debug"). assembleRelease
+      # only checks that the release build still builds; its APK is neither checked nor uploaded here.
+      - name: Build debug APK + release build check + unit tests + screenshot tests
         env:
           # Read by app/build.gradle.kts; if any of them is empty the committed debug key is used
           SIGNING_KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-          # App version (roadmap step 2), read by app/build.gradle.kts: versionCode = run number, so every APK
-          # installs as an update; versionName = "<semantic>-run<N>-<sha7>", shown in the phone's app info
+          # Debug app version, read by app/build.gradle.kts: versionCode = run number, so every APK installs as an
+          # update; versionName = "run<N>-<sha7>", shown in the phone's app info
           VERSION_RUN_NUMBER: ${{ github.run_number }}
           VERSION_COMMIT_SHA: ${{ steps.sha.outputs.short }}
-        run: ./gradlew assembleDebug testDebugUnitTest --stacktrace
+        run: ./gradlew assembleDebug assembleRelease testDebugUnitTest --stacktrace
 
       # The build regenerates the Room schema JSON in app/schemas/. A difference means an entity changed without
       # the regenerated schema being committed (released schema versions are frozen, CLAUDE.md hard constraint 8).
@@ -127,17 +131,22 @@ jobs:
           fi
 
       # A CI APK with versionCode 1 could not be installed over a newer one, so check the version reached the APK.
+      # Also checks the id and launcher label of the separate test app.
       - name: Verify APK version
         shell: bash
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$APK" > badging.txt
-          head -n 1 badging.txt
+          grep -E "^(package:|application-label:)" badging.txt || true
           RUN="${{ github.run_number }}"
           SHA="${{ steps.sha.outputs.short }}"
-          if ! grep -qE "versionCode='${RUN}' versionName='[0-9]+\.[0-9]+\.[0-9]+-run${RUN}-${SHA}'" badging.txt; then
-            echo "::error::APK version is not versionCode ${RUN} / versionName <semantic>-run${RUN}-${SHA}"
+          if ! grep -qE "^package: name='com\.receiptvault\.app\.debug' versionCode='${RUN}' versionName='run${RUN}-${SHA}'" badging.txt; then
+            echo "::error::APK is not com.receiptvault.app.debug with versionCode ${RUN} / versionName run${RUN}-${SHA}"
+            exit 1
+          fi
+          if ! grep -qE "^application-label:'Receipt Vault Debug'$" badging.txt; then
+            echo "::error::APK's launcher label is not 'Receipt Vault Debug'"
             exit 1
           fi
 

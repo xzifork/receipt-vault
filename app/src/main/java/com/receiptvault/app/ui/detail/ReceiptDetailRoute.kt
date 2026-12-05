@@ -108,13 +108,11 @@ fun ReceiptDetailRoute(
     }
     val saveMessage = viewModel.saveMessage
     if (saveMessage != null) {
-        val message = stringResource(
-            when (saveMessage) {
-                SaveMessage.SAVED -> R.string.gallery_save_done
-                SaveMessage.NO_IMAGES -> R.string.gallery_save_no_images
-                SaveMessage.FAILED -> R.string.gallery_save_failed
-            },
-        )
+        val message = when (saveMessage) {
+            SaveMessage.SAVED -> stringResource(R.string.gallery_save_done, stringResource(R.string.gallery_album))
+            SaveMessage.NO_IMAGES -> stringResource(R.string.gallery_save_no_images)
+            SaveMessage.FAILED -> stringResource(R.string.gallery_save_failed)
+        }
         LaunchedEffect(saveMessage) {
             snackbarHostState.showSnackbar(message)
             viewModel.onSaveMessageShown()
