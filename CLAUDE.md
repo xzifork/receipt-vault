@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** ④f Simplify done (PR #15). Next: the `0.1.0` release, then step ⑤.
+**Current:** `0.1.0` released (PR #16). Next: step ⑤.
 
 ## Required reading
 
