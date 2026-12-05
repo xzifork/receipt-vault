@@ -1,0 +1,243 @@
+name: Release
+
+# Builds the release app (com.receiptvault.app) from a pushed tag v<major>.<minor>.<patch>, checks the APK and
+# publishes it as a GitHub Release (docs/DECISIONS.md, "Versions and releases"). Pull requests, main and manual runs
+# use android-ci.yml instead. Prepare a release with scripts/prepare-release.sh <version> before tagging.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+# Two pushes of the same tag never publish at the same time; a running release is never cancelled halfway.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TOOLS: "37.0.0"
+  # SHA-256 fingerprint of the fixed CI signing certificate (roadmap step 1b), the same as in android-ci.yml. This is
+  # public, not a secret: it is embedded in every APK. Only the keystore, alias and password are secrets.
+  EXPECTED_CERT_SHA256: "49:F0:7E:71:6E:D2:01:96:ED:91:A9:66:40:19:3E:64:ED:1A:66:F3:56:19:7E:52:B3:70:80:93:12:5B:69:07"
+  # The pushed tag, e.g. "v0.1.0". Passed to scripts through the environment, never pasted into a script.
+  RELEASE_TAG: ${{ github.ref_name }}
+  RELEASE_APK: app/build/outputs/apk/release/app-release.apk
+
+jobs:
+  build:
+    name: Build and check the release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      apk: ${{ steps.apk.outputs.name }}
+      apk-sha256: ${{ steps.apk.outputs.sha256 }}
+      version: ${{ steps.check.outputs.version }}
+
+    steps:
+      # Full history and all tags: the versionCode check reads app/release.properties at the previous release tag.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Before the long build: the tag's form, the release notes (present, not empty, no longer a draft) and the
+      # versionCode (exactly 1 higher than at the previous release tag, or 1 for the first release).
+      - name: Check tag, release notes and versionCode
+        id: check
+        shell: bash
+        run: scripts/check-release.sh "$RELEASE_TAG"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (with cache)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;${BUILD_TOOLS}" > /dev/null
+
+      # Same as android-ci.yml: the key is written outside the workspace, so no artifact upload can pick it up. If the
+      # keystore secret is missing, the build falls back to the committed debug key and "Verify APK signing
+      # certificate" fails, so a debug-signed APK is never published. Only secret names are printed.
+      - name: Decode signing keystore
+        id: keystore
+        shell: bash
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SIGNING_KEYSTORE_BASE64:-}" ]; then
+            echo "::warning::Secret SIGNING_KEYSTORE_BASE64 is not available; the APK will be signed with the debug key and the signing check will fail"
+            exit 0
+          fi
+          MISSING=0
+          for NAME in SIGNING_KEY_ALIAS SIGNING_PASSWORD; do
+            if [ -z "${!NAME:-}" ]; then
+              echo "::error::Secret $NAME is not set, but SIGNING_KEYSTORE_BASE64 is; all three signing secrets are required"
+              MISSING=1
+            fi
+          done
+          if [ "$MISSING" -ne 0 ]; then
+            exit 1
+          fi
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/release.p12"
+          if ! printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE"; then
+            echo "::error::Secret SIGNING_KEYSTORE_BASE64 is not valid base64"
+            exit 1
+          fi
+          echo "file=$KEYSTORE" >> "$GITHUB_OUTPUT"
+
+      - name: Build release APK
+        env:
+          # Read by app/build.gradle.kts; if any of them is empty the committed debug key is used
+          SIGNING_KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          # versionName = the tag without the "v"; versionCode comes from app/release.properties
+          VERSION_RELEASE_TAG: ${{ env.RELEASE_TAG }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Verify APK has no INTERNET permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump permissions "$RELEASE_APK" | tee permissions.txt
+          grep -q '^package:' permissions.txt || { echo "::error::aapt2 output empty"; exit 1; }
+          if grep -E "android.permission.(INTERNET|ACCESS_NETWORK_STATE)" permissions.txt; then
+            echo "::error::APK requests a network permission, which violates the fully-offline constraint"
+            exit 1
+          fi
+
+      # The real app's id, the version from the tag and app/release.properties, its launcher label, and not debuggable.
+      - name: Verify APK id, version and label
+        shell: bash
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          VERSION_CODE: ${{ steps.check.outputs.version-code }}
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$RELEASE_APK" > badging.txt
+          grep -E "^(package:|application-label:|application-debuggable)" badging.txt || true
+          FAIL=0
+          if ! grep -qE "^package: name='com\.receiptvault\.app' versionCode='${VERSION_CODE}' versionName='${VERSION//./\\.}'" badging.txt; then
+            echo "::error::APK is not com.receiptvault.app with versionCode ${VERSION_CODE} and versionName ${VERSION}"
+            FAIL=1
+          fi
+          if ! grep -qE "^application-label:'Receipt Vault'$" badging.txt; then
+            echo "::error::APK's launcher label is not 'Receipt Vault'"
+            FAIL=1
+          fi
+          if grep -q '^application-debuggable' badging.txt; then
+            echo "::error::APK is debuggable"
+            FAIL=1
+          fi
+          exit "$FAIL"
+
+      # A release must carry the fixed key, otherwise it cannot update the installed app without an uninstall (which
+      # deletes all receipts). Must run before the APK upload.
+      - name: Verify APK signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Same comparison as android-ci.yml: every signature scheme must report the single expected certificate.
+          EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          if ! "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/apksigner" verify --print-certs "$RELEASE_APK" > signing.txt 2>&1; then
+            cat signing.txt
+            echo "::error::apksigner could not verify the APK signature"
+            exit 1
+          fi
+          cat signing.txt
+          ACTUAL=$( { grep -E 'certificate SHA-256 digest:' signing.txt || true; } \
+            | sed -E 's/^.*digest:[[:space:]]*//; s/[[:space:]]+$//' | tr -d ':' | tr '[:upper:]' '[:lower:]' \
+            | sort -u | paste -sd ' ' -)
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK is not signed with the fixed signing key (expected certificate SHA-256 $EXPECTED, got '${ACTUAL:-none}'). Check that the SIGNING_* repository secrets are set; without them the build falls back to the debug key."
+            exit 1
+          fi
+          echo "APK is signed with the fixed signing key ($EXPECTED)"
+
+      - name: Name the APK
+        id: apk
+        shell: bash
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          NAME="ReceiptVault-$VERSION.apk"
+          cp "$RELEASE_APK" "$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$NAME" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      # Hands the checked APK to the "release" job; the release asset itself never expires.
+      - name: Upload the checked APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.apk.outputs.name }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs only after every check in "build" passed. The only job that may write to the repository (it creates the
+  # release); everything else stays read-only.
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      # Only for the release notes; the token is not left in the checkout.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # skip-decompress: an APK is a ZIP file and must be saved as it is, not extracted.
+      - name: Download the checked APK
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.apk }}
+          path: release-download
+          skip-decompress: true
+
+      - name: Check the downloaded APK
+        shell: bash
+        env:
+          APK_NAME: ${{ needs.build.outputs.apk }}
+          APK_SHA256: ${{ needs.build.outputs.apk-sha256 }}
+        run: |
+          set -euo pipefail
+          ls -l release-download
+          ACTUAL=$(sha256sum "release-download/$APK_NAME" | cut -d ' ' -f 1)
+          if [ -z "$APK_SHA256" ] || [ "$ACTUAL" != "$APK_SHA256" ]; then
+            echo "::error::Downloaded APK differs from the one the build job checked (expected '$APK_SHA256', got '$ACTUAL')"
+            exit 1
+          fi
+
+      - name: Create the GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_NAME: ${{ needs.build.outputs.apk }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          NOTES="docs/release-notes/$VERSION.md"
+          test -s "$NOTES" || { echo "::error::Release notes $NOTES are missing or empty"; exit 1; }
+          gh release create "$RELEASE_TAG" "release-download/$APK_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Receipt Vault $VERSION" \
+            --notes-file "$NOTES"

@@ -112,8 +112,8 @@ class ManifestPermissionsTest {
 
     /**
      * Unit tests run against the debug build, which is a separate app with its own id and launcher label (owner
-     * decision, 2026-12-05). The release APK's id (`com.receiptvault.app`, the app on the owner's phone) and label
-     * ("Receipt Vault") are checked by CI on the APK itself ("Verify APK versions").
+     * decision, 2026-12-05). The release APK's id (`com.receiptvault.app`) and label ("Receipt Vault") are checked
+     * on the APK itself by the release workflow (`release.yml`, "Verify APK id, version and label").
      */
     @Test
     fun applicationIdAndName() {
