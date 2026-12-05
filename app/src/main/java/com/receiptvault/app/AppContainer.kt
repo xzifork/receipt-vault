@@ -72,7 +72,7 @@ class AppContainer(
     val databaseStatus: StateFlow<DatabaseStatus> = _databaseStatus.asStateFlow()
 
     /**
-     * Why the safety copy failed, set before the status becomes [DatabaseStatus.BACKUP_FAILED], so the backup-failed
+     * Why the safety copy failed, set before the status becomes [DatabaseStatus.BACKUP_FAILED], so the database-error
      * screen always has it. Null otherwise.
      */
     @Volatile

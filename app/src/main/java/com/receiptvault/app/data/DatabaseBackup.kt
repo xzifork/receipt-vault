@@ -20,7 +20,7 @@ data class DatabaseBackupFailure(
     val missingBytes: Long = 0,
 ) {
     enum class Reason(
-        /** The code the backup-failed screen shows for a problem report. An identifier; never translated. */
+        /** The code the database-error screen shows for a problem report. An identifier; never translated. */
         val code: String,
     ) {
         /** Not enough usable space for the copy plus its headroom; nothing was written. */

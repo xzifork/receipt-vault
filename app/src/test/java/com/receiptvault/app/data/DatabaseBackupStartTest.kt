@@ -25,7 +25,7 @@ import com.receiptvault.app.testutil.readOnlyUserVersion
 import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.testutil.withRawDatabase
 import com.receiptvault.app.ui.AppContent
-import com.receiptvault.app.ui.error.DatabaseBackupFailedTestTags
+import com.receiptvault.app.ui.error.DatabaseErrorTestTags
 import com.receiptvault.app.ui.home.HomeViewModel
 import com.receiptvault.app.ui.home.ImportLauncher
 import com.receiptvault.app.ui.home.ScanLauncher
@@ -365,7 +365,7 @@ class DatabaseBackupStartTest {
         assertEquals(1, copies.get())
         assertTrue(app.isDatabaseFailed())
 
-        // The backup-failed screen shows, with the reason code.
+        // The database-error screen shows, with the reason code.
         val homeViewModel = HomeViewModel(
             repository = app.receiptRepository,
             receiptFiles = app.receiptFiles,
@@ -388,8 +388,8 @@ class DatabaseBackupStartTest {
                 )
             }
         }
-        composeRule.waitUntilExactlyOneExists(hasTestTag(DatabaseBackupFailedTestTags.SCREEN), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP).assertTextContains("copy-io", substring = true)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(DatabaseErrorTestTags.SCREEN), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(DatabaseErrorTestTags.NEXT_STEP).assertTextContains("copy-io", substring = true)
     }
 
     // --- A failed copy at start-up ---

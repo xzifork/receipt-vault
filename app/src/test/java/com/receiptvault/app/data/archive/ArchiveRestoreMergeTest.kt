@@ -202,7 +202,7 @@ class ArchiveRestoreMergeTest {
     }
 
     @Test
-    fun timesInTheFuture_areImportedAsTheyAre_andTheTrashFloorFollowsThem() {
+    fun timesInTheFuture_areImportedAsTheyAre() {
         val future = clock.millis() + Duration.ofDays(10).toMillis()
         val inTrash = testArchiveReceipt(
             listOf("jpg" to jpegBytes(width = 21)),
@@ -230,12 +230,12 @@ class ArchiveRestoreMergeTest {
         assertEquals(future + 3, trashedRow.deletedAt)
         assertEquals(future + 5, vault.row(active.receipt.uuid).updatedAt)
 
-        // A receipt moved to the trash afterwards gets at least the newest recorded time (the floor) ...
+        // A receipt moved to the trash afterwards gets the clock's time (docs/plans/step-4f-simplify.md, B13), and
+        // "Delete permanently" works for it and for the imported one.
         val later = vault.scan(jpegBytes(width = 23))
         vault.moveToTrash(later)
         val laterDeletedAt = vault.row(later).deletedAt!!
-        assertTrue(laterDeletedAt >= future + 5)
-        // ... and "Delete permanently" works for it and for the imported one.
+        assertEquals(clock.millis(), laterDeletedAt)
         runBlocking {
             val result = vault.repository.deletePermanently(
                 listOf(TrashedRef(vault.row(later).id, laterDeletedAt), TrashedRef(trashedRow.id, future + 3)),

@@ -146,18 +146,10 @@ abstract class ReceiptDao {
     abstract suspend fun updateNote(id: Long, note: String?, updatedAt: Long): Int
 
     /**
-     * Moves the receipt to the trash at [now], but never earlier than the latest time the table already records (the
-     * newest `added_at`, `updated_at` or `deleted_at` of any receipt), in the same statement: a clock that is behind
-     * must not shorten the 30 days (docs/plans/step-3c-trash.md, section 5.3). Returns 1, or 0 when the receipt is
-     * already in the trash or gone.
+     * Moves the receipt to the trash at [now], the phone's current time as it is (docs/plans/step-4f-simplify.md, B13:
+     * a clock set back is the user's own doing). Returns 1, or 0 when the receipt is already in the trash or gone.
      */
-    @Query(
-        """
-        UPDATE receipts SET deleted_at = MAX(:now, IFNULL(
-            (SELECT MAX(MAX(added_at, updated_at, IFNULL(deleted_at, 0))) FROM receipts), 0))
-        WHERE id = :id AND deleted_at IS NULL
-        """,
-    )
+    @Query("UPDATE receipts SET deleted_at = :now WHERE id = :id AND deleted_at IS NULL")
     abstract suspend fun moveToTrash(id: Long, now: Long): Int
 
     /** Takes the receipt out of the trash. Returns 1, or 0 when it is not in the trash (or gone). */

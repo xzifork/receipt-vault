@@ -107,7 +107,7 @@ class TrashPurgeTest {
         return Saved(id, uuid, database.pagesOfReceipt(id).map { files.pageFile(uuid, it.fileName) })
     }
 
-    /** A receipt moved to the trash at the clock's current time (never before the floor). */
+    /** A receipt moved to the trash at the clock's current time. */
     private suspend fun savedAndTrashed(pages: Int = 1): Saved = save(pages).also {
         assertTrue(repository().moveToTrash(it.id))
     }
@@ -199,7 +199,7 @@ class TrashPurgeTest {
             afterCandidates = {
                 runBlocking {
                     other.restoreFromTrash(trashed.id)
-                    // The clock is past the trash-time floor, so the new move gets a new deleted_at.
+                    // The clock moved on, so the new move gets a new deleted_at.
                     other.moveToTrash(trashed.id)
                 }
             },

@@ -29,7 +29,7 @@ import com.receiptvault.app.ui.detail.DetailSamples
 import com.receiptvault.app.ui.detail.ReceiptDetail
 import com.receiptvault.app.ui.detail.ReceiptDetailScreen
 import com.receiptvault.app.ui.detail.SaveQuestion
-import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
+import com.receiptvault.app.ui.error.DatabaseErrorScreen
 import com.receiptvault.app.ui.home.HomeMessage
 import com.receiptvault.app.ui.home.HomeScreen
 import com.receiptvault.app.ui.home.HomeScreenScreenshotTest
@@ -363,7 +363,7 @@ class FontScaleScreenshotTest {
     fun font200_database_backup_failed() {
         composeRule.setContent {
             ReceiptVaultTheme {
-                DatabaseBackupFailedScreen(DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_IO), onClose = {})
+                DatabaseErrorScreen(failure = DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_IO), onClose = {})
             }
         }
         composeRule.waitForIdle()

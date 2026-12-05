@@ -443,10 +443,9 @@ class ReceiptRepository(
     }
 
     /**
-     * Moves receipt [id] to the trash: one conditional update of `deleted_at` (never earlier than the latest time the
-     * table already records, so a clock that is behind cannot shorten the 30 days). Its rows and files stay exactly
-     * where they are. Without the storage mutex, like a note write. Throws [DatabaseFailedException] without writing
-     * once the database is failed.
+     * Moves receipt [id] to the trash: one conditional update of `deleted_at` to the clock's current time. Its rows and
+     * files stay exactly where they are. Without the storage mutex, like a note write. Throws [DatabaseFailedException]
+     * without writing once the database is failed.
      *
      * @return true when the receipt moved; false when it was already in the trash or is gone (not an error).
      */

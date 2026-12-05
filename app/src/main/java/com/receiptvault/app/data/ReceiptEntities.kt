@@ -58,9 +58,9 @@ data class ReceiptEntity(
     @ColumnInfo(name = "updated_at", defaultValue = "0")
     val updatedAt: Long,
     /**
-     * Epoch milliseconds (UTC) when the receipt was moved to the trash (never earlier than the latest time the table
-     * already recorded); null means it is not in the trash. It is deleted permanently once this is at least 30 days
-     * in the past ([TrashRetention]).
+     * Epoch milliseconds (UTC) when the receipt was moved to the trash (the phone's time then, or the time an imported
+     * receipt carries); null means it is not in the trash. It is deleted permanently once this is at least 30 days in
+     * the past ([TrashRetention]).
      */
     @ColumnInfo(name = "deleted_at")
     val deletedAt: Long? = null,

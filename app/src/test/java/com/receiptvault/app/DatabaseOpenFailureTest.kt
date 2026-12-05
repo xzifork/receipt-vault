@@ -117,6 +117,8 @@ class DatabaseOpenFailureTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.database_error_next_step))
             .assertIsDisplayed()
+        // No "Close app": only a failed safety copy has it (docs/plans/step-4f-simplify.md, B11).
+        composeRule.onAllNodesWithTag(DatabaseErrorTestTags.CLOSE).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.EMPTY).assertCountEquals(0)
     }

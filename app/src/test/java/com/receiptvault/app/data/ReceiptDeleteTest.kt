@@ -425,7 +425,7 @@ class ReceiptDeleteTest {
         val (saved, ref) = savedInTrash(pages = 1)
         val repo = repository()
         repo.restoreFromTrash(saved.id)
-        // The clock moves past the trash-time floor, so the second move gets a new deleted_at (section 4.3).
+        // The clock moves on, so the second move gets a new deleted_at (section 4.3).
         clock.advance(Duration.ofHours(1))
         assertTrue(repo.moveToTrash(saved.id))
         assertTrue(deletedAtOf(saved)!! > ref.deletedAt)
