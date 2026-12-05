@@ -123,16 +123,21 @@ class ManifestPermissionsTest {
     }
 
     /**
-     * The debug app's launcher icon is the same design on an orange background (owner decision, 2026-12-05). The
-     * release value is read from `src/main/res` so this fails if the debug override is dropped or made identical.
+     * The debug app's launcher icon is the release icon with an orange "DEV" label (owner decision, 2026-12-05): the
+     * background stays the release teal and only the foreground is overridden in `src/debug/res`. The release
+     * foreground is read from `src/main/res`, so this fails if the debug override is dropped.
      */
     @Test
-    fun debugLauncherIconBackgroundIsOrange() {
-        val debugColor = context.getColor(R.color.ic_launcher_background)
-        val mainColors = java.io.File("src/main/res/values/colors.xml").readText()
-        val releaseColor = Regex("""name="ic_launcher_background">#([0-9A-Fa-f]{8})<""").find(mainColors)!!
-            .groupValues[1].toLong(16).toInt()
-        assertEquals(0xFFE65100.toInt(), debugColor)
-        assertTrue("debug and release launcher backgrounds must differ", debugColor != releaseColor)
+    fun debugLauncherIconIsReleaseIconWithDevLabel() {
+        assertEquals(0xFF0B6B70.toInt(), context.getColor(R.color.ic_launcher_background))
+        val parser = context.resources.getXml(R.drawable.ic_launcher_foreground)
+        var debugPaths = 0
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == XmlPullParser.START_TAG && parser.name == "path") debugPaths++
+        }
+        val releaseForeground = java.io.File("src/main/res/drawable/ic_launcher_foreground.xml").readText()
+        val releasePaths = Regex("<path").findAll(releaseForeground).count()
+        assertEquals("release foreground: receipt and lines", 2, releasePaths)
+        assertEquals("debug foreground: release paths plus ring, pill and DEV", releasePaths + 3, debugPaths)
     }
 }
