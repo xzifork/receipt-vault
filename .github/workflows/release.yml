@@ -72,8 +72,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Before the long build: the tag's form (no leading zeros), the tag does not exist yet, the commit is main's head,
-      # the release notes (present, not empty, first line not a draft marker) and the versionCode (exactly 1 higher
+      # Before the long build: the tag's form (no leading zeros), the tag does not exist yet, the commit is main's head
+      # (always true after this checkout; the first step enforces it), the release notes (present, not empty, first line not a draft marker) and the versionCode (exactly 1 higher
       # than the highest versionCode of all release tags, or 1 for the first release).
       - name: Check version, release notes and versionCode
         id: check
@@ -264,9 +264,8 @@ jobs:
             exit 1
           fi
 
-      # gh creates the release as a draft, uploads the APK, then publishes it; only publishing creates the tag, on
-      # exactly the commit the build job checked. If the tag already existed, gh would release that tag wherever it
-      # points, so its absence is checked first, and the created tag is checked afterwards.
+      # The tag is created first, in one API call that fails (HTTP 422) if it already exists, so two runs cannot both
+      # release it; then gh releases exactly that tag (--verify-tag), and the tag is read back.
       - name: Tag the checked commit and create the GitHub Release
         shell: bash
         env:
@@ -282,19 +281,25 @@ jobs:
           fi
           NOTES="docs/release-notes/$VERSION.md"
           test -s "$NOTES" || { echo "::error::Release notes $NOTES are missing or empty"; exit 1; }
-          if LOOKUP=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" 2>&1); then
-            echo "::error::Tag $RELEASE_TAG already exists"
-            exit 1
-          elif ! grep -q 'HTTP 404' <<< "$LOOKUP"; then
-            echo "$LOOKUP"
-            echo "::error::Could not check whether tag $RELEASE_TAG exists"
+          if ! CREATED=$(gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/tags/$RELEASE_TAG" -f "sha=$COMMIT" 2>&1); then
+            echo "$CREATED"
+            if grep -q 'HTTP 422' <<< "$CREATED"; then
+              echo "::error::Tag $RELEASE_TAG already exists; a version is released only once"
+            else
+              echo "::error::Could not create tag $RELEASE_TAG"
+            fi
             exit 1
           fi
-          gh release create "$RELEASE_TAG" "release-download/$APK_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$COMMIT" \
-            --title "Receipt Vault $VERSION" \
-            --notes-file "$NOTES"
+          echo "Created tag $RELEASE_TAG at $COMMIT"
+          if ! gh release create "$RELEASE_TAG" "release-download/$APK_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "Receipt Vault $VERSION" \
+              --notes-file "$NOTES"; then
+            echo "::error::Tag $RELEASE_TAG now exists at $COMMIT, but its GitHub Release was not published. Delete the tag (and any draft release for it) before running the release again."
+            exit 1
+          fi
           TAGGED=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha)
           if [ "$TAGGED" != "$COMMIT" ]; then
             echo "::error::Tag $RELEASE_TAG points to $TAGGED, not to the checked commit $COMMIT"

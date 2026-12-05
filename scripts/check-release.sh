@@ -9,7 +9,8 @@
 #   - the tag is v<major>.<minor>.<patch>, each number without leading zeros;
 #   - the tag does not exist yet (release.yml creates it only after every check passed);
 #   - the commit to be tagged ($RELEASE_COMMIT, default HEAD) is the head of main ($RELEASE_MAIN_REF, default
-#     origin/main): a release is made from main's merge commit after its PR is squash-merged;
+#     origin/main): a release is made from main's merge commit after its PR is squash-merged. In CI this is always
+#     true (the checkout sets origin/main to the dispatched commit); there release.yml's GitHub API check enforces it;
 #   - docs/release-notes/<version>.md exists, is not empty, and its first line is not a draft marker ("Draft" alone,
 #     or "Draft" followed by a dash or colon, such as "Draft — not approved");
 #   - versionCode in app/release.properties is exactly 1 higher than the highest versionCode of all existing release

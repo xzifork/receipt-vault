@@ -10,7 +10,8 @@
 # (its commits stay on the pull request's page); any other branch is unmerged work: it is first kept as the tag
 # archive/<branch> at its head (an existing tag at the same commit is reused; one at another commit fails that
 # branch, which is then kept), the tag is read back, and only then is the branch deleted. Just before a delete the
-# branch's head is read again; if it moved, the branch is kept.
+# branch's head is read again; if it moved, the branch is kept (a warning, not a failure).
+# Every list is read in full before anything is done; if a list cannot be read, nothing is done and the script fails.
 # With DRY_RUN=1 only reads, and prints what it would do. Exits 1 if any branch failed.
 set -euo pipefail
 
@@ -42,6 +43,10 @@ fail() {
   FAILED=1
 }
 
+warn() {
+  echo "::warning::$1"
+}
+
 # Deletes branch $1 if its head is still $2.
 delete_branch() {
   local branch="$1" expected="$2" current
@@ -54,7 +59,7 @@ delete_branch() {
     return 0
   fi
   if [ "$current" != "$expected" ]; then
-    fail "$branch: head moved from $expected to $current; kept"
+    warn "$branch: head moved from $expected to $current; kept"
     return 0
   fi
   if [ "$DRY_RUN" = 1 ]; then
@@ -97,9 +102,18 @@ archive_and_delete() {
   delete_branch "$branch" "$sha"
 }
 
+# Each list is read into a variable first, so `set -e` stops the script if `gh` fails (a `while … done < <(gh …)`
+# loop would ignore that and carry on with a partial list).
 DEFAULT_BRANCH=$(gh api "repos/$REPO" --jq '.default_branch')
+if [ -z "$DEFAULT_BRANCH" ]; then
+  echo "::error::Could not read the default branch" >&2
+  exit 1
+fi
 
 # Branch names that are the head (from this repository) or base of an open pull request, with that PR's number.
+# The list can be empty (no open pull request).
+OPEN_PRS=$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
+  --jq '.[] | [.number, .head.ref, (.head.repo.full_name // ""), .base.ref] | @tsv')
 declare -A OPEN_PR=()
 while IFS=$'\t' read -r number head head_repo base; do
   [ -n "$number" ] || continue
@@ -107,8 +121,7 @@ while IFS=$'\t' read -r number head head_repo base; do
     OPEN_PR["$head"]="head of open PR #$number"
   fi
   OPEN_PR["$base"]="base of open PR #$number"
-done < <(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
-  --jq '.[] | [.number, .head.ref, (.head.repo.full_name // ""), .base.ref] | @tsv')
+done <<< "$OPEN_PRS"
 
 # Returns 0 (and prints why) when branch $1 must be kept.
 protected() {
@@ -132,13 +145,21 @@ case "${1:-}" in
     fi
     ;;
   all)
-    # Head commit -> number of the merged pull request it was the head of.
+    # Head commit -> number of the merged pull request it was the head of. Can be empty (nothing merged yet); then
+    # every branch is archived before it is deleted.
+    MERGED_PRS=$(gh api --paginate "repos/$REPO/pulls?state=closed&per_page=100" \
+      --jq '.[] | select(.merged_at != null) | [.number, .head.sha] | @tsv')
     declare -A MERGED_PR=()
     while IFS=$'\t' read -r number sha; do
-      [ -n "$number" ] && MERGED_PR["$sha"]="$number"
-    done < <(gh api --paginate "repos/$REPO/pulls?state=closed&per_page=100" \
-      --jq '.[] | select(.merged_at != null) | [.number, .head.sha] | @tsv')
+      [ -n "$number" ] || continue
+      MERGED_PR["$sha"]="$number"
+    done <<< "$MERGED_PRS"
     BRANCHES=$(gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | [.name, .commit.sha] | @tsv')
+    # The default branch always exists, so a list without it is not the real list.
+    if ! cut -f 1 <<< "$BRANCHES" | grep -qxF -- "$DEFAULT_BRANCH"; then
+      echo "::error::The branch list does not contain the default branch $DEFAULT_BRANCH; nothing was done" >&2
+      exit 1
+    fi
     while IFS=$'\t' read -r branch sha; do
       [ -n "$branch" ] || continue
       if protected "$branch"; then

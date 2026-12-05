@@ -10,11 +10,6 @@ on:
     types: [closed]
   workflow_dispatch:
 
-# Never two cleanups at the same time; a running cleanup is never cancelled halfway.
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
-
 permissions:
   contents: write
   pull-requests: read
@@ -25,6 +20,10 @@ jobs:
     if: >-
       github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
       github.event.pull_request.head.repo.full_name == github.repository
+    # One group per pull request, so merges in a row are each cleaned up instead of replacing each other in the queue.
+    concurrency:
+      group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -44,13 +43,19 @@ jobs:
 
   all:
     name: Archive unmerged work and delete branches
-    if: github.event_name == 'workflow_dispatch'
+    # Only when started on main, with the script as it is on main.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    # Never two at the same time; a running cleanup is never cancelled halfway.
+    concurrency:
+      group: ${{ github.workflow }}-all
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Clean up branches
