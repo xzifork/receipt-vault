@@ -4,10 +4,10 @@
 #
 #   scripts/prepare-release.sh 0.2.0
 #
-# After the PR is squash-merged, tag main's merge commit (not the branch) and push the tag; .github/workflows/release.yml
-# fails for a tag whose commit is not on main:
+# After the PR is squash-merged, start the release workflow on main with the version; it tags main's merge commit
+# v<version> and publishes the release (nobody pushes the tag):
 #
-#   git fetch origin main && git tag v0.2.0 origin/main && git push origin v0.2.0
+#   gh workflow run release.yml --ref main -f version=0.2.0
 #
 # Sets versionCode in app/release.properties to exactly 1 more than the highest versionCode of all release tags (read
 # from app/release.properties at each v<major>.<minor>.<patch> tag, fetched from origin first), whatever their version

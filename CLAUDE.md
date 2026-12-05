@@ -96,7 +96,8 @@ Compose UI → ViewModel → Repository → Room / files
 - Never record the owner's personal details (where they live, which receipts they have, etc.) anywhere in the repository: code, docs, commit messages or PR text.
 - If content that must not be in the repository gets committed, rewrite the branch history (amend or rebuild) instead of adding a fix commit on top. Never rewrite `main`.
 - As the last commit of a step's PR before merging: tick the step in `docs/ROADMAP.md` and update the status line at the top of this file.
-- Releases: when the owner asks for a release, it goes into the open PR, or a new one if none is open, with release notes in `docs/release-notes/<version>.md` approved by the owner. Once that PR is merged, the coordinator tags the merge commit on `main` as `v<version>` (the owner has allowed this).
+- Releases: when the owner asks for a release, it goes into the open PR, or a new one if none is open, with release notes in `docs/release-notes/<version>.md` approved by the owner. Once that PR is merged, the coordinator starts the release workflow, which tags the merge commit on `main` as `v<version>` and publishes it.
+- Branches are deleted by a workflow, never by hand: merged PR branches automatically; other branches through its manual run, which first keeps unmerged work as an `archive/<branch>` tag.
 
 ## Orchestration
 

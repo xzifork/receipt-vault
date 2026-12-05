@@ -1,16 +1,24 @@
 name: Release
 
-# Builds the release app (com.receiptvault.app) from a pushed tag v<major>.<minor>.<patch>, checks the APK and
-# publishes it as a GitHub Release (docs/DECISIONS.md, "Versions and releases"). Pull requests, main and manual runs
-# use android-ci.yml instead. Prepare a release with scripts/prepare-release.sh <version> in the release PR; after it
-# is squash-merged, tag main's merge commit.
+# Builds the release app (com.receiptvault.app) from the head of main, checks the APK, then tags that commit
+# v<version> and publishes it as a GitHub Release (docs/DECISIONS.md, "Versions and releases"). Pull requests, main and
+# other manual runs use android-ci.yml instead. Prepare a release with scripts/prepare-release.sh <version> in the
+# release PR; after it is squash-merged, start this workflow on main with that version:
+#
+#   gh workflow run release.yml --ref main -f version=0.1.0
+#
+# Nothing is tagged unless every check passed: the tag is created only by the "release" job, together with the Release.
 on:
-  push:
-    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 0.1.0 (tagged as v0.1.0)"
+        required: true
+        type: string
 
-# Two pushes of the same tag never publish at the same time; a running release is never cancelled halfway.
+# One release at a time; a running release is never cancelled halfway.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 permissions:
@@ -21,8 +29,8 @@ env:
   # SHA-256 fingerprint of the fixed CI signing certificate (roadmap step 1b), the same as in android-ci.yml. This is
   # public, not a secret: it is embedded in every APK. Only the keystore, alias and password are secrets.
   EXPECTED_CERT_SHA256: "49:F0:7E:71:6E:D2:01:96:ED:91:A9:66:40:19:3E:64:ED:1A:66:F3:56:19:7E:52:B3:70:80:93:12:5B:69:07"
-  # The pushed tag, e.g. "v0.1.0". Passed to scripts through the environment, never pasted into a script.
-  RELEASE_TAG: ${{ github.ref_name }}
+  # The tag to create, e.g. "v0.1.0". Passed to scripts through the environment, never pasted into a script.
+  RELEASE_TAG: v${{ inputs.version }}
   RELEASE_APK: app/build/outputs/apk/release/app-release.apk
 
 jobs:
@@ -34,20 +42,40 @@ jobs:
       apk: ${{ steps.apk.outputs.name }}
       apk-sha256: ${{ steps.apk.outputs.sha256 }}
       version: ${{ steps.check.outputs.version }}
+      commit: ${{ steps.check.outputs.commit }}
 
     steps:
-      # Full history, all branches and all tags: the check below needs origin/main (the tagged commit must be on main)
-      # and reads app/release.properties at every release tag.
+      # Before anything else: dispatched on main, and the commit to build is main's current head (asked from GitHub,
+      # because the checkout below resets origin/main to the dispatched commit).
+      - name: Check the run is on main's head
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Start the release workflow on main, not on $GITHUB_REF"
+            exit 1
+          fi
+          MAIN_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$MAIN_SHA" != "$GITHUB_SHA" ]; then
+            echo "::error::The dispatched commit $GITHUB_SHA is not main's current head ($MAIN_SHA)"
+            exit 1
+          fi
+          echo "Releasing main's head $GITHUB_SHA"
+
+      # Full history, all branches and all tags: the check below needs origin/main (the commit must be main's head) and
+      # reads app/release.properties at every release tag.
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      # Before the long build: the tag's form (no leading zeros), the tagged commit is on main, the release notes
-      # (present, not empty, first line not a draft marker) and the versionCode (exactly 1 higher than the highest
-      # versionCode of all other release tags, or 1 for the first release).
-      - name: Check tag, release notes and versionCode
+      # Before the long build: the tag's form (no leading zeros), the tag does not exist yet, the commit is main's head,
+      # the release notes (present, not empty, first line not a draft marker) and the versionCode (exactly 1 higher
+      # than the highest versionCode of all release tags, or 1 for the first release).
+      - name: Check version, release notes and versionCode
         id: check
         shell: bash
         env:
@@ -196,11 +224,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Runs only after every check in "build" passed. The only job that may write to the repository (it creates the
-  # release); everything else stays read-only.
+  # Runs only after every check in "build" passed. The only job that may write to the repository (it creates the tag
+  # and the release); everything else stays read-only.
   release:
-    name: Publish GitHub Release
+    name: Tag and publish GitHub Release
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -235,18 +264,40 @@ jobs:
             exit 1
           fi
 
-      - name: Create the GitHub Release
+      # gh creates the release as a draft, uploads the APK, then publishes it; only publishing creates the tag, on
+      # exactly the commit the build job checked. If the tag already existed, gh would release that tag wherever it
+      # points, so its absence is checked first, and the created tag is checked afterwards.
+      - name: Tag the checked commit and create the GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           APK_NAME: ${{ needs.build.outputs.apk }}
           VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ needs.build.outputs.commit }}
         run: |
           set -euo pipefail
+          if [ -z "$COMMIT" ] || [ "$COMMIT" != "$GITHUB_SHA" ]; then
+            echo "::error::The checked commit '$COMMIT' is not the dispatched commit $GITHUB_SHA"
+            exit 1
+          fi
           NOTES="docs/release-notes/$VERSION.md"
           test -s "$NOTES" || { echo "::error::Release notes $NOTES are missing or empty"; exit 1; }
+          if LOOKUP=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" 2>&1); then
+            echo "::error::Tag $RELEASE_TAG already exists"
+            exit 1
+          elif ! grep -q 'HTTP 404' <<< "$LOOKUP"; then
+            echo "$LOOKUP"
+            echo "::error::Could not check whether tag $RELEASE_TAG exists"
+            exit 1
+          fi
           gh release create "$RELEASE_TAG" "release-download/$APK_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
+            --target "$COMMIT" \
             --title "Receipt Vault $VERSION" \
             --notes-file "$NOTES"
+          TAGGED=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha)
+          if [ "$TAGGED" != "$COMMIT" ]; then
+            echo "::error::Tag $RELEASE_TAG points to $TAGGED, not to the checked commit $COMMIT"
+            exit 1
+          fi
+          echo "Tagged $COMMIT as $RELEASE_TAG and published Receipt Vault $VERSION"
