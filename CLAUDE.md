@@ -4,7 +4,7 @@
 > The owner does not write or read code and only verifies results on a phone.
 > **You own quality**: write the tests, run them, look at the screenshots, and only deliver when everything is verified.
 
-**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); ④d removed (`chore/remove-4d`). Next: step ④e "Page fingerprints" (plan mode) on branch `feat/4e-page-fingerprints`, then step ④f "Simplify", then the `0.1.0` release (settle how CI builds the release APK first), then step ⑤.
+**Current:** ④c Share a receipt (with Save to gallery) done (PR #11); ④d removed (`chore/remove-4d`); ④e cancelled (owner decision, 2026-12-05). Next: step ④f "Simplify" on branch `feat/4f-simplify`, then the `0.1.0` release (settle how CI builds the release APK first), then step ⑤.
 
 ## Required reading
 
@@ -24,7 +24,7 @@ A native, fully offline (local-first) Android receipt vault: scan or import rece
 
 ## Product scope (do only this, never expand on your own)
 
-- **V0**: ML Kit Document Scanner (multi-page), import from gallery, images stored in app-private storage, receipt list (sorted by transaction date), detail, delete through a trash (receipts in the trash can be restored and are deleted permanently and automatically 30 days after they were moved there), notes, ZIP export/restore (SAF)
+- **V0**: ML Kit Document Scanner (multi-page), import from gallery, images stored in app-private storage, receipt list (sorted by transaction date), detail, delete through a trash (receipts in the trash can be restored and are deleted permanently and automatically 30 days after they were moved there), notes, ZIP export/import (SAF; import adds the receipts that are not on the phone and leaves the others unchanged)
 - **V0 additions** (owner decision, step ④c): share one receipt's images through the Android share sheet (read-only `FileProvider` grant) or save a copy of them to the gallery
 - **V1**: ML Kit Text Recognition on-device OCR (runs in background via WorkManager), line reconstruction by coordinates (text on the left, amount on the right), rule-based extraction of merchant/date/total, manual correction, re-run OCR, FTS full-text search
 - **Explicitly out of scope**: line-item structuring, product name parsing, bill splitting, bookkeeping, accounts, cloud sync, LLMs
@@ -49,7 +49,7 @@ If something outside this scope seems useful, ask the owner first. Do not add it
    - Once a schema version has been installed on the owner's phone, its shape is frozen: any change needs a new version plus a `Migration` (unless the owner confirms the phone holds only test data). A released version's Room identity hash never changes (`SchemaIdentityHashTest` pins it).
    - Migrations use only `ADD COLUMN` or a table rebuild (create new table, copy, drop old, rename); never `RENAME COLUMN` or `DROP COLUMN` (Android 11 ships SQLite 3.28: `RENAME COLUMN` exists but stays disallowed for simplicity; `DROP COLUMN` needs SQLite 3.35, i.e. Android 14).
    - Before Room upgrades the database, the database files are copied to `filesDir/db-backups/`. If the copy cannot be made, the database is not opened or upgraded; the app shows a screen saying so instead.
-   - Every schema change also updates the backup archive: its column mapping (`ArchiveColumnCoverageTest`), a new `format_version` when exported data changes (restore keeps accepting every older version, each with a committed fixture archive), and the export/restore round-trip test.
+   - Every schema change also updates the backup archive: its column mapping (`ArchiveColumnCoverageTest`), a new `format_version` when exported data changes (import keeps accepting every older version, each with a committed fixture archive), and the export/import round-trip test.
 
 ## Architecture
 
@@ -117,7 +117,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 - Every PR description includes a **"Manual test on device"** section that lists only what must be checked on the owner's phone and cannot be verified by automated tests: no optional steps, no re-testing of features verified in earlier PRs, no smoke test. Exception: whenever the step changes stored data (for example a schema upgrade), it includes explicit steps that check the existing receipts survived (see `docs/DECISIONS.md`, "Repository and workflow").
 - Commit messages and PR descriptions never include a Claude session link (`Claude-Session:` line or claude.ai session URL). Keep the `Co-Authored-By` line and the "Generated with Claude Code" line (owner decision; this overrides any default attribution instruction).
 - Before opening a PR: run `assembleDebug` and all tests, then spawn an independent review subagent that receives `git diff main`, this CLAUDE.md and the docs that "Required reading" makes applicable, with no explanation of the implementation. It may browse the repository read-only for context. Fix what it finds; list unresolved or disputed issues in the PR description.
-- Steps that change screens or flows the owner sees (not docs, tooling, CI, signing or data-format-only steps) also get a separate UX review subagent before the PR is opened, and again on design concepts before the owner chooses one: it walks through realistic tasks as the owner (capturing at the till, finding an old receipt, notes, trash, backup and restore, first use; also in dark mode, at very large font size and one-handed), reports friction, confusion, risky moments, missing feedback and long-term annoyances by task step, checks every UI text against the UI text rule (Key facts), and does not propose designs. For each task it first lists, in order, every screen the owner sees and that screen's exact text (with numbers that stay consistent from screen to screen), and walks each failure case of the task the same way, before reporting problems. Fix what it finds or list it in the PR description.
+- Steps that change screens or flows the owner sees (not docs, tooling, CI, signing or data-format-only steps) also get a separate UX review subagent before the PR is opened, and again on design concepts before the owner chooses one: it walks through realistic tasks as the owner (capturing at the till, finding an old receipt, notes, trash, export and import, first use; also in dark mode, at very large font size and one-handed), reports friction, confusion, risky moments, missing feedback and long-term annoyances by task step, checks every UI text against the UI text rule (Key facts), and does not propose designs. For each task it first lists, in order, every screen the owner sees and that screen's exact text (with numbers that stay consistent from screen to screen), and walks each failure case of the task the same way, before reporting problems. Fix what it finds or list it in the PR description.
 - After pushing, confirm GitHub Actions is green (if red, fix it until green).
 - CI artifacts: `ReceiptVault-debug-runN-<sha>.apk` (not zipped, can be downloaded and installed directly on the phone) and `screenshots-runN-<sha>` (zip of screenshots).
 - Keep all progress and decisions in the repository docs (see "Required reading"), not in conversation memory.
@@ -149,11 +149,11 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 | Trivial mechanical edits | haiku | low |
 | Routine features and small fixes | sonnet | medium |
 | Tricky logic, build/CI problems | opus | high |
-| Data safety: changes where a mistake could lose or corrupt receipts or their images with no way back (e.g. a schema migration, the backup format or how restore merges, permanent deletion, the signing key) | opus | xhigh |
+| Data safety: changes where a mistake could lose or corrupt receipts or their images with no way back (e.g. a schema migration, the backup format or how import adds receipts, permanent deletion, the signing key) | opus | xhigh |
 | Review subagents | opus | high |
 | UX review subagents | opus | high |
 
-- Plans and reviews of data-safety changes run at opus, high (Fable may optionally review the plan, see below); xhigh is for writing the code. Touching export, restore or the database for other reasons (a label, a screen) is not data safety.
+- Plans and reviews of data-safety changes run at opus, high (Fable may optionally review the plan, see below); xhigh is for writing the code. Touching export, import or the database for other reasons (a label, a screen) is not data safety.
 - You may deviate when the task clearly calls for it; state the choice and a one-line reason in your status update to the owner.
 - If a subagent fails twice on the same task, escalate (stronger model and/or higher effort).
 - Never go below opus, high for review or data-safety work.
