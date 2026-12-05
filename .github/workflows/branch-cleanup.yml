@@ -3,12 +3,25 @@ name: Branch cleanup
 # Deletes branches, so nobody deletes them by hand (docs/DECISIONS.md, "Repository and workflow"); the rules are in
 # scripts/branch-cleanup.sh:
 # - when a pull request from this repository is merged, its branch;
-# - when started by hand (gh workflow run branch-cleanup.yml --ref main), every branch except main and the branches of
-#   open pull requests; unmerged work is first kept as the tag archive/<branch>.
+# - when started by hand (gh workflow run branch-cleanup.yml --ref main -f delete="<name> ..." -f archive="<name> ..."),
+#   only the branches named there (separated by spaces or commas), never main or a branch of an open pull request:
+#   those under delete only if they are the head of a merged pull request; those under archive after first keeping
+#   them as the tag archive/<branch>.
 on:
   pull_request:
     types: [closed]
   workflow_dispatch:
+    inputs:
+      delete:
+        description: Merged branches to delete (separated by spaces or commas)
+        required: false
+        default: ''
+        type: string
+      archive:
+        description: Branches to keep as archive/<branch> tags, then delete (separated by spaces or commas)
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
@@ -41,13 +54,13 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: scripts/branch-cleanup.sh merged "$BRANCH" "$HEAD_SHA"
 
-  all:
-    name: Archive unmerged work and delete branches
+  named:
+    name: Archive unmerged work and delete the named branches
     # Only when started on main, with the script as it is on main.
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     # Never two at the same time; a running cleanup is never cancelled halfway.
     concurrency:
-      group: ${{ github.workflow }}-all
+      group: ${{ github.workflow }}-named
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -58,7 +71,9 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
-      - name: Clean up branches
+      - name: Clean up the named branches
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/branch-cleanup.sh all
+          DELETE: ${{ inputs.delete }}
+          ARCHIVE: ${{ inputs.archive }}
+        run: scripts/branch-cleanup.sh named "$DELETE" "$ARCHIVE"

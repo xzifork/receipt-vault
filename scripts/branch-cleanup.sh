@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Deletes branches on GitHub, so nobody deletes them by hand (docs/DECISIONS.md, "Repository and workflow").
-# Run by .github/workflows/branch-cleanup.yml with GH_TOKEN and GITHUB_REPOSITORY set; uses only `gh api`.
+# Run by .github/workflows/branch-cleanup.yml with GH_TOKEN and GITHUB_REPOSITORY set; uses only `gh api` (and
+# `git check-ref-format` to check names).
 #
 #   scripts/branch-cleanup.sh merged <branch> <head-sha>   a pull request from <branch> was merged: delete <branch>
-#   scripts/branch-cleanup.sh all                          tidy up every branch
+#   scripts/branch-cleanup.sh named <delete> <archive>     tidy up only the named branches; <delete> and <archive> are
+#                                                          lists separated by spaces or commas (one may be empty)
 #
 # Never deletes the default branch (main) or a branch that is the head or base of an open pull request. "merged" keeps
-# the branch if it moved past the merged head. "all" deletes a branch whose head is the head of a merged pull request
-# (its commits stay on the pull request's page); any other branch is unmerged work: it is first kept as the tag
-# archive/<branch> at its head (an existing tag at the same commit is reused; one at another commit fails that
-# branch, which is then kept), the tag is read back, and only then is the branch deleted. Just before a delete the
-# branch's head is read again; if it moved, the branch is kept (a warning, not a failure).
+# the branch if it moved past the merged head. "named" looks at no other branch. It first checks every name (git
+# ref-name rules; no wildcards, no leading "-" or "refs/"); if a name is invalid, both lists are empty or a branch is
+# in both lists, nothing is done. A named branch that does not exist, is the default branch or belongs to an open pull
+# request is skipped with a warning. A branch in <delete> is deleted only if its head is the head of a merged pull
+# request (its commits stay on the pull request's page); otherwise it is kept and fails the run. A branch in <archive>
+# is first kept as the tag archive/<branch> at its head (an existing tag at the same commit is reused; one at another
+# commit fails that branch, which is then kept), the tag is read back, and only then is the branch deleted.
+# Just before a delete the branch's head is read again; if it moved, the branch is kept (a warning, not a failure).
 # Every list is read in full before anything is done; if a list cannot be read, nothing is done and the script fails.
 # With DRY_RUN=1 only reads, and prints what it would do. Exits 1 if any branch failed.
 set -euo pipefail
@@ -18,6 +23,53 @@ set -euo pipefail
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is not set}"
 DRY_RUN="${DRY_RUN:-0}"
 FAILED=0
+
+# For "named": the two lists of branch names, split on spaces and commas, all checked before anything is read from
+# GitHub.
+DELETE_NAMES=()
+ARCHIVE_NAMES=()
+if [ "${1:-}" = named ]; then
+  if [ "$#" -gt 3 ]; then
+    echo "Usage: scripts/branch-cleanup.sh named <delete> <archive>" >&2
+    exit 2
+  fi
+  read -r -a DELETE_NAMES <<< "$(printf '%s' "${2:-}" | tr ',\t\n' '   ')"
+  read -r -a ARCHIVE_NAMES <<< "$(printf '%s' "${3:-}" | tr ',\t\n' '   ')"
+  if [ "${#DELETE_NAMES[@]}" -eq 0 ] && [ "${#ARCHIVE_NAMES[@]}" -eq 0 ]; then
+    echo "::error::No branch named; nothing was done" >&2
+    exit 1
+  fi
+  INVALID=0
+  for name in "${DELETE_NAMES[@]}" "${ARCHIVE_NAMES[@]}"; do
+    case "$name" in
+      -* | refs/* | HEAD | @ | *[*?[]*)
+        echo "::error::Not a branch name: $name" >&2
+        INVALID=1
+        continue
+        ;;
+    esac
+    if ! git check-ref-format "refs/heads/$name"; then
+      echo "::error::Not a branch name: $name" >&2
+      INVALID=1
+    fi
+  done
+  if [ "$INVALID" = 0 ]; then
+    declare -A TO_DELETE=()
+    for name in "${DELETE_NAMES[@]}"; do
+      TO_DELETE["$name"]=1
+    done
+    for name in "${ARCHIVE_NAMES[@]}"; do
+      if [ -n "${TO_DELETE[$name]:-}" ]; then
+        echo "::error::$name is named under both delete and archive" >&2
+        INVALID=1
+      fi
+    done
+  fi
+  if [ "$INVALID" = 1 ]; then
+    echo "::error::Invalid branch lists; nothing was done" >&2
+    exit 1
+  fi
+fi
 
 # Percent-encodes each segment of a ref name for an API path, keeping the slashes.
 encode() {
@@ -123,30 +175,56 @@ while IFS=$'\t' read -r number head head_repo base; do
   OPEN_PR["$base"]="base of open PR #$number"
 done <<< "$OPEN_PRS"
 
-# Returns 0 (and prints why) when branch $1 must be kept.
+# Returns 0 when branch $1 must be kept, with the reason in KEPT_WHY.
 protected() {
   if [ "$1" = "main" ] || [ "$1" = "$DEFAULT_BRANCH" ]; then
-    echo "$1: kept (default branch)"
+    KEPT_WHY="default branch"
     return 0
   fi
   if [ -n "${OPEN_PR[$1]:-}" ]; then
-    echo "$1: kept (${OPEN_PR[$1]})"
+    KEPT_WHY="${OPEN_PR[$1]}"
     return 0
   fi
   return 1
+}
+
+# For "named": sets NAMED_SHA to the head of branch $1, or to nothing (with a warning, or a failure if the branch could
+# not be read) when the branch is skipped. Each branch is handled once, even if named twice.
+declare -A SEEN=()
+named_head() {
+  NAMED_SHA=""
+  if [ -n "${SEEN[$1]:-}" ]; then
+    return 0
+  fi
+  SEEN["$1"]=1
+  if protected "$1"; then
+    warn "$1: kept ($KEPT_WHY)"
+    return 0
+  fi
+  local sha
+  if ! sha=$(ref_sha "heads/$1"); then
+    fail "$1: could not read the branch; kept"
+    return 0
+  fi
+  if [ -z "$sha" ]; then
+    warn "$1: no such branch; skipped"
+    return 0
+  fi
+  NAMED_SHA="$sha"
 }
 
 case "${1:-}" in
   merged)
     BRANCH="${2:?branch name missing}"
     HEAD_SHA="${3:?head SHA missing}"
-    if ! protected "$BRANCH"; then
+    if protected "$BRANCH"; then
+      echo "$BRANCH: kept ($KEPT_WHY)"
+    else
       delete_branch "$BRANCH" "$HEAD_SHA"
     fi
     ;;
-  all)
-    # Head commit -> number of the merged pull request it was the head of. Can be empty (nothing merged yet); then
-    # every branch is archived before it is deleted.
+  named)
+    # Head commit -> number of the merged pull request it was the head of. Can be empty (nothing merged yet).
     MERGED_PRS=$(gh api --paginate "repos/$REPO/pulls?state=closed&per_page=100" \
       --jq '.[] | select(.merged_at != null) | [.number, .head.sha] | @tsv')
     declare -A MERGED_PR=()
@@ -154,28 +232,25 @@ case "${1:-}" in
       [ -n "$number" ] || continue
       MERGED_PR["$sha"]="$number"
     done <<< "$MERGED_PRS"
-    BRANCHES=$(gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | [.name, .commit.sha] | @tsv')
-    # The default branch always exists, so a list without it is not the real list.
-    if ! cut -f 1 <<< "$BRANCHES" | grep -qxF -- "$DEFAULT_BRANCH"; then
-      echo "::error::The branch list does not contain the default branch $DEFAULT_BRANCH; nothing was done" >&2
-      exit 1
-    fi
-    while IFS=$'\t' read -r branch sha; do
-      [ -n "$branch" ] || continue
-      if protected "$branch"; then
-        continue
-      fi
-      if [ -n "${MERGED_PR[$sha]:-}" ]; then
-        echo "$branch: head of merged PR #${MERGED_PR[$sha]}"
-        delete_branch "$branch" "$sha"
+    for branch in "${DELETE_NAMES[@]}"; do
+      named_head "$branch"
+      [ -n "$NAMED_SHA" ] || continue
+      if [ -n "${MERGED_PR[$NAMED_SHA]:-}" ]; then
+        echo "$branch: head of merged PR #${MERGED_PR[$NAMED_SHA]}"
+        delete_branch "$branch" "$NAMED_SHA"
       else
-        echo "$branch: unmerged work"
-        archive_and_delete "$branch" "$sha"
+        fail "$branch: not merged (head $NAMED_SHA is not the head of a merged pull request); kept; name it under archive"
       fi
-    done <<< "$BRANCHES"
+    done
+    for branch in "${ARCHIVE_NAMES[@]}"; do
+      named_head "$branch"
+      [ -n "$NAMED_SHA" ] || continue
+      echo "$branch: to archive"
+      archive_and_delete "$branch" "$NAMED_SHA"
+    done
     ;;
   *)
-    echo "Usage: scripts/branch-cleanup.sh merged <branch> <head-sha> | all" >&2
+    echo "Usage: scripts/branch-cleanup.sh merged <branch> <head-sha> | named <delete> <archive>" >&2
     exit 2
     ;;
 esac

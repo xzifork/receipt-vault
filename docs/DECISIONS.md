@@ -34,7 +34,7 @@ One line per decision, with the reason. "(owner decision)" marks only what the o
 - Before recommending an option, the coordinator verifies the facts and the platform's usual convention and says what was checked, because a recommendation once rested on an unchecked assumption (the gallery date of saved images) (owner decision, 2026-11-30).
 - Implementation subagents work in their own git worktree, because their uncommitted work in the main working tree made the repository's uncommitted-changes hook fire after every coordinator turn, and each such turn sent the owner a notification (owner decision, 2026-11-30).
 - `docs/IDEAS.md` entries carry no origin marks, because every idea in it is the owner's (owner decision, 2026-11-30).
-- Branches are deleted by a workflow, not by hand; unmerged work is first kept as an `archive/<branch>` tag (owner decision, 2026-12-05).
+- Branches are deleted by a workflow, not by hand; the manual run handles only branches the coordinator names, each marked for deletion or for archiving; unmerged work is first kept as an `archive/<branch>` tag (owner decision, 2026-12-05).
 
 ## Roadmap
 
