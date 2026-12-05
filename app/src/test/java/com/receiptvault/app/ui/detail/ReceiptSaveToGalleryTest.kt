@@ -378,8 +378,8 @@ class ReceiptSaveToGalleryTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeBy(100)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertIsDisplayed()
-        composeRule.onNodeWithText("Saving…").assertIsDisplayed()
-        assertEquals(setOf("Saving…"), dialogTexts(ReceiptDetailTestTags.SAVING_DIALOG).toSet())
+        composeRule.onNodeWithText("Saving to gallery…").assertIsDisplayed()
+        assertEquals(setOf("Saving to gallery…"), dialogTexts(ReceiptDetailTestTags.SAVING_DIALOG).toSet())
         assertTrue(viewModel.isSavingToGallery)
 
         // Back does nothing.

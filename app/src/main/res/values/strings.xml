@@ -73,13 +73,13 @@
     <string name="import_choice_cancel">Cancel</string>
 
     <!-- Gallery import errors -->
-    <string name="import_unsupported">Nothing imported. Only JPEG, PNG, WebP and HEIC are supported.</string>
-    <string name="import_failed">Import failed. Try again.</string>
-    <!-- One receipt per photo when some photos failed, for example "3 of 5 photos imported. 2 couldn't be read …"
+    <string name="import_unsupported">Nothing added. Only JPEG, PNG, WebP and HEIC are supported.</string>
+    <string name="import_failed">Couldn\'t add the photos. Try again.</string>
+    <!-- One receipt per photo when some photos failed, for example "3 of 5 photos added. 2 couldn't be read …"
          (quantity: the total; %3$d: the photos that failed). -->
     <plurals name="import_partial">
-        <item quantity="one">%1$d of %2$d photo imported. %3$d couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
-        <item quantity="other">%1$d of %2$d photos imported. %3$d couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
+        <item quantity="one">%1$d of %2$d photo added. %3$d couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
+        <item quantity="other">%1$d of %2$d photos added. %3$d couldn\'t be read or aren\'t JPEG, PNG, WebP or HEIC.</item>
     </plurals>
     <string name="import_picker_unavailable_title">No photo picker</string>
     <string name="import_picker_unavailable_message">No app on this phone can pick photos.</string>
@@ -139,7 +139,7 @@
     <string name="gallery_save_confirm">Save</string>
     <string name="gallery_save_cancel">Cancel</string>
     <!-- The blocking dialog with a spinner while the copies are written; the receipt screen cannot be left meanwhile. -->
-    <string name="gallery_saving">Saving…</string>
+    <string name="gallery_saving">Saving to gallery…</string>
     <!-- "Folder": Google Photos lists it under "Photos on device" as a folder. -->
     <string name="gallery_save_done">Saved to the Receipt Vault folder.</string>
     <string name="gallery_save_no_images">No images to save.</string>
@@ -241,10 +241,10 @@
     <string name="backup_phase_verifying">Checking the saved file</string>
     <string name="backup_phase_checking">Checking the file</string>
     <string name="backup_phase_adding">Adding receipts</string>
-    <!-- Under "Adding receipts": receipts of the file checked so far (quantity: the total), for example "Checked 57 of 214 receipts". Every receipt of the file is walked; only the missing ones are added. -->
+    <!-- Under "Adding receipts": receipts of the file checked so far (quantity: the total), for example "57 of 214 receipts". Every receipt of the file is walked; only the missing ones are added. -->
     <plurals name="backup_progress_receipts">
-        <item quantity="one">Checked %1$d of %2$d receipt</item>
-        <item quantity="other">Checked %1$d of %2$d receipts</item>
+        <item quantity="one">%1$d of %2$d receipt</item>
+        <item quantity="other">%1$d of %2$d receipts</item>
     </plurals>
     <!-- For example "120 MB of 1.2 GB". -->
     <string name="backup_progress_size">%1$s of %2$s</string>
@@ -282,7 +282,7 @@
     <string name="restore_error_damaged">The file is damaged.</string>
     <string name="restore_error_unreadable">The file couldn\'t be read. If it\'s stored online, make it available and try again.</string>
     <!-- %1$s: how much storage to free, for example "250 MB". -->
-    <string name="restore_error_no_space">Free %1$s and try again.</string>
+    <string name="restore_error_no_space">Free %1$s, then try again.</string>
     <string name="restore_error_other">Something went wrong reading it.</string>
 
     <!-- The safety screen's first line, "Don't uninstall the app. That deletes all receipts." (first sentence in bold). -->
@@ -293,7 +293,7 @@
          made. Its line under "Don't uninstall the app" is one of the next three. -->
     <string name="database_error_title">Receipts can\'t be opened</string>
     <!-- The database can't be used (for example left by a newer build). -->
-    <string name="database_error_next_step">Install the newest build. If that doesn\'t help, keep the app and report the problem.</string>
+    <string name="database_error_next_step">Install the newest build. If that doesn\'t help, report code %1$s.</string>
     <!-- The safety copy needs more space. %1$s: how much storage to free, for example "15 MB". -->
     <string name="database_error_no_space">Free %1$s, then close and reopen the app.</string>
     <!-- The safety copy failed otherwise. %1$s: a short code for a problem report, for example "copy-io" (an identifier;

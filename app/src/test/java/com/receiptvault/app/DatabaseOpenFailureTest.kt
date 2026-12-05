@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseBackup
@@ -115,7 +116,7 @@ class DatabaseOpenFailureTest {
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.database_error_title)).assertIsDisplayed()
         composeRule.onNodeWithText(composeRule.activity.getString(R.string.do_not_uninstall), substring = true)
             .assertIsDisplayed()
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.database_error_next_step))
+        composeRule.onNodeWithTag(DatabaseErrorTestTags.NEXT_STEP)
             .assertIsDisplayed()
         // No "Close app": only a failed safety copy has it (docs/plans/step-4f-simplify.md, B11).
         composeRule.onAllNodesWithTag(DatabaseErrorTestTags.CLOSE).assertCountEquals(0)

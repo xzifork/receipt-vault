@@ -221,7 +221,7 @@ class BackupSurfaceTest {
         assertText("Checking the file")
         composeRule.onNodeWithTag(BackupTestTags.PHASE)
             .assertTextContains("Adding receipts")
-            .assertTextContains("Checked 57 of 214 receipts")
+            .assertTextContains("57 of 214 receipts")
         assertNoText(" MB")
     }
 
@@ -341,7 +341,7 @@ class BackupSurfaceTest {
             RestoreRefusal.NEWER to "It was made by a newer version. Install the newest version, then import again.",
             RestoreRefusal.DAMAGED to "The file is damaged.",
             RestoreRefusal.UNREADABLE to "The file couldn't be read. If it's stored online, make it available and try again.",
-            RestoreRefusal.NO_SPACE to "Free 250 MB and try again.",
+            RestoreRefusal.NO_SPACE to "Free 250 MB, then try again.",
             RestoreRefusal.OTHER to "Something went wrong reading it.",
         )
         show(null)

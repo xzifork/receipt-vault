@@ -98,7 +98,7 @@ class GallerySaveNavigationTest {
     fun whileSaving_aProgressDialogBlocksTheScreen_andBackIsIgnored_thenTheResultShowsOnTheReceiptScreen() {
         openAReceiptAndSaveIt(pages = 2)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertIsDisplayed()
-        composeRule.onNodeWithText("Saving…").assertIsDisplayed()
+        composeRule.onNodeWithText("Saving to gallery…").assertIsDisplayed()
 
         // Back, in the dialog's window and on the activity: the receipt screen stays.
         Espresso.pressBackUnconditionally()

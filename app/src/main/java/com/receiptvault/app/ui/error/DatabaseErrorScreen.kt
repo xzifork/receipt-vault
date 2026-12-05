@@ -15,6 +15,9 @@ import com.receiptvault.app.ui.components.SafetyScreen
 import com.receiptvault.app.ui.components.doNotUninstallLine
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
+/** The code shown for a database that cannot be used (an identifier; never translated). */
+private const val OPEN_FAILED_CODE = "db-unusable"
+
 object DatabaseErrorTestTags {
     const val SCREEN = "database_error"
     const val NEXT_STEP = "database_error_next_step"
@@ -43,7 +46,7 @@ fun DatabaseErrorScreen(
     val nextStep = when {
         failure == null -> SafetyLine(
             icon = R.drawable.ic_update,
-            text = AnnotatedString(stringResource(R.string.database_error_next_step)),
+            text = AnnotatedString(stringResource(R.string.database_error_next_step, OPEN_FAILED_CODE)),
             tag = DatabaseErrorTestTags.NEXT_STEP,
         )
         failure.reason == DatabaseBackupFailure.Reason.NO_SPACE -> SafetyLine(

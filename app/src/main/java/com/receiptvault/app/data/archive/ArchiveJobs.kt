@@ -39,8 +39,9 @@ sealed interface ArchiveJobState {
  * together, which the export's snapshot and the import's commits rely on.
  *
  * Cancel is cooperative ([CancelSignal]): an export or import stops at its next safe point and cleans up itself. An
- * export cancelled, or an import cancelled before it added anything, has nothing to report: the state goes back to
- * Idle and the surface closes (docs/plans/step-4f-simplify.md, A1 and B2).
+ * export cancelled, or an import cancelled during the file check (phase A), has nothing to report: the state goes
+ * back to Idle and the surface closes. An import cancelled once adding has started shows its result with the counts
+ * so far (docs/plans/step-4f-simplify.md, A1 and B2).
  */
 class ArchiveJobs(
     private val scope: CoroutineScope,

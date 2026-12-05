@@ -544,7 +544,7 @@ class ReceiptDetailScreenTest {
         setScreen(isSavingToGallery = true)
         composeRule.mainClock.advanceTimeBy(100)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVING_DIALOG).assertIsDisplayed()
-        composeRule.onNodeWithText("Saving…").assertIsDisplayed()
+        composeRule.onNodeWithText("Saving to gallery…").assertIsDisplayed()
         composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(0)
     }
 

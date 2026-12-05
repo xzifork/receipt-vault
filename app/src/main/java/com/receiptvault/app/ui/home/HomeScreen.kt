@@ -131,8 +131,7 @@ private const val RECEIPT_TYPE = "receipt"
  *   through Cancel or Back ([onImportChoiceDismiss]).
  * @param scrollToReceiptUuid a newly saved receipt: once its row is in [items], the list scrolls to it (below its pinned
  *   month header) and then calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
- * @param backupEnabled false while an export or import job is not idle (running, its question or its result is
- *   showing): the menu's Export and Import are off.
+ * @param backupEnabled false while an export or import job is not idle (running or its result is showing): the menu's Export and Import are off.
  * @param blockingProblem F3: a dialog with OK ([onBlockingProblemOk]) for a failure whose fix lies outside the app.
  * @param initialMenuOpen whether the ⋮ menu starts open (it is saveable state); used by screenshots.
  */

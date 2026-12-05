@@ -54,7 +54,7 @@ class DatabaseErrorScreenTest {
         setScreen(failure = null)
         assertTitleAndFirstLine()
         composeRule.onNodeWithTag(DatabaseErrorTestTags.NEXT_STEP)
-            .assertTextEquals("Install the newest build. If that doesn't help, keep the app and report the problem.")
+            .assertTextEquals("Install the newest build. If that doesn't help, report code db-unusable.")
         composeRule.onAllNodesWithTag(DatabaseErrorTestTags.CLOSE).assertCountEquals(0)
     }
 

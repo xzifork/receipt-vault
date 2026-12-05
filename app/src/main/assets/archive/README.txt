@@ -139,7 +139,7 @@ Import adds the receipts of this file that are not on the phone, by "uuid":
   This can bring back receipts that were deleted after the backup was made.
 - A receipt that is already on the phone stays exactly as it is there: its
   note, its dates, its trash state and its page files. Import never changes or
-  deletes anything on the phone, not even a page file that is missing or
+  deletes a receipt already on the phone, not even a page file that is missing or
   damaged there.
 - A receipt from the trash whose 30 days are over is not added.
 - Importing the same file twice adds nothing the second time.
