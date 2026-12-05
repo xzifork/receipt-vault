@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
-// Fixed signing key for CI APKs (roadmap step 1b).
+// Fixed signing key for CI APKs and releases (roadmap step 1b).
 // Android only installs an update over an app signed with the same key; a different key forces an
 // uninstall, which deletes all receipts. CI therefore signs every APK with one fixed key that it
 // receives from GitHub Secrets through these three environment variables. The key itself is never
@@ -25,13 +25,17 @@ val ciKeyAlias = nonBlankEnv("SIGNING_KEY_ALIAS")
 val ciPassword = nonBlankEnv("SIGNING_PASSWORD")
 val useCiSigningKey = ciKeystoreFile != null && ciKeyAlias != null && ciPassword != null
 
-// App version (roadmap step 2). CI passes the GitHub run number and the short commit SHA through these two
-// environment variables: versionCode = run number, so every CI APK installs as an update over the previous
-// one, and versionName = "<semantic>-run<N>-<sha7>", so the phone's app info identifies the exact build.
-// Local builds set neither and get versionCode 1. The semantic part only changes on real releases.
+// App version (roadmap step 2; releases: docs/DECISIONS.md, "Versions and releases"). CI passes the GitHub run number
+// and the short commit SHA through VERSION_RUN_NUMBER and VERSION_COMMIT_SHA: versionCode = run number, so every CI APK
+// installs as an update over the previous one, and versionName = "<semantic>-run<N>-<sha7>", so the phone's app info
+// identifies the exact build. A tag build (push of tag v<semantic>) also passes VERSION_RELEASE_TAG: its release APK
+// gets versionName = exactly the semantic version, and its versionCode stays the run number, which the tag build shares
+// with every other CI run because it runs in the same workflow. Local builds set none of them and get versionCode 1.
+// The semantic part only changes on real releases.
 val semanticVersion = "0.1.0"
 val versionRunNumber = nonBlankEnv("VERSION_RUN_NUMBER")
 val versionCommitSha = nonBlankEnv("VERSION_COMMIT_SHA")
+val versionReleaseTag = nonBlankEnv("VERSION_RELEASE_TAG")
 if ((versionRunNumber == null) != (versionCommitSha == null)) {
     throw GradleException("Set both VERSION_RUN_NUMBER and VERSION_COMMIT_SHA, or neither")
 }
@@ -43,6 +47,20 @@ val ciVersionCode: Int? = versionRunNumber?.let { value ->
 if (versionCommitSha != null && !versionCommitSha.matches(Regex("[0-9a-f]{7}"))) {
     throw GradleException("VERSION_COMMIT_SHA must be 7 lowercase hex characters, got '$versionCommitSha'")
 }
+if (versionReleaseTag != null) {
+    // A release needs the run number as its versionCode, or it could not be installed over the CI APKs.
+    if (ciVersionCode == null) {
+        throw GradleException("VERSION_RELEASE_TAG needs VERSION_RUN_NUMBER and VERSION_COMMIT_SHA")
+    }
+    if (versionReleaseTag != "v$semanticVersion") {
+        throw GradleException(
+            "Tag '$versionReleaseTag' does not match semanticVersion '$semanticVersion' in app/build.gradle.kts " +
+                "(expected tag 'v$semanticVersion')",
+        )
+    }
+}
+// "-run<N>-<sha7>" on every CI APK except the release APK of a tag build; nothing on local builds.
+val ciVersionSuffix: String? = ciVersionCode?.let { "-run$it-$versionCommitSha" }
 
 android {
     namespace = "com.receiptvault.app"
@@ -57,7 +75,7 @@ android {
         minSdk = 30
         targetSdk = 37
         versionCode = ciVersionCode ?: 1
-        versionName = if (ciVersionCode != null) "$semanticVersion-run$ciVersionCode-$versionCommitSha" else semanticVersion
+        versionName = semanticVersion
     }
 
     signingConfigs {
@@ -84,14 +102,26 @@ android {
     }
 
     buildTypes {
-        // CI APKs stay debug builds (debuggable test builds are fine for this personal app);
-        // only the signing key differs between CI and local builds.
+        // Both build types are signed with the same key: the fixed CI key when CI provides it, otherwise the
+        // committed debug key (local builds and tests).
+        // Debug builds are a separate app ("Receipt Vault Debug", com.receiptvault.app.debug), so test builds never
+        // replace the real app or touch its receipts (owner decision, 2026-12-05). Its launcher label comes from
+        // src/debug/res/values/strings.xml.
         debug {
+            applicationIdSuffix = ".debug"
+            ciVersionSuffix?.let { versionNameSuffix = it }
             signingConfig = signingConfigs.getByName(if (useCiSigningKey) "ci" else "debug")
         }
+        // The real app (com.receiptvault.app, the id of the app already on the owner's phone, so a release installs
+        // over it and keeps the receipts). Releases are built from this build type, without R8 (owner decision,
+        // 2026-12-05).
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (versionReleaseTag == null) {
+                ciVersionSuffix?.let { versionNameSuffix = it }
+            }
+            signingConfig = signingConfigs.getByName(if (useCiSigningKey) "ci" else "debug")
         }
     }
 

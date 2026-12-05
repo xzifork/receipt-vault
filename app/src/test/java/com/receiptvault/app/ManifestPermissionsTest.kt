@@ -110,9 +110,15 @@ class ManifestPermissionsTest {
         assertEquals(listOf(listOf("files-path", "receipts", "receipts/")), roots)
     }
 
+    /**
+     * Unit tests run against the debug build, which is a separate app with its own id and launcher label (owner
+     * decision, 2026-12-05). The release APK's id (`com.receiptvault.app`, the app on the owner's phone) and label
+     * ("Receipt Vault") are checked by CI on the APK itself ("Verify APK versions").
+     */
     @Test
     fun applicationIdAndName() {
-        assertEquals("com.receiptvault.app", context.packageName)
-        assertEquals("Receipt Vault", context.getString(R.string.app_name))
+        assertEquals("com.receiptvault.app.debug", context.packageName)
+        assertEquals("Receipt Vault Debug", context.getString(R.string.app_name))
+        assertEquals("Receipt Vault Debug", context.applicationInfo.loadLabel(context.packageManager).toString())
     }
 }
