@@ -121,4 +121,18 @@ class ManifestPermissionsTest {
         assertEquals("Receipt Vault Debug", context.getString(R.string.app_name))
         assertEquals("Receipt Vault Debug", context.applicationInfo.loadLabel(context.packageManager).toString())
     }
+
+    /**
+     * The debug app's launcher icon is the same design on an orange background (owner decision, 2026-12-05). The
+     * release value is read from `src/main/res` so this fails if the debug override is dropped or made identical.
+     */
+    @Test
+    fun debugLauncherIconBackgroundIsOrange() {
+        val debugColor = context.getColor(R.color.ic_launcher_background)
+        val mainColors = java.io.File("src/main/res/values/colors.xml").readText()
+        val releaseColor = Regex("""name="ic_launcher_background">#([0-9A-Fa-f]{8})<""").find(mainColors)!!
+            .groupValues[1].toLong(16).toInt()
+        assertEquals(0xFFE65100.toInt(), debugColor)
+        assertTrue("debug and release launcher backgrounds must differ", debugColor != releaseColor)
+    }
 }

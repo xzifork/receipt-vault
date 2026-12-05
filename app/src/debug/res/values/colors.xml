@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug builds are a separate app next to the real one: the same launcher icon on an orange background tells
+         them apart (owner decision, 2026-12-05). Every other colour comes from src/main/res. -->
+    <color name="ic_launcher_background">#FFE65100</color>
+</resources>
