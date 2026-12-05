@@ -64,7 +64,7 @@ sealed interface BackupDialogState {
     ) : BackupDialogState
 
     /**
-     * The restore question. [toAdd] + [present] + [expired] == [receiptCount] (F4); [differing] is part of [present].
+     * The import question. [toAdd] + [present] + [expired] == [receiptCount] (F4).
      * [needed] is null when the receipts to add need no space.
      */
     data class RestoreQuestion(
@@ -72,7 +72,6 @@ sealed interface BackupDialogState {
         val receiptCount: Int,
         val toAdd: Int,
         val present: Int,
-        val differing: Int,
         val expired: Int,
         val needed: String?,
         val free: String,
@@ -128,7 +127,7 @@ class BackupViewModel(
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
-    /** True from a panel tap that opens the save screen until its result (or a launch failure) arrives. */
+    /** True from a menu tap that opens the save or open screen until its result (or a launch failure) arrives. */
     private var exportLaunchInProgress = false
     private var restoreLaunchInProgress = false
 
@@ -146,7 +145,7 @@ class BackupViewModel(
     /** F3: the dialog to show, or null for none. */
     val blockingProblem: StateFlow<BackupBlockingProblem?> = _blockingProblem.asStateFlow()
 
-    /** "Back up" tapped: true when the caller should open the save screen now. */
+    /** "Export" tapped: true when the caller should open the save screen now. */
     fun onExportClick(): Boolean {
         if (exportLaunchInProgress || restoreLaunchInProgress || jobs.state.value != ArchiveJobState.Idle) return false
         exportLaunchInProgress = true
@@ -234,7 +233,6 @@ class BackupViewModel(
                 receiptCount = preview.receiptCount,
                 toAdd = preview.toAdd,
                 present = preview.present,
-                differing = preview.differing,
                 expired = preview.expired,
                 needed = if (preview.bytesNeeded > 0) formatSize(preview.bytesNeeded) else null,
                 free = formatSize(preview.bytesFree),

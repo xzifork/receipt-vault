@@ -54,7 +54,7 @@ enum class AppButtonStyle {
     /** Accent text without a container: Cancel and OK in dialogs, Edit note, Not now. */
     AccentText,
 
-    /** Ink text without a container: the list's "Backup". */
+    /** Ink text without a container: the receipt screen's small actions. */
     InkText,
 
     /** Ink text with a hairline outline: the receipt screen's "Move to trash". */

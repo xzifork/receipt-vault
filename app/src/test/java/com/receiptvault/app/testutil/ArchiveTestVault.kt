@@ -52,9 +52,6 @@ class ArchiveTestVault(
     @Volatile
     var afterCommit: (File) -> Unit = {}
 
-    @Volatile
-    var beforeReplacePage: (String, String) -> Unit = { _, _ -> }
-
     var beforePhaseB: suspend () -> Unit = {}
     var aroundCommit: suspend (String, Boolean) -> Unit = { _, _ -> }
 
@@ -81,7 +78,6 @@ class ArchiveTestVault(
         isDatabaseFailed = failed::get,
         hasReadableImageHeader = headerCheck,
         afterCommitForTest = { afterCommit(it) },
-        beforeReplacePageForTest = { uuid, name -> beforeReplacePage(uuid, name) },
     ).also { repository = it }
 
     fun exporter() = ArchiveExporter(

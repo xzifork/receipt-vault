@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.testutil.tapMenuEntry
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.ui.detail.ReceiptDetailTestTags
@@ -123,7 +124,7 @@ class DoubleTapTest {
     fun aDoubleTapOnATrashRow_opensTheReceipt_andNeverRestoresIt() {
         awaitTheList()
         repeat(7) { saveReceipt("row$it", toTrash = true) }
-        composeRule.onNodeWithTag(HomeTestTags.TRASH).performClick()
+        composeRule.tapMenuEntry(HomeTestTags.MENU_TRASH)
         composeRule.waitUntil(10_000) { count(TrashTestTags.ROW) >= 3 }
         composeRule.waitForIdle()
         val rows = all(TrashTestTags.ROW)
@@ -246,7 +247,7 @@ class DoubleTapTest {
     fun aDoubleTapOnARowsRestore_restoresOnlyThatReceipt() {
         awaitTheList()
         repeat(4) { saveReceipt("restore$it", toTrash = true) }
-        composeRule.onNodeWithTag(HomeTestTags.TRASH).performClick()
+        composeRule.tapMenuEntry(HomeTestTags.MENU_TRASH)
         composeRule.waitUntil(10_000) { count(TrashTestTags.RESTORE) >= 4 }
         composeRule.waitForIdle()
         val first = all(TrashTestTags.RESTORE).first().center
@@ -268,7 +269,7 @@ class DoubleTapTest {
     fun aDeliberateTapOnTheNextRowsRestore_aMomentLater_restoresIt() {
         awaitTheList()
         repeat(3) { saveReceipt("again$it", toTrash = true) }
-        composeRule.onNodeWithTag(HomeTestTags.TRASH).performClick()
+        composeRule.tapMenuEntry(HomeTestTags.MENU_TRASH)
         composeRule.waitUntil(10_000) { count(TrashTestTags.RESTORE) >= 3 }
         composeRule.waitForIdle()
         val first = all(TrashTestTags.RESTORE).first().center

@@ -164,6 +164,33 @@ class ArchiveJobsTest {
     }
 
     @Test
+    fun cancelWhileAnImportReadsTheFile_closesTheSurface_andAddsNothing() {
+        vault.scan(jpegBytes())
+        vault.export()
+        vault.wipe()
+        val importJobs = ArchiveJobs(scope, vault.exporter(), vault.restorer())
+        assertTrue(importJobs.checkRestore(vault.docs.uri("backup.zip")))
+        runBlocking { withTimeout(20_000) { importJobs.state.first { it is ArchiveJobState.RestoreReady } } }
+        // The import opens the file again: hold that read until Cancel was tapped.
+        val reading = CountDownLatch(1)
+        vault.docs.wrapInput = { input ->
+            reading.countDown()
+            release.await(20, TimeUnit.SECONDS)
+            input
+        }
+        assertTrue(importJobs.confirmRestore())
+        assertTrue(reading.await(20, TimeUnit.SECONDS))
+
+        importJobs.cancel()
+        assertTrue((importJobs.state.value as ArchiveJobState.Restoring).cancelling)
+        release.countDown()
+
+        runBlocking { withTimeout(20_000) { importJobs.state.first { it == ArchiveJobState.Idle } } }
+        assertTrue(vault.snapshot().isEmpty())
+        assertTrue(vault.stagingIsEmpty())
+    }
+
+    @Test
     fun cancelDuringAnExport_reportsCancelling_thenNotSaved() {
         vault.scan(noisyJpegBytes(), noisyJpegBytes())
         // The empty document Android's save screen creates.

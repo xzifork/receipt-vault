@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 /**
  * F4 (docs/plans/step-4b-ui-polish.md, sections 3 and 6.2): the restore question's counts. [ArchiveRestorer.check]
  * counts every receipt of the backup exactly once as to add, already on the phone or expired in the trash, so
- * `toAdd + present + expired == receiptCount`, with `differing` a part of `present`; and it writes nothing: the
+ * `toAdd + present + expired == receiptCount`; and it writes nothing: the
  * database, every file below filesDir and the picked document stay exactly as they were.
  */
 @RunWith(AndroidJUnit4::class)
@@ -45,7 +45,6 @@ class RestorePreviewCountsTest {
 
     private fun assertAddsUp(preview: RestorePreview) {
         assertEquals(preview.receiptCount, preview.toAdd + preview.present + preview.expired)
-        assertTrue(preview.differing <= preview.present)
     }
 
     /** Runs [check] on [vault] and asserts that the database, filesDir and the document are unchanged. */
@@ -66,7 +65,7 @@ class RestorePreviewCountsTest {
     }
 
     @Test
-    fun toAdd_present_differing_andExpired_addUpToTheBackup_andNothingIsWritten() {
+    fun toAdd_present_andExpired_addUpToTheFile_andNothingIsWritten() {
         val unchanged = vault.scan(jpegBytes(width = 20), note = "Kept as it is")
         val edited = vault.scan(jpegBytes(width = 21))
         val deleted = vault.scan(jpegBytes(width = 22), jpegBytes(width = 23))
@@ -88,7 +87,6 @@ class RestorePreviewCountsTest {
         assertEquals(4, preview.receiptCount)
         assertEquals(1, preview.toAdd)
         assertEquals(2, preview.present)
-        assertEquals(1, preview.differing)
         assertEquals(1, preview.expired)
         assertAddsUp(preview)
         assertEquals((jpegBytes(width = 22).size + jpegBytes(width = 23).size).toLong(), preview.bytesNeeded)
@@ -102,7 +100,6 @@ class RestorePreviewCountsTest {
         assertEquals(5, fresh.receiptCount)
         assertEquals(5, fresh.toAdd)
         assertEquals(0, fresh.present)
-        assertEquals(0, fresh.differing)
         assertEquals(0, fresh.expired)
         assertAddsUp(fresh)
 
@@ -119,15 +116,13 @@ class RestorePreviewCountsTest {
     @Test
     fun theVersion1Fixture_afterItWasRestored_isAllPresent() {
         val uri = vault.document("format-v1.zip", fixture)
-        val summary = vault.restore(uri)
-        assertEquals(RestoreSummary.Outcome.FINISHED, summary.outcome)
+        assertEquals(RestoreSummary(added = 5), vault.restore(uri))
 
         val preview = checkWritesNothing(uri)
 
         assertEquals(5, preview.receiptCount)
         assertEquals(0, preview.toAdd)
         assertEquals(5, preview.present)
-        assertEquals(0, preview.differing)
         assertEquals(0, preview.expired)
         assertEquals(0L, preview.bytesNeeded)
         assertAddsUp(preview)
@@ -158,7 +153,6 @@ class RestorePreviewCountsTest {
 
         assertEquals(4, preview.receiptCount)
         assertEquals(1, preview.present)
-        assertEquals(1, preview.differing)
         assertEquals(1, preview.expired)
         assertEquals(2, preview.toAdd)
         assertAddsUp(preview)

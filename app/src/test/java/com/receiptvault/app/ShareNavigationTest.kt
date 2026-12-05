@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.testutil.tapMenuEntry
 import com.receiptvault.app.testutil.clearFileProviderRootCache
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
@@ -180,7 +181,7 @@ class ShareNavigationTest {
             val id = container.receiptRepository.observeReceiptList().first().single { it.uuid == uuid }.id
             check(container.receiptRepository.moveToTrash(id))
         }
-        composeRule.onNodeWithTag(HomeTestTags.TRASH).performClick()
+        composeRule.tapMenuEntry(HomeTestTags.MENU_TRASH)
         composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.ROW), timeoutMillis = 10_000)
         // A tap on the row's left part (its days left), away from its Restore button.
         composeRule.onNodeWithTag(TrashTestTags.ROW).performTouchInput { click(percentOffset(0.05f, 0.5f)) }

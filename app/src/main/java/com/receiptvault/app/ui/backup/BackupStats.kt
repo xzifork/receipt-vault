@@ -8,8 +8,8 @@ import com.receiptvault.app.ui.components.countLine
 import com.receiptvault.app.ui.components.valueLine
 
 /**
- * The labels of the job surface's result rows (docs/plans/step-4b-ui-polish.md, section 4.4). The restore question and
- * the restore result use the same labels, so their numbers can be matched row by row.
+ * The labels of the job surface's result rows (docs/plans/step-4b-ui-polish.md, section 4.4). The import question and
+ * the import result use the same labels, so their numbers can be matched row by row.
  */
 enum class StatLabel(@param:StringRes val text: Int) {
     RECEIPTS(R.string.stat_receipts),
@@ -25,33 +25,25 @@ enum class StatLabel(@param:StringRes val text: Int) {
     /** Replaces the "To add" row when there is nothing to add; it has no value. */
     NOTHING_TO_ADD(R.string.restore_confirm_nothing),
     PRESENT(R.string.stat_present),
-    DIFFERING(R.string.stat_differing),
     EXPIRED(R.string.stat_expired),
     SPACE_NEEDED(R.string.stat_space_needed),
     FREE(R.string.stat_free),
     ADDED(R.string.stat_added),
-    TO_TRASH(R.string.stat_to_trash),
-    REPAIRED(R.string.stat_repaired),
     FAILED(R.string.stat_failed),
 }
 
 /** The texts the mappings need: the app resolves them from strings.xml; plain JUnit tests use fixed ones. */
-interface StatTexts {
+fun interface StatTexts {
     fun label(label: StatLabel): String
-
-    /** A stopped restore's "Added" value, "40 of 120" (`stat_added_of`). */
-    fun addedOf(added: Int, planned: Int): String
 }
 
 /*
  * The mappings below are pure (StatRowsTest): each returns the lines before filtering; statRows() then keeps the
- * non-zero ones (and those always shown) with their sub-rows. RestoreSummary.failed can include failed page repairs of
- * receipts already on the phone, so no row or line may claim that "Added" and "Couldn't be restored" add up to
- * "To add"; only the question's rows add up ("To add" + "Already on this phone" + "Skipped, expired in trash" =
- * "In the backup", F4).
+ * non-zero ones (and those always shown) with their sub-rows. Only the question's rows add up ("To add" + "Already on
+ * this phone" + "Skipped, expired in trash" = "In the file", F4).
  */
 
-/** "Backup saved and checked": the receipts (always) with those in the trash, the pages, what was left out, the size. */
+/** "Export saved and checked": the receipts (always) with those in the trash, the pages, what was left out, the size. */
 fun exportSavedLines(state: BackupDialogState.ExportSaved, texts: StatTexts): List<StatLine> = listOf(
     countLine(
         texts.label(StatLabel.RECEIPTS),
@@ -66,9 +58,9 @@ fun exportSavedLines(state: BackupDialogState.ExportSaved, texts: StatTexts): Li
 )
 
 /**
- * The restore question (F4): when the backup was made, its receipts and "To add" always ("Nothing to add." in its
- * place when there is none), then the non-zero ones of "Already on this phone" (with "Different, phone's kept") and
- * "Skipped, expired in trash", then the space the additions need with the free space.
+ * The import question (F4): when the file was made, its receipts and "To add" always ("Nothing to add." in its place
+ * when there is none), then the non-zero ones of "Already on this phone" and "Skipped, expired in trash", then the
+ * space the additions need with the free space.
  */
 fun restoreQuestionLines(state: BackupDialogState.RestoreQuestion, texts: StatTexts): List<StatLine> = listOfNotNull(
     valueLine(texts.label(StatLabel.MADE), state.backupDate),
@@ -78,11 +70,7 @@ fun restoreQuestionLines(state: BackupDialogState.RestoreQuestion, texts: StatTe
     } else {
         valueLine(texts.label(StatLabel.NOTHING_TO_ADD), "")
     },
-    countLine(
-        texts.label(StatLabel.PRESENT),
-        state.present.toLong(),
-        subRows = listOf(countLine(texts.label(StatLabel.DIFFERING), state.differing.toLong())),
-    ),
+    countLine(texts.label(StatLabel.PRESENT), state.present.toLong()),
     countLine(texts.label(StatLabel.EXPIRED), state.expired.toLong()),
     state.needed?.let { needed ->
         valueLine(
@@ -94,27 +82,11 @@ fun restoreQuestionLines(state: BackupDialogState.RestoreQuestion, texts: StatTe
 )
 
 /**
- * The restore result: "Added" always (as "40 of 120" when a Cancel stopped it with receipts still to add) with those
- * that went to the trash, then the non-zero ones of the question's labels, the repaired pages and what couldn't be
- * restored (red). A cancelled restore changed nothing and shows no rows.
+ * The import result (docs/plans/step-4f-simplify.md, A1): "Added" always, then "Already on this phone" and "Couldn't
+ * add" (red) when they are not zero. The same after a Cancel: the counts are those of what was done.
  */
-fun restoreDoneLines(summary: RestoreSummary, texts: StatTexts): List<StatLine> {
-    if (summary.outcome == RestoreSummary.Outcome.CANCELLED) return emptyList()
-    val toTrash = listOf(countLine(texts.label(StatLabel.TO_TRASH), summary.addedToTrash.toLong()))
-    val added = if (summary.outcome == RestoreSummary.Outcome.STOPPED && summary.planned > 0) {
-        valueLine(texts.label(StatLabel.ADDED), texts.addedOf(summary.added, summary.planned), subRows = toTrash)
-    } else {
-        countLine(texts.label(StatLabel.ADDED), summary.added.toLong(), always = true, subRows = toTrash)
-    }
-    return listOf(
-        added,
-        countLine(
-            texts.label(StatLabel.PRESENT),
-            summary.present.toLong(),
-            subRows = listOf(countLine(texts.label(StatLabel.DIFFERING), summary.differing.toLong())),
-        ),
-        countLine(texts.label(StatLabel.REPAIRED), summary.repairedPages.toLong()),
-        countLine(texts.label(StatLabel.EXPIRED), summary.expired.toLong()),
-        countLine(texts.label(StatLabel.FAILED), summary.failed.toLong(), warning = true),
-    )
-}
+fun restoreDoneLines(summary: RestoreSummary, texts: StatTexts): List<StatLine> = listOf(
+    countLine(texts.label(StatLabel.ADDED), summary.added.toLong(), always = true),
+    countLine(texts.label(StatLabel.PRESENT), summary.present.toLong()),
+    countLine(texts.label(StatLabel.FAILED), summary.failed.toLong(), warning = true),
+)

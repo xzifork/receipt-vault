@@ -337,33 +337,17 @@ private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk:
     }
 }
 
+/** The import's one result, also after a Cancel: "Added", "Already on this phone" and "Couldn't add". */
 @Composable
 private fun RestoreDoneContent(summary: RestoreSummary, onDone: () -> Unit) {
     val texts = rememberStatTexts()
     ResultSurface(
-        title = stringResource(
-            when (summary.outcome) {
-                RestoreSummary.Outcome.FINISHED -> R.string.restore_done_title
-                RestoreSummary.Outcome.STOPPED -> R.string.restore_stopped_title
-                RestoreSummary.Outcome.CANCELLED -> R.string.restore_cancelled_title
-            },
-        ),
-        icon = if (summary.outcome == RestoreSummary.Outcome.FINISHED) R.drawable.ic_check_circle else R.drawable.ic_stop,
+        title = stringResource(R.string.restore_done_title),
+        icon = R.drawable.ic_check_circle,
         button = stringResource(R.string.backup_done),
         onButton = onDone,
     ) {
-        val rows = statRows(restoreDoneLines(summary, texts))
-        if (rows.isNotEmpty()) ResultRows(rows)
-        when {
-            summary.outcome == RestoreSummary.Outcome.STOPPED -> JobLine(
-                R.drawable.ic_restore,
-                stringResource(
-                    if (summary.planned > 0) R.string.restore_stopped_message else R.string.restore_stopped_message_repairs,
-                ),
-            )
-            summary.outcome == RestoreSummary.Outcome.FINISHED && summary.failed > 0 ->
-                JobLine(R.drawable.ic_restore, stringResource(R.string.restore_done_retry))
-        }
+        ResultRows(statRows(restoreDoneLines(summary, texts)))
     }
 }
 
@@ -443,11 +427,5 @@ private fun ProblemCode(code: String) {
 @Composable
 private fun rememberStatTexts(): StatTexts {
     val resources = LocalResources.current
-    return remember(resources) {
-        object : StatTexts {
-            override fun label(label: StatLabel): String = resources.getString(label.text)
-
-            override fun addedOf(added: Int, planned: Int): String = resources.getString(R.string.stat_added_of, added, planned)
-        }
-    }
+    return remember(resources) { StatTexts { label -> resources.getString(label.text) } }
 }

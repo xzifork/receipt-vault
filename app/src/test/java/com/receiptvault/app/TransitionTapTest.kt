@@ -35,8 +35,8 @@ import org.junit.runner.RunWith
  * What you see is what you tap, also while one screen replaces another (screens slide horizontally): only the screen on
  * top takes input. After Back, the screen being left slides out to the right above the list; a tap on the part of it
  * still visible does nothing (it is inert), and a tap on the part of the list it has already uncovered reaches the
- * list. The list's "Backup" and the trash's "Empty trash" sit at the same place in the app bar, so a tap there while the
- * trash slides away never asks to empty the trash, and one after the slide opens the Backup panel. A screen being
+ * list. The list's ⋮ and the trash's "Empty trash" sit at the same place in the app bar, so a tap there while the
+ * trash slides away never asks to empty the trash, and one after the slide opens the ⋮ menu. A screen being
  * opened slides in above the list, which takes no tap meanwhile, and ignores taps for a moment after it appears (the tap
  * guard); a screen returned to with Back has no such guard, also after a rotation.
  */
@@ -68,14 +68,16 @@ class TransitionTapTest {
 
     private fun trashCount() = runBlocking { container.receiptRepository.observeTrash().first() }.size
 
-    /** Opens the trash (with receipts in it) and returns where the list's Backup and the trash's Empty trash overlap. */
-    private fun openTheTrashOverTheBackupButton(): Offset {
-        val backup = bounds(HomeTestTags.BACKUP)
-        composeRule.onNodeWithTag(HomeTestTags.TRASH).performClick()
+    /** Opens the trash (with receipts in it) through ⋮ and returns where the list's ⋮ and the trash's Empty trash overlap. */
+    private fun openTheTrashOverTheMoreButton(): Offset {
+        val more = bounds(HomeTestTags.MORE)
+        composeRule.onNodeWithTag(HomeTestTags.MORE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.MENU_TRASH), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(HomeTestTags.MENU_TRASH).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.EMPTY_TRASH), timeoutMillis = 10_000)
         composeRule.waitUntil(10_000) { count(HomeTestTags.SCAN_FAB) == 0 }
-        val overlap = backup.intersect(bounds(TrashTestTags.EMPTY_TRASH))
-        assertFalse("Backup and Empty trash share a place in the app bar", overlap.isEmpty)
+        val overlap = more.intersect(bounds(TrashTestTags.EMPTY_TRASH))
+        assertFalse("⋮ and Empty trash share a place in the app bar", overlap.isEmpty)
         return overlap.center
     }
 
@@ -94,35 +96,35 @@ class TransitionTapTest {
 
     /**
      * With the clock paused, right after leaving the trash: the tap on the trash still sliding away did nothing (neither
-     * its Empty trash nor the list's Backup beneath it); the same tap after the slide opens the Backup panel.
+     * its Empty trash nor the list's ⋮ beneath it); the same tap after the slide opens the ⋮ menu.
      */
-    private fun assertTheTapDidNothing_andOneAfterTheSlideOpensTheBackupPanel(point: Offset, trashed: Int) {
+    private fun assertTheTapDidNothing_andOneAfterTheSlideOpensTheMenu(point: Offset, trashed: Int) {
         assertEquals(0, count(TrashTestTags.EMPTY_DIALOG))
-        assertEquals(0, count(HomeTestTags.BACKUP_PANEL))
+        assertEquals(0, count(HomeTestTags.MENU))
         advanceFrames(slideFrames)
         assertEquals(0, count(TrashTestTags.EMPTY_DIALOG))
-        assertEquals(0, count(HomeTestTags.BACKUP_PANEL))
+        assertEquals(0, count(HomeTestTags.MENU))
         tapAt(point)
         advanceFrames(2)
-        assertTheTapOpenedTheBackupPanel(trashed)
+        assertTheTapOpenedTheMenu(trashed)
     }
 
-    /** Lets the transition finish and then asserts that the tap opened the Backup panel and emptied nothing. */
-    private fun assertTheTapOpenedTheBackupPanel(trashed: Int) {
+    /** Lets the transition finish and then asserts that the tap opened the ⋮ menu and emptied nothing. */
+    private fun assertTheTapOpenedTheMenu(trashed: Int) {
         assertEquals(0, count(TrashTestTags.EMPTY_DIALOG))
         composeRule.mainClock.autoAdvance = true
-        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.BACKUP_PANEL), timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.MENU), timeoutMillis = 10_000)
         composeRule.onAllNodesWithTag(TrashTestTags.EMPTY_DIALOG).assertCountEquals(0)
         composeRule.onAllNodesWithTag(TrashTestTags.SCREEN).assertCountEquals(0)
         assertEquals(trashed, trashCount())
     }
 
     @Test
-    fun aTapOnTheTrashSlidingAway_neverAsksToEmptyTheTrash_andOneAfterTheSlideOpensTheBackupPanel() {
+    fun aTapOnTheTrashSlidingAway_neverAsksToEmptyTheTrash_andOneAfterTheSlideOpensTheMenu() {
         awaitTheList()
         saveReceipt("first", toTrash = true)
         saveReceipt("second", toTrash = true)
-        val point = openTheTrashOverTheBackupButton()
+        val point = openTheTrashOverTheMoreButton()
 
         // Three frames (48 ms) into the trash's 250 ms slide: Empty trash has hardly moved.
         composeRule.mainClock.autoAdvance = false
@@ -131,14 +133,14 @@ class TransitionTapTest {
         tapAt(point)
         advanceFrames(3)
 
-        assertTheTapDidNothing_andOneAfterTheSlideOpensTheBackupPanel(point, trashed = 2)
+        assertTheTapDidNothing_andOneAfterTheSlideOpensTheMenu(point, trashed = 2)
     }
 
     @Test
     fun aTapOnTheFirstFrameAfterLeavingTheTrash_neverReachesTheTrash() {
         awaitTheList()
         saveReceipt("only", toTrash = true)
-        val point = openTheTrashOverTheBackupButton()
+        val point = openTheTrashOverTheMoreButton()
 
         composeRule.mainClock.autoAdvance = false
         back()
@@ -146,7 +148,7 @@ class TransitionTapTest {
         tapAt(point)
         advanceFrames(1)
 
-        assertTheTapDidNothing_andOneAfterTheSlideOpensTheBackupPanel(point, trashed = 1)
+        assertTheTapDidNothing_andOneAfterTheSlideOpensTheMenu(point, trashed = 1)
     }
 
     @Test
@@ -158,7 +160,7 @@ class TransitionTapTest {
         val row = bounds(HomeTestTags.RECEIPT_ROW)
         // The row's left edge, which the trash uncovers first.
         val point = Offset(row.left + 4f, row.center.y)
-        openTheTrashOverTheBackupButton()
+        openTheTrashOverTheMoreButton()
 
         composeRule.mainClock.autoAdvance = false
         back()
@@ -176,11 +178,11 @@ class TransitionTapTest {
         awaitTheList()
         saveReceipt("open", toTrash = false)
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
-        val backup = bounds(HomeTestTags.BACKUP).center
+        val backup = bounds(HomeTestTags.MORE).center
 
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_ROW).performClick()
-        // About 160 ms later (a quick second tap, aimed at the list's Backup): the receipt screen sliding in from the
+        // About 160 ms later (a quick second tap, aimed at the list's ⋮): the receipt screen sliding in from the
         // right has come over the point, and its "Move to trash" is under the finger now.
         var n = 0
         while (n < 10 || count(ReceiptDetailTestTags.MOVE_TO_TRASH) == 0) {
@@ -192,9 +194,9 @@ class TransitionTapTest {
         assertTrue(bounds(ReceiptDetailTestTags.MOVE_TO_TRASH).contains(backup))
         tapAt(backup)
         advanceFrames(3)
-        // Neither the receipt screen just opened nor the list beneath it reacts: no question, no Backup panel.
+        // Neither the receipt screen just opened nor the list beneath it reacts: no question, no ⋮ menu.
         assertEquals(0, count(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG))
-        assertEquals(0, count(HomeTestTags.BACKUP_PANEL))
+        assertEquals(0, count(HomeTestTags.MENU))
         composeRule.mainClock.autoAdvance = true
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.SCREEN), timeoutMillis = 10_000)
@@ -204,7 +206,7 @@ class TransitionTapTest {
         back()
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(HomeTestTags.MENU).assertCountEquals(0)
     }
 
     @Test
@@ -215,7 +217,7 @@ class TransitionTapTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
         val row = bounds(HomeTestTags.RECEIPT_ROW)
         val point = Offset(row.left + 4f, row.center.y)
-        openTheTrashOverTheBackupButton()
+        openTheTrashOverTheMoreButton()
 
         // A rotation recreates the activity; the list beneath the trash is still one the user has seen.
         composeRule.activityRule.scenario.recreate()
@@ -249,7 +251,7 @@ class TransitionTapTest {
     fun aCancelledBackGesture_keepsTheTrash_andItsEmptyTrashStillWorks() {
         awaitTheList()
         saveReceipt("kept", toTrash = true)
-        val point = openTheTrashOverTheBackupButton()
+        val point = openTheTrashOverTheMoreButton()
 
         backStarted()
         backProgressed(0.5f)
@@ -266,7 +268,7 @@ class TransitionTapTest {
         assertEquals(0, count(HomeTestTags.SCAN_FAB))
         tapAt(point)
         composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.EMPTY_DIALOG), timeoutMillis = 10_000)
-        assertEquals(0, count(HomeTestTags.BACKUP_PANEL))
+        assertEquals(0, count(HomeTestTags.MENU))
         assertEquals(1, trashCount())
     }
 
@@ -274,7 +276,7 @@ class TransitionTapTest {
     fun aCompletedBackGesture_showsTheList_andATapOnTheTrashStillSlidingAwayDoesNothing() {
         awaitTheList()
         saveReceipt("gesture", toTrash = true)
-        val point = openTheTrashOverTheBackupButton()
+        val point = openTheTrashOverTheMoreButton()
 
         backStarted()
         backProgressed(0.5f)
@@ -285,7 +287,7 @@ class TransitionTapTest {
         tapAt(point)
         advanceFrames(1)
 
-        assertTheTapDidNothing_andOneAfterTheSlideOpensTheBackupPanel(point, trashed = 1)
+        assertTheTapDidNothing_andOneAfterTheSlideOpensTheMenu(point, trashed = 1)
         assertEquals(1, count(HomeTestTags.SCAN_FAB))
     }
 }

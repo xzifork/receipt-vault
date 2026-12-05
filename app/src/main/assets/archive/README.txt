@@ -13,9 +13,9 @@ every note in it. Keep it somewhere safe, and keep a copy somewhere other than t
 phone, such as a computer.
 
 Do not change, add or remove files inside this ZIP file, and do not unzip it and
-zip it again: restore checks every file, reads the entries in the order the app
-wrote them, and does not restore what was changed. Keep the ZIP file exactly as
-it was exported.
+zip it again: import checks every file, reads the entries in the order the app
+wrote them, and does not add what was changed. Keep the ZIP file exactly as it
+was exported.
 
 
 1. LAYOUT
@@ -97,7 +97,7 @@ used. A real photo time differs from it.
 
 Later versions of this format may add values such as a total or a merchant. They
 will keep values the app extracted and values the user corrected in separate
-fields, and a restore never overwrites values on the phone.
+fields, and an import never overwrites values on the phone.
 
 
 4. TIMES
@@ -109,7 +109,7 @@ offset, for example 2026-11-20T18:41:07.000-05:00. An offset of zero is written
 captured, so it shows the local capture time. "added_at", "updated_at" and
 "deleted_at" are instants the app records without an offset and are written in
 UTC ("Z"). "exported_at" carries the phone's offset at the time of the export.
-Restoring gives back every time exactly, to the millisecond.
+Importing gives back every time exactly, to the millisecond.
 
 
 5. IDENTITY
@@ -125,30 +125,29 @@ pages with the same bytes are still two pages.
 
 A receipt with a "deleted_at" is in the app's trash. The app deletes a receipt
 permanently 30 days (30 times 24 hours) after "deleted_at". The backup holds the
-receipts in the trash with all their pages. A restored receipt from the trash
+receipts in the trash with all their pages. An imported receipt from the trash
 goes back into the trash with the days it had left; one whose 30 days are over
-is not restored.
+is not imported.
 
 
-7. HOW RESTORE WORKS
---------------------
+7. HOW IMPORT WORKS
+-------------------
 
-Restore merges the backup into the phone by "uuid":
+Import adds the receipts of this file that are not on the phone, by "uuid":
 
 - A receipt that is not on the phone is added, with all its values and pages.
   This can bring back receipts that were deleted after the backup was made.
-- A receipt that is already on the phone keeps everything it has there: its
-  note, its dates and its trash state. Only a page of it whose file is missing
-  or damaged on the phone (its SHA-256 differs from the one recorded here) is
-  repaired with this backup's copy of the same page, and only when that copy
-  matches its own recorded SHA-256.
-- Nothing on the phone is deleted, and nothing else is changed.
-- Restoring the same backup twice adds nothing the second time.
+- A receipt that is already on the phone stays exactly as it is there: its
+  note, its dates, its trash state and its page files. Import never changes or
+  deletes anything on the phone, not even a page file that is missing or
+  damaged there.
+- A receipt from the trash whose 30 days are over is not added.
+- Importing the same file twice adds nothing the second time.
 
-Before restoring, the app reads manifest.json and receipts.json and refuses the
-whole file when they are damaged, made by a newer version, or not from Receipt
-Vault. When only some images are damaged or missing, the receipts whose images
-are all intact are restored and the others are counted.
+Before adding anything, the app reads manifest.json and receipts.json and
+refuses the whole file when they are damaged, made by a newer version, or not
+from Receipt Vault. When only some images are damaged or missing, the receipts
+whose images are all intact are added and the others are counted.
 
 
 8. CHECKING THE FILES

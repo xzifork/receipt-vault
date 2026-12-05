@@ -35,8 +35,9 @@ import org.robolectric.annotation.Config
 
 /**
  * A valid index with damaged, missing or cut-off images (owner decision Q2 a; docs/plans/step-4-zip-export-restore.md,
- * sections 5.3 and 5.9): every receipt whose pages all pass is added, the others are counted as "could not be restored"
- * and their staging is deleted; nothing beyond the declared size is ever written.
+ * sections 5.3 and 5.9; docs/plans/step-4f-simplify.md, A1): every receipt to add whose pages all pass is added, the
+ * others are counted as "Couldn't add" and their staging is deleted; nothing beyond the declared size is ever written.
+ * A damaged copy of a receipt already on the phone changes nothing and is not counted as failed.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -80,7 +81,7 @@ class ArchiveRestoreDamageTest {
     }
 
     private fun assertSummary(added: Int, failed: Int, summary: RestoreSummary) {
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, added = added, failed = failed, planned = 3), summary)
+        assertEquals(RestoreSummary(added = added, failed = failed), summary)
     }
 
     @Test
@@ -106,6 +107,30 @@ class ArchiveRestoreDamageTest {
         assertSummary(added = 2, failed = 1, vault.restore(vault.document("backup.zip", bytes)))
         assertAdded(first, last)
         assertNotAdded(damaged)
+    }
+
+    @Test
+    fun aDamagedOrMissingImageOfAReceiptAlreadyOnThePhone_changesNothing_andIsNotAFailure() {
+        assertSummary(added = 3, failed = 0, restoreItems(archiveItems(receipts)))
+        val rows = vault.snapshot()
+        val listing = vault.fileListing()
+
+        val flipped = archiveItems(receipts)
+        flipped.replaceEntry(damaged, 0, damaged.images[0].copyOf().also { it[500] = (it[500].toInt() xor 1).toByte() })
+        assertEquals(RestoreSummary(present = 3), restoreItems(flipped))
+
+        val missing = archiveItems(receipts)
+        missing.removeAt(missing.indexOfFirst { it.name == entryName(damaged.receipt, 1) })
+        assertEquals(RestoreSummary(present = 3), restoreItems(missing))
+
+        // A stream that breaks: the receipts after the break are on the phone too, so nothing failed.
+        val longer = archiveItems(receipts)
+        longer.replaceEntry(damaged, 0, damaged.images[0] + ByteArray(10_000) { 7 })
+        assertEquals(RestoreSummary(present = 3), restoreItems(longer))
+
+        assertEquals(rows, vault.snapshot())
+        assertEquals(listing, vault.fileListing())
+        assertTrue(vault.stagingIsEmpty())
     }
 
     @Test
@@ -180,7 +205,7 @@ class ArchiveRestoreDamageTest {
 
         val summary = restoreItems(items)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, added = 2, failed = 1, planned = 3), summary)
+        assertEquals(RestoreSummary(added = 2, failed = 1), summary)
         assertAdded(first, last)
         assertNotAdded(liar)
     }

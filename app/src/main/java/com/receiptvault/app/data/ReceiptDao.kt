@@ -101,17 +101,12 @@ abstract class ReceiptDao {
     /**
      * Every receipt (trash included) with all its pages, in local row-id order (the order they were added to this
      * phone), read in one transaction, so all rows come from one point in time: the backup export's snapshot and the
-     * restore's comparison (docs/plans/step-4-zip-export-restore.md, section 4.2). The pages of each receipt are in no
+     * import's plan (docs/plans/step-4-zip-export-restore.md, section 4.2). The pages of each receipt are in no
      * particular order.
      */
     @Transaction
     @Query("SELECT * FROM receipts ORDER BY id")
     abstract suspend fun allReceiptsWithPages(): List<ReceiptWithPages>
-
-    /** One receipt with its pages (in no particular order), by its uuid; null when there is none. */
-    @Transaction
-    @Query("SELECT * FROM receipts WHERE uuid = :uuid")
-    abstract suspend fun findWithPagesByUuid(uuid: String): ReceiptWithPages?
 
     /**
      * Inserts the receipt and all its pages (in [pageFileNames] order) in one transaction; returns the row id. A restored

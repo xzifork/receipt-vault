@@ -80,8 +80,7 @@ class ArchiveRestoreLeftoverTest {
             throw IllegalStateException("process death")
         }
         val first = vault.restore(backup)
-        assertEquals(RestoreSummary.Outcome.STOPPED, first.outcome)
-        assertEquals(0, first.added)
+        assertEquals(RestoreSummary(failed = 1), first)
         assertTrue(vault.files.receiptDir(uuid).isDirectory)
         assertNull(vault.database.findReceiptByUuid(uuid))
 
@@ -104,7 +103,7 @@ class ArchiveRestoreLeftoverTest {
 
         val summary = vault.restore(backup)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, failed = 1, planned = 1), summary)
+        assertEquals(RestoreSummary(failed = 1), summary)
         assertEquals(listing, vault.fileListing())
         assertNull(vault.database.findReceiptByUuid(uuid))
         assertTrue(vault.stagingIsEmpty())

@@ -127,15 +127,9 @@ class ArchiveRoundTripTest {
 
         val summary = vault.restore(vault.docs.uri("backup.zip"))
 
-        assertEquals(RestoreSummary.Outcome.FINISHED, summary.outcome)
-        assertEquals(6, summary.added)
-        assertEquals(1, summary.addedToTrash)
-        assertEquals(0, summary.present)
-        assertEquals(1, summary.expired)
-        assertEquals(0, summary.failed)
-        assertEquals(0, summary.repairedPages)
-        assertEquals(0, summary.differing)
-        assertEquals(6, summary.planned)
+        // The expired receipt is neither added nor counted.
+        assertEquals(RestoreSummary(added = 6), summary)
+        assertEquals(1, vault.trashUuids().size)
 
         // Every column of every receipt and page equals the original (page file names and order included), in the
         // same relative order; the expired receipt is not restored.

@@ -68,7 +68,7 @@ class ArchiveBombTest {
 
         val summary = vault.restore(vault.document("junk.zip", zipBytes(items)))
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, failed = 1, planned = 1), summary)
+        assertEquals(RestoreSummary(failed = 1), summary)
         // The pre-check is not involved here; phase A read at most the budget plus one entry's buffer.
         assertTrue("Read ${read.get()} bytes", read.get() < (17L shl 20) + 100_000)
         assertTrue(vault.stagingIsEmpty())

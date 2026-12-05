@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -48,8 +47,8 @@ import kotlinx.coroutines.launch
  * A bottom sheet in the design's style (docs/plans/step-4b-ui-polish.md, sections 2.1 and 2.5): the surface colour,
  * 22 dp top corners, a grab handle (only when it can be swiped away), the theme's scrim, and its content padded
  * above the navigation bar; the content scrolls when it is taller than the window. Used for the questions while
- * capturing and for the Backup panel; the caller lays out the title, at most two lines and the buttons in thumb reach
- * ([SheetTitle], [SheetText], [SheetButtons], [ChoiceTile], [SheetItem]).
+ * capturing; the caller lays out the title, at most two lines and the buttons in thumb reach ([SheetTitle],
+ * [SheetText], [SheetButtons], [ChoiceTile]).
  *
  * [dismissible] true: a swipe down, a tap on the scrim and Back (also the back gesture) all call [onDismissRequest].
  * [dismissible] false (the photo question): the sheet refuses to hide, ignores the scrim and swipes, and only Back
@@ -200,71 +199,6 @@ fun ChoiceTile(
         Column(Modifier.weight(1f)) {
             Text(text = title, style = ReceiptVaultTheme.type.captureButton, color = colors.ink)
             Text(text = detail, style = ReceiptVaultTheme.type.meta, color = colors.fadedInk)
-        }
-    }
-}
-
-/**
- * An action row of a sheet (the Backup panel's "Back up" / "Restore"): a 40 dp accent-wash icon tile, the [title]
- * and a [detail] line, with a hairline above. One click target; disabled rows fade and ignore clicks.
- */
-@Composable
-fun SheetItem(
-    @DrawableRes icon: Int,
-    title: String,
-    detail: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val colors = ReceiptVaultTheme.colors
-    // The whole item, hairline included, is the click target, so [modifier] (a test tag, for example) is on the
-    // clickable node and carries its enabled state.
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(colors.hairline),
-        )
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .padding(vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(ReceiptVaultShapes.card)
-                    .background(colors.accentWash),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(icon),
-                    contentDescription = null,
-                    tint = if (enabled) colors.accent else colors.disabled,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = ReceiptVaultTheme.type.captureButton,
-                    color = if (enabled) colors.ink else colors.disabled,
-                )
-                Text(
-                    text = detail,
-                    style = ReceiptVaultTheme.type.meta,
-                    color = if (enabled) colors.fadedInk else colors.disabled,
-                )
-            }
         }
     }
 }

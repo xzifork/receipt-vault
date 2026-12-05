@@ -77,12 +77,10 @@ class ReceiptRepository(
     private val afterPurgeCandidatesForTest: (List<TrashedRef>) -> Unit = {},
     /** Deletes filesDir/receipts/<uuid>; replaceable only so tests can make the directory delete fail. */
     private val deleteReceiptDir: (uuid: String) -> Boolean = files::deleteReceiptDir,
-    /** Test seam: runs in a restore's page repair, under the storage lock, right before the rename. */
-    private val beforeReplacePageForTest: (uuid: String, fileName: String) -> Unit = { _, _ -> },
 ) {
     /**
      * Serializes the operations that touch both files and rows (saves, permanent deletes, finishing interrupted
-     * deletes, committing a restored receipt or repairing its pages), so they never interleave their file steps. Note
+     * deletes, committing an imported receipt), so they never interleave their file steps. Note
      * writes, moves to the trash and restores from the trash touch one column and no files, and do not take it.
      */
     private val storageMutex = Mutex()
@@ -110,7 +108,7 @@ class ReceiptRepository(
 
     /**
      * Every receipt (trash included) with all its pages, in row-id order, read in one transaction (the export's snapshot
-     * and the restore's comparison). Throws [DatabaseFailedException] without a query once the database is failed.
+     * and the import's plan). Throws [DatabaseFailedException] without a query once the database is failed.
      */
     suspend fun allReceiptsWithPages(): List<ReceiptWithPages> = withContext(ioDispatcher) {
         if (isDatabaseFailed()) throw DatabaseFailedException()
@@ -303,60 +301,50 @@ class ReceiptRepository(
     }
 
     /**
-     * A receipt from a backup, prepared by a restore's phase A (docs/plans/step-4-zip-export-restore.md, section 5.5).
+     * A receipt from a file, staged in staging/<uuid>/ by an import's phase A, every page proved to be the file's
+     * original by its size and SHA-256 (docs/plans/step-4-zip-export-restore.md, section 5.5).
      *
-     * @param entity the backup's values for every column (id 0; the note already normalized).
+     * @param entity the file's values for every column (id 0; the note already normalized).
      * @param pageFileNames all its pages' file names (`<page id>.<ext>`), in page order.
-     * @param pageSizes and [pageSha256] the backup's size and SHA-256 of each page, by file name.
-     * @param stagedPages the page files staged in staging/<uuid>/ by phase A: every page when [toAdd], otherwise the
-     *   pages to repair (each proved to be the backup's original by its size and SHA-256).
-     * @param toAdd whether phase A found no receipt with this uuid on the phone and staged every page to add it.
+     * @param pageSizes and [pageSha256] the file's size and SHA-256 of each page, by file name.
      */
     class RestoredReceipt(
         val entity: ReceiptEntity,
         val pageFileNames: List<String>,
         val pageSizes: Map<String, Long>,
         val pageSha256: Map<String, String>,
-        val stagedPages: Set<String>,
-        val toAdd: Boolean,
     )
 
     /** What [commitRestoredReceipt] did. */
     sealed interface RestoreCommitResult {
         /** Added, to the list or (with a `deleted_at`) to the trash. */
-        data class Added(val toTrash: Boolean) : RestoreCommitResult
+        data object Added : RestoreCommitResult
 
-        /**
-         * A receipt with this uuid is on the phone: none of its columns changed. [differs] when any value or its list of
-         * pages differs from the backup; [repairedPages] page files were replaced by the backup's verified copy;
-         * [failedRepairs] could not be.
-         */
-        data class AlreadyPresent(val differs: Boolean, val repairedPages: Int, val failedRepairs: Int) : RestoreCommitResult
+        /** A receipt with this uuid is on the phone: nothing was written; it stays exactly as it is. */
+        data object AlreadyPresent : RestoreCommitResult
 
-        /** In the trash in the backup and its 30 days are over now: not restored. */
+        /** In the trash in the file and its 30 days are over now: not added. */
         data object Expired : RestoreCommitResult
 
-        /** Not restored: a leftover directory that did not match, or the receipt vanished since phase A. */
+        /** Not added: a leftover directory that did not match. */
         data class NotRestored(val reason: String) : RestoreCommitResult
     }
 
     /**
-     * Commits one receipt of a restore, under the storage lock and not cancellable (docs/plans/step-4-zip-export-restore.md,
-     * sections 5.5–5.7). The phone wins: a receipt that exists keeps every column and its trash state; only its missing
-     * or damaged page files are replaced by the backup's verified copies. Restore never writes or removes delete markers
-     * and never takes the permanent-delete gate. The caller deletes what is left in staging/<uuid>/ afterwards.
+     * Commits one receipt of an import, under the storage lock and not cancellable (docs/plans/step-4f-simplify.md, A1;
+     * docs/plans/step-4-zip-export-restore.md, sections 5.5 and 5.7). Import only adds: a receipt that exists is never
+     * written to and none of its files is touched. It never writes or removes delete markers and never takes the
+     * permanent-delete gate. The caller deletes what is left in staging/<uuid>/ afterwards.
      *
-     * 1. Database FAILED: throws [DatabaseFailedException] (the restore stops; nothing is written).
-     * 2. A row with this uuid exists: compare it with the backup, apply the staged page repairs (each re-checked under
-     *    the lock: the page row still exists and the phone's file is still missing or different). Nothing else changes.
-     * 3. No row, but the receipt was on the phone in phase A ([RestoredReceipt.toAdd] false): it was deleted permanently
-     *    meanwhile; nothing is written (restoring again adds it). In the trash with its 30 days over now: not restored.
+     * 1. Database FAILED: throws [DatabaseFailedException] (the import stops; nothing is written).
+     * 2. A row with this uuid exists: nothing is written.
+     * 3. In the trash with its 30 days over now: not added.
      * 4. receipts/<uuid>/ exists without a row: the leftover rule. It is deleted only when it is a real directory whose
      *    entries are all regular files, each byte-identical to a page committed now; otherwise nothing is touched.
-     * 5. Move, re-check (each page a regular file of exactly its declared size), insert with the backup's values; leak
+     * 5. Move, re-check (each page a regular file of exactly its declared size), insert with the file's values; leak
      *    rather than lose ([moveRecheckAndInsert]).
      *
-     * Other failures throw; the receipt is then not restored.
+     * Other failures throw; the receipt is then not added.
      */
     suspend fun commitRestoredReceipt(restored: RestoredReceipt): RestoreCommitResult = withContext(ioDispatcher) {
         storageMutex.withLock {
@@ -370,10 +358,8 @@ class ReceiptRepository(
         // 1.
         if (isDatabaseFailed()) throw DatabaseFailedException()
         // 2.
-        val row = dao.findWithPagesByUuid(uuid)
-        if (row != null) return repairLocked(row, restored)
+        if (dao.countByUuid(uuid) != 0) return RestoreCommitResult.AlreadyPresent
         // 3.
-        if (!restored.toAdd) return RestoreCommitResult.NotRestored("Receipt $uuid was deleted since the backup was read")
         val deletedAt = entity.deletedAt
         if (deletedAt != null && TrashRetention.isExpired(deletedAt, clock.instant().toEpochMilli())) {
             return RestoreCommitResult.Expired
@@ -383,12 +369,12 @@ class ReceiptRepository(
         if (Files.exists(dir.toPath(), LinkOption.NOFOLLOW_LINKS)) {
             val mismatch = leftoverMismatch(dir, restored)
             if (mismatch != null) {
-                Log.w(TAG, "Receipt $uuid has a directory without a row that does not match the backup ($mismatch); not restoring it")
+                Log.w(TAG, "Receipt $uuid has a directory without a row that does not match the file ($mismatch); not adding it")
                 return RestoreCommitResult.NotRestored(mismatch)
             }
             if (!FileTrees.deleteTree(dir)) throw IOException("Could not delete the leftover directory of $uuid")
             FileTrees.syncDirectory(files.receiptsRoot)
-            Log.i(TAG, "Replaced the leftover directory of receipt $uuid by the backup's identical pages")
+            Log.i(TAG, "Replaced the leftover directory of receipt $uuid by the file's identical pages")
         }
         // A receipt without pages gets an empty directory, like any other.
         val staging = files.stagingDir(uuid)
@@ -401,34 +387,7 @@ class ReceiptRepository(
                 Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && file.length() == restored.pageSizes[name]
             },
         )
-        return RestoreCommitResult.Added(toTrash = deletedAt != null)
-    }
-
-    /** Step 2 of [commitRestoredLocked]: compare, then repair the staged pages; no column changes. */
-    private fun repairLocked(row: ReceiptWithPages, restored: RestoredReceipt): RestoreCommitResult.AlreadyPresent {
-        val uuid = row.receipt.uuid
-        val phonePages = row.pages.sortedBy { it.pageIndex }.map { it.fileName }
-        val differs = row.receipt.copy(id = 0) != restored.entity.copy(id = 0) || phonePages != restored.pageFileNames
-        var repaired = 0
-        var failed = 0
-        for (name in restored.stagedPages) {
-            // Not repaired: a page the phone does not have (the phone wins).
-            if (name !in phonePages) continue
-            try {
-                val target = files.pageFile(uuid, name)
-                val intact = Files.isRegularFile(target.toPath(), LinkOption.NOFOLLOW_LINKS) &&
-                    sha256Hex(target) == restored.pageSha256[name]
-                if (intact) continue
-                beforeReplacePageForTest(uuid, name)
-                files.replacePageFile(uuid, name)
-                repaired++
-                Log.i(TAG, "Repaired page $name of receipt $uuid from the backup")
-            } catch (e: Exception) {
-                Log.w(TAG, "Could not repair page $name of receipt $uuid", e)
-                failed++
-            }
-        }
-        return RestoreCommitResult.AlreadyPresent(differs, repaired, failed)
+        return RestoreCommitResult.Added
     }
 
     /**
@@ -438,12 +397,12 @@ class ReceiptRepository(
     private fun leftoverMismatch(dir: File, restored: RestoredReceipt): String? {
         val path = dir.toPath()
         if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) return "not a real directory"
-        val committed = restored.pageSha256.filterKeys { it in restored.stagedPages }.values.toSet()
+        val committed = restored.pageSha256.values.toSet()
         // DirectoryStream, not Files.list(...).toList(): Stream.toList() does not exist before Android 14.
         val entries = Files.newDirectoryStream(path).use { stream -> stream.toList() }
         for (entry in entries) {
             if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) return "${entry.fileName} is not a regular file"
-            if (sha256Hex(entry.toFile()) !in committed) return "${entry.fileName} differs from every page in the backup"
+            if (sha256Hex(entry.toFile()) !in committed) return "${entry.fileName} differs from every page in the file"
         }
         return null
     }

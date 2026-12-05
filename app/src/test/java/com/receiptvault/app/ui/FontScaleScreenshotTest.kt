@@ -114,7 +114,7 @@ class FontScaleScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    private fun home(receipts: List<ReceiptRow>, importChoiceCount: Int? = null, backupPanelOpen: Boolean = false) =
+    private fun home(receipts: List<ReceiptRow>, importChoiceCount: Int? = null, menuOpen: Boolean = false) =
         setScreen {
             HomeScreen(
                 items = receiptListItems(receipts, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
@@ -125,7 +125,7 @@ class FontScaleScreenshotTest {
                 onScanHintConfirm = {},
                 onScanHintDismiss = {},
                 importChoiceCount = importChoiceCount,
-                initialBackupPanelOpen = backupPanelOpen,
+                initialMenuOpen = menuOpen,
             )
         }
 
@@ -192,9 +192,9 @@ class FontScaleScreenshotTest {
     }
 
     @Test
-    fun font200_backup_panel() {
-        home(ScreenshotSamples.homeRows, backupPanelOpen = true)
-        captureScreen("font200_backup_panel")
+    fun font200_home_menu() {
+        home(ScreenshotSamples.homeRows, menuOpen = true)
+        captureScreen("font200_home_menu")
     }
 
     /** "Empty trash" keeps its label; the title "Trash" is left out only if it does not fit. */

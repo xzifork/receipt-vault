@@ -185,17 +185,18 @@ class HomeScreenScreenshotTest {
 
     // --- Sheets and dialogs ---
 
-    private fun backupPanel(night: Boolean) {
-        homeScreen(ScreenshotSamples.homeRows, backupPanelOpen = true)
-        captureScreen("home_backup_panel" + suffix(night))
+    /** The ⋮ menu: Export, Import, Trash. */
+    private fun menu(night: Boolean) {
+        homeScreen(ScreenshotSamples.homeRows, menuOpen = true)
+        captureScreen("home_menu" + suffix(night))
     }
 
     @Test
-    fun home_backup_panel_light() = backupPanel(night = false)
+    fun home_menu_light() = menu(night = false)
 
     @Test
     @Config(qualifiers = "+night")
-    fun home_backup_panel_dark() = backupPanel(night = true)
+    fun home_menu_dark() = menu(night = true)
 
     private fun scanHint(night: Boolean) {
         homeScreen(emptyList(), showScanHint = true)
@@ -294,7 +295,7 @@ class HomeScreenScreenshotTest {
         isSaving: Boolean = false,
         showScanHint: Boolean = false,
         importChoiceCount: Int? = null,
-        backupPanelOpen: Boolean = false,
+        menuOpen: Boolean = false,
         blockingProblem: HomeBlockingProblem? = null,
         listState: LazyListState? = null,
     ) = setScreen {
@@ -308,7 +309,7 @@ class HomeScreenScreenshotTest {
             onScanHintDismiss = {},
             importChoiceCount = importChoiceCount,
             blockingProblem = blockingProblem,
-            initialBackupPanelOpen = backupPanelOpen,
+            initialMenuOpen = menuOpen,
             listState = remember { listState ?: LazyListState() },
         )
     }

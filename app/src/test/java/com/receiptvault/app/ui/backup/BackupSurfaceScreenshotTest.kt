@@ -191,22 +191,11 @@ class BackupSurfaceScreenshotTest {
     @Test @Config(qualifiers = "+night")
     fun backup_restore_done_dark() = capture("backup_restore_done_dark", BackupSamples.restoreDone)
 
-    @Test fun backup_restore_stopped_light() = capture("backup_restore_stopped_light", BackupSamples.restoreStopped)
+    @Test fun backup_restore_done_nothing_light() =
+        capture("backup_restore_done_nothing_light", BackupSamples.restoreDoneNothing)
 
     @Test @Config(qualifiers = "+night")
-    fun backup_restore_stopped_dark() = capture("backup_restore_stopped_dark", BackupSamples.restoreStopped)
-
-    @Test fun backup_restore_stopped_repairs_light() =
-        capture("backup_restore_stopped_repairs_light", BackupSamples.restoreStoppedRepairs)
-
-    @Test @Config(qualifiers = "+night")
-    fun backup_restore_stopped_repairs_dark() =
-        capture("backup_restore_stopped_repairs_dark", BackupSamples.restoreStoppedRepairs)
-
-    @Test fun backup_restore_cancelled_light() = capture("backup_restore_cancelled_light", BackupSamples.restoreCancelled)
-
-    @Test @Config(qualifiers = "+night")
-    fun backup_restore_cancelled_dark() = capture("backup_restore_cancelled_dark", BackupSamples.restoreCancelled)
+    fun backup_restore_done_nothing_dark() = capture("backup_restore_done_nothing_dark", BackupSamples.restoreDoneNothing)
 
     @Test fun backup_restore_error_newer_light() = capture("backup_restore_error_newer_light", BackupSamples.errorNewer)
 

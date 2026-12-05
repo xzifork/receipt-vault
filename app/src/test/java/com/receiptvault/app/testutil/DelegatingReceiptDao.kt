@@ -24,8 +24,6 @@ open class DelegatingReceiptDao(protected val real: ReceiptDao) : ReceiptDao() {
 
     override suspend fun allReceiptsWithPages(): List<ReceiptWithPages> = real.allReceiptsWithPages()
 
-    override suspend fun findWithPagesByUuid(uuid: String): ReceiptWithPages? = real.findWithPagesByUuid(uuid)
-
     override fun observeReceiptWithPages(id: Long): Flow<ReceiptWithPages?> = real.observeReceiptWithPages(id)
 
     override suspend fun findById(id: Long): ReceiptEntity? = real.findById(id)

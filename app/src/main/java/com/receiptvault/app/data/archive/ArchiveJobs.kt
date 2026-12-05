@@ -144,6 +144,9 @@ class ArchiveJobs(
                 )
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: JobCancelledException) {
+                // Cancelled before anything was added: nothing to report, the surface closes.
+                ArchiveJobState.Idle
             } catch (e: ArchiveRefusedException) {
                 Log.w(TAG, "The backup cannot be restored (${e.reason.code}): ${e.message}", e)
                 ArchiveJobState.RestoreRefused(e.reason, e.bytesToFree)

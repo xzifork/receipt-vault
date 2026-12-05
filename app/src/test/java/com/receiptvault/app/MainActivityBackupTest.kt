@@ -24,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.archive.ArchiveJobState
+import com.receiptvault.app.testutil.tapMenuEntry
 import com.receiptvault.app.testutil.BackupTestApp
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.noisyJpegBytes
@@ -54,9 +55,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The backup flows in the real app (docs/plans/step-4-zip-export-restore.md, section 11; docs/plans/step-4b-ui-polish.md,
- * sections 2.1 and 6.2): Backup → Back up → the save screen's document → progress → "Backup saved and checked" → Done;
- * Backup → Restore → the open screen's document → the question → Restore → the result → the receipts in the list; a
+ * The export and import flows in the real app (docs/plans/step-4-zip-export-restore.md, section 11; docs/plans/
+ * step-4b-ui-polish.md, sections 2.1 and 6.2; docs/plans/step-4f-simplify.md, A3): ⋮ → Export → the save screen's
+ * document → progress → "Export saved and checked" → Done; ⋮ → Import → the open screen's document → the question →
+ * Import → the result → the receipts in the list; a
  * rotation keeps each state of the job surface; a foreign file shows the error. The job surface covers the app: touches
  * and TalkBack do not reach the screens beneath, and Back, dispatched through the activity's real
  * OnBackPressedDispatcher (as Navigation 3 receives it), neither leaves the app from the list nor pops a receipt
@@ -93,11 +95,9 @@ class MainActivityBackupTest {
         container.receiptRepository.createReceipt(uris, ReceiptSource.SCAN)
     }
 
-    /** Opens the list's Backup panel and taps its item [tag] ("Back up" or "Restore"). */
+    /** Opens the list's ⋮ menu and taps its entry [tag] (Export or Import). */
     private fun menu(tag: String): Intent {
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(tag), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(tag).performClick()
+        composeRule.tapMenuEntry(tag)
         composeRule.waitForIdle()
         val started = shadowOf(composeRule.activity).nextStartedActivityForResult
         assertNotNull("A system screen must be started", started)
@@ -202,7 +202,7 @@ class MainActivityBackupTest {
         // Hold the export in its write step so its progress can be seen.
         holdExports()
 
-        val intent = menu(HomeTestTags.BACKUP_PANEL_BACK_UP)
+        val intent = menu(HomeTestTags.MENU_EXPORT)
 
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
         assertEquals("application/zip", intent.type)
@@ -257,14 +257,14 @@ class MainActivityBackupTest {
             composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().size == 1
         }
 
-        val intent = menu(HomeTestTags.BACKUP_PANEL_RESTORE)
+        val intent = menu(HomeTestTags.MENU_IMPORT)
 
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
         assertArrayEquals(RESTORE_MIME_TYPES, intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
         deliver(intent, "backup.zip")
 
         awaitText(string(R.string.restore_confirm_title))
-        // F4: 1 to add + 1 already here = the backup's 2.
+        // F4: 1 to add + 1 already here = the file's 2.
         awaitRow(string(R.string.stat_in_backup), "2")
         awaitRow(string(R.string.stat_to_add), "1")
         awaitRow(string(R.string.stat_present), "1")
@@ -301,7 +301,7 @@ class MainActivityBackupTest {
         saveReceipt(jpegBytes())
         app.docs.file(app.docs.uri("photos.zip")).writeBytes(ByteArray(500) { it.toByte() })
 
-        val intent = menu(HomeTestTags.BACKUP_PANEL_RESTORE)
+        val intent = menu(HomeTestTags.MENU_IMPORT)
         deliver(intent, "photos.zip")
 
         awaitText(string(R.string.restore_error_title))
@@ -320,9 +320,7 @@ class MainActivityBackupTest {
         // Strict like a real phone: an intent that no app resolves throws ActivityNotFoundException.
         shadowOf(composeRule.activity.application).checkActivities(true)
 
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.BACKUP_PANEL_BACK_UP), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_BACK_UP).performClick()
+        composeRule.tapMenuEntry(HomeTestTags.MENU_EXPORT)
         composeRule.waitUntilExactlyOneExists(hasTestTag(BackupTestTags.SAVE_PICKER_UNAVAILABLE), timeoutMillis = 10_000)
         awaitText(string(R.string.export_picker_unavailable_title))
         awaitText(string(R.string.export_picker_unavailable_message))
@@ -336,9 +334,7 @@ class MainActivityBackupTest {
         // No short message either: the dialog was the only report.
         composeRule.onAllNodesWithText(string(R.string.export_picker_unavailable_title)).assertCountEquals(0)
 
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.BACKUP_PANEL_RESTORE), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_RESTORE).performClick()
+        composeRule.tapMenuEntry(HomeTestTags.MENU_IMPORT)
         composeRule.waitUntilExactlyOneExists(hasTestTag(BackupTestTags.OPEN_PICKER_UNAVAILABLE), timeoutMillis = 10_000)
         awaitText(string(R.string.restore_picker_unavailable_title))
         recreate()
@@ -357,23 +353,23 @@ class MainActivityBackupTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
         val scan = boundsOf(HomeTestTags.SCAN_FAB)
         val row = boundsOf(HomeTestTags.RECEIPT_ROW).center
-        val backup = boundsOf(HomeTestTags.BACKUP).center
+        val more = boundsOf(HomeTestTags.MORE).center
 
         startHeldExport()
         // Scan lies under the surface's full-width Cancel: tap the part of Scan that Cancel does not cover.
         val scanPoint = pointInside(scan, avoid = boundsOf(BackupTestTags.CANCEL))
 
-        // Taps where Scan, a receipt row and Backup are, and a swipe over the list, do nothing: no scan hint (this is
-        // the first scan), no scanner, no receipt screen, no Backup panel, and the job runs on.
+        // Taps where Scan, a receipt row and ⋮ are, and a swipe over the list, do nothing: no scan hint (this is the
+        // first scan), no scanner, no receipt screen, no ⋮ menu, and the job runs on.
         composeRule.onRoot().performTouchInput {
             click(scanPoint)
             click(row)
-            click(backup)
+            click(more)
             swipeUp()
         }
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(HomeTestTags.MENU).assertCountEquals(0)
         assertNull(shadowOf(composeRule.activity).nextStartedActivityForResult)
         assertTrue(container.archiveJobs.state.value is ArchiveJobState.Exporting)
         // The list is not in the accessibility tree while the surface covers it (the merged tree, like TalkBack's,
@@ -381,7 +377,7 @@ class MainActivityBackupTest {
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.IMPORT).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(HomeTestTags.BACKUP).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(HomeTestTags.MORE).assertCountEquals(0)
 
         // Back on the list (a back stack of one entry) while running: the app stays, the job runs on.
         dispatchBack()

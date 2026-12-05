@@ -145,7 +145,7 @@ class ArchiveFormatV1FixtureTest {
         assertEquals(TimeCodec.ParsedTime(millis("2026-11-20T16:00:00Z"), 345), preview.exportedAt)
         assertEquals(5, preview.receiptCount)
         assertEquals(5, preview.toAdd)
-        assertEquals(0, preview.differing)
+        assertEquals(0, preview.present)
         assertEquals(38_046L, preview.bytesNeeded)
     }
 
@@ -153,10 +153,8 @@ class ArchiveFormatV1FixtureTest {
     fun restoresEveryValueAsWritten() {
         val summary = vault.restore(vault.document("format-v1.zip", fixture))
 
-        assertEquals(
-            RestoreSummary(RestoreSummary.Outcome.FINISHED, added = 5, addedToTrash = 1, planned = 5),
-            summary,
-        )
+        assertEquals(RestoreSummary(added = 5), summary)
+        assertEquals(1, vault.trashUuids().size)
         val rows = vault.database.allReceipts()
         assertEquals(expectedRows, rows.map { it.copy(id = 0) })
         rows.forEach { row ->

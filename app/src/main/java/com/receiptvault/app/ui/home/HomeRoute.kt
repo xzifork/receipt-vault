@@ -21,7 +21,7 @@ import com.receiptvault.app.ui.error.DatabaseErrorScreen
  * [scanLauncher] and [importLauncher] are created by the caller with [rememberScanLauncher] and
  * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt and returns whether it did
  * (a second tap while one opens is ignored), so only an opened receipt loses its "New" mark (F1); [onTrashClick] opens
- * the trash. [backup] connects the Backup panel's "Back up" and "Restore" to the save and open screens (both off while
+ * the trash. [backup] connects the ⋮ menu's "Export" and "Import" to the save and open screens (both off while
  * a job is not idle: running, its question or its result is showing). When no app can show those screens, the job
  * surface's route shows F3's dialog (BackupRoute), not the list. A save to the gallery ([galleryJobs]) that finishes
  * while the list is on top shows its message here.

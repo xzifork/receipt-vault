@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.TrashedRef
 import com.receiptvault.app.testutil.ArchiveTestVault
+import com.receiptvault.app.testutil.allReceipts
 import com.receiptvault.app.testutil.MutableClock
 import com.receiptvault.app.testutil.archiveItems
 import com.receiptvault.app.testutil.jpegBytes
@@ -26,9 +27,11 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Merge by uuid, the phone wins (docs/plans/step-4-zip-export-restore.md, section 5.4): restoring twice adds nothing the
- * second time; a receipt on the phone keeps every value and its trash state and counts as differing when it differs; a
- * receipt deleted permanently after the backup is added again; times in the future are restored as they are.
+ * Import adds only (docs/plans/step-4f-simplify.md, A1): it adds the receipts of the file that are not on the phone and
+ * never changes or deletes anything of a receipt already here. Importing twice adds nothing the second time; a receipt
+ * on the phone keeps every value, its trash state and its files (even a missing or changed page file is left as it
+ * is) and counts as "Already on this phone"; a receipt deleted permanently after the export is added again; a receipt
+ * whose 30 days in the trash are over is not added and not counted; times in the future are imported as they are.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -57,7 +60,7 @@ class ArchiveRestoreMergeTest {
     }
 
     @Test
-    fun restoringOntoThePhoneItCameFrom_changesNothing() {
+    fun importingOntoThePhoneItCameFrom_changesNothing() {
         threeReceipts()
         vault.export()
         val rows = vault.snapshot()
@@ -65,13 +68,13 @@ class ArchiveRestoreMergeTest {
 
         val summary = vault.restore(backup)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, present = 3), summary)
+        assertEquals(RestoreSummary(present = 3), summary)
         assertEquals(rows, vault.snapshot())
         assertEquals(listing, vault.fileListing())
     }
 
     @Test
-    fun restoreTwice_theSecondAddsNothing() {
+    fun importTwice_theSecondAddsNothing() {
         threeReceipts()
         vault.export()
         vault.wipe()
@@ -83,18 +86,18 @@ class ArchiveRestoreMergeTest {
 
         val second = vault.restore(backup)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, present = 3), second)
+        assertEquals(RestoreSummary(present = 3), second)
         assertEquals(rows, vault.snapshot())
         assertEquals(listing, vault.fileListing())
-        // The question already knew: nothing to add, nothing differs.
+        // The question already knew: nothing to add.
         val preview = vault.check(backup)
         assertEquals(0, preview.toAdd)
-        assertEquals(0, preview.differing)
+        assertEquals(3, preview.present)
         assertEquals(0, preview.bytesNeeded)
     }
 
     @Test
-    fun aDifferentNote_aMoveToTheTrash_andADeleteMarker_areKept_theFirstTwoCountAsDiffering() {
+    fun aDifferentNote_aMoveToTheTrash_andADeleteMarker_areKept() {
         val (a, b, c) = threeReceipts()
         vault.export()
         clock.advance(Duration.ofHours(1))
@@ -107,11 +110,11 @@ class ArchiveRestoreMergeTest {
 
         val preview = vault.check(backup)
         assertEquals(0, preview.toAdd)
-        assertEquals(2, preview.differing)
+        assertEquals(3, preview.present)
 
         val summary = vault.restore(backup)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, present = 3, differing = 2), summary)
+        assertEquals(RestoreSummary(present = 3), summary)
         // No column, no trash state, no file and no marker changed.
         assertEquals(rows, vault.snapshot())
         assertEquals(listing, vault.fileListing())
@@ -129,9 +132,65 @@ class ArchiveRestoreMergeTest {
 
         val summary = vault.restore(backup)
 
-        assertEquals(1, summary.differing)
+        assertEquals(RestoreSummary(present = 3), summary)
         assertEquals(rows, vault.snapshot())
         assertNull(vault.row(c).deletedAt)
+    }
+
+    /** No repairs (A1): a receipt on the phone with a missing or changed page file keeps exactly what it has. */
+    @Test
+    fun aReceiptOnThePhone_withAMissingOrChangedPageFile_isLeftAsItIs() {
+        val (a, b, _) = threeReceipts()
+        vault.export()
+        val bPages = vault.pageFiles(b)
+        assertTrue(bPages[1].delete())
+        val aPage = vault.pageFiles(a)[0]
+        val changed = aPage.readBytes().also { it[it.size / 2] = (it[it.size / 2].toInt() xor 0x01).toByte() }
+        aPage.writeBytes(changed)
+        // Every row (a snapshot would read the missing file).
+        val rows = vault.database.allReceipts()
+        val listing = vault.fileListing()
+
+        val summary = vault.restore(backup)
+
+        assertEquals(RestoreSummary(present = 3), summary)
+        assertEquals(rows, vault.database.allReceipts())
+        assertEquals(listing, vault.fileListing())
+        assertFalse(bPages[1].exists())
+        assertArrayEquals(changed, aPage.readBytes())
+        assertTrue(vault.stagingIsEmpty())
+    }
+
+    /** A receipt on the phone whose whole folder is gone: the import does not recreate it. */
+    @Test
+    fun aReceiptOnThePhone_withoutItsFolder_isLeftAsItIs() {
+        val (_, b, _) = threeReceipts()
+        vault.export()
+        assertTrue(vault.files.receiptDir(b).deleteRecursively())
+        val listing = vault.fileListing()
+
+        assertEquals(RestoreSummary(present = 3), vault.restore(backup))
+
+        assertFalse(vault.files.receiptDir(b).exists())
+        assertEquals(listing, vault.fileListing())
+    }
+
+    @Test
+    fun aReceiptWhose30DaysInTheTrashAreOver_isNotAdded_andNotCounted() {
+        val kept = vault.scan(jpegBytes(width = 41))
+        val trashed = vault.scan(jpegBytes(width = 42))
+        vault.moveToTrash(trashed)
+        vault.export()
+        vault.deletePermanently(trashed)
+        clock.advance(Duration.ofDays(31))
+        val listing = vault.fileListing()
+
+        val summary = vault.restore(backup)
+
+        assertEquals(RestoreSummary(present = 1), summary)
+        assertEquals(listOf(kept), vault.listUuids())
+        assertEquals(emptyList<String>(), vault.trashUuids())
+        assertEquals(listing, vault.fileListing())
     }
 
     @Test
@@ -149,14 +208,14 @@ class ArchiveRestoreMergeTest {
 
         val summary = vault.restore(backup)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, added = 1, present = 2, planned = 1), summary)
+        assertEquals(RestoreSummary(added = 1, present = 2), summary)
         // The same values (it was added again, so its local row id is new and it comes last by id).
         assertEquals(before.sortedBy { it.entity.uuid }, vault.snapshot().sortedBy { it.entity.uuid })
         vault.pageFiles(b).map { it.readBytes() }.zip(bytes).forEach { (x, y) -> assertArrayEquals(y, x) }
     }
 
     @Test
-    fun timesInTheFuture_areRestoredAsTheyAre_andTheTrashFloorFollowsThem() {
+    fun timesInTheFuture_areImportedAsTheyAre_andTheTrashFloorFollowsThem() {
         val future = clock.millis() + Duration.ofDays(10).toMillis()
         val inTrash = testArchiveReceipt(
             listOf("jpg" to jpegBytes(width = 21)),
@@ -175,8 +234,8 @@ class ArchiveRestoreMergeTest {
 
         val summary = vault.restore(uri)
 
-        assertEquals(2, summary.added)
-        assertEquals(1, summary.addedToTrash)
+        assertEquals(RestoreSummary(added = 2), summary)
+        assertEquals(listOf(inTrash.receipt.uuid), vault.trashUuids())
         val trashedRow = vault.row(inTrash.receipt.uuid)
         assertEquals(future, trashedRow.capturedAt)
         assertEquals(future + 1, trashedRow.addedAt)
@@ -189,7 +248,7 @@ class ArchiveRestoreMergeTest {
         vault.moveToTrash(later)
         val laterDeletedAt = vault.row(later).deletedAt!!
         assertTrue(laterDeletedAt >= future + 5)
-        // ... and "Delete permanently" works for it and for the restored one.
+        // ... and "Delete permanently" works for it and for the imported one.
         runBlocking {
             val result = vault.repository.deletePermanently(
                 listOf(TrashedRef(vault.row(later).id, laterDeletedAt), TrashedRef(trashedRow.id, future + 3)),

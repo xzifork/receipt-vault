@@ -58,7 +58,6 @@ object BackupSamples {
         receiptCount = 214,
         toAdd = 11,
         present = 202,
-        differing = 2,
         expired = 1,
         needed = "38${NBSP}MB",
         free = "9.4${NBSP}GB",
@@ -76,31 +75,11 @@ object BackupSamples {
 
     val restoreProgress = BackupDialogState.Progress(true, BackupPhase.ADDING, fraction = 0.27f, done = 57, total = 214)
 
-    /** Every row of a finished restore, with one that couldn't be restored. */
-    val restoreDone = BackupDialogState.RestoreDone(
-        RestoreSummary(
-            RestoreSummary.Outcome.FINISHED,
-            added = 10,
-            addedToTrash = 2,
-            present = 202,
-            repairedPages = 3,
-            differing = 2,
-            expired = 1,
-            failed = 1,
-            planned = 11,
-        ),
-    )
+    /** Every row of an import's result, with one that couldn't be added. */
+    val restoreDone = BackupDialogState.RestoreDone(RestoreSummary(added = 10, present = 202, failed = 1))
 
-    val restoreStopped = BackupDialogState.RestoreDone(
-        RestoreSummary(RestoreSummary.Outcome.STOPPED, added = 40, present = 3, planned = 120),
-    )
-
-    /** Stopped while it only repaired pages of receipts already here. */
-    val restoreStoppedRepairs = BackupDialogState.RestoreDone(
-        RestoreSummary(RestoreSummary.Outcome.STOPPED, present = 5, repairedPages = 2, planned = 0),
-    )
-
-    val restoreCancelled = BackupDialogState.RestoreDone(RestoreSummary(RestoreSummary.Outcome.CANCELLED))
+    /** The same file imported again: nothing added. */
+    val restoreDoneNothing = BackupDialogState.RestoreDone(RestoreSummary(present = 214))
 
     val errorNewer = BackupDialogState.RestoreError(RestoreRefusal.NEWER, null)
 

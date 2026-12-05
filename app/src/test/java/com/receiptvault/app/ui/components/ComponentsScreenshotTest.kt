@@ -87,7 +87,7 @@ class ComponentsScreenshotTest {
         ) {
             AppBar(title = "Receipt Vault", actions = {
                 AppIconButton(icon = R.drawable.ic_trash, contentDescription = "Trash", onClick = {})
-                AppButton("Backup", {}, style = AppButtonStyle.InkText, size = AppButtonSize.Small, icon = R.drawable.ic_backup)
+                AppButton("Export", {}, style = AppButtonStyle.InkText, size = AppButtonSize.Small, icon = R.drawable.ic_up)
             })
             AppBar(
                 title = null,
@@ -139,17 +139,17 @@ class ComponentsScreenshotTest {
 
     private val stages = listOf(
         JobStage("Reading receipts", StageState.Done),
-        JobStage("Saving the backup file", StageState.Current, detail = "165 MB of 412 MB", progress = 0.4f),
+        JobStage("Saving the file", StageState.Current, detail = "165 MB of 412 MB", progress = 0.4f),
         JobStage("Checking the saved file", StageState.Upcoming),
     )
 
     private val rows = statRows(
         listOf(
-            countLine("Added", 10, always = true, subRows = listOf(countLine("Of these, in the trash", 2))),
-            countLine("Already on this phone", 202, subRows = listOf(countLine("Different, phone's kept", 2))),
-            countLine("Pages repaired", 3),
+            countLine("Receipts", 214, always = true, subRows = listOf(countLine("In the trash", 3))),
+            countLine("Added", 10, always = true),
+            countLine("Already on this phone", 202),
             countLine("Skipped, expired in trash", 1),
-            countLine("Couldn't be restored", 1, warning = true),
+            countLine("Couldn't add", 1, warning = true),
             valueLine("Space needed", "38 MB", subRows = listOf(valueLine("Free", "9.4 GB"))),
         ),
     )
@@ -157,7 +157,7 @@ class ComponentsScreenshotTest {
     @Composable
     private fun Job() {
         JobSurface(
-            title = "Backing up",
+            title = "Exporting",
             icon = R.drawable.ic_up,
             bottomBar = {
                 AppButton("Cancel", {}, style = AppButtonStyle.Tonal, modifier = Modifier.weight(1f))
@@ -214,25 +214,6 @@ class ComponentsScreenshotTest {
             ChoiceTile(R.drawable.ic_pages, "1 receipt, 5 pages", "In the order you picked them", onClick = {})
             ChoiceTile(R.drawable.ic_split, "5 receipts", "One per photo", onClick = {})
             SheetButtons { AppButton("Cancel", {}, style = AppButtonStyle.AccentText) }
-        }
-    }
-
-    @Composable
-    private fun Panel() {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(ReceiptVaultTheme.colors.bg),
-        )
-        CaptureSheet(onDismissRequest = {}) {
-            SheetTitle("Backup")
-            SheetItem(
-                R.drawable.ic_up,
-                "Back up",
-                "One ZIP file of every receipt, including the trash. It isn't encrypted.",
-                onClick = {},
-            )
-            SheetItem(R.drawable.ic_down, "Restore", "Add receipts from a backup file.", onClick = {}, enabled = false)
         }
     }
 
@@ -320,18 +301,5 @@ class ComponentsScreenshotTest {
     fun components_sheet_dark() {
         setContent { Sheet() }
         captureScreen("components_sheet_dark")
-    }
-
-    @Test
-    fun components_panel_light() {
-        setContent { Panel() }
-        captureScreen("components_panel_light")
-    }
-
-    @Test
-    @Config(qualifiers = "+night")
-    fun components_panel_dark() {
-        setContent { Panel() }
-        captureScreen("components_panel_dark")
     }
 }

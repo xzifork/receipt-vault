@@ -128,7 +128,7 @@ class BackupViewModelTest {
         val gone = vault.scan(jpegBytes(width = 21))
         vault.export()
         clock.advance(Duration.ofMinutes(5))
-        vault.note(kept, "Changed after the backup")
+        vault.note(kept, "Changed after the export")
         vault.deletePermanently(gone)
         val vm = viewModel()
 
@@ -139,9 +139,8 @@ class BackupViewModelTest {
         assertEquals("at ${Instant.parse("2026-12-02T13:03:00Z").toEpochMilli()}", question.backupDate)
         assertEquals(2, question.receiptCount)
         assertEquals(1, question.toAdd)
-        // F4: the receipt on the phone (whose note changed) and none expired; together they make the backup's 2.
+        // F4: the receipt on the phone (whose note changed) and none expired; together they make the file's 2.
         assertEquals(1, question.present)
-        assertEquals(1, question.differing)
         assertEquals(0, question.expired)
         assertEquals(question.receiptCount, question.toAdd + question.present + question.expired)
         assertEquals("${jpegBytes(width = 21).size} B", question.needed)
@@ -150,10 +149,9 @@ class BackupViewModelTest {
         vm.onConfirmRestore()
 
         val done = vm.await<BackupDialogState.RestoreDone>()
-        assertEquals(
-            RestoreSummary(RestoreSummary.Outcome.FINISHED, added = 1, present = 1, differing = 1, planned = 1),
-            done.summary,
-        )
+        assertEquals(RestoreSummary(added = 1, present = 1), done.summary)
+        // Add-only: the receipt already on the phone keeps the note it has now.
+        assertEquals("Changed after the export", vault.row(kept).note)
     }
 
     @Test
@@ -239,7 +237,6 @@ class BackupViewModelTest {
         assertEquals(2, question.receiptCount)
         assertEquals(0, question.toAdd)
         assertEquals(1, question.present)
-        assertEquals(0, question.differing)
         assertEquals(1, question.expired)
         assertNull(question.needed)
         assertEquals(listOf(present), vault.listUuids())

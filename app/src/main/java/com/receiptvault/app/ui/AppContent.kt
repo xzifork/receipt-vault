@@ -68,7 +68,7 @@ data object HomeKey : NavKey
 @Serializable
 data class ReceiptDetailKey(val receiptId: Long) : NavKey
 
-/** The trash, opened from the list's trash icon. */
+/** The trash, opened from the list's ⋮ menu. */
 @Serializable
 data object TrashKey : NavKey
 
@@ -124,7 +124,7 @@ fun MutableList<NavKey>.close(key: NavKey): Boolean {
  *   job surface is drawn above NavDisplay (no navigation key: its state is the job's, held in the application scope).
  *   It consumes every touch, and the screens beneath are cleared from the accessibility tree meanwhile; its
  *   BackHandler is composed after NavDisplay's, so Back never reaches them (nor leaves the app from the list). The
- *   list's Backup panel starts the flows; F3's dialogs (no app to save or open files) are shown by the same route.
+ *   list's ⋮ menu starts the flows; F3's dialogs (no app to save or open files) are shown by the same route.
  * - What you see is what you tap, also while one screen replaces another: see [ScreenSlide] and
  *   [onlyTheTopScreenTakesInput]. The whole content sits in a [TapGuardBox] keyed on whether the job surface is shown,
  *   so the second tap of a double tap on the surface's last button never reaches the screen it uncovers (nor the
@@ -293,7 +293,7 @@ private object ScreenSlide {
  *   dialogs or actions can start; it is hidden from TalkBack; and its dialogs and sheets are not shown
  *   ([LocalScreenInert]).
  *   Navigation 3 kept a closed screen drawn above the list and tappable during its transition (leaving the trash and
- *   tapping "Backup" hit the hidden "Empty trash"); here it is drawn but inert.
+ *   tapping the list's app-bar button hit the hidden "Empty trash"); here it is drawn but inert.
  * - A screen that is opened sits in a tap guard ([TapGuardBox]): for a moment after it appears it ignores taps, so the
  *   second tap of the double tap that opened it never presses what has just appeared under the finger. A screen
  *   returned to with Back has no such guard (what it shows is where it was before, uncovered as the other slides away),

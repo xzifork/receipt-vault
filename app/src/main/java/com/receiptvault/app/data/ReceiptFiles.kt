@@ -21,13 +21,13 @@ import java.util.UUID
  * filesDir/staging/<receipt-uuid>/<page-file-uuid>.<ext>    a copied page, renamed once its format is known
  * filesDir/pending-deletes/<receipt-uuid>                   empty delete markers: the user confirmed deleting it
  * ```
- * staging/ is wiped at app start. `<ext>` is one of [KNOWN_EXTENSIONS]; `.part` is never a valid page name. A restore
- * stages the receipts it adds and the pages it repairs the same way, named by the backup's receipt uuid and page ids
+ * staging/ is wiped at app start. `<ext>` is one of [KNOWN_EXTENSIONS]; `.part` is never a valid page name. An import
+ * stages the receipts it adds the same way, named by the file's receipt uuid and page ids
  * (docs/plans/step-4-zip-export-restore.md, section 5.5).
  * Images are only ever written below filesDir (hard constraint 2). Nothing here sweeps receipts/: an unreferenced
  * receipt directory is left alone, because a sweep would delete every image if the database were ever empty or
  * unreadable ("leak rather than lose"). A receipt directory is only ever deleted by a running delete, by the
- * cleanup of a failed save, when finishing a delete the user confirmed (a marker exists), or by a restore's leftover
+ * cleanup of a failed save, when finishing a delete the user confirmed (a marker exists), or by an import's leftover
  * rule for the one uuid it commits, when every file in it is byte-identical to a page it commits
  * ([ReceiptRepository.commitRestoredReceipt]).
  *
@@ -188,33 +188,6 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
         }
         Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
         FileTrees.syncDirectory(receiptsRoot)
-    }
-
-    /**
-     * A restore's page repair (docs/plans/step-4-zip-export-restore.md, section 5.6): renames the verified copy
-     * staging/<uuid>/<fileName> over receipts/<uuid>/<fileName> with ATOMIC_MOVE (a rename replaces the old file in one
-     * step, so a power loss leaves the old or the new file, never a partial one), creating receipts/<uuid> when it is
-     * missing (then syncing receipts/), and then syncs the receipt directory. The receipt directory must be a real
-     * directory (not a link). Throws (and changes nothing) if anything is invalid or the rename fails.
-     */
-    fun replacePageFile(uuid: String, fileName: String) {
-        val staged = stagingPageFile(uuid, fileName)
-        if (!Files.isRegularFile(staged.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("Nothing staged: $fileName")
-        val dir = receiptDir(uuid)
-        val dirPath = dir.toPath()
-        if (Files.exists(dirPath, LinkOption.NOFOLLOW_LINKS)) {
-            if (!Files.isDirectory(dirPath, LinkOption.NOFOLLOW_LINKS)) throw IOException("Not a real directory: $uuid")
-        } else {
-            if (!receiptsRoot.isDirectory && !receiptsRoot.mkdirs() && !receiptsRoot.isDirectory) {
-                throw IOException("Could not create $receiptsRoot")
-            }
-            Files.createDirectory(dirPath)
-            FileTrees.syncDirectory(receiptsRoot)
-        }
-        val target = pageFile(uuid, fileName)
-        if (Files.isDirectory(target.toPath(), LinkOption.NOFOLLOW_LINKS)) throw IOException("A directory is in the way: $fileName")
-        Files.move(staged.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-        FileTrees.syncDirectory(dir)
     }
 
     /**

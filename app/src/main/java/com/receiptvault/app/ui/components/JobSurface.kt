@@ -361,7 +361,7 @@ fun NoticeCard(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifi
     }
 }
 
-/** One short explanation line of a result, with a small faded [icon] ("Back up again."). */
+/** One short explanation line of a result, with a small faded [icon] ("Export again."). */
 @Composable
 fun JobLine(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifier) {
     val colors = ReceiptVaultTheme.colors
