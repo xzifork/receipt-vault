@@ -1,5 +1,7 @@
 # Step ③ "Detail / notes / delete": plan
 
+Done; superseded where `docs/DECISIONS.md` says otherwise.
+
 **Status: approved by the owner** (one question for the owner in section 10).
 
 - Branch: `feat/3-detail-notes-delete`. This file is committed as `docs/plans/step-3-detail-notes-delete.md` on that branch.

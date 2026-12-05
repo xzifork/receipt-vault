@@ -1,5 +1,7 @@
 # Step ③a "Gallery import": plan
 
+Done; superseded where `docs/DECISIONS.md` says otherwise.
+
 **Status: approved by the owner** (no open questions; the owner's decisions are applied, see section 11).
 
 Revised after the second review: wording, tests and failure-mode clarifications only; no design change.

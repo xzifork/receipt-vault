@@ -2,6 +2,8 @@
 
 # Step ④b "UI polish": plan
 
+Done; superseded where `docs/DECISIONS.md` says otherwise.
+
 - Branch: `feat/4b-ui-polish`. This file is committed as `docs/plans/step-4b-ui-polish.md` on that branch.
 - The approved design is **"Within Reach"** (`docs/plans/step-4b-design/within-reach.html`), with the owner's answers in `docs/DECISIONS.md` ("Roadmap", 2026-11-29 and 2026-11-30). Where the mockup and `docs/DECISIONS.md` differ, `docs/DECISIONS.md` wins (for example "Deleting soon", no "Keep a copy off this phone", the safety screen's title without "update", one short hint line on the empty list).
 - The mockup's own section 7 questions are all answered in `docs/DECISIONS.md`. For ④b the owner delegated visual and interaction details to the design process and the coordinator (`docs/DECISIONS.md`, "Repository and workflow", 2026-11-30); points where the design was silent and the coordinator settled them are marked "Decided (coordinator, delegated by the owner)" where they apply. The one point left for the owner is in section 10.1.

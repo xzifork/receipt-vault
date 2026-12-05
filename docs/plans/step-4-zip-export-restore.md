@@ -1,5 +1,7 @@
 # Step ④ "ZIP export / restore (SAF)": plan
 
+Done; superseded where `docs/DECISIONS.md` says otherwise.
+
 **Status: approved by the owner (2026-11-29) and implemented on this branch; implementation notes and deviations in section 17.**
 
 - Branch: `feat/4-zip-export-restore`, started from `main` after step ③c was merged (PR #6). This file is committed as `docs/plans/step-4-zip-export-restore.md` on that branch.

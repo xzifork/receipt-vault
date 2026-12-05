@@ -1,5 +1,7 @@
 # Step ④c "Share a receipt": plan
 
+Done; superseded where `docs/DECISIONS.md` says otherwise.
+
 **Status: approved by the owner (2026-11-30).** The owner chose (a) for every question in section 9.
 
 **Implemented in PR #11; where the implementation departs from sections 1–10, section 11 says so (sections 1–10 are kept as approved).**

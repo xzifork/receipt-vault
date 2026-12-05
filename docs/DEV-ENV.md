@@ -15,12 +15,14 @@ $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "buil
 echo "sdk.dir=/opt/android-sdk" > local.properties   # run from the repository root
 ```
 
+JDK 21 is required (CI uses 21; bytecode target 17).
+
 If the SDK cannot be installed, rely on GitHub Actions results and confirm CI is green.
 
 ## Gradle tips
 
-- Maven Central is occasionally rate-limited by the proxy (HTTP 429). Retry with `--max-workers=2`. On a fresh container (empty dependency cache) it can take several retries about a minute apart; each attempt downloads more before hitting the limit, so keep retrying rather than concluding the setup is broken (seen in the step-④b session, 2026-11-29).
-- If Maven Central keeps answering 429 (check with `curl -sSI <artifact URL>`: a long `retry-after`, e.g. 74806 s ≈ 21 h, means retrying is pointless), use Google's Maven Central mirror for this container only (owner decision, 2026-11-30). Create `~/.gradle/init.d/central-mirror.gradle` (outside the repository; never commit it, and CI keeps using Maven Central) with the content below, delete `.gradle/configuration-cache/`, and build again. The mirror serves the same artifacts; the project's own repositories still follow it unchanged.
+- Maven Central is occasionally rate-limited by the proxy (HTTP 429). Retry with `--max-workers=2`. On a fresh container (empty dependency cache) it can take several retries about a minute apart; each attempt downloads more before hitting the limit, so keep retrying rather than concluding the setup is broken.
+- If Maven Central keeps answering 429 (check with `curl -sSI <artifact URL>`: a long `retry-after`, e.g. 74806 s ≈ 21 h, means retrying is pointless), use Google's Maven Central mirror for this container only (owner decision, 2026-11-30). Create `~/.gradle/init.d/central-mirror.gradle` (outside the repository; never commit it, and CI keeps using Maven Central) with the content below, clear the configuration cache (below), and build again. The mirror serves the same artifacts; the project's own repositories still follow it unchanged.
 
   ```groovy
   def mirror = { repos ->

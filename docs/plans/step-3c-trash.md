@@ -1,5 +1,7 @@
 # Step ③c "Trash": plan
 
+Done; superseded where `docs/DECISIONS.md` says otherwise.
+
 **Status: approved by the owner (2026-11-28)**, including owner-acceptance items A1 and A2 (section 12), the CLAUDE.md changes in section 15, and the ⋮-menu placement of ④'s export and restore.
 
 Revised after an independent plan review (backup retention, no automatic deletion right after an upgrade, the backup-failed screen, clock handling, the phone test and smaller clarifications) and after the owner answered the two questions: moving to the trash asks first and has no Undo (Q1), and ④'s backups include the trash (Q2). A final review pass before approval added: no automatic deletion at all (neither finishing interrupted deletes nor the purge) in the start that needed a pre-upgrade copy; which files the "identical to the newest copy" comparison considers; the trash-time floor's effect on a restore and a second move to the trash; the floor after a clock that was ahead; the silent degraded mode of a version check that always fails (R10); and the order of checks in the v1 fixture test.
