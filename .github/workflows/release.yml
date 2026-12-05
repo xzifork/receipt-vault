@@ -2,7 +2,8 @@ name: Release
 
 # Builds the release app (com.receiptvault.app) from a pushed tag v<major>.<minor>.<patch>, checks the APK and
 # publishes it as a GitHub Release (docs/DECISIONS.md, "Versions and releases"). Pull requests, main and manual runs
-# use android-ci.yml instead. Prepare a release with scripts/prepare-release.sh <version> before tagging.
+# use android-ci.yml instead. Prepare a release with scripts/prepare-release.sh <version> in the release PR; after it
+# is squash-merged, tag main's merge commit.
 on:
   push:
     tags: ["v*.*.*"]
@@ -35,18 +36,23 @@ jobs:
       version: ${{ steps.check.outputs.version }}
 
     steps:
-      # Full history and all tags: the versionCode check reads app/release.properties at the previous release tag.
+      # Full history, all branches and all tags: the check below needs origin/main (the tagged commit must be on main)
+      # and reads app/release.properties at every release tag.
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      # Before the long build: the tag's form, the release notes (present, not empty, no longer a draft) and the
-      # versionCode (exactly 1 higher than at the previous release tag, or 1 for the first release).
+      # Before the long build: the tag's form (no leading zeros), the tagged commit is on main, the release notes
+      # (present, not empty, first line not a draft marker) and the versionCode (exactly 1 higher than the highest
+      # versionCode of all other release tags, or 1 for the first release).
       - name: Check tag, release notes and versionCode
         id: check
         shell: bash
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
+          RELEASE_MAIN_REF: origin/main
         run: scripts/check-release.sh "$RELEASE_TAG"
 
       - name: Set up JDK 21
@@ -55,8 +61,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Gradle (with cache)
+      # No Gradle cache: a release is built from a clean state, never from build outputs cached by another run.
+      - name: Set up Gradle (without cache)
         uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
 
       - name: Install Android SDK packages
         run: |
