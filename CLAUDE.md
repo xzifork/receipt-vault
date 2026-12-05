@@ -84,7 +84,7 @@ All versions live in `gradle/libs.versions.toml`. Stable releases only (no alpha
 | Backup archive | `format_version` 1, documented in `app/src/main/assets/archive/README.txt` |
 
 - The theme uses fixed brand colors (no dynamic color) and follows the system dark mode by default.
-- **Signing**: CI APKs (still the debug build type) are signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`; the PKCS12 store password and key password are the same, so there is one password secret), so every new APK installs over the previous one and keeps the data.
+- **Signing**: CI builds a debug APK (a separate app, `com.receiptvault.app.debug`) and a release APK, both signed with a fixed key from GitHub Secrets (`SIGNING_KEYSTORE_BASE64`, `SIGNING_KEY_ALIAS`, `SIGNING_PASSWORD`; the PKCS12 store password and key password are the same, so there is one password secret), so every new APK installs over the previous one and keeps the data; releases are built from tags.
   - `app/build.gradle.kts` uses that key only when the `SIGNING_*` environment variables are all set; otherwise it falls back to the committed `app/debug.keystore` (public, debug-only), which is only for local builds and tests. Do not delete or regenerate it, and never commit any other keystore.
   - The CI step "Verify APK signing certificate" fails unless the APK's certificate SHA-256 matches the public fingerprint in `.github/workflows/android-ci.yml`, so a debug-signed APK is never published.
   - The owner keeps the only backup of the key outside the repo; if it is lost, every future update requires an uninstall, which deletes all receipts.
