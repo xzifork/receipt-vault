@@ -139,6 +139,8 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Decided: the top bar returns to a single ⋮ overflow menu with Export, Import and Trash; the "Backup" panel (bottom sheet) and the trash icon go (owner decision, 2026-12-05).
     - Decided: ④f's simplifications beyond these decisions are proposals the owner reviews and approves (owner decision, 2026-12-05).
 
+Constraint for ⑤–⑦ (from ④; hard constraint 8): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
+
 - [ ] **⑤ Background OCR + line reconstruction** — plan mode
   - After saving, WorkManager runs on-device OCR in the background without blocking the UI; works in airplane mode
   - Text blocks are rebuilt into lines by coordinates (text on the left and amount on the right end up on the same line)
@@ -150,7 +152,6 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Constraint: WorkManager adds `ACCESS_NETWORK_STATE`, which must be removed (hard constraint 1), so OCR work can have no network constraints.
     - Constraint (from ③a): imported photos are stored with their EXIF orientation tag, so OCR must apply EXIF orientation (`InputImage.fromFilePath` does).
     - Decided: overlapping pages of one long receipt can duplicate text lines; OCR and line reconstruction must tolerate this.
-    - Constraint (from ④; hard constraint 8): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
     - Open (from ④): whether OCR results are exported or recomputed after an import. Constraint (from ④): imported receipts outside the trash are queued for OCR when it never ran.
     - Decided: no release after ⑤ alone; `0.2.0` follows ⑦ (owner decision, 2026-11-29; earlier `0.2.0` after ⑤).
     - Constraint (from ③c): receipts in the trash are not queued for OCR; restoring one queues it if its OCR never ran; an OCR job for a receipt moved to the trash meanwhile may store its result, and one whose receipt was deleted permanently writes nothing (0 rows) and does not fail because of it.
@@ -167,7 +168,6 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
     - Constraint (CLAUDE.md, Required checks): regression samples include the expected merchant/date/total; any change to the `*.txt` sample rule in CLAUDE.md needs owner approval.
     - Constraint: personal data (card digits, addresses, member numbers) is redacted from samples before they are committed, because the owner's personal details are never recorded in the repository (owner decision).
     - Decided: overlapping pages of one long receipt can duplicate text lines; extraction must tolerate this (e.g. a total appearing twice).
-    - Constraint (from ④; hard constraint 8): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
     - Constraint (from ④): manual values are always exported, extracted ones kept in separate fields; import never changes a receipt already on the phone.
     - Constraint (from ③c): receipts in the trash are treated as in ⑤; manual corrections set `updated_at`; a schema change's migration test asserts that `deleted_at` is unchanged for every row, NULL included.
 
@@ -175,7 +175,6 @@ Each step is one PR. Order: ① → ①b → ② → ③ → ③a → ③c → �
   - A search box on the home screen searches OCR text, merchant and notes; results update instantly
   - Search works for Latin-script (English) text. CJK and other languages are not part of this step (owner decision; see `docs/IDEAS.md`). Keep the design from blocking multi-language search later, but add no language parameters now
   - Notes for later:
-    - Constraint (from ④; hard constraint 8): every schema change updates the backup archive: its column mapping (`ArchiveColumnCoverageTest` fails otherwise), a new `format_version` when exported data changes, every older version's reader kept, the new version's committed fixture archive, and the round-trip test (`ArchiveRoundTripTest`) extended.
     - Constraint (from ④): the full-text index is rebuilt or updated after an import (import adds rows through the DAO).
     - Decided: V1 is complete after ⑦, and `0.2.0` is released then (owner decision, 2026-11-29; earlier `0.3.0` after ⑥ and ⑦).
     - Constraint (from ③c): search covers only receipts that are not in the trash; the migration test asserts that `deleted_at` is unchanged for every row, NULL included.

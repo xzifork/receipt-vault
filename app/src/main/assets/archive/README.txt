@@ -146,8 +146,10 @@ Import adds the receipts of this file that are not on the phone, by "uuid":
 
 Before adding anything, the app reads manifest.json and receipts.json and
 refuses the whole file when they are damaged, made by a newer version, or not
-from Receipt Vault. When only some images are damaged or missing, the receipts
-whose images are all intact are added and the others are counted.
+from Receipt Vault, or when the phone does not have enough free space for what
+would be added. When only some images are damaged or missing, the receipts
+whose images are all intact are added and the others are counted. An import
+that is cancelled keeps what it added; importing the file again adds the rest.
 
 
 8. CHECKING THE FILES
