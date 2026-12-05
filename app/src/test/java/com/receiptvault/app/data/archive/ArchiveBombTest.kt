@@ -69,7 +69,7 @@ class ArchiveBombTest {
         val summary = vault.restore(vault.document("junk.zip", zipBytes(items)))
 
         assertEquals(RestoreSummary(failed = 1), summary)
-        // The pre-check is not involved here; phase A read at most the budget plus one entry's buffer.
+        // Phase A read at most the budget plus one entry's buffer.
         assertTrue("Read ${read.get()} bytes", read.get() < (17L shl 20) + 100_000)
         assertTrue(vault.stagingIsEmpty())
     }
@@ -135,8 +135,9 @@ class ArchiveBombTest {
         val readme = ZipItem("README.txt", ByteArray(20 shl 20), stored = false)
         val items = archiveItems(listOf(receipt)).also { it[0] = readme }
 
-        val e = assertThrows(ArchiveRefusedException::class.java) { vault.check(vault.document("big-readme.zip", zipBytes(items))) }
+        val e = assertThrows(ArchiveRefusedException::class.java) { vault.restore(vault.document("big-readme.zip", zipBytes(items))) }
 
         assertEquals(RestoreRefusal.NOT_BACKUP, e.reason)
+        assertTrue(vault.stagingIsEmpty())
     }
 }

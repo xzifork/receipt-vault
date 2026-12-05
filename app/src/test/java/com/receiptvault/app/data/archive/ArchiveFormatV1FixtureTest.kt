@@ -139,17 +139,6 @@ class ArchiveFormatV1FixtureTest {
     }
 
     @Test
-    fun thePreviewShowsTheBackup() {
-        val preview = vault.check(vault.document("format-v1.zip", fixture))
-
-        assertEquals(TimeCodec.ParsedTime(millis("2026-11-20T16:00:00Z"), 345), preview.exportedAt)
-        assertEquals(5, preview.receiptCount)
-        assertEquals(5, preview.toAdd)
-        assertEquals(0, preview.present)
-        assertEquals(38_046L, preview.bytesNeeded)
-    }
-
-    @Test
     fun restoresEveryValueAsWritten() {
         val summary = vault.restore(vault.document("format-v1.zip", fixture))
 

@@ -21,25 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/**
- * What the import question shows before anything changes (docs/plans/step-4-zip-export-restore.md, section 5.1).
- * Every receipt of the file is counted exactly once in [toAdd], [present] or [expired], so their sum is
- * [receiptCount] (F4, docs/plans/step-4b-ui-polish.md, section 3).
- */
-data class RestorePreview(
-    val exportedAt: TimeCodec.ParsedTime,
-    val receiptCount: Int,
-    /** Not on the phone and not expired: will be added. */
-    val toAdd: Int,
-    /** Already on the phone (same uuid): left as it is. */
-    val present: Int,
-    /** In the trash in the file with their 30 days over, and not on the phone: will not be added. */
-    val expired: Int,
-    /** The image bytes of the receipts that will be added. */
-    val bytesNeeded: Long,
-    val bytesFree: Long,
-)
-
 /** What an import does right now. */
 enum class RestorePhase { CHECKING, ADDING }
 
@@ -61,15 +42,15 @@ data class RestoreSummary(
 )
 
 /**
- * Imports a backup archive into the phone (docs/plans/step-4f-simplify.md, A1): every receipt of the file that is not on
- * the phone (by uuid) is added with all its values, pages and trash state; every receipt already on the phone stays
- * exactly as it is (none of its values or files is written or deleted). Import never deletes a receipt.
+ * Imports a backup archive into the phone (docs/plans/step-4f-simplify.md, A1 and B1): every receipt of the file that is
+ * not on the phone (by uuid) is added with all its values, pages and trash state; every receipt already on the phone
+ * stays exactly as it is (none of its values or files is written or deleted). Import never deletes a receipt.
  *
- * - [check]: reads only README, manifest and receipts.json (every index check of docs/plans/step-4-zip-export-restore.md,
- *   section 5.2) and one database query, and returns the question's preview, or throws [ArchiveRefusedException].
- * - [restore]: phase A reads the whole archive again from the start, checks everything again, and stages the receipts
- *   it will add in filesDir/staging/ (synced); nothing else is written. Phase B commits them receipt by receipt under
- *   the storage lock ([ReceiptRepository.commitRestoredReceipt]).
+ * Phase A reads README, manifest and receipts.json (every index check of docs/plans/step-4-zip-export-restore.md,
+ * section 5.2), asks the database which receipts are on the phone, and checks the free space for the additions; a file
+ * that fails any of these throws [ArchiveRefusedException] before anything is written. It then reads every image,
+ * checks it, and stages the receipts it will add in filesDir/staging/ (synced); nothing else is written. Phase B
+ * commits them receipt by receipt under the storage lock ([ReceiptRepository.commitRestoredReceipt]).
  *
  * No path ever comes from the archive; staged files are named by validated uuids and page ids only.
  */
@@ -100,28 +81,6 @@ class ArchiveRestorer(
         val seenPages = HashSet<Int>()
 
         var stagingCreated = false
-    }
-
-    // ---- Pre-check ----
-
-    suspend fun check(uri: Uri, cancel: CancelSignal): RestorePreview = withContext(ioDispatcher) {
-        if (repository.isDatabaseFailed()) throw DatabaseFailedException()
-        val session = ArchiveReader(readerLimits).open(openArchive(uri, cancel))
-        session.use {
-            val index = session.index
-            val items = plan(index.receipts)
-            val needed = bytesToAdd(items)
-            val free = requireSpace(needed)
-            RestorePreview(
-                exportedAt = index.manifest.exportedAt,
-                receiptCount = index.receipts.size,
-                toAdd = items.count { it.action == Action.ADD },
-                present = items.count { it.action == Action.PRESENT },
-                expired = items.count { it.action == Action.EXPIRED },
-                bytesNeeded = needed,
-                bytesFree = free,
-            )
-        }
     }
 
     // ---- Import ----
@@ -372,8 +331,8 @@ class ArchiveRestorer(
     private fun bytesToAdd(items: List<Item>): Long =
         items.filter { it.action == Action.ADD }.sumOf { item -> item.archive.pages.sumOf { it.bytes } }
 
-    /** Throws [RestoreRefusal.NO_SPACE] unless filesDir has [needed] bytes plus the headroom free; returns the free bytes. */
-    private fun requireSpace(needed: Long): Long {
+    /** Throws [RestoreRefusal.NO_SPACE] unless filesDir has [needed] bytes plus the headroom free. */
+    private fun requireSpace(needed: Long) {
         val free = usableSpace()
         val required = needed + ArchiveFormat.FREE_SPACE_HEADROOM_BYTES
         if (free < required) {
@@ -383,7 +342,6 @@ class ArchiveRestorer(
                 bytesToFree = required - free,
             )
         }
-        return free
     }
 
     private fun entityOf(archive: ArchiveReceipt) = ReceiptEntity(

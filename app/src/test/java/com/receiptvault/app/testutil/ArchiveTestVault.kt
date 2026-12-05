@@ -15,7 +15,6 @@ import com.receiptvault.app.data.archive.ArchiveReader
 import com.receiptvault.app.data.archive.ArchiveRestorer
 import com.receiptvault.app.data.archive.CancelSignal
 import com.receiptvault.app.data.archive.ExportResult
-import com.receiptvault.app.data.archive.RestorePreview
 import com.receiptvault.app.data.archive.RestoreProgress
 import com.receiptvault.app.data.archive.RestoreSummary
 import android.net.Uri
@@ -134,16 +133,13 @@ class ArchiveTestVault(
         check(repository.deletePermanently(listOf(TrashedRef(trashed.id, trashed.deletedAt!!))).deleted == 1)
     }
 
-    // ---- Export and restore ----
+    // ---- Export and import ----
 
     fun export(name: String = "backup.zip"): ExportResult.Saved = runBlocking {
         val result = exporter().export(docs.uri(name), CancelSignal()) {}
         check(result is ExportResult.Saved) { "Export failed: $result" }
         result
     }
-
-    fun check(uri: Uri, cancel: CancelSignal = CancelSignal()): RestorePreview =
-        runBlocking { restorer().check(uri, cancel) }
 
     fun restore(
         uri: Uri,

@@ -2,7 +2,6 @@ package com.receiptvault.app.ui.backup
 
 import android.content.Context
 import android.net.Uri
-import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
@@ -31,12 +30,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-/** One numbered stage of a backup job, as the job surface names it. */
+/** One numbered stage of an export or import, as the job surface names it. */
 enum class BackupPhase(@param:StringRes val text: Int) {
     READING_RECEIPTS(R.string.backup_phase_reading_receipts),
     WRITING(R.string.backup_phase_writing),
     VERIFYING(R.string.backup_phase_verifying),
-    READING_BACKUP(R.string.backup_phase_reading_backup),
     CHECKING(R.string.backup_phase_checking),
 
     /** Its amount is "57 of 214 receipts" ([BackupDialogState.Progress.done] of [BackupDialogState.Progress.total]). */
@@ -49,7 +47,7 @@ enum class BackupPhase(@param:StringRes val text: Int) {
  */
 @Immutable
 sealed interface BackupDialogState {
-    /** A running job, or one reading: it keeps the screen on and is left only through Cancel. */
+    /** A running job: it keeps the screen on and is left only through Cancel. */
     data class Progress(
         val restore: Boolean,
         val phase: BackupPhase,
@@ -63,20 +61,6 @@ sealed interface BackupDialogState {
         val cancelling: Boolean = false,
     ) : BackupDialogState
 
-    /**
-     * The import question. [toAdd] + [present] + [expired] == [receiptCount] (F4).
-     * [needed] is null when the receipts to add need no space.
-     */
-    data class RestoreQuestion(
-        val backupDate: String,
-        val receiptCount: Int,
-        val toAdd: Int,
-        val present: Int,
-        val expired: Int,
-        val needed: String?,
-        val free: String,
-    ) : BackupDialogState
-
     data class ExportSaved(
         val receipts: Int,
         val trashed: Int,
@@ -86,14 +70,8 @@ sealed interface BackupDialogState {
         val skippedReceipts: Int,
     ) : BackupDialogState
 
-    data class ExportNotSaved(
-        val cancelled: Boolean,
-        val code: String?,
-        val fileDeleted: Boolean,
-        val fileName: String?,
-        /** The chosen file was never opened for writing and is exactly as it was. */
-        val fileUntouched: Boolean = false,
-    ) : BackupDialogState
+    /** "Export not saved" with "Export again." and the problem [code] (B2). */
+    data class ExportNotSaved(val code: String) : BackupDialogState
 
     data class RestoreDone(val summary: RestoreSummary) : BackupDialogState
 
@@ -113,17 +91,16 @@ enum class BackupBlockingProblem {
 }
 
 /**
- * The backup flows' logic (activity-scoped like HomeViewModel, so the save and open screens' results, delivered to the
- * activity, always reach it). Receives the launchers' results, calls [ArchiveJobs] (which holds every job's state,
- * including the restore question's file, in memory only) and maps its state to the job surface's. A screen that cannot
- * be opened becomes a [BackupBlockingProblem] in [savedStateHandle], so its dialog survives rotation and a process
- * killed in the background. All functions are called on the main thread.
+ * The export and import flows' logic (activity-scoped like HomeViewModel, so the save and open screens' results,
+ * delivered to the activity, always reach it). Receives the launchers' results, calls [ArchiveJobs] (which holds every
+ * job's state in memory only) and maps its state to the job surface's. A screen that cannot be opened becomes a
+ * [BackupBlockingProblem] in [savedStateHandle], so its dialog survives rotation and a process killed in the
+ * background. All functions are called on the main thread.
  */
 class BackupViewModel(
     private val jobs: ArchiveJobs,
     private val clock: Clock,
     private val formatSize: (Long) -> String,
-    private val formatDateTime: (Long) -> String,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
@@ -166,17 +143,17 @@ class BackupViewModel(
         setBlockingProblem(BackupBlockingProblem.SAVE_PICKER_UNAVAILABLE)
     }
 
-    /** "Restore" tapped: true when the caller should open the open screen now. */
+    /** "Import" tapped: true when the caller should open the open screen now. */
     fun onRestoreClick(): Boolean {
         if (exportLaunchInProgress || restoreLaunchInProgress || jobs.state.value != ArchiveJobState.Idle) return false
         restoreLaunchInProgress = true
         return true
     }
 
-    /** The open screen returned: the picked document, or null after Back (then nothing happens). */
+    /** The open screen returned: the picked document, whose import starts at once (B1), or null after Back. */
     fun onRestoreDocumentPicked(uri: Uri?) {
         restoreLaunchInProgress = false
-        if (uri != null) jobs.checkRestore(uri)
+        if (uri != null) jobs.startRestore(uri)
     }
 
     fun onRestorePickerUnavailable() {
@@ -186,12 +163,6 @@ class BackupViewModel(
 
     /** OK on a blocking problem's dialog: it closes. */
     fun onBlockingProblemAcknowledged() = setBlockingProblem(null)
-
-    fun onConfirmRestore() {
-        jobs.confirmRestore()
-    }
-
-    fun onDismissQuestion() = jobs.dismissRestore()
 
     fun onCancel() = jobs.cancel()
 
@@ -226,18 +197,6 @@ class BackupViewModel(
                 )
             }
         }
-        ArchiveJobState.RestoreChecking -> BackupDialogState.Progress(true, BackupPhase.READING_BACKUP, fraction = null)
-        is ArchiveJobState.RestoreReady -> state.preview.let { preview ->
-            BackupDialogState.RestoreQuestion(
-                backupDate = formatDateTime(preview.exportedAt.epochMillis),
-                receiptCount = preview.receiptCount,
-                toAdd = preview.toAdd,
-                present = preview.present,
-                expired = preview.expired,
-                needed = if (preview.bytesNeeded > 0) formatSize(preview.bytesNeeded) else null,
-                free = formatSize(preview.bytesFree),
-            )
-        }
         is ArchiveJobState.Restoring -> {
             val progress = state.progress
             when {
@@ -270,13 +229,8 @@ class BackupViewModel(
                 unreadablePages = result.unreadablePages,
                 skippedReceipts = result.skippedReceipts,
             )
-            is ExportResult.Failed -> BackupDialogState.ExportNotSaved(
-                cancelled = result.cancelled,
-                code = result.code,
-                fileDeleted = result.fileDeleted,
-                fileName = result.fileName,
-                fileUntouched = result.fileUntouched,
-            )
+            // A cancelled export never gets here: ArchiveJobs goes back to Idle after Cancel.
+            is ExportResult.Failed -> BackupDialogState.ExportNotSaved(result.code ?: ExportResult.CODE_OTHER)
         }
         is ArchiveJobState.RestoreFinished -> BackupDialogState.RestoreDone(state.summary)
         is ArchiveJobState.RestoreRefused -> BackupDialogState.RestoreError(
@@ -305,15 +259,6 @@ class BackupViewModel(
                         clock = container.clock,
                         // A no-break space keeps "250 MB" on one line.
                         formatSize = { bytes -> Formatter.formatShortFileSize(appContext, bytes).replace(' ', '\u00A0') },
-                        formatDateTime = { millis ->
-                            DateUtils.formatDateTime(
-                                appContext,
-                                millis,
-                                DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or
-                                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or
-                                    DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
-                            )
-                        },
                         savedStateHandle = createSavedStateHandle(),
                     )
                 }

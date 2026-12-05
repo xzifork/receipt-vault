@@ -254,7 +254,6 @@
     <string name="backup_phase_reading_receipts">Reading receipts</string>
     <string name="backup_phase_writing">Saving the file</string>
     <string name="backup_phase_verifying">Checking the saved file</string>
-    <string name="backup_phase_reading_backup">Reading the file</string>
     <string name="backup_phase_checking">Checking the file</string>
     <string name="backup_phase_adding">Adding receipts</string>
     <!-- Under "Adding receipts": receipts of the file checked so far (quantity: the total), for example "Checked 57 of 214 receipts". Every receipt of the file is walked; only the missing ones are added. -->
@@ -272,21 +271,14 @@
     <!-- %1$s: a short code for a problem report, for example "export-verify" (an identifier; never translated). -->
     <string name="backup_problem_code">Problem code %1$s</string>
 
-    <!-- Result rows: a label on the left, a number on the right. The import question and its result use the same labels. -->
+    <!-- Result rows: a label on the left, a number on the right. -->
     <string name="stat_receipts">Receipts</string>
     <string name="stat_in_trash">In the trash</string>
     <string name="stat_pages">Pages</string>
     <string name="stat_pages_unreadable">Pages left out, unreadable</string>
     <string name="stat_receipts_unreadable">Receipts left out, unreadable</string>
     <string name="stat_file_size">File size</string>
-    <!-- The import question's first row; its value is when the file was made. -->
-    <string name="stat_made">Made</string>
-    <string name="stat_in_backup">In the file</string>
-    <string name="stat_to_add">To add</string>
     <string name="stat_present">Already on this phone</string>
-    <string name="stat_expired">Skipped, expired in trash</string>
-    <string name="stat_space_needed">Space needed</string>
-    <string name="stat_free">Free</string>
     <string name="stat_added">Added</string>
     <string name="stat_failed">Couldn\'t add</string>
 
@@ -294,23 +286,7 @@
     <string name="export_done_title">Export saved and checked</string>
     <string name="export_not_encrypted">The file isn\'t encrypted. Anyone with it can see every receipt.</string>
     <string name="export_failed_title">Export not saved</string>
-    <string name="export_cancelled_title">Export cancelled</string>
     <string name="export_failed_message">Export again.</string>
-    <string name="export_failed_deleted">The unfinished file was deleted.</string>
-    <!-- The export stopped before it wrote anything to the chosen file (for example an earlier export to replace). -->
-    <string name="export_failed_file_untouched">Your earlier file wasn\'t touched.</string>
-    <!-- %1$s: the file name the provider reports, for example "receipt-vault-backup-2026-12-02-1403.zip". -->
-    <string name="export_failed_file_left">Delete %1$s. It\'s incomplete.</string>
-    <string name="export_failed_file_left_unnamed">Delete the unfinished file.</string>
-
-    <!-- Import question -->
-    <string name="restore_confirm_title">Import this file?</string>
-    <!-- Replaces the "To add" row when every receipt of the file is already on this phone or skipped as expired; the rows below say which. -->
-    <string name="restore_confirm_nothing">Nothing to add.</string>
-    <string name="restore_confirm_unchanged">Receipts already here stay as they are.</string>
-    <!-- Shown only when there are receipts to add; receipts moved to the trash after the export are still on the phone and are not affected. -->
-    <string name="restore_confirm_deleted_since">Receipts you deleted permanently after this export will be added back.</string>
-    <string name="restore_confirm_action">Import</string>
 
     <!-- Import result (also after a Cancel: its rows count what was done) -->
     <string name="restore_done_title">Import finished</string>

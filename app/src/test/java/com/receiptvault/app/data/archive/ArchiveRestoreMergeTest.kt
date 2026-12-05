@@ -89,11 +89,6 @@ class ArchiveRestoreMergeTest {
         assertEquals(RestoreSummary(present = 3), second)
         assertEquals(rows, vault.snapshot())
         assertEquals(listing, vault.fileListing())
-        // The question already knew: nothing to add.
-        val preview = vault.check(backup)
-        assertEquals(0, preview.toAdd)
-        assertEquals(3, preview.present)
-        assertEquals(0, preview.bytesNeeded)
     }
 
     @Test
@@ -107,10 +102,6 @@ class ArchiveRestoreMergeTest {
         vault.files.writeDeleteMarker(c)
         val rows = vault.snapshot()
         val listing = vault.fileListing()
-
-        val preview = vault.check(backup)
-        assertEquals(0, preview.toAdd)
-        assertEquals(3, preview.present)
 
         val summary = vault.restore(backup)
 
@@ -201,10 +192,6 @@ class ArchiveRestoreMergeTest {
         vault.export()
         vault.deletePermanently(b)
         assertFalse(vault.files.receiptDir(b).exists())
-
-        val preview = vault.check(backup)
-        assertEquals(1, preview.toAdd)
-        assertEquals(bytes.sumOf { it.size.toLong() }, preview.bytesNeeded)
 
         val summary = vault.restore(backup)
 

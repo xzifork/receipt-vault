@@ -36,9 +36,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The backup flows from the launchers' results (docs/plans/step-4-zip-export-restore.md, section 11): the save screen's
- * document starts an export; the open screen's document starts the pre-check, whose preview becomes the question with
- * F4's counts; a refusal becomes the error result with nothing written; Restore and Cancel; Back (no document) does
+ * The export and import flows from the launchers' results (docs/plans/step-4-zip-export-restore.md, section 11;
+ * docs/plans/step-4f-simplify.md, B1 and B2): the save screen's document starts an export; the open screen's document
+ * starts the import at once; a refusal becomes the error result with nothing written; Cancel; Back (no document) does
  * nothing. F3 (docs/plans/step-4b-ui-polish.md, section 3): a save or open screen that cannot be shown becomes a
  * blocking problem in saved state (a dialog with OK, no message), which OK clears and a recreated view model keeps.
  */
@@ -75,7 +75,6 @@ class BackupViewModelTest {
             jobs = jobs,
             clock = clock,
             formatSize = { "$it B" },
-            formatDateTime = { "at $it" },
             savedStateHandle = savedStateHandle,
         )
     }
@@ -95,7 +94,7 @@ class BackupViewModelTest {
         assertNull(vm.dialog.value)
 
         assertTrue(vm.onExportClick())
-        // A second tap while the save screen opens is ignored, and so is "Restore".
+        // A second tap while the save screen opens is ignored, and so is "Import".
         assertFalse(vm.onExportClick())
         assertFalse(vm.onRestoreClick())
         vm.onExportDocumentCreated(vault.docs.uri("backup.zip"))
@@ -123,7 +122,21 @@ class BackupViewModelTest {
     }
 
     @Test
-    fun restoreDocument_showsTheQuestionWithItsPreview_thenRestoreShowsTheSummary() {
+    fun exportFailure_showsNotSaved_withItsCode() {
+        vault.scan(jpegBytes())
+        vault.docs.wrapOutput = { throw java.io.IOException("No space left on device") }
+        val vm = viewModel()
+
+        assertTrue(vm.onExportClick())
+        vm.onExportDocumentCreated(vault.docs.uri("backup.zip"))
+
+        assertEquals(BackupDialogState.ExportNotSaved("export-write"), vm.await<BackupDialogState.ExportNotSaved>())
+        vm.onOk()
+        assertNull(runBlocking { withTimeout(5_000) { vm.dialog.first { it == null } } })
+    }
+
+    @Test
+    fun restoreDocument_startsTheImportAtOnce_andShowsItsSummary() {
         val kept = vault.scan(jpegBytes(width = 20))
         val gone = vault.scan(jpegBytes(width = 21))
         vault.export()
@@ -135,38 +148,12 @@ class BackupViewModelTest {
         assertTrue(vm.onRestoreClick())
         vm.onRestoreDocumentPicked(vault.docs.uri("backup.zip"))
 
-        val question = vm.await<BackupDialogState.RestoreQuestion>()
-        assertEquals("at ${Instant.parse("2026-12-02T13:03:00Z").toEpochMilli()}", question.backupDate)
-        assertEquals(2, question.receiptCount)
-        assertEquals(1, question.toAdd)
-        // F4: the receipt on the phone (whose note changed) and none expired; together they make the file's 2.
-        assertEquals(1, question.present)
-        assertEquals(0, question.expired)
-        assertEquals(question.receiptCount, question.toAdd + question.present + question.expired)
-        assertEquals("${jpegBytes(width = 21).size} B", question.needed)
-        assertEquals("$free B", question.free)
-
-        vm.onConfirmRestore()
-
+        // No question: picking the file is the confirmation.
         val done = vm.await<BackupDialogState.RestoreDone>()
         assertEquals(RestoreSummary(added = 1, present = 1), done.summary)
+        assertEquals(listOf(kept, gone).sorted(), vault.listUuids().sorted())
         // Add-only: the receipt already on the phone keeps the note it has now.
         assertEquals("Changed after the export", vault.row(kept).note)
-    }
-
-    @Test
-    fun cancelOnTheQuestion_closesIt_andNothingIsWritten() {
-        vault.scan(jpegBytes())
-        vault.export()
-        vault.wipe()
-        val vm = viewModel()
-        vm.onRestoreDocumentPicked(vault.docs.uri("backup.zip"))
-        vm.await<BackupDialogState.RestoreQuestion>()
-
-        vm.onDismissQuestion()
-
-        assertNull(vm.dialog.value)
-        assertTrue(vault.snapshot().isEmpty())
     }
 
     @Test
@@ -201,9 +188,10 @@ class BackupViewModelTest {
     }
 
     @Test
-    fun cancelWhileReading_closesTheDialog() {
+    fun cancelWhileTheImportReadsTheFile_closesTheSurface_andAddsNothing() {
         vault.scan(jpegBytes())
         vault.export()
+        vault.wipe()
         val release = java.util.concurrent.CountDownLatch(1)
         vault.docs.wrapInput = { input ->
             release.await(20, java.util.concurrent.TimeUnit.SECONDS)
@@ -211,18 +199,22 @@ class BackupViewModelTest {
         }
         val vm = viewModel()
         vm.onRestoreDocumentPicked(vault.docs.uri("backup.zip"))
-        val reading = vm.await<BackupDialogState.Progress>()
-        assertEquals(BackupPhase.READING_BACKUP, reading.phase)
-        assertNull(reading.fraction)
+        val running = vm.await<BackupDialogState.Progress>()
+        assertTrue(running.restore)
+        assertEquals(BackupPhase.CHECKING, running.phase)
+        assertNull(running.fraction)
 
         vm.onCancel()
-
-        assertNull(runBlocking { withTimeout(5_000) { vm.dialog.first { it == null } } })
+        assertTrue(vm.await<BackupDialogState.Progress>().cancelling)
         release.countDown()
+
+        assertNull(runBlocking { withTimeout(20_000) { vm.dialog.first { it == null } } })
+        assertTrue(vault.snapshot().isEmpty())
+        assertTrue(vault.stagingIsEmpty())
     }
 
     @Test
-    fun theQuestion_countsExpiredReceipts_andNeedsNoSpace_whenNothingIsToBeAdded() {
+    fun anImport_neitherAddsNorCountsExpiredTrashReceipts() {
         val present = vault.scan(jpegBytes(width = 30))
         val expired = vault.scan(jpegBytes(width = 31))
         vault.moveToTrash(expired)
@@ -233,13 +225,10 @@ class BackupViewModelTest {
 
         vm.onRestoreDocumentPicked(vault.docs.uri("backup.zip"))
 
-        val question = vm.await<BackupDialogState.RestoreQuestion>()
-        assertEquals(2, question.receiptCount)
-        assertEquals(0, question.toAdd)
-        assertEquals(1, question.present)
-        assertEquals(1, question.expired)
-        assertNull(question.needed)
+        val done = vm.await<BackupDialogState.RestoreDone>()
+        assertEquals(RestoreSummary(present = 1), done.summary)
         assertEquals(listOf(present), vault.listUuids())
+        assertEquals(emptyList<String>(), vault.trashUuids())
     }
 
     @Test

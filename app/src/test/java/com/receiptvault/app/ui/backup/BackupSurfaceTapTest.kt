@@ -22,9 +22,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * What you see is what you tap on the job surface: when its kind changes (reading → question → progress → result), a
- * tap aimed at the button that was there a moment ago never presses the button now in its place, and a deliberate tap a
- * moment later works as usual.
+ * What you see is what you tap on the job surface: when its kind changes (progress → result), a tap aimed at the button
+ * that was there a moment ago never presses the button now in its place, and a deliberate tap a moment later works as
+ * usual.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -34,7 +34,7 @@ class BackupSurfaceTapTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val calls = mutableListOf<String>()
-    private var state: BackupDialogState by mutableStateOf(BackupSamples.restoreQuestion)
+    private var state: BackupDialogState by mutableStateOf(BackupSamples.exportProgress)
 
     private fun show(initial: BackupDialogState) {
         state = initial
@@ -43,8 +43,6 @@ class BackupSurfaceTapTest {
                 BackupSurface(
                     state = state,
                     onCancel = { calls += "cancel" },
-                    onRestore = { calls += "restore" },
-                    onDismissQuestion = { calls += "dismiss" },
                     onDone = { calls += "done" },
                 )
             }
@@ -67,45 +65,6 @@ class BackupSurfaceTapTest {
     }
 
     @Test
-    fun aDoubleTapOnRestore_neverCancelsTheRestoreThatStarted() {
-        show(BackupSamples.restoreQuestion)
-        val restore = bounds(BackupTestTags.RESTORE).center
-        composeRule.mainClock.autoAdvance = false
-
-        tap(restore)
-        // What the job does on Restore: the question becomes the restore's progress, with its full-width Cancel.
-        changeTo(BackupDialogState.Progress(restore = true, phase = BackupPhase.CHECKING, fraction = null))
-        composeRule.onNodeWithTag(BackupTestTags.PROGRESS).fetchSemanticsNode()
-        tap(restore)
-        frames(2)
-
-        assertEquals(listOf("restore"), calls)
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
-        assertFalse("Cancel lies where Restore was", bounds(BackupTestTags.CANCEL).intersect(Rect(restore, 1f)).isEmpty)
-        assertEquals(listOf("restore"), calls)
-    }
-
-    @Test
-    fun aTapOnCancelJustAsReadingFinishes_neverStartsTheRestore() {
-        show(BackupSamples.restoreReading)
-        val cancel = bounds(BackupTestTags.CANCEL)
-        // The right half of the full-width Cancel, where the question's Restore appears.
-        val point = Offset(cancel.left + cancel.width * 0.75f, cancel.center.y)
-
-        changeTo(BackupSamples.restoreQuestion)
-        composeRule.onNodeWithTag(BackupTestTags.RESTORE).fetchSemanticsNode()
-        tap(point)
-        frames(2)
-
-        assertEquals(emptyList<String>(), calls)
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
-        assertFalse("Restore lies where Cancel was", bounds(BackupTestTags.RESTORE).intersect(Rect(point, 1f)).isEmpty)
-        assertEquals(emptyList<String>(), calls)
-    }
-
-    @Test
     fun aTapOnCancelJustAsTheExportFinishes_neverPressesDone() {
         show(BackupSamples.exportProgress)
         val cancel = bounds(BackupTestTags.CANCEL).center
@@ -124,16 +83,15 @@ class BackupSurfaceTapTest {
 
     @Test
     fun aDeliberateTapAMomentAfterTheChange_works() {
-        show(BackupSamples.restoreReading)
-        val cancel = bounds(BackupTestTags.CANCEL)
-        val point = Offset(cancel.left + cancel.width * 0.75f, cancel.center.y)
+        show(BackupSamples.restoreProgress)
+        val cancel = bounds(BackupTestTags.CANCEL).center
 
-        changeTo(BackupSamples.restoreQuestion)
+        changeTo(BackupSamples.restoreDone)
         composeRule.mainClock.advanceTimeBy(400)
-        tap(point)
+        tap(cancel)
         frames(2)
 
-        assertEquals(listOf("restore"), calls)
+        assertEquals(listOf("done"), calls)
     }
 
     @Test

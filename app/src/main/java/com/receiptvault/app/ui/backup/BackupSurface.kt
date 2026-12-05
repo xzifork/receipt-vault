@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalResources
@@ -49,7 +48,6 @@ import com.receiptvault.app.ui.components.StageList
 import com.receiptvault.app.ui.components.StageState
 import com.receiptvault.app.ui.components.StatRow
 import com.receiptvault.app.ui.components.StatRows
-import com.receiptvault.app.ui.components.SurfaceButtons
 import com.receiptvault.app.ui.components.statRows
 import com.receiptvault.app.ui.components.tapGuard
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
@@ -61,10 +59,9 @@ object BackupTestTags {
     /** The segmented progress bar. */
     const val PROGRESS = JobSurfaceTestTags.PROGRESS
 
-    /** The current stage: its label and its amount ("Saving the backup file", "120 MB of 1.2 GB"). */
+    /** The current stage: its label and its amount ("Saving the file", "120 MB of 1.2 GB"). */
     const val PHASE = JobSurfaceTestTags.CURRENT_STAGE
     const val CANCEL = "backup_cancel"
-    const val RESTORE = "backup_restore"
 
     /** Done or OK on a result. */
     const val OK = "backup_ok"
@@ -74,8 +71,8 @@ object BackupTestTags {
 }
 
 /**
- * [BackupViewModel]'s job surface while a job, its question or its result is showing, and F3's dialogs when the save or
- * open screen cannot be shown. Drawn by AppContent above the back stack while the database is READY, so it covers every
+ * [BackupViewModel]'s job surface while a job or its result is showing, and F3's dialogs when the save or open screen
+ * cannot be shown. Drawn by AppContent above the back stack while the database is READY, so it covers every
  * screen; its BackHandler is composed after NavDisplay's, so Back never reaches the screen beneath.
  */
 @Composable
@@ -86,8 +83,6 @@ fun BackupRoute(viewModel: BackupViewModel) {
         BackupSurface(
             state = it,
             onCancel = viewModel::onCancel,
-            onRestore = viewModel::onConfirmRestore,
-            onDismissQuestion = viewModel::onDismissQuestion,
             onDone = viewModel::onOk,
         )
     }
@@ -114,37 +109,30 @@ fun BackupBlockingDialog(problem: BackupBlockingProblem, onOk: () -> Unit) {
 }
 
 /**
- * The full-screen job surface of backup and restore (docs/plans/step-4b-ui-polish.md, sections 1.13, 2.1 and 2.5),
- * stateless. One screen that changes in place, cross-fading 150 ms between its kinds: reading → question → progress →
- * result. From the frame the kind changes, the surface ignores taps for longer than the fade ([tapGuard]), so neither
- * the outgoing kind's buttons nor the barely visible incoming ones can be pressed by a tap aimed at what was there (the
- * second tap on Restore never presses the progress's Cancel, a Cancel just as a job finishes never presses Restore or
- * Done).
+ * The full-screen job surface of export and import (docs/plans/step-4b-ui-polish.md, sections 1.13, 2.1 and 2.5;
+ * docs/plans/step-4f-simplify.md), stateless. One screen that changes in place, cross-fading 150 ms between its kinds:
+ * progress → result. From the frame the kind changes, the surface ignores taps for longer than the fade ([tapGuard]),
+ * so neither the outgoing kind's buttons nor the barely visible incoming ones can be pressed by a tap aimed at what was
+ * there (a Cancel just as a job finishes never presses Done).
  * - It fills the window on the screen background and its bottom layer consumes every pointer event its content does
  *   not take, so nothing beneath can be touched; it is a traversal group for TalkBack (the caller hides the content
  *   beneath from accessibility).
- * - Reading and running ([BackupDialogState.Progress]): numbered stages with the segmented bar, the current amount,
- *   "Keep the app open. Leaving may stop it." and a full-width Cancel ("Cancelling…", disabled, after a tap). Only
- *   then is the screen kept on.
- * - The restore question: Cancel and Restore; Back = Cancel.
+ * - Running ([BackupDialogState.Progress]): numbered stages with the segmented bar, the current amount, "Keep the app
+ *   open. Leaving may stop it." and a full-width Cancel ("Cancelling…", disabled, after a tap). Only then is the
+ *   screen kept on.
  * - Results: rows of labels and numbers (only the non-zero ones), at most two short lines, a problem code, and Done or OK.
- * - Back does nothing except on the question, so it never reaches the screen beneath and never leaves the app.
+ * - Back does nothing, so it never reaches the screen beneath and never leaves the app.
  */
 @Composable
 fun BackupSurface(
     state: BackupDialogState,
     onCancel: () -> Unit,
-    onRestore: () -> Unit,
-    onDismissQuestion: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (state is BackupDialogState.Progress) KeepScreenOn()
-    val currentState by rememberUpdatedState(state)
-    val currentOnDismissQuestion by rememberUpdatedState(onDismissQuestion)
-    BackHandler {
-        if (currentState is BackupDialogState.RestoreQuestion) currentOnDismissQuestion()
-    }
+    // Takes Back while the surface shows, so it never reaches the screen beneath.
+    BackHandler {}
     Box(
         modifier
             .fillMaxSize()
@@ -174,7 +162,6 @@ fun BackupSurface(
         ) { target ->
             when (target) {
                 is BackupDialogState.Progress -> ProgressContent(target, onCancel)
-                is BackupDialogState.RestoreQuestion -> QuestionContent(target, onRestore, onDismissQuestion)
                 is BackupDialogState.ExportSaved -> ExportSavedContent(target, onDone)
                 is BackupDialogState.ExportNotSaved -> ExportNotSavedContent(target, onDone)
                 is BackupDialogState.RestoreDone -> RestoreDoneContent(target.summary, onDone)
@@ -207,14 +194,14 @@ private fun KeepScreenOn() {
 }
 
 /**
- * The stages of a job and where [phase] stands among them: an export has three (reading, saving, checking), the
- * restore's pre-check one (reading the backup), a restore two (checking, adding).
+ * The stages of a job and where [phase] stands among them: an export has three (reading, saving, checking), an import
+ * two (checking, adding).
  */
 internal fun backupStageStates(restore: Boolean, phase: BackupPhase): List<Pair<BackupPhase, StageState>> {
-    val phases = when {
-        !restore -> listOf(BackupPhase.READING_RECEIPTS, BackupPhase.WRITING, BackupPhase.VERIFYING)
-        phase == BackupPhase.READING_BACKUP -> listOf(BackupPhase.READING_BACKUP)
-        else -> listOf(BackupPhase.CHECKING, BackupPhase.ADDING)
+    val phases = if (restore) {
+        listOf(BackupPhase.CHECKING, BackupPhase.ADDING)
+    } else {
+        listOf(BackupPhase.READING_RECEIPTS, BackupPhase.WRITING, BackupPhase.VERIFYING)
     }
     val current = phases.indexOf(phase)
     return phases.mapIndexed { index, stage ->
@@ -266,40 +253,6 @@ private fun ProgressContent(state: BackupDialogState.Progress, onCancel: () -> U
 }
 
 @Composable
-private fun QuestionContent(state: BackupDialogState.RestoreQuestion, onRestore: () -> Unit, onDismiss: () -> Unit) {
-    val texts = rememberStatTexts()
-    JobSurface(
-        title = stringResource(R.string.restore_confirm_title),
-        icon = R.drawable.ic_down,
-        bottomBar = {
-            SurfaceButtons(
-                dismiss = {
-                    AppButton(
-                        text = stringResource(R.string.backup_cancel),
-                        onClick = onDismiss,
-                        style = AppButtonStyle.Tonal,
-                        modifier = Modifier.testTag(BackupTestTags.CANCEL),
-                    )
-                },
-                confirm = {
-                    AppButton(
-                        text = stringResource(R.string.restore_confirm_action),
-                        onClick = onRestore,
-                        modifier = Modifier.testTag(BackupTestTags.RESTORE),
-                    )
-                },
-                modifier = Modifier.weight(1f),
-            )
-        },
-    ) {
-        ResultRows(statRows(restoreQuestionLines(state, texts)))
-        // At most two lines: the merge rule when receipts are already here, and what "To add" can include.
-        if (state.present > 0) JobLine(R.drawable.ic_info, stringResource(R.string.restore_confirm_unchanged))
-        if (state.toAdd > 0) JobLine(R.drawable.ic_info, stringResource(R.string.restore_confirm_deleted_since))
-    }
-}
-
-@Composable
 private fun ExportSavedContent(state: BackupDialogState.ExportSaved, onDone: () -> Unit) {
     val texts = rememberStatTexts()
     ResultSurface(
@@ -313,27 +266,18 @@ private fun ExportSavedContent(state: BackupDialogState.ExportSaved, onDone: () 
     }
 }
 
-/** "Backup not saved": what to do, where the file stands, the problem code. "Backup cancelled": only the file's fate. */
+/** "Export not saved": "Export again." and the problem code (B2). */
 @Composable
 private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk: () -> Unit) {
     ResultSurface(
-        title = stringResource(if (state.cancelled) R.string.export_cancelled_title else R.string.export_failed_title),
-        icon = if (state.cancelled) R.drawable.ic_stop else R.drawable.ic_alert,
-        tone = if (state.cancelled) JobTone.Normal else JobTone.Problem,
+        title = stringResource(R.string.export_failed_title),
+        icon = R.drawable.ic_alert,
+        tone = JobTone.Problem,
         button = stringResource(R.string.backup_ok),
         onButton = onOk,
     ) {
-        if (!state.cancelled) JobLine(R.drawable.ic_restore, stringResource(R.string.export_failed_message))
-        JobLine(
-            R.drawable.ic_file,
-            when {
-                state.fileUntouched -> stringResource(R.string.export_failed_file_untouched)
-                state.fileDeleted -> stringResource(R.string.export_failed_deleted)
-                state.fileName != null -> stringResource(R.string.export_failed_file_left, state.fileName)
-                else -> stringResource(R.string.export_failed_file_left_unnamed)
-            },
-        )
-        if (!state.cancelled) state.code?.let { ProblemCode(it) }
+        JobLine(R.drawable.ic_restore, stringResource(R.string.export_failed_message))
+        ProblemCode(state.code)
     }
 }
 

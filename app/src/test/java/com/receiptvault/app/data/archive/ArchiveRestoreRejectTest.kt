@@ -29,8 +29,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Files that are refused as a whole (docs/plans/step-4-zip-export-restore.md, section 5.2), both by the pre-check and by
- * phase A when it is called directly: afterwards the database, receipts/, pending-deletes/ and staging/ are unchanged.
+ * Files that are refused as a whole (docs/plans/step-4-zip-export-restore.md, section 5.2) before anything is added:
+ * afterwards the database, receipts/, pending-deletes/ and staging/ are unchanged.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -61,9 +61,7 @@ class ArchiveRestoreRejectTest {
         vault.close()
     }
 
-    private fun assertRefusedEverywhere(uri: Uri, reason: RestoreRefusal): ArchiveRefusedException {
-        val inCheck = assertThrows(ArchiveRefusedException::class.java) { vault.check(uri) }
-        assertEquals(inCheck.message, reason, inCheck.reason)
+    private fun assertRefused(uri: Uri, reason: RestoreRefusal): ArchiveRefusedException {
         val inRestore = assertThrows(ArchiveRefusedException::class.java) { vault.restore(uri) }
         assertEquals(inRestore.message, reason, inRestore.reason)
         // Nothing on the phone changed.
@@ -74,7 +72,7 @@ class ArchiveRestoreRejectTest {
     }
 
     private fun refused(name: String, bytes: ByteArray, reason: RestoreRefusal) =
-        assertRefusedEverywhere(vault.document(name, bytes), reason)
+        assertRefused(vault.document(name, bytes), reason)
 
     private fun validItems() = archiveItems(listOf(receipt, other))
 
@@ -92,7 +90,7 @@ class ArchiveRestoreRejectTest {
     fun aValidArchiveIsAccepted() {
         // The control case for every refusal below.
         val uri = vault.document("valid.zip", zipBytes(validItems()))
-        assertEquals(2, vault.check(uri).toAdd)
+        assertEquals(RestoreSummary(added = 2), vault.restore(uri))
     }
 
     @Test
@@ -118,8 +116,8 @@ class ArchiveRestoreRejectTest {
 
         refused("photos.zip", photos, RestoreRefusal.NOT_BACKUP)
 
-        // Twice (pre-check and phase A), each only the first entry's header and a buffer.
-        assertTrue("Read ${read.get()} bytes", read.get() < 2 * 64 * 1024)
+        // Only the first entry's header and a buffer.
+        assertTrue("Read ${read.get()} bytes", read.get() < 64 * 1024)
     }
 
     @Test
@@ -206,7 +204,7 @@ class ArchiveRestoreRejectTest {
     fun aFileThatCannotBeOpenedOrRead_isUnreadable() {
         val uri = vault.document("unreadable.zip", zipBytes(validItems()))
         vault.docs.readable = false
-        assertRefusedEverywhere(uri, RestoreRefusal.UNREADABLE)
+        assertRefused(uri, RestoreRefusal.UNREADABLE)
 
         vault.docs.readable = true
         vault.docs.wrapInput = { input ->
@@ -218,6 +216,6 @@ class ArchiveRestoreRejectTest {
                 }
             }
         }
-        assertRefusedEverywhere(uri, RestoreRefusal.UNREADABLE)
+        assertRefused(uri, RestoreRefusal.UNREADABLE)
     }
 }

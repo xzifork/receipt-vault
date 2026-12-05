@@ -148,9 +148,8 @@ class ComponentsScreenshotTest {
             countLine("Receipts", 214, always = true, subRows = listOf(countLine("In the trash", 3))),
             countLine("Added", 10, always = true),
             countLine("Already on this phone", 202),
-            countLine("Skipped, expired in trash", 1),
             countLine("Couldn't add", 1, warning = true),
-            valueLine("Space needed", "38 MB", subRows = listOf(valueLine("Free", "9.4 GB"))),
+            valueLine("File size", "412 MB"),
         ),
     )
 
@@ -168,7 +167,7 @@ class ComponentsScreenshotTest {
             StageList(stages)
             NoticeCard(R.drawable.ic_phone, "Keep the app open. Leaving may stop it.")
             StatRows(rows)
-            JobLine(R.drawable.ic_info, "Receipts already here stay as they are.")
+            JobLine(R.drawable.ic_restore, "Export again.")
             ProblemCodeChip("Problem code export-write", "export-write")
         }
     }

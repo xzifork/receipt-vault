@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -56,13 +57,13 @@ import org.robolectric.annotation.Config
 
 /**
  * The export and import flows in the real app (docs/plans/step-4-zip-export-restore.md, section 11; docs/plans/
- * step-4b-ui-polish.md, sections 2.1 and 6.2; docs/plans/step-4f-simplify.md, A3): ⋮ → Export → the save screen's
- * document → progress → "Export saved and checked" → Done; ⋮ → Import → the open screen's document → the question →
- * Import → the result → the receipts in the list; a
- * rotation keeps each state of the job surface; a foreign file shows the error. The job surface covers the app: touches
- * and TalkBack do not reach the screens beneath, and Back, dispatched through the activity's real
- * OnBackPressedDispatcher (as Navigation 3 receives it), neither leaves the app from the list nor pops a receipt
- * screen; on the question it cancels. F3: no app to save or open files is a dialog with OK that survives recreation.
+ * step-4b-ui-polish.md, sections 2.1 and 6.2; docs/plans/step-4f-simplify.md, A3, B1 and B2): ⋮ → Export → the save
+ * screen's document → progress → "Export saved and checked" → Done; Cancel during an export closes the surface; ⋮ →
+ * Import → the open screen's document → the result → the receipts in the list; a rotation keeps each state of the job
+ * surface; a foreign file shows the error. The job surface covers the app: touches and TalkBack do not reach the
+ * screens beneath, and Back, dispatched through the activity's real OnBackPressedDispatcher (as Navigation 3 receives
+ * it), neither leaves the app from the list nor pops a receipt screen. F3: no app to save or open files is a dialog
+ * with OK that survives recreation.
  * Android's save and open screens do not exist under Robolectric, so their results are delivered to the activity, as
  * the photo picker's are in MainActivityTest.
  */
@@ -232,7 +233,7 @@ class MainActivityBackupTest {
     }
 
     @Test
-    fun restore_openScreen_question_restore_summary_andTheReceiptsAreInTheList() {
+    fun import_openScreen_startsAtOnce_summary_andTheReceiptsAreInTheList() {
         awaitHome()
         val kept = saveReceipt(jpegBytes(width = 40))
         val deleted = saveReceipt(jpegBytes(width = 41), jpegBytes(width = 42))
@@ -261,17 +262,8 @@ class MainActivityBackupTest {
 
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
         assertArrayEquals(RESTORE_MIME_TYPES, intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
+        // No question: picking the file starts the import (docs/plans/step-4f-simplify.md, B1).
         deliver(intent, "backup.zip")
-
-        awaitText(string(R.string.restore_confirm_title))
-        // F4: 1 to add + 1 already here = the file's 2.
-        awaitRow(string(R.string.stat_in_backup), "2")
-        awaitRow(string(R.string.stat_to_add), "1")
-        awaitRow(string(R.string.stat_present), "1")
-        recreate()
-        awaitText(string(R.string.restore_confirm_title))
-        awaitRow(string(R.string.stat_to_add), "1")
-        composeRule.onNodeWithTag(BackupTestTags.RESTORE).performClick()
 
         awaitText(string(R.string.restore_done_title))
         awaitRow(string(R.string.stat_added), "1")
@@ -406,23 +398,20 @@ class MainActivityBackupTest {
     }
 
     @Test
-    fun backOnTheRestoreQuestion_cancelsIt_andStaysInTheApp() {
+    fun cancelDuringAnExport_closesTheSurface_withoutAMessage() {
         awaitHome()
         saveReceipt(jpegBytes())
-        assertTrue(container.archiveJobs.startExport(app.docs.uri("backup.zip")))
-        awaitText(string(R.string.export_done_title))
-        composeRule.onNodeWithTag(BackupTestTags.OK).performClick()
-        awaitSurfaceGone()
-        assertTrue(container.archiveJobs.checkRestore(app.docs.uri("backup.zip")))
-        awaitText(string(R.string.restore_confirm_title))
-        awaitRow(string(R.string.stat_present), "1")
+        startHeldExport()
 
-        dispatchBack()
+        composeRule.onNodeWithTag(BackupTestTags.CANCEL).performClick()
+        composeRule.onNodeWithTag(BackupTestTags.CANCEL).assertIsNotEnabled()
+        release.countDown()
 
-        assertStillInTheApp()
         awaitSurfaceGone()
         assertEquals(ArchiveJobState.Idle, container.archiveJobs.state.value)
+        composeRule.onAllNodesWithText(string(R.string.export_failed_title)).assertCountEquals(0)
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_ROW).assertIsDisplayed()
+        assertFalse(app.docs.file(app.docs.uri("backup.zip")).exists())
     }
 
     @Test

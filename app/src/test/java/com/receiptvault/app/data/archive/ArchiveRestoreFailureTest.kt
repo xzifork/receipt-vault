@@ -123,7 +123,6 @@ class ArchiveRestoreFailureTest {
         vault.failed.set(true)
 
         assertThrows(DatabaseFailedException::class.java) { vault.restore(backup) }
-        assertThrows(DatabaseFailedException::class.java) { vault.check(backup) }
         assertEquals(0, calls.get())
         assertTrue(vault.stagingIsEmpty())
     }
@@ -174,10 +173,11 @@ class ArchiveRestoreFailureTest {
     }
 
     @Test
-    fun cancelDuringThePreCheck_throwsAndChangesNothing() {
+    fun cancelBeforeTheFileIsRead_throwsAndChangesNothing() {
         val cancel = CancelSignal().apply { cancel() }
 
-        assertThrows(JobCancelledException::class.java) { vault.check(backup, cancel) }
+        assertThrows(JobCancelledException::class.java) { vault.restore(backup, cancel) }
+        assertTrue(vault.snapshot().isEmpty())
         assertTrue(vault.stagingIsEmpty())
     }
 

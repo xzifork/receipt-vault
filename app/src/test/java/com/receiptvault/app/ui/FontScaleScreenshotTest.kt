@@ -328,21 +328,21 @@ class FontScaleScreenshotTest {
     }
 
     private fun backupSurface(state: BackupDialogState) =
-        setScreen { BackupSurface(state = state, onCancel = {}, onRestore = {}, onDismissQuestion = {}, onDone = {}) }
+        setScreen { BackupSurface(state = state, onCancel = {}, onDone = {}) }
 
-    /** Numbers that do not fit beside their labels wrap below them, never cut; Cancel and Restore stay at the bottom. */
-    @Test
-    fun font200_restore_question() {
-        backupSurface(BackupSamples.restoreQuestion)
-        capture("font200_restore_question")
-    }
-
-    /** On a narrow phone "Restore" goes on top of "Cancel" when the two do not fit side by side. */
+    /** The import's stages and amount wrap, never cut; Cancel stays at the bottom. */
     @Test
     @Config(qualifiers = NARROW_PHONE)
-    fun font200_narrow_restore_question() {
-        backupSurface(BackupSamples.restoreQuestion)
-        capture("font200_narrow_restore_question")
+    fun font200_narrow_restore_progress() {
+        backupSurface(BackupSamples.restoreProgress)
+        capture("font200_narrow_restore_progress")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_export_failed() {
+        backupSurface(BackupSamples.exportFailed)
+        capture("font200_narrow_export_failed")
     }
 
     @Test

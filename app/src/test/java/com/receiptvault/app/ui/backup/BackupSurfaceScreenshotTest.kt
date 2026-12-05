@@ -97,7 +97,7 @@ class BackupSurfaceScreenshotTest {
     }
 
     private fun capture(name: String, state: BackupDialogState) {
-        overList { BackupSurface(state = state, onCancel = {}, onRestore = {}, onDismissQuestion = {}, onDone = {}) }
+        overList { BackupSurface(state = state, onCancel = {}, onDone = {}) }
         captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
     }
 
@@ -133,18 +133,6 @@ class BackupSurfaceScreenshotTest {
     @Test @Config(qualifiers = "+night")
     fun backup_export_failed_dark() = capture("backup_export_failed_dark", BackupSamples.exportFailed)
 
-    @Test fun backup_export_failed_untouched_light() =
-        capture("backup_export_failed_untouched_light", BackupSamples.exportFailedUntouched)
-
-    @Test @Config(qualifiers = "+night")
-    fun backup_export_failed_untouched_dark() =
-        capture("backup_export_failed_untouched_dark", BackupSamples.exportFailedUntouched)
-
-    @Test fun backup_export_cancelled_light() = capture("backup_export_cancelled_light", BackupSamples.exportCancelled)
-
-    @Test @Config(qualifiers = "+night")
-    fun backup_export_cancelled_dark() = capture("backup_export_cancelled_dark", BackupSamples.exportCancelled)
-
     @Test fun backup_save_picker_unavailable_light() =
         captureDialog("backup_save_picker_unavailable_light", BackupBlockingProblem.SAVE_PICKER_UNAVAILABLE)
 
@@ -159,22 +147,10 @@ class BackupSurfaceScreenshotTest {
     fun backup_open_picker_unavailable_dark() =
         captureDialog("backup_open_picker_unavailable_dark", BackupBlockingProblem.OPEN_PICKER_UNAVAILABLE)
 
-    @Test fun backup_restore_reading_light() = capture("backup_restore_reading_light", BackupSamples.restoreReading)
+    @Test fun backup_restore_starting_light() = capture("backup_restore_starting_light", BackupSamples.restoreStarting)
 
     @Test @Config(qualifiers = "+night")
-    fun backup_restore_reading_dark() = capture("backup_restore_reading_dark", BackupSamples.restoreReading)
-
-    @Test fun backup_restore_question_light() = capture("backup_restore_question_light", BackupSamples.restoreQuestion)
-
-    @Test @Config(qualifiers = "+night")
-    fun backup_restore_question_dark() = capture("backup_restore_question_dark", BackupSamples.restoreQuestion)
-
-    @Test fun backup_restore_question_nothing_light() =
-        capture("backup_restore_question_nothing_light", BackupSamples.restoreQuestionNothing)
-
-    @Test @Config(qualifiers = "+night")
-    fun backup_restore_question_nothing_dark() =
-        capture("backup_restore_question_nothing_dark", BackupSamples.restoreQuestionNothing)
+    fun backup_restore_starting_dark() = capture("backup_restore_starting_dark", BackupSamples.restoreStarting)
 
     @Test fun backup_restore_checking_light() = capture("backup_restore_checking_light", BackupSamples.restoreChecking)
 
