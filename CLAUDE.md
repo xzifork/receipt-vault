@@ -147,14 +147,14 @@ When spawning a regular (non-fork) subagent, always pass `model` and `effort` ex
 
 | Task | Model | Effort |
 |---|---|---|
-| Trivial mechanical edits | haiku | low |
-| Routine features and small fixes | sonnet | medium |
+| Trivial mechanical edits | opus | low |
+| Routine features and small fixes | opus | medium |
 | Tricky logic, build/CI problems | opus | high |
-| Data safety: changes where a mistake could lose or corrupt receipts or their images with no way back (e.g. a schema migration, the backup format or how import adds receipts, permanent deletion, the signing key) | opus | xhigh |
+| Data safety: changes where a mistake could lose or corrupt receipts or their images with no way back (e.g. a schema migration, the backup format or how import adds receipts, permanent deletion, the signing key) | opus | high |
 | Review subagents | opus | high |
 | UX review subagents | opus | high |
 
-- Plans and reviews of data-safety changes run at opus, high (Fable may optionally review the plan, see below); xhigh is for writing the code. Touching export, import or the database for other reasons (a label, a screen) is not data safety.
+- Data-safety work, including its plans and reviews, runs at opus, high (Fable may optionally review the plan, see below). Touching export, import or the database for other reasons (a label, a screen) is not data safety.
 - You may deviate when the task clearly calls for it; state the choice and a one-line reason in your status update to the owner.
 - If a subagent fails twice on the same task, escalate (stronger model and/or higher effort).
 - Never go below opus, high for review or data-safety work.
