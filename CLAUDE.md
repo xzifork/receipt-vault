@@ -15,7 +15,7 @@
 | plan steps ⑤–⑦, or discuss or propose new features | [docs/IDEAS.md](docs/IDEAS.md) |
 | build or run tests locally in a cloud session | [docs/DEV-ENV.md](docs/DEV-ENV.md) |
 
-- Where things are recorded (never only in conversation memory): progress in `docs/ROADMAP.md` plus the status line above; decisions in `docs/DECISIONS.md` (one line each, with the reason and the origin mark its header defines); undecided ideas the owner raised or approved for recording in `docs/IDEAS.md`; step plans in `docs/plans/step-<id>-<slug>.md`.
+- Where things are recorded (never only in conversation memory): progress in `docs/ROADMAP.md` plus the status line above; decisions in `docs/DECISIONS.md` (one line each, with the reason and the origin mark its header defines; record only what was decided, nothing added); undecided ideas the owner raised or approved for recording in `docs/IDEAS.md`; step plans in `docs/plans/step-<id>-<slug>.md`.
 
 ## Project in one sentence
 
