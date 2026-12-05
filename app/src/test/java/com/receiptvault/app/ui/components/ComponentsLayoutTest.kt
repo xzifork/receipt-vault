@@ -53,7 +53,7 @@ class ComponentsLayoutTest {
         ReceiptVaultTheme {
             AppBar(title = "Receipt Vault", actions = {
                 AppIconButton(icon = R.drawable.ic_trash, contentDescription = "Trash", onClick = {})
-                AppButton("Backup", {}, style = AppButtonStyle.InkText, size = AppButtonSize.Small, icon = R.drawable.ic_backup)
+                AppButton("Export", {}, style = AppButtonStyle.InkText, size = AppButtonSize.Small, icon = R.drawable.ic_up)
             })
         }
     }
@@ -63,7 +63,7 @@ class ComponentsLayoutTest {
         setHomeBar()
         composeRule.onNodeWithTag(AppBarTestTags.TITLE).assertIsDisplayed()
         composeRule.onNodeWithText("Receipt Vault").assertIsDisplayed()
-        composeRule.onNodeWithText("Backup").assertIsDisplayed()
+        composeRule.onNodeWithText("Export").assertIsDisplayed()
     }
 
     @Test
@@ -71,7 +71,7 @@ class ComponentsLayoutTest {
     fun appBar_leavesTheTitleOut_butKeepsItsActions_atFontScale2() {
         setHomeBar()
         composeRule.onAllNodesWithTag(AppBarTestTags.TITLE).assertCountEquals(0)
-        composeRule.onNodeWithText("Backup").assertIsDisplayed()
+        composeRule.onNodeWithText("Export").assertIsDisplayed()
     }
 
     private fun setCaptureBar(onScan: () -> Unit = {}, onImport: () -> Unit = {}) = composeRule.setContent {

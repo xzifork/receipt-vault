@@ -91,8 +91,6 @@ class ShareRequestTest {
             plan.pages.map { it.displayName },
         )
         assertEquals(listOf(1, 2, 3), plan.pages.map { it.number })
-        assertEquals(emptyList<Int>(), plan.leftOut)
-        assertEquals(3, plan.total)
     }
 
     @Test
@@ -166,8 +164,6 @@ class ShareRequestTest {
 
         assertEquals(listOf(true, false, false, false, false, false, false, true), checks.map { it.readable })
         assertEquals(listOf(1, 8), plan.pages.map { it.number })
-        assertEquals(listOf(2, 3, 4, 5, 6, 7), plan.leftOut)
-        assertEquals(8, plan.total)
         assertEquals(
             listOf("receipt-2026-11-03-1910-page-1-of-8.jpg", "receipt-2026-11-03-1910-page-8-of-8.jpg"),
             plan.pages.map { it.displayName },
@@ -183,7 +179,6 @@ class ShareRequestTest {
         val undecodable = storedPage(ByteArray(64) { 0x55 })
         val plan = ready(listOf(undecodable))
         assertEquals(undecodable, plan.pages.single().file)
-        assertEquals(emptyList<Int>(), plan.leftOut)
     }
 
     @Test

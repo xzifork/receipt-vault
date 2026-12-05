@@ -33,10 +33,11 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * A restore that is stopped (docs/plans/step-4-zip-export-restore.md, sections 5.5, 5.8 and 5.9): a database that becomes
- * FAILED stops it with no query afterwards; what was committed is complete and the rest of staging is deleted; a failing
- * insert removes its directory only after a query proves no row; Cancel in phase A changes nothing, Cancel in phase B
- * stops after the current receipt.
+ * An import that is stopped (docs/plans/step-4-zip-export-restore.md, sections 5.5, 5.8 and 5.9; docs/plans/
+ * step-4f-simplify.md, A1): a database that becomes FAILED stops it with no query afterwards; what was committed is
+ * complete and the rest of staging is deleted; a failing insert removes its directory only after a query proves no row;
+ * Cancel in phase A changes nothing and its result counts nothing, Cancel in phase B stops after the current receipt
+ * and its result counts what was done.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -58,9 +59,6 @@ class ArchiveRestoreFailureTest {
     private inner class CountingDao(real: ReceiptDao) : DelegatingReceiptDao(real) {
         override suspend fun allReceiptsWithPages(): List<ReceiptWithPages> =
             calls.incrementAndGet().let { real.allReceiptsWithPages() }
-
-        override suspend fun findWithPagesByUuid(uuid: String): ReceiptWithPages? =
-            calls.incrementAndGet().let { real.findWithPagesByUuid(uuid) }
 
         override suspend fun insertReceiptWithPages(receipt: ReceiptEntity, pageFileNames: List<String>): Long =
             calls.incrementAndGet().let { real.insertReceiptWithPages(receipt, pageFileNames) }
@@ -91,8 +89,7 @@ class ArchiveRestoreFailureTest {
 
         val summary = vault.restore(backup)
 
-        assertEquals(RestoreSummary.Outcome.STOPPED, summary.outcome)
-        assertEquals(0, summary.added)
+        assertEquals(RestoreSummary(), summary)
         assertEquals("No query after FAILED", callsAtFailure, calls.get())
         assertTrue(vault.stagingIsEmpty())
         assertTrue(vault.files.receiptsRoot.list().orEmpty().isEmpty())
@@ -111,8 +108,7 @@ class ArchiveRestoreFailureTest {
 
         val summary = vault.restore(backup)
 
-        assertEquals(RestoreSummary.Outcome.STOPPED, summary.outcome)
-        assertEquals(1, summary.added)
+        assertEquals(RestoreSummary(added = 1), summary)
         assertEquals("No query after FAILED", callsAtFailure, calls.get())
         vault.failed.set(false)
         assertNotNull(vault.database.findReceiptByUuid(uuids[0]))
@@ -122,12 +118,11 @@ class ArchiveRestoreFailureTest {
     }
 
     @Test
-    fun aRestoreStartedWhileTheDatabaseIsFailed_touchesNothing() {
+    fun anImportStartedWhileTheDatabaseIsFailed_touchesNothing() {
         counting()
         vault.failed.set(true)
 
         assertThrows(DatabaseFailedException::class.java) { vault.restore(backup) }
-        assertThrows(DatabaseFailedException::class.java) { vault.check(backup) }
         assertEquals(0, calls.get())
         assertTrue(vault.stagingIsEmpty())
     }
@@ -146,7 +141,7 @@ class ArchiveRestoreFailureTest {
 
         val summary = vault.restore(backup)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, added = 2, failed = 1, planned = 3), summary)
+        assertEquals(RestoreSummary(added = 2, failed = 1), summary)
         assertNull(vault.database.findReceiptByUuid(uuids[1]))
         assertFalse(vault.files.receiptDir(uuids[1]).exists())
         assertNotNull(vault.database.findReceiptByUuid(uuids[2]))
@@ -154,7 +149,7 @@ class ArchiveRestoreFailureTest {
     }
 
     @Test
-    fun cancelInPhaseA_addsNothing_andLeavesStagingEmpty() {
+    fun cancelInPhaseA_throws_addsNothing_andLeavesStagingEmpty() {
         val cancel = CancelSignal()
         var read = 0L
         // Cancel once part of the images has been read (the first receipt is already staged then).
@@ -169,19 +164,21 @@ class ArchiveRestoreFailureTest {
             }
         }
 
-        val summary = vault.restore(backup, cancel)
+        // Nothing was added: ArchiveJobs shows "Import cancelled" with "Added 0".
+        assertThrows(JobCancelledException::class.java) { vault.restore(backup, cancel) }
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.CANCELLED), summary)
         assertTrue(vault.snapshot().isEmpty())
         assertTrue(vault.stagingIsEmpty())
         assertTrue(vault.files.receiptsRoot.list().orEmpty().isEmpty())
     }
 
     @Test
-    fun cancelDuringThePreCheck_throwsAndChangesNothing() {
+    fun cancelBeforeTheFileIsRead_inThePreviewOrTheImport_throwsAndChangesNothing() {
         val cancel = CancelSignal().apply { cancel() }
 
         assertThrows(JobCancelledException::class.java) { vault.check(backup, cancel) }
+        assertThrows(JobCancelledException::class.java) { vault.restore(backup, cancel) }
+        assertTrue(vault.snapshot().isEmpty())
         assertTrue(vault.stagingIsEmpty())
     }
 
@@ -192,56 +189,41 @@ class ArchiveRestoreFailureTest {
 
         val summary = vault.restore(backup, cancel)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.STOPPED, added = 1, planned = 3), summary)
+        assertEquals(RestoreSummary(added = 1, cancelled = true), summary)
         assertNotNull(vault.database.findReceiptByUuid(uuids[0]))
         assertNull(vault.database.findReceiptByUuid(uuids[1]))
         assertTrue(vault.stagingIsEmpty())
-        // Restoring again adds the rest.
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.FINISHED, added = 2, present = 1, planned = 2), vault.restore(backup))
+        // Importing again adds the rest.
+        assertEquals(RestoreSummary(added = 2, present = 1), vault.restore(backup))
     }
 
     @Test
-    fun cancelAfterPhaseAReadTheLastEntry_isCancelled_andNothingChanged() {
+    fun cancelAfterPhaseAReadTheLastEntry_addsNothing_andCountsNothing() {
         val cancel = CancelSignal()
         vault.beforePhaseB = { cancel.cancel() }
 
         val summary = vault.restore(backup, cancel)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.CANCELLED), summary)
+        assertEquals(RestoreSummary(cancelled = true), summary)
         assertTrue(vault.snapshot().isEmpty())
         assertTrue(vault.stagingIsEmpty())
         assertTrue(vault.files.receiptsRoot.list().orEmpty().isEmpty())
     }
 
     @Test
-    fun cancelInPhaseB_withOnlyRepairsToDo_stopsAfterTheFirstRepair() {
-        // Every receipt of the backup is on the phone; two of them miss a page.
-        vault.restore(backup)
-        val damaged = listOf(uuids[0], uuids[2])
-        damaged.forEach { assertTrue(vault.pageFiles(it)[0].delete()) }
+    fun cancelInPhaseB_countsTheReceiptsWalkedSoFar() {
+        // The first receipt of the file is already on the phone; Cancel right after the second one is added.
+        vault.restore(vault.document("first.zip", zipBytes(archiveItems(receipts.take(1)))))
         val cancel = CancelSignal()
-        vault.aroundCommit = { uuid, before -> if (uuid == uuids[0] && !before) cancel.cancel() }
+        vault.aroundCommit = { uuid, before -> if (uuid == uuids[1] && !before) cancel.cancel() }
 
         val summary = vault.restore(backup, cancel)
 
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.STOPPED, present = 1, repairedPages = 1, planned = 0), summary)
-        assertTrue(vault.pageFiles(uuids[0])[0].isFile)
-        assertFalse(vault.pageFiles(uuids[2])[0].exists())
+        assertEquals(RestoreSummary(added = 1, present = 1, cancelled = true), summary)
+        assertNotNull(vault.database.findReceiptByUuid(uuids[1]))
+        assertNull(vault.database.findReceiptByUuid(uuids[2]))
+        assertFalse(vault.files.receiptDir(uuids[2]).exists())
         assertTrue(vault.stagingIsEmpty())
-    }
-
-    @Test
-    fun cancelInPhaseB_beforeAnythingWasCommitted_isCancelled() {
-        // Only receipts already on the phone and intact: phase B commits nothing that changes the phone.
-        vault.restore(backup)
-        val rows = vault.snapshot()
-        val cancel = CancelSignal()
-        vault.aroundCommit = { uuid, before -> if (uuid == uuids[0] && !before) cancel.cancel() }
-
-        val summary = vault.restore(backup, cancel)
-
-        assertEquals(RestoreSummary(RestoreSummary.Outcome.CANCELLED, present = 1), summary)
-        assertEquals(rows, vault.snapshot())
     }
 
     @Test

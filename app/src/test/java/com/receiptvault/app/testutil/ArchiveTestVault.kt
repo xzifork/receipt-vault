@@ -52,9 +52,6 @@ class ArchiveTestVault(
     @Volatile
     var afterCommit: (File) -> Unit = {}
 
-    @Volatile
-    var beforeReplacePage: (String, String) -> Unit = { _, _ -> }
-
     var beforePhaseB: suspend () -> Unit = {}
     var aroundCommit: suspend (String, Boolean) -> Unit = { _, _ -> }
 
@@ -81,7 +78,6 @@ class ArchiveTestVault(
         isDatabaseFailed = failed::get,
         hasReadableImageHeader = headerCheck,
         afterCommitForTest = { afterCommit(it) },
-        beforeReplacePageForTest = { uuid, name -> beforeReplacePage(uuid, name) },
     ).also { repository = it }
 
     fun exporter() = ArchiveExporter(
@@ -138,7 +134,7 @@ class ArchiveTestVault(
         check(repository.deletePermanently(listOf(TrashedRef(trashed.id, trashed.deletedAt!!))).deleted == 1)
     }
 
-    // ---- Export and restore ----
+    // ---- Export and import ----
 
     fun export(name: String = "backup.zip"): ExportResult.Saved = runBlocking {
         val result = exporter().export(docs.uri(name), CancelSignal()) {}
@@ -146,6 +142,7 @@ class ArchiveTestVault(
         result
     }
 
+    /** The import's preview of [uri] (B1); it writes nothing. */
     fun check(uri: Uri, cancel: CancelSignal = CancelSignal()): RestorePreview =
         runBlocking { restorer().check(uri, cancel) }
 

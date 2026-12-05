@@ -14,16 +14,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
@@ -126,11 +129,61 @@ fun BlockingDialog(
         Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             AppButton(
-                text = stringResource(R.string.blocking_ok),
+                text = stringResource(R.string.ok),
                 onClick = onOk,
                 style = AppButtonStyle.AccentText,
                 modifier = Modifier.testTag(okTag),
             )
+        }
+    }
+}
+
+/**
+ * A short wait (Save to gallery, docs/plans/step-4f-simplify.md, B6; reading a file for the import's preview, B1): a
+ * spinner beside [title]. Without [cancelLabel] it has no buttons and Back and a tap outside do nothing; with it, a
+ * [cancelLabel] button (placed like a dialog's single button) and Back call [onCancel]. A tap outside does nothing.
+ * The caller removes it when the wait is over.
+ */
+@Composable
+fun ProgressDialog(
+    title: String,
+    modifier: Modifier = Modifier,
+    cancelLabel: String? = null,
+    onCancel: () -> Unit = {},
+    cancelTag: String = DialogTestTags.DISMISS,
+) {
+    AppDialog(
+        onDismissRequest = onCancel,
+        title = title,
+        modifier = modifier,
+        dismissOnClickOutside = false,
+        dismissOnBackPress = cancelLabel != null,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+        ) {
+            CircularProgressIndicator(
+                color = ReceiptVaultTheme.colors.accent,
+                strokeWidth = 3.dp,
+                trackColor = Color.Transparent,
+                // TalkBack reads the dialog's title instead of a separate progress item.
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .size(28.dp),
+            )
+            Spacer(Modifier.width(16.dp))
+            DialogTitle(title)
+        }
+        if (cancelLabel != null) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                AppButton(
+                    text = cancelLabel,
+                    onClick = onCancel,
+                    style = AppButtonStyle.AccentText,
+                    modifier = Modifier.testTag(cancelTag),
+                )
+            }
         }
     }
 }
@@ -149,9 +202,8 @@ object DialogTestTags {
  * corners, the theme's scrim behind it. Its content scrolls when it is taller than the window (very large font).
  *
  * What you see is what you tap: for a moment after the dialog appears its buttons ignore taps and a tap outside it
- * does not close it (the second tap of the double tap that opened it; Back closes it at once), and when it closes the
- * screen beneath ignores taps for a moment ([GuardTheScreenBeneathOnClose]); its window stops taking taps at once while
- * its fade-out is still drawn, so a tap aimed at the dialog would otherwise press the screen.
+ * does not close it (the second tap of the double tap that opened it; Back closes it at once). The screen beneath takes
+ * taps again as soon as the dialog closes (docs/plans/step-4f-simplify.md, B17).
  */
 @Composable
 fun AppDialog(
@@ -166,7 +218,6 @@ fun AppDialog(
     if (LocalScreenInert.current) return
     val colors = ReceiptVaultTheme.colors
     val appearGuardPassed = rememberAppearGuardPassed()
-    GuardTheScreenBeneathOnClose()
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(

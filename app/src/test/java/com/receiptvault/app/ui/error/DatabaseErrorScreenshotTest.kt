@@ -17,11 +17,14 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Roborazzi screenshots of the backup-failed screen's two variants, in light and dark mode. */
+/**
+ * Roborazzi screenshots of the database-error screen after a failed safety copy (its two lines on what to do, with
+ * "Close app"), in light and dark mode; HomeScreenScreenshotTest has the variant without a button.
+ */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-rUS-" + RobolectricDeviceQualifiers.Pixel7)
-class DatabaseBackupFailedScreenshotTest {
+class DatabaseErrorScreenshotTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -32,7 +35,7 @@ class DatabaseBackupFailedScreenshotTest {
     }
 
     private fun shoot(failure: DatabaseBackupFailure, name: String) {
-        composeRule.setContent { ReceiptVaultTheme { DatabaseBackupFailedScreen(failure = failure, onClose = {}) } }
+        composeRule.setContent { ReceiptVaultTheme { DatabaseErrorScreen(failure = failure, onClose = {}) } }
         composeRule.waitForIdle()
         captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
     }

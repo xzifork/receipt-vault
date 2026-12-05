@@ -2,6 +2,7 @@ package com.receiptvault.app.data.archive
 
 import android.net.Uri
 import android.util.Log
+import com.receiptvault.app.data.FileTrees
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptWithPages
@@ -284,7 +285,7 @@ class ArchiveExporter(
             return null
         }
         if (size <= 0) return null
-        return FileRead(size, crc.value, ArchiveReader.hex(digest.digest()))
+        return FileRead(size, crc.value, FileTrees.sha256Hex(digest))
     }
 
     /** Step 3: opens the document and writes every entry (the central directory comes in [finishAndClose]). */
@@ -370,7 +371,7 @@ class ArchiveExporter(
             }
             if (source { input.read() } >= 0) throw ExportFailure(ExportResult.CODE_CHANGED, "${page.fileName} became longer")
         }
-        if (ArchiveReader.hex(digest.digest()) != page.sha256) {
+        if (FileTrees.sha256Hex(digest) != page.sha256) {
             throw ExportFailure(ExportResult.CODE_CHANGED, "${page.fileName} changed between the two reads")
         }
     }
@@ -527,7 +528,7 @@ class ArchiveExporter(
             count += len
         }
 
-        fun sha256Hex(): String = ArchiveReader.hex(digest.digest())
+        fun sha256Hex(): String = FileTrees.sha256Hex(digest)
     }
 
     private companion object {

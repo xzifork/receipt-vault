@@ -9,14 +9,11 @@ import com.receiptvault.app.data.ReceiptEntity
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptRepository.RestoreCommitResult
-import com.receiptvault.app.data.ReceiptWithPages
 import com.receiptvault.app.data.TrashRetention
 import java.io.FileOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -25,72 +22,51 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
- * What the restore question shows before anything changes (docs/plans/step-4-zip-export-restore.md, section 5.1).
- * Every receipt of the backup is counted exactly once in [toAdd], [present] or [expired], so their sum is
- * [receiptCount] (F4, docs/plans/step-4b-ui-polish.md, section 3).
+ * What the import's preview shows before anything changes (docs/plans/step-4f-simplify.md, B1). Counted like the
+ * import's result: [toAdd] are the receipts the import will add (also those that go into the trash), [present] those
+ * already on this phone; receipts of the file whose 30 days in the trash are over are in neither.
  */
 data class RestorePreview(
     val exportedAt: TimeCodec.ParsedTime,
-    val receiptCount: Int,
-    /** Not on the phone and not expired: will be added. */
     val toAdd: Int,
-    /** Already on the phone (same uuid): the phone's version is kept. */
     val present: Int,
-    /** In the trash in the backup with their 30 days over, and not on the phone: will not be restored. */
-    val expired: Int,
-    /** Of [present]: on the phone with values or pages that differ from the backup (the phone's version is kept). */
-    val differing: Int,
-    /** The image bytes of the receipts that will be added. */
-    val bytesNeeded: Long,
-    val bytesFree: Long,
 )
 
-/** What a restore does right now. */
+/** What an import does right now. */
 enum class RestorePhase { CHECKING, ADDING }
 
-/** Phase A: image bytes read of the backup's total; phase B: receipts done of those in the backup. */
+/** Phase A: image bytes read of the file's total; phase B: receipts done of those in the file. */
 data class RestoreProgress(val phase: RestorePhase, val done: Long, val total: Long)
 
-/** The result summary (section 5.9). */
+/**
+ * What an import did (docs/plans/step-4f-simplify.md, A1): the receipts it added, those of the file it found already on
+ * this phone (left exactly as they are), and those it could not add. Receipts of the file whose 30 days in the trash are
+ * over are neither added nor counted. A Cancel stops after the current receipt, so the counts are those of the receipts
+ * handled until then; importing the same file again adds the rest.
+ */
 data class RestoreSummary(
-    val outcome: Outcome,
     val added: Int = 0,
-    /** How many of [added] went to the trash. */
+    /** Of [added], those that went into the trash (they were in the file's trash). */
     val addedToTrash: Int = 0,
-    /** Receipts of the backup that are already on this phone. */
+    /** Receipts of the file that are already on this phone: none of their values or files changed. */
     val present: Int = 0,
-    val repairedPages: Int = 0,
-    /** Receipts on the phone that differ from the backup; the phone's version was kept. */
-    val differing: Int = 0,
-    /** In the trash in the backup, with their 30 days over: not restored. */
-    val expired: Int = 0,
-    /** Could not be restored: damaged or missing in the backup, a leftover that did not match, or not saved. */
+    /** Could not be added: damaged or missing in the file, a leftover that did not match, or not saved. */
     val failed: Int = 0,
-    /** How many receipts phase A meant to add (for "40 of 117 were added"). */
-    val planned: Int = 0,
-) {
-    enum class Outcome {
-        /** Every receipt of the backup was handled. */
-        FINISHED,
-
-        /** Cancel in phase B (or a failed database): stopped after the current receipt; what was added is complete. */
-        STOPPED,
-
-        /** Cancel before anything was added or repaired: nothing on the phone changed. */
-        CANCELLED,
-    }
-}
+    /** Stopped by Cancel before every receipt was handled: the result is "Import cancelled" with [added] only. */
+    val cancelled: Boolean = false,
+)
 
 /**
- * Restores a backup archive into the phone by merging by uuid (docs/plans/step-4-zip-export-restore.md, section 5). The
- * phone wins: a receipt that already exists keeps every value and its trash state; only its missing or damaged page
- * files are repaired from the backup's verified copies. Restore never deletes a receipt.
+ * Imports a backup archive into the phone (docs/plans/step-4f-simplify.md, A1 and B1): every receipt of the file that is
+ * not on the phone (by uuid) is added with all its values, pages and trash state; every receipt already on the phone
+ * stays exactly as it is (none of its values or files is written or deleted). Import never deletes a receipt.
  *
- * - [check]: reads only README, manifest and receipts.json (every index check of section 5.2) and one database query,
- *   and returns the question's preview, or throws [ArchiveRefusedException].
- * - [restore]: phase A reads the whole archive again from the start, checks everything again, and stages what will be
- *   added and the pages that will be repaired in filesDir/staging/ (synced); nothing else is written. Phase B commits
- *   receipt by receipt under the storage lock ([ReceiptRepository.commitRestoredReceipt]).
+ * Phase A reads README, manifest and receipts.json (every index check of docs/plans/step-4-zip-export-restore.md,
+ * section 5.2), asks the database which receipts are on the phone, and checks the free space for the additions; a file
+ * that fails any of these throws [ArchiveRefusedException] before anything is written. It then reads every image,
+ * checks it, and stages the receipts it will add in filesDir/staging/ (synced); nothing else is written. Phase B
+ * commits them receipt by receipt under the storage lock ([ReceiptRepository.commitRestoredReceipt]). Before the import,
+ * [check] runs the same index and space checks for the preview and writes nothing.
  *
  * No path ever comes from the archive; staged files are named by validated uuids and page ids only.
  */
@@ -110,18 +86,12 @@ class ArchiveRestorer(
 ) {
     private enum class Action { ADD, PRESENT, EXPIRED }
 
-    /** One receipt of the backup during a restore. */
-    private class Item(val archive: ArchiveReceipt, val action: Action, val phoneRow: ReceiptWithPages?) {
+    /** One receipt of the file during an import. */
+    private class Item(val archive: ArchiveReceipt, val action: Action) {
         val uuid: String get() = archive.uuid
 
-        /** An addition whose pages did not all pass: not restored. */
+        /** An addition whose pages did not all pass: not added. */
         var damaged = false
-
-        /** Page files staged in staging/<uuid>/ (all pages of an addition; repairs of a receipt on the phone). */
-        val staged = LinkedHashSet<String>()
-
-        /** Repairs that were needed but whose backup copy failed or could not be staged. */
-        var failedRepairs = 0
 
         /** Pages seen in the archive (first occurrence). */
         val seenPages = HashSet<Int>()
@@ -129,31 +99,34 @@ class ArchiveRestorer(
         var stagingCreated = false
     }
 
-    // ---- Pre-check ----
+    // ---- Preview ----
 
+    /**
+     * The preview (B1): reads only README, manifest and receipts.json (every index check of
+     * docs/plans/step-4-zip-export-restore.md, section 5.2), asks the database which receipts are on the phone and
+     * checks the free space for the additions, exactly as phase A starts; throws [ArchiveRefusedException] for a file
+     * the import would refuse. Writes nothing.
+     */
     suspend fun check(uri: Uri, cancel: CancelSignal): RestorePreview = withContext(ioDispatcher) {
         if (repository.isDatabaseFailed()) throw DatabaseFailedException()
         val session = ArchiveReader(readerLimits).open(openArchive(uri, cancel))
         session.use {
-            val index = session.index
-            val items = plan(index.receipts)
-            val needed = bytesToAdd(items)
-            val free = requireSpace(needed)
+            val items = plan(session.index.receipts)
+            requireSpace(bytesToAdd(items))
             RestorePreview(
-                exportedAt = index.manifest.exportedAt,
-                receiptCount = index.receipts.size,
+                exportedAt = session.index.manifest.exportedAt,
                 toAdd = items.count { it.action == Action.ADD },
                 present = items.count { it.action == Action.PRESENT },
-                expired = items.count { it.action == Action.EXPIRED },
-                differing = items.count { it.action == Action.PRESENT && differs(it.archive, it.phoneRow!!) },
-                bytesNeeded = needed,
-                bytesFree = free,
             )
         }
     }
 
-    // ---- Restore ----
+    // ---- Import ----
 
+    /**
+     * Imports [uri]. A Cancel in phase A adds nothing and throws [JobCancelledException]; in phase B it stops after the
+     * current receipt, and the summary counts what was done.
+     */
     suspend fun restore(uri: Uri, cancel: CancelSignal, onProgress: (RestoreProgress) -> Unit): RestoreSummary =
         withContext(ioDispatcher) {
             if (repository.isDatabaseFailed()) throw DatabaseFailedException()
@@ -162,33 +135,24 @@ class ArchiveRestorer(
             val run = Run()
             try {
                 phaseA(uri, run, cancel, report)
-            } catch (e: JobCancelledException) {
-                withContext(NonCancellable) { deleteStaging(run.items) }
-                Log.i(TAG, "Restore cancelled before anything was committed")
-                return@withContext RestoreSummary(RestoreSummary.Outcome.CANCELLED)
             } catch (e: Throwable) {
                 withContext(NonCancellable) { deleteStaging(run.items) }
                 throw e
             }
             try {
                 beforePhaseBForTest()
-                // Cancel that arrived after phase A read its last entry: nothing was changed yet.
-                if (cancel.isCancelled) {
-                    Log.i(TAG, "Restore cancelled before anything was committed")
-                    return@withContext RestoreSummary(RestoreSummary.Outcome.CANCELLED)
-                }
                 phaseB(run.items, cancel, report)
             } finally {
                 withContext(NonCancellable) { deleteStaging(run.items) }
             }
         }
 
-    /** The receipts of one restore, known to the cleanup from the moment they are planned. */
+    /** The receipts of one import, known to the cleanup from the moment they are planned. */
     private class Run {
         var items: List<Item> = emptyList()
     }
 
-    /** Phase A: reads and checks everything, stages additions and repairs. Writes only into staging/. */
+    /** Phase A: reads and checks everything, stages the additions. Writes only into staging/. */
     private suspend fun phaseA(
         uri: Uri,
         run: Run,
@@ -204,15 +168,11 @@ class ArchiveRestorer(
             val total = index.manifest.imageBytes
             report(RestoreProgress(RestorePhase.CHECKING, 0, total), true)
             readImages(session, items, cancel) { report(RestoreProgress(RestorePhase.CHECKING, session.imageBytesRead, total), false) }
-            // Pages that never arrived: an addition missing one is damaged; a needed repair without a copy failed.
+            // An addition that misses a page in the archive is damaged.
             for (item in items) {
+                if (item.action != Action.ADD) continue
                 val missing = item.archive.pages.indices.filter { it !in item.seenPages }
-                if (missing.isEmpty()) continue
-                when (item.action) {
-                    Action.ADD -> markDamaged(item, "pages ${missing.map { it + 1 }} are missing in the backup")
-                    Action.PRESENT -> item.failedRepairs += missing.count { needsRepair(item, item.archive.pages[it]) }
-                    Action.EXPIRED -> Unit
-                }
+                if (missing.isNotEmpty()) markDamaged(item, "pages ${missing.map { it + 1 }} are missing in the backup")
             }
         }
         // Staged pages are durable before anything is committed.
@@ -233,59 +193,32 @@ class ArchiveRestorer(
             } ?: return
             val item = items[entry.ref.receiptIndex]
             val position = entry.ref.pageIndex
-            val page = entry.page
-            // A repair of a receipt on the phone is being staged from this entry.
-            var repairing = false
+            val adding = item.action == Action.ADD
             try {
                 when {
                     entry.duplicate -> {
                         entry.read(null)
-                        when (item.action) {
-                            Action.ADD -> markDamaged(item, "page ${position + 1} appears twice")
-                            Action.PRESENT -> if (item.staged.remove(page.fileName) || needsRepair(item, page)) {
-                                files.stagingPageFile(item.uuid, page.fileName).delete()
-                                item.failedRepairs++
-                            }
-                            Action.EXPIRED -> Unit
-                        }
+                        if (adding) markDamaged(item, "page ${position + 1} appears twice")
                     }
-                    item.action == Action.ADD && !item.damaged -> {
+                    adding && !item.damaged -> {
                         item.seenPages += position
-                        if (!stage(item, page, entry)) markDamaged(item, "page ${position + 1} is damaged in the backup")
-                    }
-                    item.action == Action.PRESENT && needsRepair(item, page) -> {
-                        repairing = true
-                        item.seenPages += position
-                        if (usableSpace() < page.bytes + ArchiveFormat.FREE_SPACE_HEADROOM_BYTES) {
-                            Log.w(TAG, "Not enough space to repair page ${page.fileName} of ${item.uuid}")
-                            entry.read(null)
-                            item.failedRepairs++
-                        } else if (!stage(item, page, entry)) {
-                            Log.w(TAG, "The backup's copy of page ${page.fileName} of ${item.uuid} is damaged; not repairing it")
-                            files.stagingPageFile(item.uuid, page.fileName).delete()
-                            item.failedRepairs++
-                        }
+                        if (!stage(item, entry.page, entry)) markDamaged(item, "page ${position + 1} is damaged in the backup")
                     }
                     else -> {
-                        // Expired, already damaged, or a page on the phone that needs no repair: read through, bounded.
+                        // Already on the phone, expired or already damaged: read through, bounded, and never written.
                         item.seenPages += position
                         entry.read(null)
                     }
                 }
             } catch (e: IOException) {
                 if (e is ArchiveStreamBrokenException) {
-                    if (item.action == Action.ADD) markDamaged(item, "the backup ends inside page ${position + 1}")
-                    // The repair this entry was for cannot be made (its page is already counted as seen).
-                    if (repairing) item.failedRepairs++
+                    if (adding) markDamaged(item, "the backup ends inside page ${position + 1}")
                     Log.w(TAG, "The backup cannot be read further", e)
                     return
                 }
-                // Staging failed (for example a full storage): this receipt or repair is not restored.
+                // Staging failed (for example a full storage): this receipt is not added.
                 Log.w(TAG, "Could not stage page ${position + 1} of ${item.uuid}", e)
-                when {
-                    item.action == Action.ADD -> markDamaged(item, "page ${position + 1} could not be saved")
-                    repairing -> item.failedRepairs++
-                }
+                if (adding) markDamaged(item, "page ${position + 1} could not be saved")
             }
             onBytes()
         }
@@ -298,7 +231,7 @@ class ArchiveRestorer(
      */
     private fun stage(item: Item, page: ArchivePage, entry: ArchiveReader.Session.ImageEntry): Boolean {
         if (!item.stagingCreated) {
-            // A stale staging/<uuid>/ (only from an earlier restore in this process whose cleanup failed) never holds
+            // A stale staging/<uuid>/ (only from an earlier import in this process whose cleanup failed) never holds
             // committed data.
             if (!files.deleteStagingDir(item.uuid)) throw IOException("Could not clear staging for ${item.uuid}")
             val dir = files.stagingDir(item.uuid)
@@ -327,50 +260,29 @@ class ArchiveRestorer(
             return false
         }
         // The bytes are the original (size and SHA-256); the format must match its extension (a .jpg must be JPEG).
-        // The phone-dependent header check is not applied: the original is restored even if this phone cannot read it.
+        // The phone-dependent header check is not applied: the original is added even if this phone cannot read it.
         if (ImageFormats.detect(ImageFormats.readHeader(part)) != ArchiveFormat.formatOfExtension(page.extension)) {
             Log.w(TAG, "Page ${page.fileName} of ${item.uuid} is not the format its extension names")
             part.delete()
             return false
         }
         files.renameStagedPart(item.uuid, page.id, page.extension)
-        item.staged += page.fileName
         return true
-    }
-
-    /**
-     * Whether the phone's file of [page] must be repaired: the receipt has a page row with exactly this file name, and
-     * the file is missing or its SHA-256 differs from the backup's.
-     */
-    private fun needsRepair(item: Item, page: ArchivePage): Boolean {
-        val row = item.phoneRow ?: return false
-        if (row.pages.none { it.fileName == page.fileName }) return false
-        return try {
-            val file = files.pageFile(item.uuid, page.fileName)
-            !Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) ||
-                file.length() != page.bytes ||
-                ReceiptRepository.sha256Hex(file) != page.sha256
-        } catch (e: IllegalArgumentException) {
-            // A path that cannot be validated is never written to.
-            Log.w(TAG, "Page ${page.fileName} of ${item.uuid} has an invalid path; not repairing it", e)
-            false
-        } catch (e: IOException) {
-            Log.w(TAG, "Could not read page ${page.fileName} of ${item.uuid}; repairing it", e)
-            true
-        }
     }
 
     private fun markDamaged(item: Item, why: String) {
         if (item.damaged) return
         item.damaged = true
-        Log.w(TAG, "Receipt ${item.uuid} will not be restored: $why")
-        item.staged.clear()
+        Log.w(TAG, "Receipt ${item.uuid} will not be added: $why")
         if (item.stagingCreated && !files.deleteStagingDir(item.uuid)) {
             Log.w(TAG, "Could not delete the staging of ${item.uuid}; it is wiped at the next start")
         }
     }
 
-    /** Phase B: one receipt at a time, in archive order, each under the storage lock. */
+    /**
+     * Phase B: one receipt at a time, in archive order; each addition is committed under the storage lock. A Cancel or a
+     * failed database stops it before the next receipt.
+     */
     private suspend fun phaseB(
         items: List<Item>,
         cancel: CancelSignal,
@@ -379,40 +291,34 @@ class ArchiveRestorer(
         var added = 0
         var addedToTrash = 0
         var present = 0
-        var repaired = 0
-        var differing = 0
-        var expired = 0
         var failed = 0
-        val planned = items.count { it.action == Action.ADD }
-        var outcome = RestoreSummary.Outcome.FINISHED
-        var stoppedByCancel = false
+        var cancelled = false
         val total = items.size.toLong()
         report(RestoreProgress(RestorePhase.ADDING, 0, total), true)
         for ((index, item) in items.withIndex()) {
             if (cancel.isCancelled) {
-                outcome = RestoreSummary.Outcome.STOPPED
-                stoppedByCancel = true
+                Log.i(TAG, "Import cancelled after $index of ${items.size} receipts")
+                cancelled = true
                 break
             }
             if (repository.isDatabaseFailed()) {
-                Log.w(TAG, "Database FAILED; the restore stops")
-                outcome = RestoreSummary.Outcome.STOPPED
+                Log.w(TAG, "Database FAILED; the import stops")
                 break
             }
             when {
-                item.action == Action.EXPIRED -> expired++
-                item.action == Action.ADD && item.damaged -> failed++
+                item.action == Action.EXPIRED -> Unit
+                item.action == Action.PRESENT -> present++
+                item.damaged -> failed++
                 else -> {
                     aroundCommitForTest(item.uuid, true)
                     val result = try {
                         repository.commitRestoredReceipt(restoredOf(item))
                     } catch (e: DatabaseFailedException) {
-                        outcome = RestoreSummary.Outcome.STOPPED
                         break
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Log.w(TAG, "Could not restore receipt ${item.uuid}", e)
+                        Log.w(TAG, "Could not add receipt ${item.uuid}", e)
                         null
                     } finally {
                         if (item.stagingCreated && !files.deleteStagingDir(item.uuid)) {
@@ -422,33 +328,21 @@ class ArchiveRestorer(
                     }
                     aroundCommitForTest(item.uuid, false)
                     when (result) {
-                        is RestoreCommitResult.Added -> {
+                        RestoreCommitResult.Added -> {
                             added++
-                            if (result.toTrash) addedToTrash++
+                            if (item.archive.deletedAtMillis != null) addedToTrash++
                         }
-                        is RestoreCommitResult.AlreadyPresent -> {
-                            present++
-                            repaired += result.repairedPages
-                            if (result.differs) differing++
-                            if (result.failedRepairs + item.failedRepairs > 0) failed++
-                        }
-                        RestoreCommitResult.Expired -> expired++
+                        RestoreCommitResult.AlreadyPresent -> present++
+                        RestoreCommitResult.Expired -> Unit
                         is RestoreCommitResult.NotRestored, null -> failed++
                     }
-                    if (repository.isDatabaseFailed()) {
-                        outcome = RestoreSummary.Outcome.STOPPED
-                        break
-                    }
+                    if (repository.isDatabaseFailed()) break
                 }
             }
             report(RestoreProgress(RestorePhase.ADDING, index + 1L, total), false)
         }
-        // Cancelled before any receipt was added or any page repaired: nothing on the phone changed.
-        if (stoppedByCancel && added == 0 && repaired == 0) {
-            outcome = RestoreSummary.Outcome.CANCELLED
-        }
-        val summary = RestoreSummary(outcome, added, addedToTrash, present, repaired, differing, expired, failed, planned)
-        Log.i(TAG, "Restore: $summary")
+        val summary = RestoreSummary(added, addedToTrash, present, failed, cancelled)
+        Log.i(TAG, "Import: $summary")
         return summary
     }
 
@@ -459,33 +353,30 @@ class ArchiveRestorer(
             pageFileNames = archive.pages.map { it.fileName },
             pageSizes = archive.pages.associate { it.fileName to it.bytes },
             pageSha256 = archive.pages.associate { it.fileName to it.sha256 },
-            stagedPages = item.staged.toSet(),
-            toAdd = item.action == Action.ADD,
         )
     }
 
     // ---- Shared ----
 
-    /** Decides per receipt: on the phone (the phone wins), expired (not restored), or to add. */
+    /** Decides per receipt: on the phone (left as it is), expired (not added), or to add. */
     private suspend fun plan(receipts: List<ArchiveReceipt>): List<Item> {
-        val phone = repository.allReceiptsWithPages().associateBy { it.receipt.uuid }
+        val phone = repository.allReceiptsWithPages().mapTo(HashSet()) { it.receipt.uuid }
         val now = clock.instant().toEpochMilli()
         return receipts.map { archive ->
-            val row = phone[archive.uuid]
             val action = when {
-                row != null -> Action.PRESENT
+                archive.uuid in phone -> Action.PRESENT
                 archive.deletedAtMillis != null && TrashRetention.isExpired(archive.deletedAtMillis, now) -> Action.EXPIRED
                 else -> Action.ADD
             }
-            Item(archive, action, row)
+            Item(archive, action)
         }
     }
 
     private fun bytesToAdd(items: List<Item>): Long =
         items.filter { it.action == Action.ADD }.sumOf { item -> item.archive.pages.sumOf { it.bytes } }
 
-    /** Throws [RestoreRefusal.NO_SPACE] unless filesDir has [needed] bytes plus the headroom free; returns the free bytes. */
-    private fun requireSpace(needed: Long): Long {
+    /** Throws [RestoreRefusal.NO_SPACE] unless filesDir has [needed] bytes plus the headroom free. */
+    private fun requireSpace(needed: Long) {
         val free = usableSpace()
         val required = needed + ArchiveFormat.FREE_SPACE_HEADROOM_BYTES
         if (free < required) {
@@ -495,13 +386,7 @@ class ArchiveRestorer(
                 bytesToFree = required - free,
             )
         }
-        return free
     }
-
-    /** The phone's receipt differs from the backup in any value of section 3.3 or its list of pages. */
-    private fun differs(archive: ArchiveReceipt, row: ReceiptWithPages): Boolean =
-        row.receipt.copy(id = 0) != entityOf(archive) ||
-            row.pages.sortedBy { it.pageIndex }.map { it.fileName } != archive.pages.map { it.fileName }
 
     private fun entityOf(archive: ArchiveReceipt) = ReceiptEntity(
         uuid = archive.uuid,

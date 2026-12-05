@@ -33,7 +33,7 @@ open class ReceiptVaultApp : Application(), SingletonImageLoader.Factory {
     protected open fun createContainer(): AppContainer = AppContainer(this)
 
     /**
-     * Ends the app's process, after "Close Receipt Vault" on the backup-failed screen finished the task. A failed
+     * Ends the app's process, after "Close app" on the database-error screen finished the task. A failed
      * safety copy is final for the process, so only a new process tries again (docs/plans/step-3c-trash.md,
      * section 3.5). Safe there: the database was never opened and every write path refuses. Replaced only by tests.
      */

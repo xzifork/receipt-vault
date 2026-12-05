@@ -9,7 +9,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
-import com.receiptvault.app.data.GallerySaveJobs
 import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
@@ -112,7 +111,7 @@ class ReceiptDetailViewModelTest {
         savedStateHandle = savedStateHandle,
         writeScope = writeScope,
         onLoadFailed = { loadFailures.incrementAndGet() },
-        galleryJobs = GallerySaveJobs(writeScope) { GallerySaveResult.Failed },
+        saveToGallery = { GallerySaveResult.Failed },
     )
 
     private fun saveReceipt(pages: Int = 1): Pair<Long, String> = runBlocking {
@@ -198,7 +197,7 @@ class ReceiptDetailViewModelTest {
             savedStateHandle = SavedStateHandle(),
             writeScope = writeScope,
             onLoadFailed = { loadFailures.incrementAndGet() },
-            galleryJobs = GallerySaveJobs(writeScope) { GallerySaveResult.Failed },
+            saveToGallery = { GallerySaveResult.Failed },
         )
 
         val receipt = vm.awaitLoaded()

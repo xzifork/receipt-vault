@@ -116,7 +116,7 @@ class HomeScreenTest {
         composeRule.onNodeWithText(string(R.string.home_title)).assertIsDisplayed()
         composeRule.onNodeWithTag(HomeTestTags.EMPTY).assertTextEquals(string(R.string.home_empty)).assertIsDisplayed()
         composeRule.onNodeWithTag(HomeTestTags.EMPTY_HINT)
-            .assertTextEquals("Scan a paper receipt, or import a screenshot or photo.")
+            .assertTextEquals("Scan a paper receipt, or add a screenshot or photo from Photos.")
             .assertIsDisplayed()
         composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.home_scan), useUnmergedTree = true).assertIsDisplayed()
@@ -229,7 +229,7 @@ class HomeScreenTest {
         composeRule.onNodeWithTag(HomeTestTags.SAVING, useUnmergedTree = true)
             .assertIsDisplayed()
             .assertContentDescriptionEquals(string(R.string.home_saving_description))
-        // Scan and Import keep working while a receipt is saving.
+        // Scan and Photos keep working while a receipt is saving.
         composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).assertIsEnabled().performClick()
         composeRule.onNodeWithTag(HomeTestTags.IMPORT).assertIsEnabled().performClick()
         composeRule.waitForIdle()
@@ -237,7 +237,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun importAndScan_areInTheCaptureBar_importLeftOfScan_andCallTheirCallbacks() {
+    fun photosAndScan_areInTheCaptureBar_photosLeftOfScan_andCallTheirCallbacks() {
         setHome()
         composeRule.onNodeWithTag(HomeTestTags.IMPORT).assertIsDisplayed().assertHasClickAction()
         composeRule.onNodeWithText(string(R.string.home_import), useUnmergedTree = true).assertIsDisplayed()
@@ -255,76 +255,107 @@ class HomeScreenTest {
     }
 
     @Test
-    fun theTrashIcon_isLabelled_andOpensTheTrash() {
-        setHome()
-        composeRule.onNodeWithTag(HomeTestTags.TRASH)
-            .assertContentDescriptionEquals(string(R.string.home_trash))
+    @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f)
+    fun atFontScale2OnANarrowPhone_theMoreButtonStays_andTheCaptureButtonsStack() {
+        setHome(receipts = listOf(row(1, 1_795_771_500_000L)))
+        composeRule.onNodeWithTag(HomeTestTags.MORE).assertIsDisplayed()
+        val importBounds = composeRule.onNodeWithTag(HomeTestTags.IMPORT).getUnclippedBoundsInRoot()
+        val scanBounds = composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).getUnclippedBoundsInRoot()
+        assertTrue("Scan is below Photos", scanBounds.top >= importBounds.bottom)
+    }
+
+    // --- The ⋮ menu (docs/plans/step-4f-simplify.md, A3) ---
+
+    /** Opens the ⋮ menu. */
+    private fun openMenu() {
+        composeRule.onNodeWithTag(HomeTestTags.MORE)
+            .assertContentDescriptionEquals(string(R.string.home_more_options))
             .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(HomeTestTags.MENU).assertIsDisplayed()
+    }
+
+    private fun assertMenuClosed() = composeRule.onAllNodesWithTag(HomeTestTags.MENU).assertCountEquals(0)
+
+    @Test
+    fun theAppBar_hasOnlyTheMoreButton_besideTheTitle() {
+        setHome()
+        composeRule.onNodeWithTag(AppBarTestTags.TITLE).assertTextEquals(string(R.string.home_title))
+        composeRule.onNodeWithTag(HomeTestTags.MORE).assertIsDisplayed().assertHasClickAction()
+        composeRule.onAllNodesWithText(string(R.string.home_menu_export)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.home_menu_trash)).assertCountEquals(0)
+        assertMenuClosed()
+    }
+
+    @Test
+    fun theMenu_hasExportImportAndTrash_inThatOrder() {
+        setHome()
+        openMenu()
+        composeRule.onNodeWithTag(HomeTestTags.MENU_EXPORT, useUnmergedTree = true)
+            .assert(hasAnyDescendant(hasText(string(R.string.home_menu_export))))
+        composeRule.onNodeWithTag(HomeTestTags.MENU_IMPORT, useUnmergedTree = true)
+            .assert(hasAnyDescendant(hasText(string(R.string.home_menu_import))))
+        composeRule.onNodeWithTag(HomeTestTags.MENU_TRASH, useUnmergedTree = true)
+            .assert(hasAnyDescendant(hasText(string(R.string.home_menu_trash))))
+        val export = composeRule.onNodeWithTag(HomeTestTags.MENU_EXPORT).getUnclippedBoundsInRoot()
+        val import = composeRule.onNodeWithTag(HomeTestTags.MENU_IMPORT).getUnclippedBoundsInRoot()
+        val trash = composeRule.onNodeWithTag(HomeTestTags.MENU_TRASH).getUnclippedBoundsInRoot()
+        assertTrue(export.bottom <= import.top)
+        assertTrue(import.bottom <= trash.top)
+    }
+
+    @Test
+    fun export_closesTheMenu_andCallsBack() {
+        setHome()
+        openMenu()
+        composeRule.onNodeWithTag(HomeTestTags.MENU_EXPORT).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("export"), calls)
+        assertMenuClosed()
+    }
+
+    @Test
+    fun import_closesTheMenu_andCallsBack() {
+        setHome()
+        openMenu()
+        composeRule.onNodeWithTag(HomeTestTags.MENU_IMPORT).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("restore"), calls)
+        assertMenuClosed()
+    }
+
+    @Test
+    fun trash_closesTheMenu_andOpensTheTrash() {
+        setHome()
+        openMenu()
+        composeRule.onNodeWithTag(HomeTestTags.MENU_TRASH).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("trash"), calls)
+        assertMenuClosed()
+    }
+
+    @Test
+    fun whileAJobIsNotIdle_exportAndImportAreOff_butTrashWorks() {
+        setHome(backupEnabled = false)
+        openMenu()
+        composeRule.onNodeWithTag(HomeTestTags.MENU_EXPORT).assertIsNotEnabled().performClick()
+        composeRule.onNodeWithTag(HomeTestTags.MENU_IMPORT).assertIsNotEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), calls)
+        composeRule.onNodeWithTag(HomeTestTags.MENU_TRASH).assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("trash"), calls)
     }
 
     @Test
-    @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f)
-    fun atFontScale2OnANarrowPhone_theTitleIsLeftOut_backupStays_andTheCaptureButtonsStack() {
-        setHome(receipts = listOf(row(1, 1_795_771_500_000L)))
-        composeRule.onAllNodesWithTag(AppBarTestTags.TITLE).assertCountEquals(0)
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).assertIsDisplayed()
-        composeRule.onNodeWithTag(HomeTestTags.TRASH).assertIsDisplayed()
-        val importBounds = composeRule.onNodeWithTag(HomeTestTags.IMPORT).getUnclippedBoundsInRoot()
-        val scanBounds = composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).getUnclippedBoundsInRoot()
-        assertTrue("Scan is below Import", scanBounds.top >= importBounds.bottom)
-    }
-
-    // --- The Backup panel ---
-
-    @Test
-    fun backup_opensThePanel_whoseItemsCallBack_andCloseIt() {
+    fun theMenu_closesWithBack_withoutStartingAnything() {
         setHome()
-        composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).assertCountEquals(0)
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).assertTextEquals(string(R.string.home_backup)).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL)
-            .assertIsDisplayed()
-            .assert(hasAnyDescendant(hasText(string(R.string.backup_panel_title))))
-        composeRule.onNodeWithText(string(R.string.backup_panel_back_up_detail)).assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.backup_panel_restore_detail)).assertIsDisplayed()
-
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_BACK_UP).assertIsEnabled().performClick()
-        composeRule.waitForIdle()
-        assertEquals(listOf("export"), calls)
-        composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).assertCountEquals(0)
-
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_RESTORE).assertIsEnabled().performClick()
-        composeRule.waitForIdle()
-        assertEquals(listOf("export", "restore"), calls)
-        composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).assertCountEquals(0)
-    }
-
-    @Test
-    fun whileABackupJobIsNotIdle_bothPanelItemsAreDisabled() {
-        setHome(backupEnabled = false)
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_BACK_UP).assertIsNotEnabled().performClick()
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_RESTORE).assertIsNotEnabled().performClick()
-        composeRule.waitForIdle()
-        assertEquals(emptyList<String>(), calls)
-    }
-
-    @Test
-    fun theBackupPanel_closesWithBack_withoutStartingAnything() {
-        setHome()
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL).assertIsDisplayed()
+        openMenu()
 
         Espresso.pressBack()
         composeRule.waitForIdle()
 
-        composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).assertCountEquals(0)
+        assertMenuClosed()
         assertEquals(emptyList<String>(), calls)
     }
 
@@ -552,7 +583,7 @@ class HomeScreenTest {
         setHome(blockingProblem = HomeBlockingProblem.SCANNER_UNAVAILABLE)
         composeRule.onNodeWithText(string(R.string.scan_unavailable_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.scan_unavailable_message)).assertIsDisplayed()
-        composeRule.onNodeWithTag(DialogTestTags.OK).assertTextEquals(string(R.string.blocking_ok)).performClick()
+        composeRule.onNodeWithTag(DialogTestTags.OK).assertTextEquals(string(R.string.ok)).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("ok"), calls)
     }

@@ -36,7 +36,7 @@ object ReceiptVaultShapes {
     /** The snackbar. */
     val snackbar = RoundedCornerShape(12.dp)
 
-    /** The 56 dp icon tile on the safety screens. */
+    /** The 56 dp icon tile on the safety screen. */
     val iconTile = RoundedCornerShape(16.dp)
 }
 

@@ -38,8 +38,10 @@ import org.robolectric.annotation.Config
 import android.os.Looper
 
 /**
- * One export or restore at a time, its states for the dialogs, and that finished states stay until the owner taps OK
- * (docs/plans/step-4-zip-export-restore.md, sections 6.2 and 6.3).
+ * One export or import at a time, its states for the job surface, the import's preview, and that finished, cancelled
+ * and refused states stay until the owner taps OK or Done (docs/plans/step-4-zip-export-restore.md, sections 6.2 and
+ * 6.3; docs/plans/step-4f-simplify.md, B1 and B2; owner decisions, 2026-12-05: a preview before import, and a result
+ * after Cancel).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -100,51 +102,76 @@ class ArchiveJobsTest {
     }
 
     @Test
-    fun restore_checkQuestionRestoreSummary() {
+    fun anImport_showsItsPreviewFirst_thenImportStartsIt_andItsSummaryStaysUntilDone() {
         vault.scan(jpegBytes())
         vault.export()
         vault.wipe()
-        val restoreJobs = ArchiveJobs(scope, vault.exporter(), vault.restorer())
+        val importJobs = ArchiveJobs(scope, vault.exporter(), vault.restorer())
 
-        assertTrue(restoreJobs.checkRestore(vault.docs.uri("backup.zip")))
-        val ready = runBlocking { withTimeout(20_000) { restoreJobs.state.first { it is ArchiveJobState.RestoreReady } } }
+        assertTrue(importJobs.checkRestore(vault.docs.uri("backup.zip")))
+        val ready = runBlocking { withTimeout(20_000) { importJobs.state.first { it is ArchiveJobState.RestoreReady } } }
             as ArchiveJobState.RestoreReady
         assertEquals(1, ready.preview.toAdd)
-        assertTrue(restoreJobs.confirmRestore())
-        val finished = runBlocking { withTimeout(20_000) { restoreJobs.state.first { it is ArchiveJobState.RestoreFinished } } }
+        assertEquals(0, ready.preview.present)
+        // Nothing is added before Import.
+        assertTrue(vault.snapshot().isEmpty())
+        assertTrue(importJobs.confirmRestore())
+        val finished = runBlocking { withTimeout(20_000) { importJobs.state.first { it is ArchiveJobState.RestoreFinished } } }
             as ArchiveJobState.RestoreFinished
-        assertEquals(1, finished.summary.added)
-        // The question cannot be confirmed twice.
-        assertFalse(restoreJobs.confirmRestore())
-        restoreJobs.acknowledge()
-        assertEquals(ArchiveJobState.Idle, restoreJobs.state.value)
+        assertEquals(RestoreSummary(added = 1), finished.summary)
+        // The preview cannot be confirmed twice.
+        assertFalse(importJobs.confirmRestore())
+        importJobs.acknowledge()
+        assertEquals(ArchiveJobState.Idle, importJobs.state.value)
     }
 
     @Test
-    fun aRefusedFile_staysUntilOk() {
+    fun cancelOnThePreview_forgetsTheFile_andAddsNothing() {
+        vault.scan(jpegBytes())
+        vault.export()
+        vault.wipe()
+        val importJobs = ArchiveJobs(scope, vault.exporter(), vault.restorer())
+        assertTrue(importJobs.checkRestore(vault.docs.uri("backup.zip")))
+        runBlocking { withTimeout(20_000) { importJobs.state.first { it is ArchiveJobState.RestoreReady } } }
+
+        importJobs.cancel()
+
+        assertEquals(ArchiveJobState.Idle, importJobs.state.value)
+        assertFalse(importJobs.confirmRestore())
+        runBlocking { delay(300) }
+        assertTrue(vault.snapshot().isEmpty())
+        assertTrue(vault.stagingIsEmpty())
+    }
+
+    @Test
+    fun aPreviewWithNothingToAdd_cannotBeImported_andOkClosesIt() {
+        vault.scan(jpegBytes())
+        vault.export()
+        assertTrue(jobs.checkRestore(vault.docs.uri("backup.zip")))
+        val ready = await<ArchiveJobState.RestoreReady>()
+        assertEquals(RestorePreview(ready.preview.exportedAt, toAdd = 0, present = 1), ready.preview)
+
+        assertFalse(jobs.confirmRestore())
+        jobs.acknowledge()
+
+        assertEquals(ArchiveJobState.Idle, jobs.state.value)
+        runBlocking { delay(300) }
+        assertEquals(1, vault.listUuids().size)
+    }
+
+    @Test
+    fun aRefusedFile_showsItsRefusalInsteadOfThePreview_andItStaysUntilOk() {
         assertTrue(jobs.checkRestore(vault.document("photo.zip", ByteArray(100) { 1 })))
         val refused = await<ArchiveJobState.RestoreRefused>()
         assertEquals(RestoreRefusal.NOT_BACKUP, refused.reason)
+        assertFalse(jobs.confirmRestore())
         assertFalse(jobs.startExport(vault.docs.uri("x.zip")))
         jobs.acknowledge()
         assertEquals(ArchiveJobState.Idle, jobs.state.value)
     }
 
     @Test
-    fun cancelOnTheQuestion_forgetsTheFile() {
-        vault.scan(jpegBytes())
-        vault.export()
-        assertTrue(jobs.checkRestore(vault.docs.uri("backup.zip")))
-        await<ArchiveJobState.RestoreReady>()
-
-        jobs.dismissRestore()
-
-        assertEquals(ArchiveJobState.Idle, jobs.state.value)
-        assertFalse(jobs.confirmRestore())
-    }
-
-    @Test
-    fun cancelWhileReadingTheBackup_endsAtOnce_andALateResultIsIgnored() {
+    fun cancelWhileThePreviewReadsTheFile_endsAtOnce_andALateResultIsIgnored() {
         vault.scan(jpegBytes())
         vault.export()
         val reading = CountDownLatch(1)
@@ -154,6 +181,7 @@ class ArchiveJobsTest {
             input
         }
         assertTrue(jobs.checkRestore(vault.docs.uri("backup.zip")))
+        assertEquals(ArchiveJobState.RestoreChecking, jobs.state.value)
         assertTrue(reading.await(20, TimeUnit.SECONDS))
 
         jobs.cancel()
@@ -164,21 +192,58 @@ class ArchiveJobsTest {
     }
 
     @Test
-    fun cancelDuringAnExport_reportsCancelling_thenNotSaved() {
+    fun cancelWhileAnImportReadsTheFile_showsImportCancelled_withNothingAdded() {
+        vault.scan(jpegBytes())
+        vault.export()
+        vault.wipe()
+        val importJobs = ArchiveJobs(scope, vault.exporter(), vault.restorer())
+        assertTrue(importJobs.checkRestore(vault.docs.uri("backup.zip")))
+        runBlocking { withTimeout(20_000) { importJobs.state.first { it is ArchiveJobState.RestoreReady } } }
+        // The import opens the file again: hold that read until Cancel was tapped.
+        val reading = CountDownLatch(1)
+        vault.docs.wrapInput = { input ->
+            reading.countDown()
+            release.await(20, TimeUnit.SECONDS)
+            input
+        }
+        assertTrue(importJobs.confirmRestore())
+        assertTrue(reading.await(20, TimeUnit.SECONDS))
+
+        importJobs.cancel()
+        assertTrue((importJobs.state.value as ArchiveJobState.Restoring).cancelling)
+        release.countDown()
+
+        val finished = runBlocking { withTimeout(20_000) { importJobs.state.first { it is ArchiveJobState.RestoreFinished } } }
+            as ArchiveJobState.RestoreFinished
+        assertEquals(RestoreSummary(cancelled = true), finished.summary)
+        assertTrue(vault.snapshot().isEmpty())
+        assertTrue(vault.stagingIsEmpty())
+        importJobs.acknowledge()
+        assertEquals(ArchiveJobState.Idle, importJobs.state.value)
+    }
+
+    @Test
+    fun cancelDuringAnExport_reportsCancelling_thenExportCancelled_untilOk() {
         vault.scan(noisyJpegBytes(), noisyJpegBytes())
         // The empty document Android's save screen creates.
-        vault.document("a.zip", ByteArray(0))
+        val uri = vault.document("a.zip", ByteArray(0))
         holdExports()
-        assertTrue(jobs.startExport(vault.docs.uri("a.zip")))
+        assertTrue(jobs.startExport(uri))
         await<ArchiveJobState.Exporting>()
 
         jobs.cancel()
         assertTrue((jobs.state.value as ArchiveJobState.Exporting).cancelling)
         release.countDown()
 
-        val result = await<ArchiveJobState.ExportFinished>().result as ExportResult.Failed
-        assertTrue(result.cancelled)
-        assertTrue(result.fileDeleted)
+        // "Export cancelled" stays until OK; the unfinished file is deleted.
+        val finished = await<ArchiveJobState.ExportFinished>()
+        assertTrue((finished.result as ExportResult.Failed).cancelled)
+        assertEquals(listOf(uri), vault.docs.deleted)
+        assertFalse(vault.docs.file(uri).exists())
+        runBlocking { delay(300) }
+        assertEquals(finished, jobs.state.value)
+        jobs.acknowledge()
+        assertEquals(ArchiveJobState.Idle, jobs.state.value)
     }
 }
 

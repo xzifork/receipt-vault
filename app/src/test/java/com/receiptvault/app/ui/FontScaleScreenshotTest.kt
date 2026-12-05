@@ -29,8 +29,7 @@ import com.receiptvault.app.ui.detail.DetailSamples
 import com.receiptvault.app.ui.detail.ReceiptDetail
 import com.receiptvault.app.ui.detail.ReceiptDetailScreen
 import com.receiptvault.app.ui.detail.SaveQuestion
-import com.receiptvault.app.ui.detail.SharePartialQuestion
-import com.receiptvault.app.ui.error.DatabaseBackupFailedScreen
+import com.receiptvault.app.ui.error.DatabaseErrorScreen
 import com.receiptvault.app.ui.home.HomeMessage
 import com.receiptvault.app.ui.home.HomeScreen
 import com.receiptvault.app.ui.home.HomeScreenScreenshotTest
@@ -114,7 +113,7 @@ class FontScaleScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    private fun home(receipts: List<ReceiptRow>, importChoiceCount: Int? = null, backupPanelOpen: Boolean = false) =
+    private fun home(receipts: List<ReceiptRow>, importChoiceCount: Int? = null, menuOpen: Boolean = false) =
         setScreen {
             HomeScreen(
                 items = receiptListItems(receipts, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
@@ -125,7 +124,7 @@ class FontScaleScreenshotTest {
                 onScanHintConfirm = {},
                 onScanHintDismiss = {},
                 importChoiceCount = importChoiceCount,
-                initialBackupPanelOpen = backupPanelOpen,
+                initialMenuOpen = menuOpen,
             )
         }
 
@@ -192,9 +191,9 @@ class FontScaleScreenshotTest {
     }
 
     @Test
-    fun font200_backup_panel() {
-        home(ScreenshotSamples.homeRows, backupPanelOpen = true)
-        captureScreen("font200_backup_panel")
+    fun font200_home_menu() {
+        home(ScreenshotSamples.homeRows, menuOpen = true)
+        captureScreen("font200_home_menu")
     }
 
     /** "Empty trash" keeps its label; the title "Trash" is left out only if it does not fit. */
@@ -231,8 +230,8 @@ class FontScaleScreenshotTest {
         receipt: ReceiptDetail,
         expanded: Boolean = false,
         showMoveToTrashDialog: Boolean = false,
-        sharePartialQuestion: SharePartialQuestion? = null,
         saveQuestion: SaveQuestion? = null,
+        isSavingToGallery: Boolean = false,
     ) = setScreen {
         ReceiptDetailScreen(
             receipt = receipt,
@@ -248,8 +247,8 @@ class FontScaleScreenshotTest {
             onNoteSave = {},
             onNoteCancel = {},
             infoExpanded = expanded,
-            sharePartialQuestion = sharePartialQuestion,
             saveQuestion = saveQuestion,
+            isSavingToGallery = isSavingToGallery,
         )
     }
 
@@ -293,20 +292,22 @@ class FontScaleScreenshotTest {
         capture("font200_tiny_detail_collapsed")
     }
 
-    /** "Share 2 of 3 pages?" at 200 % on a narrow phone: the texts wrap; the buttons stack only when they do not fit. */
+    /** "Save 2 pages to gallery?" at 200 % on a narrow phone: the title wraps; the buttons stay reachable. */
     @Test
     @Config(qualifiers = NARROW_PHONE)
-    fun font200_narrow_share_partial_dialog() {
-        detail(DetailSamples.pageUnavailable, sharePartialQuestion = SharePartialQuestion(listOf(2), 3))
-        captureScreen("font200_narrow_share_partial_dialog")
+    fun font200_narrow_save_question_dialog() {
+        detail(DetailSamples.scanTwoPages, saveQuestion = SaveQuestion(2))
+        captureScreen("font200_narrow_save_question_dialog")
     }
 
-    /** "Save 2 of 3 pages to gallery?" at 200 % on a narrow phone: its three lines wrap; the buttons stay reachable. */
+    /** "Saving…" with its spinner at 200 % on a narrow phone. The spinner turns forever, so the clock is paused. */
     @Test
     @Config(qualifiers = NARROW_PHONE)
-    fun font200_narrow_save_partial_dialog() {
-        detail(DetailSamples.pageUnavailable, saveQuestion = SaveQuestion(listOf(2), 3))
-        captureScreen("font200_narrow_save_partial_dialog")
+    fun font200_narrow_saving_dialog() {
+        composeRule.mainClock.autoAdvance = false
+        detail(DetailSamples.scanTwoPages, isSavingToGallery = true)
+        composeRule.mainClock.advanceTimeBy(1_000)
+        captureScreen("font200_narrow_saving_dialog")
     }
 
     /**
@@ -328,21 +329,21 @@ class FontScaleScreenshotTest {
     }
 
     private fun backupSurface(state: BackupDialogState) =
-        setScreen { BackupSurface(state = state, onCancel = {}, onRestore = {}, onDismissQuestion = {}, onDone = {}) }
+        setScreen { BackupSurface(state = state, onCancel = {}, onDone = {}) }
 
-    /** Numbers that do not fit beside their labels wrap below them, never cut; Cancel and Restore stay at the bottom. */
-    @Test
-    fun font200_restore_question() {
-        backupSurface(BackupSamples.restoreQuestion)
-        capture("font200_restore_question")
-    }
-
-    /** On a narrow phone "Restore" goes on top of "Cancel" when the two do not fit side by side. */
+    /** The import's stages and amount wrap, never cut; Cancel stays at the bottom. */
     @Test
     @Config(qualifiers = NARROW_PHONE)
-    fun font200_narrow_restore_question() {
-        backupSurface(BackupSamples.restoreQuestion)
-        capture("font200_narrow_restore_question")
+    fun font200_narrow_restore_progress() {
+        backupSurface(BackupSamples.restoreProgress)
+        capture("font200_narrow_restore_progress")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_export_failed() {
+        backupSurface(BackupSamples.exportFailed)
+        capture("font200_narrow_export_failed")
     }
 
     @Test
@@ -357,12 +358,93 @@ class FontScaleScreenshotTest {
         capture("font200_restore_done")
     }
 
+    /** Every state of export and import at 200 %, so their corresponding states can be compared side by side. */
+    @Test
+    fun font200_export_reading() {
+        backupSurface(BackupSamples.exportReading)
+        capture("font200_export_reading")
+    }
+
+    @Test
+    fun font200_export_progress() {
+        backupSurface(BackupSamples.exportProgress)
+        capture("font200_export_progress")
+    }
+
+    @Test
+    fun font200_export_cancelled() {
+        backupSurface(BackupSamples.exportCancelled)
+        capture("font200_export_cancelled")
+    }
+
+    @Test
+    fun font200_export_failed() {
+        backupSurface(BackupSamples.exportFailed)
+        capture("font200_export_failed")
+    }
+
+    @Test
+    fun font200_restore_reading() {
+        backupSurface(BackupSamples.restoreReading)
+        captureScreen("font200_restore_reading")
+    }
+
+    @Test
+    fun font200_restore_preview() {
+        backupSurface(BackupSamples.restorePreview)
+        capture("font200_restore_preview")
+    }
+
+    @Test
+    fun font200_restore_preview_nothing() {
+        backupSurface(BackupSamples.restorePreviewNothing)
+        capture("font200_restore_preview_nothing")
+    }
+
+    @Test
+    fun font200_restore_checking() {
+        backupSurface(BackupSamples.restoreChecking)
+        capture("font200_restore_checking")
+    }
+
+    @Test
+    fun font200_restore_progress() {
+        backupSurface(BackupSamples.restoreProgress)
+        capture("font200_restore_progress")
+    }
+
+    @Test
+    fun font200_restore_cancelled() {
+        backupSurface(BackupSamples.restoreCancelled)
+        capture("font200_restore_cancelled")
+    }
+
+    @Test
+    fun font200_restore_error_newer() {
+        backupSurface(BackupSamples.errorNewer)
+        capture("font200_restore_error_newer")
+    }
+
+    @Test
+    fun font200_restore_error_no_space() {
+        backupSurface(BackupSamples.errorNoSpace)
+        capture("font200_restore_error_no_space")
+    }
+
+    /** On a narrow phone at 200 % the preview's Cancel and Import still fit side by side, neither cut. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_restore_preview() {
+        backupSurface(BackupSamples.restorePreview)
+        capture("font200_narrow_restore_preview")
+    }
+
     /** The content scrolls and "Close app" stays at the bottom. */
     @Test
     fun font200_database_backup_failed() {
         composeRule.setContent {
             ReceiptVaultTheme {
-                DatabaseBackupFailedScreen(DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_IO), onClose = {})
+                DatabaseErrorScreen(failure = DatabaseBackupFailure(DatabaseBackupFailure.Reason.COPY_IO), onClose = {})
             }
         }
         composeRule.waitForIdle()

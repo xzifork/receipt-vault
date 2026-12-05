@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** What the backup dialogs show (docs/plans/step-4-zip-export-restore.md, section 6.2). */
+/** What the job surface shows (docs/plans/step-4-zip-export-restore.md, section 6.2; docs/plans/step-4f-simplify.md). */
 sealed interface ArchiveJobState {
     /** No dialog. */
     data object Idle : ArchiveJobState
@@ -19,19 +19,19 @@ sealed interface ArchiveJobState {
     /** An export runs; [progress] is null until its first report. [cancelling] once Cancel was tapped. */
     data class Exporting(val progress: ExportProgress? = null, val cancelling: Boolean = false) : ArchiveJobState
 
-    /** Stays until the owner taps OK. */
+    /** Saved, cancelled or failed. Stays until the owner taps Done or OK. */
     data class ExportFinished(val result: ExportResult) : ArchiveJobState
 
-    /** "Reading backup…": the pre-check reads the index; nothing is changed. */
+    /** Reading the picked file's index for the preview; nothing is changed. */
     data object RestoreChecking : ArchiveJobState
 
-    /** The question with its preview; the picked file is kept in memory only. */
+    /** The preview of the picked file; the file is kept in memory only. */
     data class RestoreReady(val preview: RestorePreview) : ArchiveJobState
 
-    /** The file cannot be restored; nothing on the phone was changed. Stays until OK. */
+    /** The file cannot be imported; nothing on the phone was changed. Stays until OK. */
     data class RestoreRefused(val reason: RestoreRefusal, val bytesToFree: Long = 0) : ArchiveJobState
 
-    /** A restore runs; [progress] is null until its first report. [cancelling] once Cancel was tapped. */
+    /** An import runs; [progress] is null until its first report. [cancelling] once Cancel was tapped. */
     data class Restoring(val progress: RestoreProgress? = null, val cancelling: Boolean = false) : ArchiveJobState
 
     /** Stays until the owner taps OK. */
@@ -39,13 +39,21 @@ sealed interface ArchiveJobState {
 }
 
 /**
- * Runs at most one export or restore at a time, in [scope] (the application scope), so rotating the phone or the
- * activity being recreated never stops it, and holds its state for the dialogs (section 6). A job starts only while the
- * state is [ArchiveJobState.Idle]; the dialog covers the app while a job runs, so export and restore never run together,
- * which the export's snapshot and the restore's commits rely on.
+ * Runs at most one export or import at a time, in [scope] (the application scope), so rotating the phone or the
+ * activity being recreated never stops it, and holds its state for the job surface (section 6). A job starts only while
+ * the state is [ArchiveJobState.Idle]; the surface covers the app while a job runs, so export and import never run
+ * together, which the export's snapshot and the import's commits rely on.
  *
- * Cancel is cooperative ([CancelSignal]): an export or restore stops at its next safe point and cleans up itself. A
- * pre-check writes nothing, so Cancel ends it at once and its late result is ignored.
+ * An import starts with its preview (docs/plans/step-4f-simplify.md, B1): the picked file's index is checked
+ * ([ArchiveRestorer.check], nothing is written) and the preview shown; only Import on it starts the import, which runs
+ * every check again. A refused file shows its refusal instead of the preview.
+ *
+ * Cancel is cooperative ([CancelSignal]): an export or import stops at its next safe point and cleans up itself. An
+ * export cancelled ends in [ArchiveJobState.ExportFinished] with a cancelled [ExportResult.Failed] ("Export
+ * cancelled"); an import cancelled in either phase ends in [ArchiveJobState.RestoreFinished] with
+ * [RestoreSummary.cancelled] set ("Import cancelled" with the receipts added so far, possibly none). Both stay until OK
+ * (owner decisions, 2026-12-05: export and import mirror each other). The preview's check writes nothing, so Cancel on
+ * it, or on the preview itself, ends at once (back to Idle) and a late result of the check is ignored.
  */
 class ArchiveJobs(
     private val scope: CoroutineScope,
@@ -59,7 +67,7 @@ class ArchiveJobs(
     private var cancel: CancelSignal? = null
     private var pendingRestore: Uri? = null
 
-    /** Increases with every job, so a pre-check that was cancelled cannot set a state afterwards. */
+    /** Increases with every job, so a preview check that was cancelled cannot set a state afterwards. */
     private var generation = 0L
 
     /** Starts an export to [uri]. Returns false (and does nothing) unless the state is Idle. */
@@ -87,7 +95,7 @@ class ArchiveJobs(
         return true
     }
 
-    /** Starts the pre-check of [uri] ("Reading backup…"). Returns false unless the state is Idle. */
+    /** The open screen returned [uri]: checks its index for the preview. Returns false unless the state is Idle. */
     fun checkRestore(uri: Uri): Boolean {
         val signal = CancelSignal()
         val job: Long
@@ -105,13 +113,13 @@ class ArchiveJobs(
             } catch (e: JobCancelledException) {
                 ArchiveJobState.Idle
             } catch (e: ArchiveRefusedException) {
-                Log.w(TAG, "The backup cannot be restored (${e.reason.code}): ${e.message}", e)
+                Log.w(TAG, "The file cannot be imported (${e.reason.code}): ${e.message}", e)
                 ArchiveJobState.RestoreRefused(e.reason, e.bytesToFree)
             } catch (e: DatabaseFailedException) {
                 // The database-error screen replaces everything.
                 ArchiveJobState.Idle
             } catch (e: Throwable) {
-                Log.e(TAG, "The backup could not be checked", e)
+                Log.e(TAG, "The file could not be checked", e)
                 ArchiveJobState.RestoreRefused(RestoreRefusal.OTHER)
             }
             synchronized(lock) {
@@ -123,12 +131,17 @@ class ArchiveJobs(
         return true
     }
 
-    /** "Restore" on the question: starts the restore of the checked file. Returns false unless a question is shown. */
+    /**
+     * Import on the preview: starts the import of the previewed file. Its own checks decide again, so a file changed
+     * since the preview is still refused before anything is added. Returns false unless a preview with something to add
+     * is shown.
+     */
     fun confirmRestore(): Boolean {
         val signal = CancelSignal()
         val uri: Uri
         synchronized(lock) {
-            if (_state.value !is ArchiveJobState.RestoreReady) return false
+            val ready = _state.value as? ArchiveJobState.RestoreReady ?: return false
+            if (ready.preview.toAdd == 0) return false
             uri = pendingRestore ?: return false
             pendingRestore = null
             cancel = signal
@@ -144,13 +157,16 @@ class ArchiveJobs(
                 )
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: JobCancelledException) {
+                // Cancelled while the file was checked (phase A): "Import cancelled", nothing added.
+                ArchiveJobState.RestoreFinished(RestoreSummary(cancelled = true))
             } catch (e: ArchiveRefusedException) {
-                Log.w(TAG, "The backup cannot be restored (${e.reason.code}): ${e.message}", e)
+                Log.w(TAG, "The file cannot be imported (${e.reason.code}): ${e.message}", e)
                 ArchiveJobState.RestoreRefused(e.reason, e.bytesToFree)
             } catch (e: DatabaseFailedException) {
                 ArchiveJobState.Idle
             } catch (e: Throwable) {
-                Log.e(TAG, "The restore stopped unexpectedly", e)
+                Log.e(TAG, "The import stopped unexpectedly", e)
                 ArchiveJobState.RestoreRefused(RestoreRefusal.OTHER)
             }
             _state.value = next
@@ -158,16 +174,7 @@ class ArchiveJobs(
         return true
     }
 
-    /** "Cancel" on the question: nothing happens; the picked file is forgotten. */
-    fun dismissRestore() {
-        synchronized(lock) {
-            if (_state.value !is ArchiveJobState.RestoreReady) return
-            pendingRestore = null
-            _state.value = ArchiveJobState.Idle
-        }
-    }
-
-    /** "Cancel" in a progress dialog. */
+    /** "Cancel" while a job runs, or on the preview (the picked file is forgotten, nothing is added). */
     fun cancel() {
         synchronized(lock) {
             when (_state.value) {
@@ -187,12 +194,16 @@ class ArchiveJobs(
                     generation++
                     _state.value = ArchiveJobState.Idle
                 }
+                is ArchiveJobState.RestoreReady -> {
+                    pendingRestore = null
+                    _state.value = ArchiveJobState.Idle
+                }
                 else -> Unit
             }
         }
     }
 
-    /** "OK" on a finished or refused job's dialog. */
+    /** Done or OK on a finished or refused job's result, or OK on a preview with nothing to import. */
     fun acknowledge() {
         synchronized(lock) {
             when (_state.value) {
@@ -200,6 +211,10 @@ class ArchiveJobs(
                 is ArchiveJobState.RestoreFinished,
                 is ArchiveJobState.RestoreRefused,
                 -> _state.value = ArchiveJobState.Idle
+                is ArchiveJobState.RestoreReady -> {
+                    pendingRestore = null
+                    _state.value = ArchiveJobState.Idle
+                }
                 else -> Unit
             }
         }

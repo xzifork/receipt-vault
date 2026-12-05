@@ -36,6 +36,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.testutil.tapMenuEntry
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.ui.HomeKey
@@ -409,7 +410,7 @@ class NavigationTest {
 
     private fun openTheTrash() {
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_FAB), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(HomeTestTags.TRASH).performClick()
+        composeRule.tapMenuEntry(HomeTestTags.MENU_TRASH)
         composeRule.waitUntilExactlyOneExists(hasTestTag(TrashTestTags.SCREEN), timeoutMillis = 10_000)
     }
 
@@ -604,7 +605,7 @@ class NavigationTest {
     }
 
     @Test
-    fun aScannedReceiptStaysMarked_throughTheTrashAndBackup_untilItIsOpened() {
+    fun aScannedReceiptStaysMarked_throughTheTrashAndTheMenu_untilItIsOpened() {
         scanThroughTheApp("marked")
         awaitMarkedRows(1)
 
@@ -614,12 +615,12 @@ class NavigationTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.RECEIPT_ROW), timeoutMillis = 10_000)
         assertEquals(1, markedRows())
 
-        // Opening the Backup panel and closing it keeps the mark.
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.BACKUP_PANEL), timeoutMillis = 10_000)
+        // Opening the ⋮ menu and closing it keeps the mark.
+        composeRule.onNodeWithTag(HomeTestTags.MORE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.MENU), timeoutMillis = 10_000)
         Espresso.pressBack()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodesWithTag(HomeTestTags.MENU).fetchSemanticsNodes().isEmpty()
         }
         assertEquals(1, markedRows())
 

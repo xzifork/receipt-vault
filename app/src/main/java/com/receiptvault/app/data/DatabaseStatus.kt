@@ -21,7 +21,8 @@ enum class DatabaseStatus {
      * The safety copy that must precede a database upgrade could not be made, so the database was not opened (and
      * not upgraded): the file is untouched. Set only from [OPENING] and final for the process: nothing moves it to
      * another status, and only a new process tries again. Every write path treats it like [FAILED]. The UI shows the
-     * backup-failed screen, whose button ends the process (docs/plans/step-3c-trash.md, section 3.5).
+     * database-error screen with the failure's next step and a button that ends the process
+     * (docs/plans/step-3c-trash.md, section 3.5; docs/plans/step-4f-simplify.md, B11).
      */
     BACKUP_FAILED,
 }

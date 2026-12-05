@@ -1,6 +1,8 @@
 package com.receiptvault.app.ui.home
 
 import android.text.format.DateUtils
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,10 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +48,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -59,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import com.receiptvault.app.R
 import com.receiptvault.app.ui.components.AppBar
 import com.receiptvault.app.ui.components.AppButton
-import com.receiptvault.app.ui.components.AppButtonSize
 import com.receiptvault.app.ui.components.AppButtonStyle
 import com.receiptvault.app.ui.components.AppIconButton
 import com.receiptvault.app.ui.components.AppSnackbarHost
@@ -68,9 +74,9 @@ import com.receiptvault.app.ui.components.CaptureBar
 import com.receiptvault.app.ui.components.CaptureBarTestTags
 import com.receiptvault.app.ui.components.CaptureSheet
 import com.receiptvault.app.ui.components.ChoiceTile
+import com.receiptvault.app.ui.components.LocalScreenInert
 import com.receiptvault.app.ui.components.ReceiptImage
 import com.receiptvault.app.ui.components.SheetButtons
-import com.receiptvault.app.ui.components.SheetItem
 import com.receiptvault.app.ui.components.SheetText
 import com.receiptvault.app.ui.components.SheetTitle
 import com.receiptvault.app.ui.theme.ReceiptVaultShapes
@@ -82,11 +88,12 @@ object HomeTestTags {
     const val SCAN_FAB = CaptureBarTestTags.SCAN
     const val IMPORT = CaptureBarTestTags.IMPORT
     const val SAVING = CaptureBarTestTags.SAVING
-    const val TRASH = "home_trash"
-    const val BACKUP = "home_backup"
-    const val BACKUP_PANEL = "home_backup_panel"
-    const val BACKUP_PANEL_BACK_UP = "home_backup_back_up"
-    const val BACKUP_PANEL_RESTORE = "home_backup_restore"
+    /** The app bar's ⋮ button, and its menu with Export, Import and Trash. */
+    const val MORE = "home_more"
+    const val MENU = "home_menu"
+    const val MENU_EXPORT = "home_menu_export"
+    const val MENU_IMPORT = "home_menu_import"
+    const val MENU_TRASH = "home_menu_trash"
     const val IMPORT_CHOICE = "home_import_choice"
     const val IMPORT_COMBINE = "home_import_combine"
     const val IMPORT_SEPARATELY = "home_import_separately"
@@ -112,21 +119,21 @@ private const val MONTH_HEADER_TYPE = "month"
 private const val RECEIPT_TYPE = "receipt"
 
 /**
- * The list (docs/plans/step-4b-ui-polish.md, sections 1, 2.3 and 2.5): the app bar "Receipt Vault" with the trash icon
- * ([onTrashClick]) and a labelled "Backup" that opens the Backup panel; the receipts (none in the trash), newest capture
- * first, under sticky month headers, with day stubs; the capture bar at the bottom (Import, Scan, the saving line) and
- * short messages just above it. Tapping a row opens the receipt. Stateless apart from whether the Backup panel is open
- * (saveable); every event goes to the caller.
+ * The list (docs/plans/step-4b-ui-polish.md, sections 1, 2.3 and 2.5): the app bar "Receipt Vault" with one ⋮ button
+ * whose menu has Export ([onExportClick]), Import ([onRestoreClick]) and Trash ([onTrashClick])
+ * (docs/plans/step-4f-simplify.md, A3); the receipts (none in the trash), newest capture first, under sticky month
+ * headers, with day stubs; the capture bar at the bottom (Photos, Scan, the saving line) and short messages just above
+ * it. Tapping a row opens the receipt. Stateless apart from whether the menu is open (saveable); every event goes to
+ * the caller.
  *
  * @param items the list's items ([receiptListItems]), or null while they are loading (nothing is shown then).
  * @param importChoiceCount when not null, the "N photos picked" question is shown for that many photos; it closes only
  *   through Cancel or Back ([onImportChoiceDismiss]).
  * @param scrollToReceiptUuid a newly saved receipt: once its row is in [items], the list scrolls to it (below its pinned
  *   month header) and then calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
- * @param backupEnabled false while a backup job is not idle (running, its question or its result is showing): the
- *   panel's "Back up" and "Restore" are off.
+ * @param backupEnabled false while an export or import job is not idle (running or its result is showing): the menu's Export and Import are off.
  * @param blockingProblem F3: a dialog with OK ([onBlockingProblemOk]) for a failure whose fix lies outside the app.
- * @param initialBackupPanelOpen whether the Backup panel starts open (it is saveable state); used by screenshots.
+ * @param initialMenuOpen whether the ⋮ menu starts open (it is saveable state); used by screenshots.
  */
 @Composable
 fun HomeScreen(
@@ -153,9 +160,9 @@ fun HomeScreen(
     onBlockingProblemOk: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     listState: LazyListState = rememberLazyListState(),
-    initialBackupPanelOpen: Boolean = false,
+    initialMenuOpen: Boolean = false,
 ) {
-    var backupPanelOpen by rememberSaveable { mutableStateOf(initialBackupPanelOpen) }
+    var menuOpen by rememberSaveable { mutableStateOf(initialMenuOpen) }
     val colors = ReceiptVaultTheme.colors
     var monthHeaderHeight by remember { mutableIntStateOf(0) }
     val currentOnScrolledToReceipt by rememberUpdatedState(onScrolledToReceipt)
@@ -183,19 +190,13 @@ fun HomeScreen(
         AppBar(
             title = stringResource(R.string.home_title),
             actions = {
-                AppIconButton(
-                    icon = R.drawable.ic_trash,
-                    contentDescription = stringResource(R.string.home_trash),
-                    onClick = onTrashClick,
-                    modifier = Modifier.testTag(HomeTestTags.TRASH),
-                )
-                AppButton(
-                    text = stringResource(R.string.home_backup),
-                    onClick = { backupPanelOpen = true },
-                    style = AppButtonStyle.InkText,
-                    size = AppButtonSize.Small,
-                    icon = R.drawable.ic_backup,
-                    modifier = Modifier.testTag(HomeTestTags.BACKUP),
+                MoreMenu(
+                    open = menuOpen,
+                    onOpenChange = { menuOpen = it },
+                    backupEnabled = backupEnabled,
+                    onExportClick = onExportClick,
+                    onImportClick = onRestoreClick,
+                    onTrashClick = onTrashClick,
                 )
             },
         )
@@ -220,20 +221,6 @@ fun HomeScreen(
         CaptureBar(isSaving = isSaving, onImportClick = onImportClick, onScanClick = onScanClick)
     }
 
-    if (backupPanelOpen) {
-        BackupPanel(
-            enabled = backupEnabled,
-            onBackUp = {
-                backupPanelOpen = false
-                onExportClick()
-            },
-            onRestore = {
-                backupPanelOpen = false
-                onRestoreClick()
-            },
-            onDismiss = { backupPanelOpen = false },
-        )
-    }
     if (showScanHint) {
         ScanHintSheet(onConfirm = onScanHintConfirm, onDismiss = onScanHintDismiss)
     }
@@ -488,29 +475,72 @@ private const val WIDEST_DAY = 28
 internal fun String.asOneLine(): String =
     lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
-/** "Backup": "Back up" and "Restore", each with one line; both off while a backup job is not idle. */
+/**
+ * The ⋮ button (TalkBack "More options") and its menu (docs/plans/step-4f-simplify.md, A3): Export, Import and Trash.
+ * Each entry closes the menu first. Export and Import are off while [backupEnabled] is false (a job is not idle). The
+ * menu is a separate window, so it is not shown on a screen that no longer takes input ([LocalScreenInert]).
+ */
 @Composable
-private fun BackupPanel(enabled: Boolean, onBackUp: () -> Unit, onRestore: () -> Unit, onDismiss: () -> Unit) {
-    CaptureSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(HomeTestTags.BACKUP_PANEL)) {
-        SheetTitle(stringResource(R.string.backup_panel_title))
-        Spacer(Modifier.height(8.dp))
-        SheetItem(
-            icon = R.drawable.ic_up,
-            title = stringResource(R.string.backup_panel_back_up),
-            detail = stringResource(R.string.backup_panel_back_up_detail),
-            onClick = onBackUp,
-            enabled = enabled,
-            modifier = Modifier.testTag(HomeTestTags.BACKUP_PANEL_BACK_UP),
+private fun MoreMenu(
+    open: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    backupEnabled: Boolean,
+    onExportClick: () -> Unit,
+    onImportClick: () -> Unit,
+    onTrashClick: () -> Unit,
+) {
+    Box {
+        AppIconButton(
+            icon = R.drawable.ic_more,
+            contentDescription = stringResource(R.string.home_more_options),
+            onClick = { onOpenChange(true) },
+            modifier = Modifier.testTag(HomeTestTags.MORE),
         )
-        SheetItem(
-            icon = R.drawable.ic_down,
-            title = stringResource(R.string.backup_panel_restore),
-            detail = stringResource(R.string.backup_panel_restore_detail),
-            onClick = onRestore,
-            enabled = enabled,
-            modifier = Modifier.testTag(HomeTestTags.BACKUP_PANEL_RESTORE),
-        )
+        DropdownMenu(
+            expanded = open && !LocalScreenInert.current,
+            onDismissRequest = { onOpenChange(false) },
+            shape = ReceiptVaultShapes.card,
+            containerColor = ReceiptVaultTheme.colors.surface,
+            modifier = Modifier.testTag(HomeTestTags.MENU),
+        ) {
+            MoreMenuItem(R.drawable.ic_up, R.string.home_menu_export, HomeTestTags.MENU_EXPORT, enabled = backupEnabled) {
+                onOpenChange(false)
+                onExportClick()
+            }
+            MoreMenuItem(R.drawable.ic_down, R.string.home_menu_import, HomeTestTags.MENU_IMPORT, enabled = backupEnabled) {
+                onOpenChange(false)
+                onImportClick()
+            }
+            MoreMenuItem(R.drawable.ic_trash, R.string.home_menu_trash, HomeTestTags.MENU_TRASH) {
+                onOpenChange(false)
+                onTrashClick()
+            }
+        }
     }
+}
+
+@Composable
+private fun MoreMenuItem(
+    @DrawableRes icon: Int,
+    @StringRes text: Int,
+    tag: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = ReceiptVaultTheme.colors
+    DropdownMenuItem(
+        text = { Text(stringResource(text), style = ReceiptVaultTheme.type.body) },
+        onClick = onClick,
+        leadingIcon = { Icon(painterResource(icon), contentDescription = null) },
+        enabled = enabled,
+        colors = MenuDefaults.itemColors(
+            textColor = colors.ink,
+            leadingIconColor = colors.ink,
+            disabledTextColor = colors.disabled,
+            disabledLeadingIconColor = colors.disabled,
+        ),
+        modifier = Modifier.testTag(tag),
+    )
 }
 
 /**

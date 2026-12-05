@@ -37,9 +37,6 @@ import com.receiptvault.app.R
 import com.receiptvault.app.ui.theme.ReceiptVaultShapes
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
-/** The safety screen's icon tile: red for "something is wrong", accent for "your receipts are protected". */
-enum class SafetyTone { Problem, Protected }
-
 /** One line of a safety screen: an [icon], the [text]; [warning] tints the icon red. [tag] marks it for tests. */
 @Immutable
 data class SafetyLine(
@@ -50,15 +47,15 @@ data class SafetyLine(
 )
 
 /**
- * The shared layout of the two safety screens (docs/plans/step-4b-ui-polish.md, sections 2.5 and 4.5): a 56 dp icon
- * tile, the [title], then [lines] each with an icon and a hairline above. The first line is always
- * [doNotUninstallLine]. The content scrolls when it is taller than the window; the optional bottom button
- * ([buttonLabel], [onButtonClick]) stays fixed at the bottom, full width. Showing it never touches any file.
+ * The layout of the safety screen (docs/plans/step-4b-ui-polish.md, sections 2.5 and 4.5; one screen since
+ * docs/plans/step-4f-simplify.md, B11): a 56 dp red icon tile, the [title], then [lines] each with an icon and a
+ * hairline above. The first line is always [doNotUninstallLine]. The content scrolls when it is taller than the window;
+ * the optional bottom button ([buttonLabel], [onButtonClick]) stays fixed at the bottom, full width. Showing it never
+ * touches any file.
  */
 @Composable
 fun SafetyScreen(
     @DrawableRes icon: Int,
-    tone: SafetyTone,
     title: String,
     lines: List<SafetyLine>,
     modifier: Modifier = Modifier,
@@ -84,13 +81,13 @@ fun SafetyScreen(
                 Modifier
                     .size(56.dp)
                     .clip(ReceiptVaultShapes.iconTile)
-                    .background(if (tone == SafetyTone.Problem) colors.redWash else colors.accentWash),
+                    .background(colors.redWash),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,
-                    tint = if (tone == SafetyTone.Problem) colors.red else colors.accent,
+                    tint = colors.red,
                     modifier = Modifier.size(32.dp),
                 )
             }
@@ -151,8 +148,8 @@ private fun SafetyLineRow(line: SafetyLine) {
 }
 
 /**
- * "Don't uninstall the app. That deletes all receipts." with the first sentence in bold (700): the first line of
- * every safety screen, with the stop icon in red.
+ * "Don't uninstall the app. That deletes all receipts." with the first sentence in bold (700): the safety screen's
+ * first line, with the stop icon in red.
  */
 @Composable
 fun doNotUninstallLine(): SafetyLine {

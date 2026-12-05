@@ -82,9 +82,6 @@ private const val URGENT_DAYS = 3
 sealed interface TrashMessage {
     data object Restored : TrashMessage
 
-    /** Restore found the receipt already deleted permanently (for example by the 30-day rule). */
-    data object AlreadyDeleted : TrashMessage
-
     data object RestoreFailed : TrashMessage
 
     /** "Empty trash": [count] receipts could not be deleted; they stay in the trash. */
@@ -94,7 +91,6 @@ sealed interface TrashMessage {
 /** The text of [message] as the snackbar shows it. */
 fun TrashMessage.text(resources: Resources): String = when (this) {
     TrashMessage.Restored -> resources.getString(R.string.receipt_restored)
-    TrashMessage.AlreadyDeleted -> resources.getString(R.string.receipt_already_deleted)
     TrashMessage.RestoreFailed -> resources.getString(R.string.restore_failed)
     is TrashMessage.EmptyFailed -> resources.getQuantityString(R.plurals.empty_trash_failed, count, count)
 }
@@ -163,7 +159,9 @@ class TrashViewModel(
     /**
      * A row's Restore: puts the receipt back in the list, then says what happened. When it is back (restored now, or
      * already), [onRestored] gets its uuid on the main thread, from within the application-scope write, so the list's
-     * "New" mark (F1) is set even when this screen was left before the result arrived.
+     * "New" mark (F1) is set even when this screen was left before the result arrived. A receipt deleted permanently
+     * meanwhile (the purge at start-up) just leaves the trash list, without a message (docs/plans/step-4f-simplify.md,
+     * B15).
      */
     fun onRestore(id: Long, onRestored: (uuid: String) -> Unit = {}) {
         if (id in restoringIds || isEmptying) return
@@ -181,15 +179,13 @@ class TrashViewModel(
                 },
             )
             restoringIds = restoringIds - id
-            messageChannel.trySend(
-                when (result) {
-                    ReceiptRepository.RestoreResult.RESTORED,
-                    ReceiptRepository.RestoreResult.ALREADY_RESTORED,
-                    -> TrashMessage.Restored
-                    ReceiptRepository.RestoreResult.GONE -> TrashMessage.AlreadyDeleted
-                    null -> TrashMessage.RestoreFailed
-                },
-            )
+            when (result) {
+                ReceiptRepository.RestoreResult.RESTORED,
+                ReceiptRepository.RestoreResult.ALREADY_RESTORED,
+                -> messageChannel.trySend(TrashMessage.Restored)
+                ReceiptRepository.RestoreResult.GONE -> Unit
+                null -> messageChannel.trySend(TrashMessage.RestoreFailed)
+            }
         }
     }
 

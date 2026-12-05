@@ -51,8 +51,11 @@ import com.receiptvault.app.ui.theme.ReceiptVaultShapes
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
 
-/** How a full-screen surface's title icon is tinted: accent for a job and a good result, red for a failure. */
-enum class JobTone { Normal, Problem }
+/**
+ * How a full-screen surface's title icon is tinted: accent for a job and a good result, ink for a cancelled job
+ * (neither success nor failure), red for a failure.
+ */
+enum class JobTone { Normal, Neutral, Problem }
 
 object JobSurfaceTestTags {
     const val SURFACE = "job_surface"
@@ -117,7 +120,11 @@ fun JobSurface(
                         Icon(
                             painter = painterResource(icon),
                             contentDescription = null,
-                            tint = if (tone == JobTone.Problem) colors.red else colors.accent,
+                            tint = when (tone) {
+                                JobTone.Normal -> colors.accent
+                                JobTone.Neutral -> colors.ink
+                                JobTone.Problem -> colors.red
+                            },
                             modifier = Modifier
                                 .padding(top = firstLineInset(titleStyle.lineHeight, 26.dp))
                                 .size(26.dp),
@@ -361,7 +368,7 @@ fun NoticeCard(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifi
     }
 }
 
-/** One short explanation line of a result, with a small faded [icon] ("Back up again."). */
+/** One short explanation line of a result, with a small faded [icon] ("Export again."). */
 @Composable
 fun JobLine(@DrawableRes icon: Int, text: String, modifier: Modifier = Modifier) {
     val colors = ReceiptVaultTheme.colors

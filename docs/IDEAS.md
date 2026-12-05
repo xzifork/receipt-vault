@@ -20,7 +20,7 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 
 ## Duplicate import warning (not decided)
 
-- Warn when an imported image is already stored in the app, using a content hash per page. Step ④e's stored per-page fingerprint (SHA-256) could be reused.
+- Warn when an imported image is already stored in the app, using a content hash per page. Step ④e, which would have stored a per-page fingerprint (SHA-256), was cancelled (2026-12-05), so this would need its own hash.
 
 ## Maestro end-to-end tests (removed from the roadmap; not decided)
 
@@ -73,7 +73,7 @@ Option 3 needs network access, which would require relaxing hard constraint 1 at
 - Formerly step ④d, removed from the roadmap on 2026-12-02 (see `docs/DECISIONS.md`, "Roadmap"): add, delete and reorder the pages of a saved receipt.
 - A full version history, so any edit can be rolled back.
 - Open question: once pages can be added to a saved receipt, a receipt can mix scanned and imported pages added at different times; how should the receipt screen show source and times (for example per page)? Today both are receipt-level.
-- Constraint should it ever be planned: a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s repair and leftover rules depend on it (`docs/DECISIONS.md`, "Offline and storage").
+- Constraint should it ever be planned: a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s leftover rule depends on it (the repair rule was removed with the add-only import, 2026-12-05) (`docs/DECISIONS.md`, "Offline and storage").
 
 ## Let AI assistants work with the receipts (not decided)
 

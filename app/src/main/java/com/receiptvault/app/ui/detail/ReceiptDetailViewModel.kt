@@ -14,7 +14,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.receiptvault.app.AppContainer
 import com.receiptvault.app.data.GalleryPage
-import com.receiptvault.app.data.GallerySaveJobs
+import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
@@ -147,16 +147,6 @@ sealed interface DetailContent {
 /** A move to the trash, restore or permanent delete that failed; the screen shows a message once. */
 enum class WriteFailure { MOVE_TO_TRASH, RESTORE, DELETE_PERMANENTLY }
 
-/**
- * "Share 2 of 3 pages?" (docs/plans/step-4c-share-receipt.md, section 1, item 6): the 1-based numbers of the pages that
- * cannot be read ([leftOut], never empty) and the receipt's number of stored pages ([total]).
- */
-@Immutable
-data class SharePartialQuestion(val leftOut: List<Int>, val total: Int) {
-    /** How many pages Share would send. */
-    val sharedCount: Int get() = total - leftOut.size
-}
-
 /** A short message after Share, shown once. */
 enum class ShareMessage {
     /** "No images to share.": no page can be read, or the receipt has no stored pages. */
@@ -167,28 +157,27 @@ enum class ShareMessage {
 }
 
 /**
- * "Save 3 pages to gallery?" / "Save 2 of 3 pages to gallery?" (docs/plans/step-4c-share-receipt.md, section 10.1,
- * item 2), asked before every save: the 1-based numbers of the pages that cannot be read ([leftOut], often empty) and
- * the receipt's number of stored pages ([total]).
+ * "Save 3 pages to gallery?" (docs/plans/step-4c-share-receipt.md, section 10.1, item 2), asked before every save:
+ * [count] is the number of pages that can be read, which the save copies (docs/plans/step-4f-simplify.md, B8).
  */
 @Immutable
-data class SaveQuestion(val leftOut: List<Int>, val total: Int) {
-    /** How many pages Save would copy. */
-    val savedCount: Int get() = total - leftOut.size
-}
+data class SaveQuestion(val count: Int)
 
-/**
- * A short message from Save to gallery's own check, shown once. The save's result ("Saved to the Receipt Vault
- * folder.", "Couldn't save to gallery. Try again.", "Not enough space") comes from [GallerySaveJobs.outcomes] instead, on whichever
- * screen is visible when it finishes.
- */
+/** A short message after Save to gallery, shown once. */
 enum class SaveMessage {
+    /** "Saved to the Receipt Vault folder.": every readable page is in the gallery. */
+    SAVED,
+
     /** "No images to save.": no page can be read. */
     NO_IMAGES,
 
-    /** "Couldn't save to gallery. Try again.": the page check failed. */
+    /** "Couldn't save to gallery. Try again.": the page check or the save failed. */
     FAILED,
 }
+
+/** F3's "Not enough space" after Save to gallery: [bytesToFree] is how much more the pages need, when known. */
+@Immutable
+data class SaveNoSpace(val bytesToFree: Long?)
 
 /** How starting the share sheet for a [SharePlan.Ready] went ([ReceiptDetailViewModel.onShareSheetResult]). */
 enum class ShareSheetOutcome {
@@ -219,20 +208,21 @@ enum class ShareSheetOutcome {
  *   [savedStateHandle], so they survive rotation and process death. Whether a write is running, and whether it
  *   failed, live in memory only (a write cannot survive process death). None of it is stored data: the stored note
  *   changes only through Save.
- * - Share (opened from the list; docs/plans/step-4c-share-receipt.md, section 3): [onShareClick] checks every page file
- *   off the main thread, then asks "Share 2 of 3 pages?" ([sharePartialQuestion]) when some cannot be read, says "No
- *   images to share." when none can, or hands the share to the screen ([pendingShare]), which starts Android's share
- *   sheet and reports back ([onShareSheetResult]). The question and F3's "Can't share" dialog are saved state; the
- *   question's Share checks the files again and asks again when the result changed. A "share starting" flag ignores
- *   further taps until the activity resumes ([onResumed]), the question is cancelled, or the attempt failed. A check
- *   that finishes after the screen moved on (a move, restore or delete is running, the note editor or the move-to-trash
- *   question is open, or the receipt is no longer shown here) is dropped. Nothing is written: no file, no row.
- * - Save to gallery (opened from the list; section 10 of that plan): [onSaveToGalleryClick] checks the page files the
- *   same way, then always asks first ([saveQuestion], saved state; "No images to save." when none can be read). Its
- *   Save checks again (asking again when the result changed; dropped when the screen moved on meanwhile) and hands the
- *   readable pages to [galleryJobs], which saves them in the application scope, so leaving the screen never stops the
- *   save. While it runs ([isSavingToGallery], also when the screen is opened again), "To gallery" shows progress and
- *   "Move to trash", Share and "Edit note" are disabled; its result is shown by the visible screen.
+ * - Share (opened from the list; docs/plans/step-4c-share-receipt.md, section 3; docs/plans/step-4f-simplify.md, B8):
+ *   [onShareClick] checks every page file off the main thread, then hands the pages that can be read to the screen
+ *   ([pendingShare]), which starts Android's share sheet and reports back ([onShareSheetResult]), or says "No images to
+ *   share." when none can. F3's "Can't share" dialog is saved state. A "share starting" flag ignores further taps until
+ *   the activity resumes ([onResumed]) or the attempt failed. A check that finishes after the screen moved on (a move,
+ *   restore or delete is running, the note editor or the move-to-trash question is open, or the receipt is no longer
+ *   shown here) is dropped. Nothing is written: no file, no row.
+ * - Save to gallery (opened from the list; section 10 of that plan; B6 and B8): [onSaveToGalleryClick] checks the page
+ *   files the same way, then always asks first ([saveQuestion], saved state; "No images to save." when none can be
+ *   read). Its Save checks again (asking again when the number changed; dropped when the screen moved on meanwhile) and
+ *   copies the readable pages to the gallery in this view model's scope ([isSavingToGallery]): the screen shows a
+ *   blocking progress dialog and ignores Back meanwhile, then "Saved to the Receipt Vault folder.", "Couldn't save to
+ *   gallery. Try again." or F3's "Not enough space" ([saveNoSpace], saved state). If this view model is cleared during
+ *   the save, the save is cancelled; [saveToGallery] then leaves nothing of it behind unless it was already publishing,
+ *   which it finishes.
  *
  * All functions are called on the main thread.
  */
@@ -245,8 +235,8 @@ class ReceiptDetailViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val writeScope: CoroutineScope,
     private val onLoadFailed: () -> Unit,
-    /** Saves to the gallery in the application scope ([GallerySaveJobs]); outlives this view model. */
-    private val galleryJobs: GallerySaveJobs,
+    /** Copies pages to the gallery, all or nothing ([com.receiptvault.app.data.GallerySaver.save]). */
+    private val saveToGallery: suspend (List<GalleryPage>) -> GallerySaveResult,
     /**
      * Checks the page files for Share and Save to gallery ([ShareRequest.checkPages]); replaced only by tests. Runs off
      * the main thread.
@@ -357,23 +347,9 @@ class ReceiptDetailViewModel(
     var writeFailure: WriteFailure? by mutableStateOf(null)
         private set
 
-    private var sharePartialQuestionState by mutableStateOf(
-        savedStateHandle.get<IntArray>(KEY_SHARE_LEFT_OUT)?.let { leftOut ->
-            SharePartialQuestion(leftOut.toList(), savedStateHandle.get<Int>(KEY_SHARE_TOTAL) ?: 0)
-        }?.takeIf { it.leftOut.isNotEmpty() && it.sharedCount > 0 },
-    )
     private var shareUnavailableOpenState by mutableStateOf(
         savedStateHandle.get<Boolean>(KEY_SHARE_UNAVAILABLE_OPEN) ?: false,
     )
-
-    /** "Share 2 of 3 pages?" is asking (null: no question). Saved state. */
-    var sharePartialQuestion: SharePartialQuestion?
-        get() = sharePartialQuestionState
-        private set(value) {
-            sharePartialQuestionState = value
-            savedStateHandle[KEY_SHARE_LEFT_OUT] = value?.leftOut?.toIntArray()
-            savedStateHandle[KEY_SHARE_TOTAL] = value?.total
-        }
 
     /** F3's "Can't share" dialog is open: no app on the phone can receive images. Saved state. */
     var isShareUnavailableOpen: Boolean
@@ -382,10 +358,6 @@ class ReceiptDetailViewModel(
             shareUnavailableOpenState = value
             savedStateHandle[KEY_SHARE_UNAVAILABLE_OPEN] = value
         }
-
-    /** The question's Share is checking the files again: its buttons are disabled meanwhile. */
-    var isShareRechecking: Boolean by mutableStateOf(false)
-        private set
 
     /** A short message the screen shows once, then calls [onShareMessageShown]. */
     var shareMessage: ShareMessage? by mutableStateOf(null)
@@ -396,8 +368,8 @@ class ReceiptDetailViewModel(
         private set
 
     /**
-     * Ignores further Share taps once one was taken: until the activity resumes (after the share sheet), the question
-     * is cancelled, or the attempt failed. In memory only.
+     * Ignores further Share taps once one was taken: until the activity resumes (after the share sheet) or the attempt
+     * failed. In memory only.
      */
     private var shareStarting = false
     private var shareJob: Job? = null
@@ -406,48 +378,49 @@ class ReceiptDetailViewModel(
     internal val isShareCheckRunning: Boolean get() = shareJob?.isActive == true
 
     private var saveQuestionState by mutableStateOf(
-        savedStateHandle.get<IntArray>(KEY_SAVE_LEFT_OUT)?.let { leftOut ->
-            SaveQuestion(leftOut.toList(), savedStateHandle.get<Int>(KEY_SAVE_TOTAL) ?: 0)
-        }?.takeIf { it.savedCount > 0 },
+        savedStateHandle.get<Int>(KEY_SAVE_COUNT)?.takeIf { it > 0 }?.let { SaveQuestion(it) },
     )
 
-    /** "Save … to gallery?" is asking (null: no question). Saved state. */
+    /** "Save 3 pages to gallery?" is asking (null: no question). Saved state. */
     var saveQuestion: SaveQuestion?
         get() = saveQuestionState
         private set(value) {
             saveQuestionState = value
-            savedStateHandle[KEY_SAVE_LEFT_OUT] = value?.leftOut?.toIntArray()
-            savedStateHandle[KEY_SAVE_TOTAL] = value?.total
+            savedStateHandle[KEY_SAVE_COUNT] = value?.count
         }
 
-    /** The question's Save is checking the files again, before the save is handed to [galleryJobs]. */
-    private var preparingSave by mutableStateOf(false)
-
-    /** Whether [galleryJobs] is saving this receipt (also after the screen was left and opened again). */
-    private val savingHere: StateFlow<Boolean> = galleryJobs.running
-        .map { receiptId in it }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, receiptId in galleryJobs.running.value)
-
     /**
-     * A save to the gallery of this receipt is being prepared or runs: "To gallery" shows progress and is disabled, and
-     * "Move to trash", Share and "Edit note" are disabled. Snapshot state, read on the main thread.
+     * A save to the gallery runs (its files are checked again, then copied): the screen shows its blocking progress
+     * dialog and ignores Back. In memory only: the save runs in this view model's scope.
      */
-    val isSavingToGallery: Boolean get() = preparingSave || savingHereState
-
-    private var savingHereState by mutableStateOf(savingHere.value)
+    var isSavingToGallery: Boolean by mutableStateOf(false)
+        private set
 
     /** A short message the screen shows once, then calls [onSaveMessageShown]. */
     var saveMessage: SaveMessage? by mutableStateOf(null)
         private set
 
+    private var saveNoSpaceState by mutableStateOf(
+        if (savedStateHandle.get<Boolean>(KEY_SAVE_NO_SPACE_OPEN) == true) {
+            SaveNoSpace(savedStateHandle.get<Long>(KEY_SAVE_NO_SPACE_BYTES))
+        } else {
+            null
+        },
+    )
+
+    /** F3's "Not enough space" after a save (null: no dialog). Saved state. */
+    var saveNoSpace: SaveNoSpace?
+        get() = saveNoSpaceState
+        private set(value) {
+            saveNoSpaceState = value
+            savedStateHandle[KEY_SAVE_NO_SPACE_OPEN] = value != null
+            savedStateHandle[KEY_SAVE_NO_SPACE_BYTES] = value?.bytesToFree
+        }
+
     /** The page check before the question, or the save itself. */
     private var saveJob: Job? = null
 
-    init {
-        viewModelScope.launch { savingHere.collect { savingHereState = it } }
-    }
-
-    /** Whether Save to gallery's page check is running (tests wait for it to finish). */
+    /** Whether Save to gallery's page check or save is running (tests wait for it to finish). */
     internal val isSaveRunning: Boolean get() = saveJob?.isActive == true
 
     /** "Add note" / "Edit note": opens the editor with the current note. */
@@ -593,39 +566,16 @@ class ReceiptDetailViewModel(
     }
 
     /**
-     * Share (opened from the list): checks every page file off the main thread, then shares every page, asks "Share 2
-     * of 3 pages?" when some cannot be read, or says "No images to share." when none can. Ignored while a share is
-     * starting (a double tap), and in the trash.
+     * Share (opened from the list): checks every page file off the main thread, then shares the pages that can be read,
+     * or says "No images to share." when none can. Ignored while a share is starting (a double tap), and in the trash.
      */
     fun onShareClick() {
         if (mode != DetailMode.ACTIVE || shareStarting || shareJob?.isActive == true || isSavingToGallery) return
-        if (sharePartialQuestion != null || pendingShare != null || isShareUnavailableOpen) return
+        if (pendingShare != null || isShareUnavailableOpen) return
         val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
         shareStarting = true
         shareMessage = null
-        checkPagesThenShare(receipt, asked = null)
-    }
-
-    /**
-     * The question's Share: checks the files again (after a pause or process death the saved numbers may be stale).
-     * The same result starts the share sheet with the readable pages; a changed result asks again with the new numbers
-     * (or shares every page, or says "No images to share.").
-     */
-    fun onSharePartialConfirm() {
-        val question = sharePartialQuestion ?: return
-        if (mode != DetailMode.ACTIVE || isShareRechecking || shareJob?.isActive == true) return
-        val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
-        shareStarting = true
-        isShareRechecking = true
-        checkPagesThenShare(receipt, asked = question)
-    }
-
-    /** Cancel (or Back, or a tap outside) on the question: nothing is shared, and Share works again. */
-    fun onSharePartialDismiss() {
-        shareJob?.cancel()
-        isShareRechecking = false
-        sharePartialQuestion = null
-        shareStarting = false
+        checkPagesThenShare(receipt)
     }
 
     /**
@@ -669,19 +619,19 @@ class ReceiptDetailViewModel(
 
     /**
      * "To gallery" (opened from the list): checks every page file off the main thread, then asks "Save 3 pages to
-     * gallery?" (or "Save 2 of 3 pages to gallery?" when some cannot be read), or says "No images to save.". Ignored
-     * while a check or save runs or the question is open (a double tap asks once), and in the trash.
+     * gallery?" (the pages that can be read), or says "No images to save.". Ignored while a check or save runs or the
+     * question is open (a double tap asks once), and in the trash.
      */
     fun onSaveToGalleryClick() {
         if (mode != DetailMode.ACTIVE || saveJob?.isActive == true || isSavingToGallery) return
-        if (saveQuestion != null) return
+        if (saveQuestion != null || saveNoSpace != null) return
         val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
         saveMessage = null
         saveJob = viewModelScope.launch {
             val plan = checkPagesForSaving(receipt) ?: return@launch
             // Not over a write, the note editor or another question that came up meanwhile.
             if (!saveQuestionStillWanted()) return@launch
-            saveQuestion = SaveQuestion(plan.leftOut, plan.total)
+            saveQuestion = SaveQuestion(plan.pages.size)
         }
     }
 
@@ -691,37 +641,54 @@ class ReceiptDetailViewModel(
     }
 
     /**
-     * Save in the question: checks the files again (after a pause or process death the saved numbers may be stale);
-     * the same result copies the readable pages to the gallery, a changed one asks again.
+     * Save in the question: the progress dialog shows at once; the files are checked again (after a pause or process
+     * death the saved number may be stale), then the readable pages are copied to the gallery; a changed number asks
+     * again. The outcome is a message, or F3's "Not enough space".
      */
     fun onSaveConfirm() {
         val question = saveQuestion ?: return
         if (mode != DetailMode.ACTIVE || saveJob?.isActive == true || isSavingToGallery) return
         val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
         saveQuestion = null
-        preparingSave = true
+        saveMessage = null
+        isSavingToGallery = true
         saveJob = viewModelScope.launch {
             try {
                 val plan = checkPagesForSaving(receipt) ?: return@launch
-                if (SaveQuestion(plan.leftOut, plan.total) != question) {
-                    saveQuestion = SaveQuestion(plan.leftOut, plan.total)
+                if (plan.pages.size != question.count) {
+                    saveQuestion = SaveQuestion(plan.pages.size)
                     return@launch
                 }
                 // The screen may have moved on while the files were checked (a write, the note editor, another
                 // question): then nothing is saved.
                 if (!saveStillWanted()) return@launch
                 val pages = plan.pages.map { GalleryPage(it.number, it.file, it.displayName, it.mimeType) }
-                galleryJobs.start(receiptId, pages)
+                val result = try {
+                    saveToGallery(pages)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Save to gallery of receipt $receiptId failed", e)
+                    GallerySaveResult.Failed
+                }
+                when (result) {
+                    is GallerySaveResult.Saved -> saveMessage = SaveMessage.SAVED
+                    is GallerySaveResult.NoSpace -> saveNoSpace = SaveNoSpace(result.bytesToFree)
+                    GallerySaveResult.Failed -> saveMessage = SaveMessage.FAILED
+                }
             } finally {
-                // Read at once, so the button never looks idle between preparing and the job's own state arriving.
-                savingHereState = receiptId in galleryJobs.running.value
-                preparingSave = false
+                isSavingToGallery = false
             }
         }
     }
 
     fun onSaveMessageShown() {
         saveMessage = null
+    }
+
+    /** OK (or Back, or a tap outside) on "Not enough space". */
+    fun onSaveNoSpaceOk() {
+        saveNoSpace = null
     }
 
     /**
@@ -763,17 +730,17 @@ class ReceiptDetailViewModel(
     private fun shareStillWanted(): Boolean {
         val loaded = content.value as? DetailContent.Loaded ?: return false
         return mode == DetailMode.ACTIVE && loaded.trash == null && !isWriting && !isNoteDialogOpen &&
-            !isMoveToTrashDialogOpen && saveQuestion == null
+            !isMoveToTrashDialogOpen && saveQuestion == null && saveNoSpace == null
     }
 
-    /** The same for Save to gallery's question: also not while Share asks, starts or says it can't share. */
+    /** The same for Save to gallery's question: also not while Share starts or says it can't share. */
     private fun saveQuestionStillWanted(): Boolean =
-        shareStillWanted() && sharePartialQuestion == null && pendingShare == null && !isShareUnavailableOpen
+        shareStillWanted() && pendingShare == null && !isShareUnavailableOpen
 
     /** Whether a confirmed save may still start: the same as for its question, the question itself now closed. */
     private fun saveStillWanted(): Boolean = saveQuestionStillWanted()
 
-    private fun checkPagesThenShare(receipt: ReceiptDetail, asked: SharePartialQuestion?) {
+    private fun checkPagesThenShare(receipt: ReceiptDetail) {
         val files = if (receipt.storedPageCount == 0) emptyList() else receipt.pages.map { it.storedFile }
         shareJob = viewModelScope.launch {
             val plan = try {
@@ -786,30 +753,22 @@ class ReceiptDetailViewModel(
                 Log.w(TAG, "Could not check the pages of receipt $receiptId for sharing", e)
                 null
             }
-            isShareRechecking = false
             if (!shareStillWanted()) {
-                // The screen moved on meanwhile: no question, message or share sheet.
-                sharePartialQuestion = null
+                // The screen moved on meanwhile: no message or share sheet.
                 shareStarting = false
                 return@launch
             }
-            when {
-                plan == null -> {
-                    sharePartialQuestion = null
+            when (plan) {
+                null -> {
                     shareStarting = false
                     shareMessage = ShareMessage.FAILED
                 }
-                plan is SharePlan.NoImages -> {
-                    sharePartialQuestion = null
+                SharePlan.NoImages -> {
                     shareStarting = false
                     shareMessage = ShareMessage.NO_IMAGES
                 }
-                plan is SharePlan.Ready &&
-                    (plan.leftOut.isEmpty() || SharePartialQuestion(plan.leftOut, plan.total) == asked) -> {
-                    sharePartialQuestion = null
-                    pendingShare = plan
-                }
-                plan is SharePlan.Ready -> sharePartialQuestion = SharePartialQuestion(plan.leftOut, plan.total)
+                // The pages that can be read, without a question (B8).
+                is SharePlan.Ready -> pendingShare = plan
             }
         }
     }
@@ -925,11 +884,10 @@ class ReceiptDetailViewModel(
         internal const val KEY_DISCARD_DIALOG_OPEN = "discard_dialog_open"
         internal const val KEY_MOVE_TO_TRASH_DIALOG_OPEN = "move_to_trash_dialog_open"
         internal const val KEY_DELETE_PERMANENTLY_DIALOG_OPEN = "delete_permanently_dialog_open"
-        internal const val KEY_SHARE_LEFT_OUT = "share_left_out"
-        internal const val KEY_SHARE_TOTAL = "share_total"
         internal const val KEY_SHARE_UNAVAILABLE_OPEN = "share_unavailable_open"
-        internal const val KEY_SAVE_LEFT_OUT = "save_left_out"
-        internal const val KEY_SAVE_TOTAL = "save_total"
+        internal const val KEY_SAVE_COUNT = "save_count"
+        internal const val KEY_SAVE_NO_SPACE_OPEN = "save_no_space_open"
+        internal const val KEY_SAVE_NO_SPACE_BYTES = "save_no_space_bytes"
 
         fun factory(container: AppContainer, receiptId: Long, mode: DetailMode): ViewModelProvider.Factory = factory(
             receiptId = receiptId,
@@ -939,7 +897,7 @@ class ReceiptDetailViewModel(
             clock = container.clock,
             writeScope = container.appScope,
             onLoadFailed = container::markDatabaseFailed,
-            galleryJobs = container.galleryJobs,
+            saveToGallery = container.gallerySaver::save,
         )
 
         /** The SavedStateHandle comes from the navigation entry (its saveable state), so it survives process death. */
@@ -951,7 +909,7 @@ class ReceiptDetailViewModel(
             clock: Clock,
             writeScope: CoroutineScope,
             onLoadFailed: () -> Unit,
-            galleryJobs: GallerySaveJobs,
+            saveToGallery: suspend (List<GalleryPage>) -> GallerySaveResult,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 ReceiptDetailViewModel(
@@ -963,7 +921,7 @@ class ReceiptDetailViewModel(
                     savedStateHandle = createSavedStateHandle(),
                     writeScope = writeScope,
                     onLoadFailed = onLoadFailed,
-                    galleryJobs = galleryJobs,
+                    saveToGallery = saveToGallery,
                 )
             }
         }

@@ -101,17 +101,12 @@ abstract class ReceiptDao {
     /**
      * Every receipt (trash included) with all its pages, in local row-id order (the order they were added to this
      * phone), read in one transaction, so all rows come from one point in time: the backup export's snapshot and the
-     * restore's comparison (docs/plans/step-4-zip-export-restore.md, section 4.2). The pages of each receipt are in no
+     * import's plan (docs/plans/step-4-zip-export-restore.md, section 4.2). The pages of each receipt are in no
      * particular order.
      */
     @Transaction
     @Query("SELECT * FROM receipts ORDER BY id")
     abstract suspend fun allReceiptsWithPages(): List<ReceiptWithPages>
-
-    /** One receipt with its pages (in no particular order), by its uuid; null when there is none. */
-    @Transaction
-    @Query("SELECT * FROM receipts WHERE uuid = :uuid")
-    abstract suspend fun findWithPagesByUuid(uuid: String): ReceiptWithPages?
 
     /**
      * Inserts the receipt and all its pages (in [pageFileNames] order) in one transaction; returns the row id. A restored
@@ -151,18 +146,10 @@ abstract class ReceiptDao {
     abstract suspend fun updateNote(id: Long, note: String?, updatedAt: Long): Int
 
     /**
-     * Moves the receipt to the trash at [now], but never earlier than the latest time the table already records (the
-     * newest `added_at`, `updated_at` or `deleted_at` of any receipt), in the same statement: a clock that is behind
-     * must not shorten the 30 days (docs/plans/step-3c-trash.md, section 5.3). Returns 1, or 0 when the receipt is
-     * already in the trash or gone.
+     * Moves the receipt to the trash at [now], the phone's current time as it is (docs/plans/step-4f-simplify.md, B13:
+     * a clock set back is the user's own doing). Returns 1, or 0 when the receipt is already in the trash or gone.
      */
-    @Query(
-        """
-        UPDATE receipts SET deleted_at = MAX(:now, IFNULL(
-            (SELECT MAX(MAX(added_at, updated_at, IFNULL(deleted_at, 0))) FROM receipts), 0))
-        WHERE id = :id AND deleted_at IS NULL
-        """,
-    )
+    @Query("UPDATE receipts SET deleted_at = :now WHERE id = :id AND deleted_at IS NULL")
     abstract suspend fun moveToTrash(id: Long, now: Long): Int
 
     /** Takes the receipt out of the trash. Returns 1, or 0 when it is not in the trash (or gone). */

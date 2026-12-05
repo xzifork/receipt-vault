@@ -79,15 +79,15 @@ class MainActivity : ComponentActivity() {
                     backup = remember(backupViewModel, exportLauncher, restoreLauncher) {
                         BackupUi(backupViewModel, exportLauncher, restoreLauncher)
                     },
-                    galleryJobs = container.galleryJobs,
                 )
             }
         }
     }
 
     /**
-     * "Close Receipt Vault" on the backup-failed screen: finishes the task, then ends the process, because a failed
-     * safety copy is final for the process and only a new process tries again (Home or Back would leave it running).
+     * "Close app" on the database-error screen after a failed safety copy: finishes the task, then ends the process,
+     * because a failed safety copy is final for the process and only a new process tries again (Home or Back would
+     * leave it running).
      */
     private fun closeApp() {
         finishAndRemoveTask()

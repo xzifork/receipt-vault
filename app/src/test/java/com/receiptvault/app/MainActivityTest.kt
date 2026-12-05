@@ -29,7 +29,6 @@ import com.receiptvault.app.testutil.pngBytes
 import com.receiptvault.app.testutil.readOnlyUserVersion
 import com.receiptvault.app.testutil.registerContentUri
 import com.receiptvault.app.testutil.scannerOutputFile
-import com.receiptvault.app.ui.error.DatabaseBackupFailedTestTags
 import com.receiptvault.app.ui.error.DatabaseErrorTestTags
 import com.receiptvault.app.ui.components.DialogTestTags
 import com.receiptvault.app.ui.home.HomeTestTags
@@ -50,7 +49,7 @@ import org.robolectric.annotation.Config
 
 /**
  * The real app: database opened at start, home screen, first-scan hint, a saved receipt in the list, gallery import
- * through the photo picker's activity result, and the backup-failed screen when a required safety copy fails.
+ * through the photo picker's activity result, and the database-error screen when a required safety copy fails.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
@@ -231,19 +230,19 @@ class MainActivityTest {
         )
     }
 
-    private fun awaitBackupFailedScreen() {
-        composeRule.waitUntilExactlyOneExists(hasTestTag(DatabaseBackupFailedTestTags.SCREEN), timeoutMillis = 10_000)
+    private fun awaitErrorScreenAfterAFailedCopy() {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(DatabaseErrorTestTags.SCREEN), timeoutMillis = 10_000)
         assertEquals(DatabaseStatus.BACKUP_FAILED, container.databaseStatus.value)
-        composeRule.onNodeWithText(string(R.string.database_backup_failed_title)).assertIsDisplayed()
-        composeRule.onAllNodesWithTag(DatabaseErrorTestTags.SCREEN).assertCountEquals(0)
+        composeRule.onNodeWithText(string(R.string.database_error_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag(DatabaseErrorTestTags.CLOSE).assertIsDisplayed()
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
     }
 
     @Test
     @Config(application = NoSpaceApp::class)
-    fun aCopyWithoutEnoughSpace_showsTheBackupFailedScreenWithTheAmount_andSavesNoScanResult() {
-        awaitBackupFailedScreen()
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP)
+    fun aCopyWithoutEnoughSpace_showsTheErrorScreenWithTheAmount_andSavesNoScanResult() {
+        awaitErrorScreenAfterAFailedCopy()
+        composeRule.onNodeWithTag(DatabaseErrorTestTags.NEXT_STEP)
             .assertTextEquals("Free 15 MB, then close and reopen the app.")
 
         // A scan result delivered now (to the activity's view model, as the scanner's launcher does) is not saved.
@@ -258,8 +257,8 @@ class MainActivityTest {
 
     @Test
     @Config(application = NoSpaceApp::class)
-    fun onTheBackupFailedScreen_backAlsoFinishesTheTaskAndEndsTheProcess() {
-        awaitBackupFailedScreen()
+    fun afterAFailedCopy_backAlsoFinishesTheTaskAndEndsTheProcess() {
+        awaitErrorScreenAfterAFailedCopy()
         val app = composeRule.activity.application as NoSpaceApp
 
         Espresso.pressBackUnconditionally()
@@ -272,13 +271,13 @@ class MainActivityTest {
     @Test
     @Config(application = CopyFailsApp::class)
     fun aCopyThatFails_showsTheCode_andCloseFinishesTheTaskAndEndsTheProcess() {
-        awaitBackupFailedScreen()
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.NEXT_STEP)
+        awaitErrorScreenAfterAFailedCopy()
+        composeRule.onNodeWithTag(DatabaseErrorTestTags.NEXT_STEP)
             .assertTextEquals("Close and reopen the app. If it keeps happening, report code copy-io.")
         val app = composeRule.activity.application as CopyFailsApp
         assertEquals(0, app.endProcessCalls)
 
-        composeRule.onNodeWithTag(DatabaseBackupFailedTestTags.CLOSE).performClick()
+        composeRule.onNodeWithTag(DatabaseErrorTestTags.CLOSE).performClick()
         composeRule.waitForIdle()
 
         assertTrue("The task is finished", composeRule.activity.isFinishing)

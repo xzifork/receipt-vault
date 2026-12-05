@@ -193,8 +193,9 @@ class TrashViewModelTest {
         assertTrue(vm.restoringIds.isEmpty())
     }
 
+    /** B15 (docs/plans/step-4f-simplify.md): a receipt deleted permanently meanwhile just leaves the list, silently. */
     @Test
-    fun restore_ofAReceiptDeletedPermanentlyMeanwhile_saysAlreadyDeletedPermanently() {
+    fun restore_ofAReceiptDeletedPermanentlyMeanwhile_saysNothing_andItLeavesTheList() {
         val id = trashed()
         val vm = viewModel()
         val shown = vm.awaitRows { it.isNotEmpty() }.single()
@@ -203,13 +204,11 @@ class TrashViewModelTest {
 
         vm.onRestore(id) { reported += it }
 
-        assertEquals(TrashMessage.AlreadyDeleted, vm.awaitMessage())
+        awaitTrue("the restore finished") { vm.restoringIds.isEmpty() }
+        assertNull(runBlocking { withTimeoutOrNull(300) { vm.messages.first() } })
+        vm.awaitRows { it.isEmpty() }
         // Gone: nothing comes back to the list, so nothing is marked.
         assertTrue(reported.isEmpty())
-        assertEquals(
-            context.getString(R.string.receipt_already_deleted),
-            TrashMessage.AlreadyDeleted.text(context.resources),
-        )
     }
 
     @Test

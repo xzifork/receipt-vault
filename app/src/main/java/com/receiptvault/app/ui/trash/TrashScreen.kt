@@ -63,7 +63,6 @@ import com.receiptvault.app.ui.components.AppSnackbarHost
 import com.receiptvault.app.ui.components.ConfirmDialog
 import com.receiptvault.app.ui.components.ConfirmStyle
 import com.receiptvault.app.ui.components.ReceiptImage
-import com.receiptvault.app.ui.components.tapGuard
 import com.receiptvault.app.ui.home.asOneLine
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
@@ -188,9 +187,6 @@ private fun TrashList(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            // When a row comes or goes (a restore finished), the rows below it move under the finger: for a moment
-            // the list ignores taps, so the second tap of a double tap on Restore never restores the next receipt.
-            .tapGuard(key = rows.map { it.id })
             .testTag(TrashTestTags.LIST),
         // The last row stays above the navigation bar.
         contentPadding = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().let {

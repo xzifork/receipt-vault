@@ -181,52 +181,10 @@ class ReceiptTrashTest {
         }
     }
 
-    // --- The trash time is never before the latest recorded time (a clock that is behind) ---
+    // --- The trash time is the phone's current time (docs/plans/step-4f-simplify.md, B13) ---
 
     @Test
-    fun clockBehindAnotherReceiptsAddedAt_usesThatAddedAt() = runTest {
-        val (id, uuid) = save()
-        clock.advance(Duration.ofDays(5))
-        val (_, newerUuid) = save()
-        val newest = row(newerUuid).addedAt
-        // The clock is reset to the past (for example after the battery ran flat).
-        clock.now = Instant.parse("2026-01-01T00:00:00Z")
-
-        assertTrue(repo.moveToTrash(id))
-
-        assertEquals(newest, row(uuid).deletedAt)
-    }
-
-    @Test
-    fun clockBehindANotesUpdatedAt_usesThatUpdatedAt() = runTest {
-        val (id, uuid) = save()
-        val (otherId, otherUuid) = save()
-        clock.advance(Duration.ofDays(9))
-        repo.updateNote(otherId, "edited later")
-        val edited = row(otherUuid).updatedAt
-        clock.now = Instant.parse("2026-01-01T00:00:00Z")
-
-        assertTrue(repo.moveToTrash(id))
-
-        assertEquals(edited, row(uuid).deletedAt)
-    }
-
-    @Test
-    fun clockBehindAnEarlierMoveToTheTrash_usesThatDeletedAt() = runTest {
-        val (id, uuid) = save()
-        val (otherId, otherUuid) = save()
-        clock.advance(Duration.ofDays(12))
-        repo.moveToTrash(otherId)
-        val earlierMove = row(otherUuid).deletedAt!!
-        clock.now = Instant.parse("2026-01-01T00:00:00Z")
-
-        assertTrue(repo.moveToTrash(id))
-
-        assertEquals(earlierMove, row(uuid).deletedAt)
-    }
-
-    @Test
-    fun allRecordedTimesEarlier_usesTheClock() = runTest {
+    fun moveToTrash_recordsTheClocksTime() = runTest {
         val (id, uuid) = save()
         val (otherId, _) = save()
         repo.updateNote(otherId, "note")
@@ -236,6 +194,23 @@ class ReceiptTrashTest {
         assertTrue(repo.moveToTrash(id))
 
         assertEquals(clock.millis(), row(uuid).deletedAt)
+    }
+
+    /** A clock set back is the user's own doing (owner decision): its time is recorded as it is. */
+    @Test
+    fun aClockThatIsBehindTheRecordedTimes_isRecordedAsItIs() = runTest {
+        val (id, uuid) = save()
+        val (otherId, otherUuid) = save()
+        clock.advance(Duration.ofDays(12))
+        repo.updateNote(otherId, "edited later")
+        repo.moveToTrash(otherId)
+        assertTrue(row(otherUuid).deletedAt!! > Instant.parse("2026-01-01T00:00:00Z").toEpochMilli())
+        // The clock is reset to the past (for example after the battery ran flat).
+        clock.now = Instant.parse("2026-01-01T00:00:00Z")
+
+        assertTrue(repo.moveToTrash(id))
+
+        assertEquals(Instant.parse("2026-01-01T00:00:00Z").toEpochMilli(), row(uuid).deletedAt)
     }
 
     // --- Restore ---

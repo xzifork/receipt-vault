@@ -331,88 +331,21 @@ class OverlayTapTest {
         composeRule.waitForIdle()
     }
 
-    private fun openTheBackupPanel() {
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_BACK_UP).fetchSemanticsNode()
-    }
-
+    /** The second tap of a double tap on ⋮ lands where ⋮ is: the menu stays open and none of its entries is pressed. */
     @Test
-    fun aBackupPanelClosedByATapOnTheScrim_neverStartsABackupWhileItSlidesAway() {
+    fun aDoubleTapOnMore_opensTheMenu_andPressesNoEntry() {
         showHome()
-        openTheBackupPanel()
+        val more = composeRule.onNodeWithTag(HomeTestTags.MORE).fetchSemanticsNode().boundsInRoot.center
         composeRule.mainClock.autoAdvance = false
 
-        // The scrim, near the top of the sheet's window; then "Back up" while the panel slides away.
-        windowOf(HomeTestTags.BACKUP_PANEL).performTouchInput { click(Offset(centerX, 40f)) }
-        frames(2)
-        // Near each item's top edge, which is still on the screen while the panel slides down.
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_BACK_UP).performTouchInput { click(Offset(centerX, 8f)) }
-        frames(2)
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_RESTORE).performTouchInput { click(Offset(centerX, 8f)) }
-        frames(2)
-
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
-        assertEquals(emptyList<String>(), calls)
-        assertEquals(0, composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).fetchSemanticsNodes().size)
-    }
-
-    @Test
-    fun aDoubleTapOnBackup_leavesThePanelOpen() {
-        showHome()
-        val backup = composeRule.onNodeWithTag(HomeTestTags.BACKUP).fetchSemanticsNode().boundsInRoot.center
-        composeRule.mainClock.autoAdvance = false
-
-        composeRule.onRoot().performTouchInput { click(backup) }
+        windowOf(HomeTestTags.MORE).performTouchInput { click(more) }
         frames(4)
-        // The second tap lands on the panel's scrim, where Backup is.
-        windowOf(HomeTestTags.BACKUP_PANEL).performTouchInput { click(backup) }
+        windowOf(HomeTestTags.MORE).performTouchInput { click(more) }
         frames(2)
 
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP_PANEL_BACK_UP).fetchSemanticsNode()
-        assertEquals(emptyList<String>(), calls)
-    }
-
-    /**
-     * Opens the Backup panel, presses Back [framesLater] frames later (well within the tap guard), and asserts that the
-     * panel closed.
-     */
-    private fun assertBackClosesThePanel(framesLater: Int) {
-        showHome()
-        composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithTag(HomeTestTags.BACKUP).performClick()
-        frames(framesLater)
-        assertEquals(1, composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).fetchSemanticsNodes().size)
-
-        latestDialogBack()
-        // It slides away and is gone.
-        frames(25)
-
-        assertEquals(0, composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).fetchSemanticsNodes().size)
-        assertEquals(emptyList<String>(), calls)
-    }
-
-    @Test
-    fun backOnThePanelsFirstFrame_closesIt() = assertBackClosesThePanel(framesLater = 1)
-
-    @Test
-    fun backWhileThePanelIsStillNew_closesIt() = assertBackClosesThePanel(framesLater = 8)
-
-    @Test
-    fun aTapOnTheScrimAMomentAfterThePanelOpened_closesIt() {
-        showHome()
-        openTheBackupPanel()
-        composeRule.mainClock.autoAdvance = false
-        composeRule.mainClock.advanceTimeBy(400)
-
-        windowOf(HomeTestTags.BACKUP_PANEL).performTouchInput { click(Offset(centerX, 40f)) }
-
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
-        assertEquals(0, composeRule.onAllNodesWithTag(HomeTestTags.BACKUP_PANEL).fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag(HomeTestTags.MENU_EXPORT).fetchSemanticsNode()
         assertEquals(emptyList<String>(), calls)
     }
 
