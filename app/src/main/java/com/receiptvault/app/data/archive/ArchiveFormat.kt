@@ -4,12 +4,11 @@ import com.receiptvault.app.data.ImageFormat
 import com.receiptvault.app.data.ReceiptFiles
 
 /**
- * The backup archive, `format_version` 1 (docs/plans/step-4-zip-export-restore.md, section 3): constants, the in-memory
- * model and how every Room column maps onto it. The format is documented for people in
- * `app/src/main/assets/archive/README.txt`.
+ * The backup archive, `format_version` 1: constants, the in-memory model and how every Room column maps onto it. The
+ * format is documented for people in `app/src/main/assets/archive/README.txt`.
  *
  * Once the owner holds one backup the format is frozen: any change of its content or meaning needs a new
- * [CURRENT_VERSION], a frozen reader for every older version and a committed fixture archive (section 3.8).
+ * [CURRENT_VERSION], a frozen reader for every older version and a committed fixture archive.
  *
  * ```
  * README.txt                     what the file is, every field (plain English)
@@ -82,7 +81,7 @@ object ArchiveFormat {
     val PAGE_KEYS: List<String> = listOf(KEY_PAGE_ID, KEY_PAGE_FILE, KEY_PAGE_BYTES, KEY_PAGE_SHA256)
 
     /**
-     * How every column of the current schema (`ReceiptDatabase.VERSION`) is treated by the archive (section 3.3).
+     * How every column of the current schema (`ReceiptDatabase.VERSION`) is treated by the archive.
      * ArchiveColumnCoverageTest fails when a schema column is missing here, so a later step cannot add a column without
      * deciding how backups treat it.
      */
@@ -114,7 +113,7 @@ object ArchiveFormat {
         value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' }
 }
 
-/** manifest.json (section 3.2). */
+/** manifest.json. */
 data class ArchiveManifest(
     val formatVersion: Int,
     /** When the export started, with the phone's offset then. */
@@ -147,8 +146,8 @@ data class ArchiveManifest(
 }
 
 /**
- * One receipt of receipts.json: every column of its row except the local id (section 3.3). Times are exact epoch
- * milliseconds; [capturedOffsetMinutes] is `captured_utc_offset_min`.
+ * One receipt of receipts.json: every column of its row except the local id. Times are exact epoch milliseconds;
+ * [capturedOffsetMinutes] is `captured_utc_offset_min`.
  */
 data class ArchiveReceipt(
     val uuid: String,

@@ -47,10 +47,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The export (docs/plans/step-4-zip-export-restore.md, section 4): a saved archive holds every receipt and page in the
- * writer's order and byte for byte; the check after writing catches every write problem; any failure or Cancel deletes
- * the unfinished document and changes nothing on the phone; unreadable pages and rows the format cannot hold are left
- * out and counted, and the export is still saved.
+ * The export: a saved archive holds every receipt and page in the writer's order and byte for byte; the check after
+ * writing catches every write problem; any failure or Cancel deletes the unfinished document and changes nothing on the
+ * phone; unreadable pages and rows the format cannot hold are left out and counted, and the export is still saved.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

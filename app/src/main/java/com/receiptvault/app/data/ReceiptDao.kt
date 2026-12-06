@@ -37,7 +37,7 @@ data class TrashListItem(
 
 /**
  * A receipt as someone saw it in the trash: its id and the `deleted_at` it had then. A permanent delete acts only if
- * the receipt is still in the trash with exactly this `deleted_at` (docs/plans/step-3c-trash.md, section 4.3).
+ * the receipt is still in the trash with exactly this `deleted_at`.
  */
 data class TrashedRef(
     @ColumnInfo(name = "id") val id: Long,
@@ -60,8 +60,8 @@ abstract class ReceiptDao {
 
     /**
      * The home list in one query (no loading of every page): every receipt that is not in the trash, newest capture
-     * first, with the row id as a deterministic tie-break. Step 6 changes the order to "transaction date, falling back
-     * to capture date".
+     * first, with the row id as a deterministic tie-break. When transaction dates exist (CLAUDE.md, hard constraint 4),
+     * the order becomes "transaction date, falling back to capture date".
      */
     @Query(
         """
@@ -101,8 +101,7 @@ abstract class ReceiptDao {
     /**
      * Every receipt (trash included) with all its pages, in local row-id order (the order they were added to this
      * phone), read in one transaction, so all rows come from one point in time: the backup export's snapshot and the
-     * import's plan (docs/plans/step-4-zip-export-restore.md, section 4.2). The pages of each receipt are in no
-     * particular order.
+     * import's plan. The pages of each receipt are in no particular order.
      */
     @Transaction
     @Query("SELECT * FROM receipts ORDER BY id")
@@ -146,8 +145,8 @@ abstract class ReceiptDao {
     abstract suspend fun updateNote(id: Long, note: String?, updatedAt: Long): Int
 
     /**
-     * Moves the receipt to the trash at [now], the phone's current time as it is (docs/plans/step-4f-simplify.md, B13:
-     * a clock set back is the user's own doing). Returns 1, or 0 when the receipt is already in the trash or gone.
+     * Moves the receipt to the trash at [now], the phone's current time as it is (a clock set back is the user's own
+     * doing). Returns 1, or 0 when the receipt is already in the trash or gone.
      */
     @Query("UPDATE receipts SET deleted_at = :now WHERE id = :id AND deleted_at IS NULL")
     abstract suspend fun moveToTrash(id: Long, now: Long): Int

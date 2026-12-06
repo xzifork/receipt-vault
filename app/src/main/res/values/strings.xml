@@ -116,7 +116,7 @@
     <string name="delete_permanently">Delete permanently</string>
     <string name="delete_permanently_failed">Couldn\'t delete the receipt. Try again.</string>
 
-    <!-- Sharing a receipt's images through Android's share sheet (step 4c). The names other apps see,
+    <!-- Sharing a receipt's images through Android's share sheet. The names other apps see,
          "receipt-2026-11-03-1910-page-1-of-3.jpg", are built in code and not translated. -->
     <string name="detail_share">Share</string>
     <!-- The share sheet's title; Android may not show it for images. -->
@@ -127,7 +127,7 @@
     <string name="share_unavailable_title">Can\'t share</string>
     <string name="share_unavailable_message">No app on this phone can share images.</string>
 
-    <!-- Save to gallery (step 4c, plan section 10): a copy of the receipt's pages in the album gallery_album. -->
+    <!-- Save to gallery: a copy of the receipt's pages in the album gallery_album. -->
     <!-- The album (folder under Pictures/) the copies go to; the debug app overrides it in src/debug/res. -->
     <string name="gallery_album" translatable="false">Receipt Vault</string>
     <string name="detail_save_to_gallery">To gallery</string>
@@ -159,7 +159,7 @@
     <string name="note_dialog_cancel">Cancel</string>
     <string name="note_save_failed">Couldn\'t save the note.</string>
 
-    <!-- Asked when the note editor is left with changed text (F2) -->
+    <!-- Asked when the note editor is left with changed text -->
     <string name="discard_dialog_title">Discard changes?</string>
     <string name="discard_dialog_message">Your edits to this note will be lost.</string>
     <string name="discard_dialog_keep">Keep editing</string>
@@ -226,7 +226,7 @@
         <item quantity="other">Couldn\'t delete %d receipts. Try again.</item>
     </plurals>
 
-    <!-- Export and import of a ZIP file (step 4; named Export and Import since step 4f). Sizes such as "1.2 GB" come from the phone's own formatter. -->
+    <!-- Export and import of a ZIP file Sizes such as "1.2 GB" come from the phone's own formatter. -->
     <!-- The name the save screen suggests; %1$s is the local date and time, for example "2026-12-02-1403". -->
     <string name="export_file_name" translatable="false">receipt-vault-backup-%1$s.zip</string>
     <!-- No app can show Android's save or open screen: a dialog with OK. -->

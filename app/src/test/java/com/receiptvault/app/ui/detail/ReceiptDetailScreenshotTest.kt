@@ -33,10 +33,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi screenshots of the receipt screen (docs/plans/step-4b-ui-polish.md, section 6.1): the viewer, the info
- * strip collapsed and expanded (with "Edit note" and Share, step 4c), the note editor and its states, the
- * confirmations, Share's and Save to gallery's dialogs (docs/plans/step-4c-share-receipt.md, sections 7 and 10;
- * docs/plans/step-4f-simplify.md, B6) and the trashed mode, each in light and dark mode. Output goes to app/build/outputs/roborazzi/ and CI uploads it.
+ * Roborazzi screenshots of the receipt screen: the viewer, the info strip collapsed and expanded (with "Edit note" and
+ * Share), the note editor and its states, the confirmations, Share's and Save to gallery's dialogs and the trashed
+ * mode, each in light and dark mode. Output goes to app/build/outputs/roborazzi/ and CI uploads it.
  *
  * Locale and time zone are fixed so the dates are deterministic. Pages come from Coil's preview handler (a drawn
  * receipt), so no image loading races the capture.
@@ -269,7 +268,7 @@ class ReceiptDetailScreenshotTest {
         captureScreen("detail_move_to_trash_dialog_dark")
     }
 
-    // --- Share (step 4c) ---
+    // --- Share ---
 
     @Test
     fun detail_share_unavailable_dialog_light() {
@@ -284,7 +283,7 @@ class ReceiptDetailScreenshotTest {
         captureScreen("detail_share_unavailable_dialog_dark")
     }
 
-    // --- Save to gallery (step 4c, section 10; step 4f, B6) ---
+    // --- Save to gallery ---
 
     /** "Saving…" with a spinner over the screen while the copies are written. The spinner turns forever, so the clock is paused. */
     private fun saving(name: String) {

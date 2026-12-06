@@ -85,7 +85,7 @@ class MainActivityTest {
 
         assertTrue(container.preferences.scanHintShown)
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
-        // Robolectric has no Google Play services, so the scanner cannot start: F3's dialog instead of a crash.
+        // Robolectric has no Google Play services, so the scanner cannot start: a dialog instead of a crash.
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.scan_unavailable_title)), timeoutMillis = 10_000)
         composeRule.onNodeWithText(string(R.string.scan_unavailable_message)).assertIsDisplayed()
         composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
@@ -113,7 +113,7 @@ class MainActivityTest {
         composeRule.onAllNodesWithTag(HomeTestTags.EMPTY).assertCountEquals(0)
     }
 
-    // --- Gallery import (step 3a) ---
+    // --- Gallery import ---
 
     @Test
     fun importTwoPhotos_theQuestionSurvivesRecreation_andCombineSavesOneReceiptWithBothPages() {
@@ -184,7 +184,7 @@ class MainActivityTest {
         assertTrue(runBlocking { container.receiptRepository.observeReceiptList().first() }.isEmpty())
     }
 
-    // --- A safety copy that cannot be made (step 3c) ---
+    // --- A safety copy that cannot be made ---
 
     /**
      * An app that finds a version-1 database at start (so the upgrade needs a safety copy) whose copy fails as

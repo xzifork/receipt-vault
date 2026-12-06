@@ -17,9 +17,9 @@ private val DarkColorScheme = DarkReceiptVaultColors.toColorScheme(dark = true, 
 private val Typography = DefaultReceiptVaultType.toTypography()
 
 /**
- * App theme ("Within Reach", docs/plans/step-4b-ui-polish.md, section 2.6): fixed colours (no dynamic colour), the
- * phone's own font, light and dark following the system by default. Provides [ReceiptVaultTheme.colors] and
- * [ReceiptVaultTheme.type], and the same tokens mapped onto Material 3's colour scheme, typography and shapes.
+ * App theme ("Within Reach"): fixed colours (no dynamic colour), the phone's own font, light and dark following the
+ * system by default. Provides [ReceiptVaultTheme.colors] and [ReceiptVaultTheme.type], and the same tokens mapped onto
+ * Material 3's colour scheme, typography and shapes.
  */
 @Composable
 fun ReceiptVaultTheme(

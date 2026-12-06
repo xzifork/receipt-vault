@@ -282,7 +282,7 @@ class NavigationRestorationTest {
         assertTrue(detailQueries.get() > queriesWhileOpening)
     }
 
-    /** F2 (docs/plans/step-4b-ui-polish.md, section 6.2): the editor, its draft and "Discard changes?" survive. */
+    /** The editor, its draft and "Discard changes?" survive. */
     @Test
     fun restoredWithTheNoteEditorAndDiscardChangesShowing_bringsBackAll_andKeepEditingKeepsTheDraft() {
         val id = saveReceipt(pages = 1)
@@ -383,7 +383,7 @@ class NavigationRestorationTest {
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
     }
 
-    // --- The trash (docs/plans/step-3c-trash.md, section 6.3) ---
+    // --- The trash ---
 
     /** A receipt in the trash, opened from the trash with its delete-permanently question open, then process death. */
     private fun restoredTrashedReceiptWithItsQuestion(): Pair<StateRestorationTester, Long> {
@@ -494,7 +494,7 @@ class NavigationRestorationTest {
         composeRule.onNodeWithTag(HomeTestTags.EMPTY).assertExists()
     }
 
-    // --- F1: a restore from the trash marks the receipt "New" (docs/plans/step-4b-ui-polish.md, section 3) ---
+    // --- A restore from the trash marks the receipt "New" ---
 
     @Test
     fun aTrashRowsRestoreWhoseResultArrivesAfterLeavingTheTrash_stillMarksTheReceipt() {

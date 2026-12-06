@@ -27,22 +27,21 @@ import kotlinx.coroutines.withContext
 /**
  * Receipts: Room rows plus image files below filesDir/receipts/.
  *
- * Save rule: the database row is written only after every image file is complete and re-checked, so a row never
- * points at missing images. The worst case after a crash is an unreferenced directory, which is left on disk
- * ("leak rather than lose"; docs/plans/step-2-scan-save.md, section 3). A save prepares its files in its own
- * staging directory without the storage lock, and takes the lock only to commit them
- * (docs/plans/step-3a-gallery-import.md, section 4.1).
+ * Save rule: the database row is written only after every image file is complete and re-checked, so a row never points
+ * at missing images. The worst case after a crash is an unreferenced directory, which is left on disk ("leak rather
+ * than lose"). A save prepares its files in its own staging directory without the storage lock, and takes the lock only
+ * to commit them.
  *
- * Trash rule (docs/plans/step-3c-trash.md, section 4): a receipt in the trash is an ordinary receipt with `deleted_at`
- * set. Moving into or out of the trash changes that one column, never a file. Only a permanent delete removes files,
- * and only of a receipt that is still in the trash exactly as the caller saw it.
+ * Trash rule: a receipt in the trash is an ordinary receipt with `deleted_at` set. Moving into or out of the trash
+ * changes that one column, never a file. Only a permanent delete removes files, and only of a receipt that is still in
+ * the trash exactly as the caller saw it.
  *
- * Delete rule: the row goes first, then the directory, guarded by a delete marker that lets an interrupted delete
- * be finished at the next start (docs/plans/step-3-detail-notes-delete.md, section 5).
+ * Delete rule: the row goes first, then the directory, guarded by a delete marker that lets an interrupted delete be
+ * finished at the next start.
  *
  * Once [isDatabaseFailed] reports [DatabaseStatus.FAILED] or [DatabaseStatus.BACKUP_FAILED] (open failure, failed
  * safety copy, corruption or a failed query), nothing reaches the database: not even a cleanup query, and files are
- * kept ("leak rather than lose"; plan decision D9).
+ * kept ("leak rather than lose").
  */
 class ReceiptRepository(
     private val dao: ReceiptDao,
@@ -84,12 +83,11 @@ class ReceiptRepository(
     private val storageMutex = Mutex()
 
     /**
-     * Pauses permanent deletes while a backup export reads and writes the files of its snapshot
-     * (docs/plans/step-4-zip-export-restore.md, section 4.2): only a permanent delete can remove files of a receipt that
-     * still has a row, so pausing permanent deletes and nothing else keeps every file of the snapshot in place. Lock
-     * order: this gate, then [storageMutex]; nothing takes them the other way round. Saves, note writes, moves to the
-     * trash and restores from the trash never take it, so they never wait for an export. A restore never takes it
-     * either (export and restore never run at the same time).
+     * Pauses permanent deletes while a backup export reads and writes the files of its snapshot: only a permanent
+     * delete can remove files of a receipt that still has a row, so pausing permanent deletes and nothing else keeps
+     * every file of the snapshot in place. Lock order: this gate, then [storageMutex]; nothing takes them the other way
+     * round. Saves, note writes, moves to the trash and restores from the trash never take it, so they never wait for
+     * an export. A restore never takes it either (export and restore never run at the same time).
      */
     private val permanentDeleteGate = Mutex()
 
@@ -132,7 +130,7 @@ class ReceiptRepository(
      * (see [PhotoCaptureTime]); `added_at` is always the time of this call. Throws [DatabaseFailedException]
      * without writing to the database once the status is FAILED.
      *
-     * Two phases (docs/plans/step-3a-gallery-import.md, section 4.1):
+     * Two phases:
      * 1. Prepare, without the storage lock: copy, check and read every page into staging/<uuid>/, so a slow or
      *    stalled source never blocks deletes or other saves. A failure or cancellation here, or while waiting for
      *    the lock, deletes staging/<uuid>/ and commits nothing.
@@ -265,8 +263,7 @@ class ReceiptRepository(
     }
 
     /**
-     * The steps a save and a restore share, under the storage lock and not cancellable (docs/plans/step-2-scan-save.md,
-     * section 3; docs/plans/step-4-zip-export-restore.md, section 5.5):
+     * The steps a save and a restore share, under the storage lock and not cancellable:
      * 1. Move staging/<uuid> into receipts/ atomically (the caller deletes staging if this fails).
      * 2. Re-check every committed page file with [isComplete], then the status (it may have become FAILED meanwhile:
      *    then no row may be written), then insert all rows in one transaction.
@@ -300,7 +297,7 @@ class ReceiptRepository(
 
     /**
      * A receipt from a file, staged in staging/<uuid>/ by an import's phase A, every page proved to be the file's
-     * original by its size and SHA-256 (docs/plans/step-4-zip-export-restore.md, section 5.5).
+     * original by its size and SHA-256.
      *
      * @param entity the file's values for every column (id 0; the note already normalized).
      * @param pageFileNames all its pages' file names (`<page id>.<ext>`), in page order.
@@ -329,10 +326,9 @@ class ReceiptRepository(
     }
 
     /**
-     * Commits one receipt of an import, under the storage lock and not cancellable (docs/plans/step-4f-simplify.md, A1;
-     * docs/plans/step-4-zip-export-restore.md, sections 5.5 and 5.7). Import only adds: a receipt that exists is never
-     * written to and none of its files is touched. It never writes or removes delete markers and never takes the
-     * permanent-delete gate. The caller deletes what is left in staging/<uuid>/ afterwards.
+     * Commits one receipt of an import, under the storage lock and not cancellable. Import only adds: a receipt that
+     * exists is never written to and none of its files is touched. It never writes or removes delete markers and never
+     * takes the permanent-delete gate. The caller deletes what is left in staging/<uuid>/ afterwards.
      *
      * 1. Database FAILED: throws [DatabaseFailedException] (the import stops; nothing is written).
      * 2. A row with this uuid exists: nothing is written.
@@ -389,8 +385,8 @@ class ReceiptRepository(
     }
 
     /**
-     * The leftover rule's check (section 5.7): null when [dir] is a real directory whose entries are all regular files,
-     * each byte-identical (SHA-256) to one of the pages committed now; otherwise why not.
+     * The leftover rule's check: null when [dir] is a real directory whose entries are all regular files, each
+     * byte-identical (SHA-256) to one of the pages committed now; otherwise why not.
      */
     private fun leftoverMismatch(dir: File, restored: RestoredReceipt): String? {
         val path = dir.toPath()
@@ -494,11 +490,10 @@ class ReceiptRepository(
      * only if it is still in the trash with exactly the `deleted_at` the caller saw; a receipt restored meanwhile
      * (or restored and moved to the trash again) is skipped with its files untouched, and so is one already gone.
      *
-     * Per target (docs/plans/step-3c-trash.md, section 4.3): status check, lookup and comparison, path validation,
-     * marker, status re-check, compare-and-delete of the row, status re-check, directory, marker. Throws
-     * [DatabaseFailedException] (stopping the batch) once the database is failed. Any other failure of one target is
-     * counted, and the next target is still tried; such a receipt stays in the trash, or its marker lets the next
-     * start finish it ([finishPendingDeletes]).
+     * Per target: status check, lookup and comparison, path validation, marker, status re-check, compare-and-delete of
+     * the row, status re-check, directory, marker. Throws [DatabaseFailedException] (stopping the batch) once the
+     * database is failed. Any other failure of one target is counted, and the next target is still tried; such a
+     * receipt stays in the trash, or its marker lets the next start finish it ([finishPendingDeletes]).
      */
     suspend fun deletePermanently(targets: List<TrashedRef>): PermanentDeleteResult = withContext(ioDispatcher) {
         var deleted = 0
@@ -574,12 +569,11 @@ class ReceiptRepository(
     }
 
     /**
-     * The 30-day rule (owner decision; docs/plans/step-3c-trash.md, section 5): deletes permanently every receipt that
-     * has been in the trash for at least [TrashRetention.PERIOD], read once from the clock. Each candidate goes
-     * through [deletePermanently], so one restored after the candidates were read is never deleted. Called once per
-     * start, after READY and after [finishPendingDeletes], and never in a start that needed a safety copy. A receipt
-     * outside the trash is never a candidate. A failing query or a failed database stops it; the next start tries
-     * again.
+     * The 30-day rule (owner decision): deletes permanently every receipt that has been in the trash for at least
+     * [TrashRetention.PERIOD], read once from the clock. Each candidate goes through [deletePermanently], so one
+     * restored after the candidates were read is never deleted. Called once per start, after READY and after
+     * [finishPendingDeletes], and never in a start that needed a safety copy. A receipt outside the trash is never a
+     * candidate. A failing query or a failed database stops it; the next start tries again.
      */
     suspend fun purgeExpiredTrash(): PermanentDeleteResult = withContext(ioDispatcher) {
         if (isDatabaseFailed()) throw DatabaseFailedException()
@@ -680,8 +674,8 @@ class ReceiptRepository(
             val input = contentResolver.openInputStream(uri) ?: throw IOException("Could not open $uri")
             FileTrees.copyAndSync(input, target)
         } catch (e: SecurityException) {
-            // A picked photo's read grant ends with MainActivity's task (docs/plans/step-3a-gallery-import.md, R6);
-            // it can end while the photo is opened or while it is being read.
+            // A picked photo's read grant ends with MainActivity's task; it can end while the photo is opened or while
+            // it is being read.
             Log.w(TAG, "Read permission for the picked photo is gone: $uri", e)
             throw e
         }

@@ -28,7 +28,7 @@ androidx-room-runtime = { group = "androidx.room", name = "room-runtime", versio
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
-# Reads an imported photo's capture time (step 3a). Already in the APK as a runtime dependency of Coil (same
+# Reads an imported photo's capture time. Already in the APK as a runtime dependency of Coil (same
 # version); declared so the app can compile against it. Its manifest adds nothing.
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 # Navigation 3 (step 3): the app owns the back stack; entry-scoped ViewModels come from lifecycle-viewmodel-navigation3.

@@ -69,8 +69,8 @@ data object TrashKey : NavKey
 data class TrashedReceiptKey(val receiptId: Long) : NavKey
 
 /**
- * Opens receipt [receiptId], but only from the list: a second tap (or a tap during the transition) is ignored.
- * Returns whether the receipt screen was added, so only a receipt that really opened loses its "New" mark (F1).
+ * Opens receipt [receiptId], but only from the list: a second tap (or a tap during the transition) is ignored. Returns
+ * whether the receipt screen was added, so only a receipt that really opened loses its "New" mark.
  */
 fun MutableList<NavKey>.openReceipt(receiptId: Long): Boolean {
     if (lastOrNull() != HomeKey) return false
@@ -111,19 +111,19 @@ fun MutableList<NavKey>.close(key: NavKey): Boolean {
  * - The receipt screen's and the trash's view models are entry-scoped (cleared when the screen leaves the back
  *   stack) and get a SavedStateHandle through the entry decorators.
  * - When a receipt opened from the trash closes because it was restored, a one-shot "restored" notice is kept in
- *   saveable state here until the trash shows "Receipt restored" (docs/plans/step-3c-trash.md, section 6.3).
- * - [backup] (step 4; docs/plans/step-4b-ui-polish.md, section 2.1): while a backup job is not idle, its full-screen
- *   job surface is drawn above NavDisplay (no navigation key: its state is the job's, held in the application scope).
- *   It consumes every touch, and the screens beneath are cleared from the accessibility tree meanwhile; its
- *   BackHandler is composed after NavDisplay's, so Back never reaches them (nor leaves the app from the list). The
- *   list's ⋮ menu starts the flows; F3's dialogs (no app to save or open files) are shown by the same route.
+ *   saveable state here until the trash shows "Receipt restored".
+ * - [backup]: while a backup job is not idle, its full-screen job surface is drawn above NavDisplay (no navigation key:
+ *   its state is the job's, held in the application scope). It consumes every touch, and the screens beneath are
+ *   cleared from the accessibility tree meanwhile; its BackHandler is composed after NavDisplay's, so Back never
+ *   reaches them (nor leaves the app from the list). The list's ⋮ menu starts the flows; the dialogs (no app to save or
+ *   open files) are shown by the same route.
  * - What you see is what you tap, also while one screen replaces another: see [ScreenSlide] and
  *   [onlyTheTopScreenTakesInput]. Only dialogs and sheets ignore taps for a moment after they appear; a screen does
- *   not (docs/plans/step-4f-simplify.md, B17).
- * - F1's "New" marks (docs/plans/step-4b-ui-polish.md, section 3) live in [homeViewModel]'s saved state. A receipt
- *   restored from the trash is handed to it as soon as the restore's result is known: a trash row's Restore reports
- *   it from the application-scope write (so also after the trash was left), a trashed receipt's screen when Room
- *   reports the receipt out of the trash. A receipt loses its mark only when its screen was really opened.
+ *   not.
+ * - The "New" marks live in [homeViewModel]'s saved state. A receipt restored from the trash is handed to it as soon as
+ *   the restore's result is known: a trash row's Restore reports it from the application-scope write (so also after the
+ *   trash was left), a trashed receipt's screen when Room reports the receipt out of the trash. A receipt loses its
+ *   mark only when its screen was really opened.
  */
 @Composable
 fun AppContent(
@@ -140,7 +140,7 @@ fun AppContent(
 ) {
     var restoredNotice by rememberSaveable { mutableStateOf(false) }
     // Whether the receipt screen's info strip is expanded: one flag for every receipt opened from the list, so it holds
-    // across receipts, rotation and a restored process (docs/plans/step-4b-ui-polish.md, section 2.4). UI state only.
+    // across receipts, rotation and a restored process. UI state only.
     var infoStripExpanded by rememberSaveable { mutableStateOf(false) }
     when (databaseStatus) {
         // Opening takes a moment on first start; show the plain background meanwhile.
@@ -239,8 +239,8 @@ fun AppContent(
 }
 
 /**
- * The screen transitions (docs/plans/step-4b-ui-polish.md, section 2.1): Android's horizontal slide, with opaque
- * screens and no fade, so what is drawn where is what a tap there reaches.
+ * The screen transitions: Android's horizontal slide, with opaque screens and no fade, so what is drawn where is what a
+ * tap there reaches.
  * - Opening: the new screen slides in from the right, drawn above the one it covers, which stays still beneath it.
  * - Back (a button, the system Back or a completed back gesture): the screen being left slides out to the right, drawn
  *   above the screen returned to, which is there at once beneath it.
@@ -258,8 +258,7 @@ private object ScreenSlide {
 }
 
 /**
- * Wraps every screen of [provider] so that only the screen on top of [backStack] takes input, also while screens slide
- * (docs/plans/step-4b-ui-polish.md, section 2.1):
+ * Wraps every screen of [provider] so that only the screen on top of [backStack] takes input, also while screens slide:
  * - The top screen takes every tap that lands on it (an empty pointer handler, as an opaque sheet would), so no tap
  *   falls through to a screen beneath it.
  * - Any other screen still drawn (the one being covered by a screen sliding in, the one sliding away after Back, the
@@ -269,7 +268,7 @@ private object ScreenSlide {
  *   Navigation 3 kept a closed screen drawn above the list and tappable during its transition (leaving the trash and
  *   tapping the list's app-bar button hit the hidden "Empty trash"); here it is drawn but inert.
  *
- * A screen has no pause after it appears (docs/plans/step-4f-simplify.md, B17): a tap on it works at once.
+ * A screen has no pause after it appears: a tap on it works at once.
  */
 private fun onlyTheTopScreenTakesInput(
     backStack: List<NavKey>,

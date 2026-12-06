@@ -11,8 +11,8 @@ import java.io.OutputStream
 
 /**
  * How export and restore reach the document the owner picked in Android's save or open screen (the Storage Access
- * Framework; docs/plans/step-4-zip-export-restore.md, section 11). The defaults use [ContentResolver],
- * [DocumentsContract] and [OpenableColumns]; tests replace the functions. No persistable grant is ever taken.
+ * Framework). The defaults use [ContentResolver], [DocumentsContract] and [OpenableColumns]; tests replace the
+ * functions. No persistable grant is ever taken.
  */
 class ArchiveDocuments(
     /** Opens the document for writing from its start, replacing what it held. */
@@ -47,8 +47,7 @@ class ArchiveDocuments(
 
         /**
          * Write and truncate (`"wt"`); a provider that refuses that mode gets `"w"`. A provider whose `"w"` does not
-         * truncate leaves old bytes after the end of a replaced file, which the export's check catches
-         * (section 4.4).
+         * truncate leaves old bytes after the end of a replaced file, which the export's check catches.
          */
         private fun openForWriting(resolver: ContentResolver, uri: Uri): OutputStream {
             try {
@@ -88,8 +87,7 @@ class CancelSignal {
 class JobCancelledException : Exception("Cancelled")
 
 /**
- * Throttles progress reports to at most one every [intervalMillis] (section 6.2), except [force]d ones (a new phase,
- * the end).
+ * Throttles progress reports to at most one every [intervalMillis], except [force]d ones (a new phase, the end).
  */
 internal class ProgressThrottle(private val intervalMillis: Long = 100, private val nanoTime: () -> Long = System::nanoTime) {
     private var last = Long.MIN_VALUE

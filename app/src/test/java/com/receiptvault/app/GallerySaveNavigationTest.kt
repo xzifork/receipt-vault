@@ -38,9 +38,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Save to gallery in the real app (docs/plans/step-4c-share-receipt.md, section 10; docs/plans/step-4f-simplify.md,
- * B6), against a fake gallery: while a save runs, "Saving…" blocks the receipt screen and Back does not leave it; the
- * result shows on the receipt screen.
+ * Save to gallery in the real app, against a fake gallery: while a save runs, "Saving…" blocks the receipt screen and
+ * Back does not leave it; the result shows on the receipt screen.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = GalleryTestApp::class)

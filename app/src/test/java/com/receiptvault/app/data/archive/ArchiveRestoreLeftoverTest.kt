@@ -29,10 +29,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * A receipt directory without a row, and delete markers (docs/plans/step-4-zip-export-restore.md, sections 5.7 and 5.8):
- * the leftover rule deletes such a directory only for the uuid being committed and only when every file in it is
- * byte-identical to a page committed in the same step; restore never writes or removes markers, and the start-up rule
- * "row exists → remove the marker only" keeps a restored receipt in either order.
+ * A receipt directory without a row, and delete markers: the leftover rule deletes such a directory only for the uuid
+ * being committed and only when every file in it is byte-identical to a page committed in the same step; restore never
+ * writes or removes markers, and the start-up rule "row exists → remove the marker only" keeps a restored receipt in
+ * either order.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

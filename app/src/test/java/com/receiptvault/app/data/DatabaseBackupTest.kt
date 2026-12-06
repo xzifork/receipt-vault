@@ -29,10 +29,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The safety copy before a database upgrade (docs/plans/step-3c-trash.md, section 3), on its own: when a copy is
- * required, what it holds, how it is verified, numbered, kept and pruned, and that every failure leaves the live
- * database byte-identical without a complete copy. The open path (the copy before Room's migration, whoever opens
- * first, and BACKUP_FAILED) is covered by [DatabaseBackupStartTest].
+ * The safety copy before a database upgrade, on its own: when a copy is required, what it holds, how it is verified,
+ * numbered, kept and pruned, and that every failure leaves the live database byte-identical without a complete copy.
+ * The open path (the copy before Room's migration, whoever opens first, and BACKUP_FAILED) is covered by
+ * [DatabaseBackupStartTest].
  *
  * Each check here stands for one app start: a new [DatabaseBackup] on the same files, with nothing open.
  */

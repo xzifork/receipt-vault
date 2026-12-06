@@ -17,7 +17,7 @@ class SchemaIdentityHashTest {
 
     private val pinnedIdentityHashes = mapOf(
         1 to "dfe86b19d08ac0097f4527aa44e92018",
-        // Step 3c: updated_at and deleted_at (MIGRATION_1_2).
+        // Version 2: updated_at and deleted_at (MIGRATION_1_2).
         2 to "8ec59d8e5c6611697066f4a368c67cc9",
     )
 

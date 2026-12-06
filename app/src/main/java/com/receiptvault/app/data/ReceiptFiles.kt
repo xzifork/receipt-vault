@@ -14,7 +14,7 @@ import java.util.UUID
  * The only place that builds and validates receipt file paths; nothing else concatenates paths.
  * Every violation throws before a file is read, written or deleted.
  *
- * Layout (docs/plans/step-2-scan-save.md, section 3; docs/plans/step-3-detail-notes-delete.md, section 5):
+ * Layout:
  * ```
  * filesDir/receipts/<receipt-uuid>/<page-file-uuid>.<ext>   committed images (the only place images live)
  * filesDir/staging/<receipt-uuid>/<page-file-uuid>.part     a page being copied (staging only, never committed)
@@ -22,14 +22,12 @@ import java.util.UUID
  * filesDir/pending-deletes/<receipt-uuid>                   empty delete markers: the user confirmed deleting it
  * ```
  * staging/ is wiped at app start. `<ext>` is one of [KNOWN_EXTENSIONS]; `.part` is never a valid page name. An import
- * stages the receipts it adds the same way, named by the file's receipt uuid and page ids
- * (docs/plans/step-4-zip-export-restore.md, section 5.5).
- * Images are only ever written below filesDir (hard constraint 2). Nothing here sweeps receipts/: an unreferenced
- * receipt directory is left alone, because a sweep would delete every image if the database were ever empty or
- * unreadable ("leak rather than lose"). A receipt directory is only ever deleted by a running delete, by the
- * cleanup of a failed save, when finishing a delete the user confirmed (a marker exists), or by an import's leftover
- * rule for the one uuid it commits, when every file in it is byte-identical to a page it commits
- * ([ReceiptRepository.commitRestoredReceipt]).
+ * stages the receipts it adds the same way, named by the file's receipt uuid and page ids. Images are only ever written
+ * below filesDir (hard constraint 2). Nothing here sweeps receipts/: an unreferenced receipt directory is left alone,
+ * because a sweep would delete every image if the database were ever empty or unreadable ("leak rather than lose"). A
+ * receipt directory is only ever deleted by a running delete, by the cleanup of a failed save, when finishing a delete
+ * the user confirmed (a marker exists), or by an import's leftover rule for the one uuid it commits, when every file in
+ * it is byte-identical to a page it commits ([ReceiptRepository.commitRestoredReceipt]).
  *
  * Every recursive delete goes through one walk that never follows symbolic links ([FileTrees.deleteTree]): a link
  * is deleted as a link, never its target.
@@ -234,7 +232,7 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
 
         /**
          * Extensions a page file may have (lowercase). An extension is never removed once released, because stored
-         * files and backup archives use it (step 3a).
+         * files and backup archives use it.
          */
         val KNOWN_EXTENSIONS: Set<String> = setOf(EXTENSION_JPG, EXTENSION_PNG, EXTENSION_WEBP, EXTENSION_HEIC)
 

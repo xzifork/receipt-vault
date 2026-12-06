@@ -12,9 +12,9 @@ import org.junit.runner.RunWith
 
 /**
  * Every column of every entity in the current schema (`ReceiptDatabase.VERSION`, read from the committed schema JSON)
- * has a decided archive treatment in [ArchiveFormat.COLUMN_MAPPING] (docs/plans/step-4-zip-export-restore.md, section
- * 3.3). A later step that adds a column fails here until it decides how backups treat it: export it (with a new
- * `format_version`, an older-version reader and a fixture archive) or record why it is not exported.
+ * has a decided archive treatment in [ArchiveFormat.COLUMN_MAPPING]. A later step that adds a column fails here until
+ * it decides how backups treat it: export it (with a new `format_version`, an older-version reader and a fixture
+ * archive) or record why it is not exported.
  */
 @RunWith(AndroidJUnit4::class)
 class ArchiveColumnCoverageTest {

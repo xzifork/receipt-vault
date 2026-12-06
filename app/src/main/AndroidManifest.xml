@@ -34,7 +34,7 @@
         </activity>
 
         <!--
-          Read-only sharing of receipt images through Android's share sheet (step 4c). Not exported: another app can
+          Read-only sharing of receipt images through Android's share sheet. Not exported: another app can
           only read the pages one share granted it, never write or delete them. Its one root is filesDir/receipts/
           (res/xml/share_paths.xml); ReceiptShareProvider also checks every mode and name itself.
         -->

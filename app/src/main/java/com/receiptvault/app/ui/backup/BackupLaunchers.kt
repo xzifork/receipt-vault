@@ -27,10 +27,9 @@ class BackupUi(val viewModel: BackupViewModel, val exportLauncher: ExportLaunche
 val RESTORE_MIME_TYPES = arrayOf("application/zip", "application/x-zip-compressed", "application/x-zip", "application/octet-stream")
 
 /**
- * Android's "save as" screen (the Storage Access Framework; docs/plans/step-4-zip-export-restore.md, section 8.1): the
- * owner chooses where the backup goes; the app never chooses. [onDocumentCreated] receives the new document, or null
- * after Back. [onUnavailable] is called when no app can show the screen (the launch is caught instead of crashing). No
- * persistable grant is taken.
+ * Android's "save as" screen (the Storage Access Framework): the owner chooses where the backup goes; the app never
+ * chooses. [onDocumentCreated] receives the new document, or null after Back. [onUnavailable] is called when no app can
+ * show the screen (the launch is caught instead of crashing). No persistable grant is taken.
  *
  * Created in MainActivity from the first frame: the result launcher re-registers under a saveable key, so a result
  * delivered after the activity was recreated still arrives.

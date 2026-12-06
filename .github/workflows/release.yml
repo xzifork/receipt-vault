@@ -1,9 +1,9 @@
 name: Release
 
 # Builds the release app (com.receiptvault.app) from the head of main, checks the APK, then tags that commit
-# v<version> and publishes it as a GitHub Release (docs/DECISIONS.md, "Versions and releases"). Pull requests, main and
-# other manual runs use android-ci.yml instead. Prepare a release with scripts/prepare-release.sh <version> in the
-# release PR; after it is squash-merged, start this workflow on main with that version:
+# v<version> and publishes it as a GitHub Release. Pull requests, main and other manual runs use android-ci.yml
+# instead. Prepare a release with scripts/prepare-release.sh <version> in the release PR; after it is squash-merged,
+# start this workflow on main with that version:
 #
 #   gh workflow run release.yml --ref main -f version=0.1.0
 #
@@ -26,7 +26,7 @@ permissions:
 
 env:
   BUILD_TOOLS: "37.0.0"
-  # SHA-256 fingerprint of the fixed CI signing certificate (roadmap step 1b), the same as in android-ci.yml. This is
+  # SHA-256 fingerprint of the fixed CI signing certificate, the same as in android-ci.yml. This is
   # public, not a secret: it is embedded in every APK. Only the keystore, alias and password are secrets.
   EXPECTED_CERT_SHA256: "49:F0:7E:71:6E:D2:01:96:ED:91:A9:66:40:19:3E:64:ED:1A:66:F3:56:19:7E:52:B3:70:80:93:12:5B:69:07"
   # The tag to create, e.g. "v0.1.0". Passed to scripts through the environment, never pasted into a script.

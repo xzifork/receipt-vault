@@ -44,10 +44,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * An export pauses permanent deletes and nothing else (docs/plans/step-4-zip-export-restore.md, section 4.2): while it
- * is held in its write step, saves, note writes and moves to the trash complete (and are not in the backup), while a
- * permanent delete and the start-up purge wait until the last image is written; the archive then holds every page of
- * the receipt they delete.
+ * An export pauses permanent deletes and nothing else: while it is held in its write step, saves, note writes and moves
+ * to the trash complete (and are not in the backup), while a permanent delete and the start-up purge wait until the
+ * last image is written; the archive then holds every page of the receipt they delete.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

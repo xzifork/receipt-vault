@@ -47,10 +47,9 @@ data class SafetyLine(
 )
 
 /**
- * The layout of the safety screen (docs/plans/step-4b-ui-polish.md, sections 2.5 and 4.5; one screen since
- * docs/plans/step-4f-simplify.md, B11): a 56 dp red icon tile, the [title], then [lines] each with an icon and a
- * hairline above. The first line is always [doNotUninstallLine]. The content scrolls when it is taller than the window;
- * the optional bottom button ([buttonLabel], [onButtonClick]) stays fixed at the bottom, full width. Showing it never
+ * The layout of the safety screen: a 56 dp red icon tile, the [title], then [lines] each with an icon and a hairline
+ * above. The first line is always [doNotUninstallLine]. The content scrolls when it is taller than the window; the
+ * optional bottom button ([buttonLabel], [onButtonClick]) stays fixed at the bottom, full width. Showing it never
  * touches any file.
  */
 @Composable

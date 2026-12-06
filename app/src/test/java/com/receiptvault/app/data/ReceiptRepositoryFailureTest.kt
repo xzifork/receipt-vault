@@ -180,7 +180,7 @@ class ReceiptRepositoryFailureTest {
         assertFalse(files.stagingRoot.exists() && files.stagingRoot.list()!!.isNotEmpty())
     }
 
-    // --- Gallery import (step 3a) ---
+    // --- Gallery import ---
 
     @Test
     fun unsupportedImageAmongValidOnes_gifAndAvif_throwUnsupportedImage_andSaveNothing() = runTest {
@@ -238,7 +238,7 @@ class ReceiptRepositoryFailureTest {
 
     @Test
     fun revokedReadGrant_securityException_savesNothing_andCleansStaging() = runTest {
-        // The picker's read grant can end (risk R6) before the photo is opened or while it is being read.
+        // The picker's read grant can end before the photo is opened or while it is being read.
         val good = jpegBytes()
         val cases = listOf(
             "open" to registerContentUri(context, "revoked/open", ByteArray(0)) { throw SecurityException("grant revoked") },

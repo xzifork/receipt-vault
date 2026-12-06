@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deletes branches on GitHub, so nobody deletes them by hand (docs/DECISIONS.md, "Repository and workflow").
+# Deletes branches on GitHub, so nobody deletes them by hand.
 # Run by .github/workflows/branch-cleanup.yml with GH_TOKEN and GITHUB_REPOSITORY set; uses only `gh api` (and
 # `git check-ref-format` to check names).
 #

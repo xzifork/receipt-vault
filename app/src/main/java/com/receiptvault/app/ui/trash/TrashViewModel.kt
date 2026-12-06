@@ -53,11 +53,11 @@ data class TrashRow(
     val deletedAtMillis: Long,
     /** From [TrashRetention.daysLeft]; 0 means "deleting soon". */
     val daysLeft: Int,
-    /** The receipt's permanent identity, so a restore can mark it "New" in the list (F1). UI model only. */
+    /** The receipt's permanent identity, so a restore can mark it "New" in the list. UI model only. */
     val uuid: String,
 )
 
-/** How urgent a trash row's days left look (docs/plans/step-4b-ui-polish.md, section 2.3). */
+/** How urgent a trash row's days left look. */
 enum class TrashUrgency {
     /** 4 days or more: the number in ink. */
     NORMAL,
@@ -96,7 +96,7 @@ fun TrashMessage.text(resources: Resources): String = when (this) {
 }
 
 /**
- * The trash screen's logic, scoped to its navigation entry (docs/plans/step-3c-trash.md, section 6.4).
+ * The trash screen's logic, scoped to its navigation entry.
  *
  * - [rows] follows Room: most recently moved to the trash first, with the days left read from [clock] at each update.
  *   A failing query calls [onLoadFailed] (the database-error screen replaces everything).
@@ -159,9 +159,8 @@ class TrashViewModel(
     /**
      * A row's Restore: puts the receipt back in the list, then says what happened. When it is back (restored now, or
      * already), [onRestored] gets its uuid on the main thread, from within the application-scope write, so the list's
-     * "New" mark (F1) is set even when this screen was left before the result arrived. A receipt deleted permanently
-     * meanwhile (the purge at start-up) just leaves the trash list, without a message (docs/plans/step-4f-simplify.md,
-     * B15).
+     * "New" mark is set even when this screen was left before the result arrived. A receipt deleted permanently
+     * meanwhile (the purge at start-up) just leaves the trash list, without a message.
      */
     fun onRestore(id: Long, onRestored: (uuid: String) -> Unit = {}) {
         if (id in restoringIds || isEmptying) return
@@ -205,10 +204,9 @@ class TrashViewModel(
     }
 
     /**
-     * "Empty trash" in the question: deletes permanently exactly the rows this screen shows, each only if it is
-     * still in the trash with the `deleted_at` shown (docs/plans/step-3c-trash.md, section 4.4). A receipt moved to
-     * the trash after the screen loaded is not included; one restored meanwhile is skipped. When some fail, a message
-     * says how many; they stay in the trash.
+     * "Empty trash" in the question: deletes permanently exactly the rows this screen shows, each only if it is still
+     * in the trash with the `deleted_at` shown. A receipt moved to the trash after the screen loaded is not included;
+     * one restored meanwhile is skipped. When some fail, a message says how many; they stay in the trash.
      */
     fun onEmptyTrashConfirm() {
         isEmptyTrashDialogOpen = false

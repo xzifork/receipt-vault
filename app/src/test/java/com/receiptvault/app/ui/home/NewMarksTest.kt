@@ -6,7 +6,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** F1's batch logic (docs/plans/step-4b-ui-polish.md, sections 3 and 6.3). */
+/** The "New" marks' batch logic. */
 class NewMarksTest {
 
     @Test

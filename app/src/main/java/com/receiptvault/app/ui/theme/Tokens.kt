@@ -5,8 +5,8 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 /**
- * Corner shapes (docs/plans/step-4b-ui-polish.md, section 2.6): rounder the higher the layer. No torn edges, zigzags
- * or "paper" shapes; the paper feel comes only from the receipt photos themselves.
+ * Corner shapes: rounder the higher the layer. No torn edges, zigzags or "paper" shapes; the paper feel comes only from
+ * the receipt photos themselves.
  */
 object ReceiptVaultShapes {
     /** Receipt images and thumbnails. */
@@ -40,7 +40,7 @@ object ReceiptVaultShapes {
     val iconTile = RoundedCornerShape(16.dp)
 }
 
-/** Spacing on a 4 dp grid (section 2.6). */
+/** Spacing on a 4 dp grid. */
 object ReceiptVaultSpacing {
     val xs = 4.dp
     val s = 8.dp

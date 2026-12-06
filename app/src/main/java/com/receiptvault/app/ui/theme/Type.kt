@@ -8,10 +8,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 /**
- * The type scale (docs/plans/step-4b-ui-polish.md, section 2.6). No `FontFamily` is set anywhere, so the phone's own
- * font is used (a font the user chose is never overridden; owner decision). Weights are only 400, 500 and 700,
- * because system and user fonts often ship only those and 600 falls back unpredictably. Numbers use tabular figures.
- * Sizes are in sp, so they follow the phone's font size.
+ * The type scale. No `FontFamily` is set anywhere, so the phone's own font is used (a font the user chose is never
+ * overridden; owner decision). Weights are only 400, 500 and 700, because system and user fonts often ship only those
+ * and 600 falls back unpredictably. Numbers use tabular figures. Sizes are in sp, so they follow the phone's font size.
  */
 @Immutable
 data class ReceiptVaultType(
@@ -79,9 +78,9 @@ internal val DefaultReceiptVaultType = ReceiptVaultType(
 )
 
 /**
- * Material 3's roles mapped onto the scale (section 2.6), so Material components that pick a role themselves use the
- * app's sizes and weights and never Material's default font family. Roles the design does not use (display, large
- * headlines) take the nearest style; the emphasized roles are the same styles.
+ * Material 3's roles mapped onto the scale, so Material components that pick a role themselves use the app's sizes and
+ * weights and never Material's default font family. Roles the design does not use (display, large headlines) take the
+ * nearest style; the emphasized roles are the same styles.
  */
 internal fun ReceiptVaultType.toTypography(): Typography {
     val labelMedium = meta.copy(fontWeight = FontWeight.Medium)

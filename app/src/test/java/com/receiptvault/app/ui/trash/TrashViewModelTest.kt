@@ -57,7 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The trash screen's logic (docs/plans/step-3c-trash.md, section 6.4). */
+/** The trash screen's logic. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -193,7 +193,7 @@ class TrashViewModelTest {
         assertTrue(vm.restoringIds.isEmpty())
     }
 
-    /** B15 (docs/plans/step-4f-simplify.md): a receipt deleted permanently meanwhile just leaves the list, silently. */
+    /** A receipt deleted permanently meanwhile just leaves the list, silently. */
     @Test
     fun restore_ofAReceiptDeletedPermanentlyMeanwhile_saysNothing_andItLeavesTheList() {
         val id = trashed()
@@ -339,7 +339,7 @@ class TrashViewModelTest {
         assertEquals(listOf<List<TrashRow>?>(null), seen.distinct())
     }
 
-    // --- F1: a row's Restore reports the receipt for its "New" mark ---
+    // --- A row's Restore reports the receipt for its "New" mark ---
 
     @Test
     fun aReceiptAlreadyRestoredElsewhere_isReportedToo() {

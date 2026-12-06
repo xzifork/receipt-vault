@@ -17,7 +17,7 @@ import java.nio.charset.CodingErrorAction
 
 /**
  * Writes and strictly reads manifest.json and receipts.json with the platform's streaming `android.util.JsonWriter` /
- * `JsonReader` (docs/plans/step-4-zip-export-restore.md, sections 3.2, 3.3 and 5.2). No new library.
+ * `JsonReader`. No new library.
  *
  * Reading is strict: every key is required, every value has exactly its type (`peek()` before every value, so a quoted
  * number is never accepted as a number), unknown and duplicate keys are refused, only whitespace may follow the
@@ -271,10 +271,10 @@ object ArchiveJson {
     // ---- Reading: receipts.json ----
 
     /**
-     * Parses receipts.json from [input] (already capped by the caller) and checks every rule of section 5.2 that
-     * concerns it: required keys, exact types, canonical and unique uuids, known sources, valid times, page ids
-     * canonical and unique within their receipt, page `file` names exactly `receipts/<uuid>/<position + 1>.<ext>` with a
-     * known extension, `bytes` > 0 and `sha256` as 64 lowercase hex digits.
+     * Parses receipts.json from [input] (already capped by the caller) and checks every index rule that concerns it:
+     * required keys, exact types, canonical and unique uuids, known sources, valid times, page ids canonical and unique
+     * within their receipt, page `file` names exactly `receipts/<uuid>/<position + 1>.<ext>` with a known extension,
+     * `bytes` > 0 and `sha256` as 64 lowercase hex digits.
      */
     fun readReceipts(input: InputStream): List<ArchiveReceipt> = try {
         val json = jsonReader(input)

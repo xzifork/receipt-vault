@@ -12,9 +12,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Guards the theme tokens (docs/plans/step-4b-ui-polish.md, sections 2.6 and 6.3): every text style uses only the
- * weights 400, 500 and 700 and no font family (the phone's own font; owner decision), and every foreground/background
- * pair the design uses reaches WCAG AA (4.5:1) in light and dark, which also catches typos in the hex values.
+ * Guards the theme tokens: every text style uses only the weights 400, 500 and 700 and no font family (the phone's own
+ * font; owner decision), and every foreground/background pair the design uses reaches WCAG AA (4.5:1) in light and
+ * dark, which also catches typos in the hex values.
  */
 class ThemeTokensTest {
 

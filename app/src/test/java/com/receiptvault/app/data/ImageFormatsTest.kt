@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Plain JUnit: a page's format comes from its own first bytes (docs/plans/step-3a-gallery-import.md, 4.2). */
+/** Plain JUnit: a page's format comes from its own first bytes. */
 class ImageFormatsTest {
 
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }

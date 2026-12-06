@@ -43,8 +43,8 @@ enum class BackupPhase(@param:StringRes val text: Int) {
 }
 
 /**
- * What the full-screen job surface shows (docs/plans/step-4b-ui-polish.md, sections 1.13 and 2.5), ready to display;
- * sizes and the date are formatted. Null (no surface) while [ArchiveJobs] is Idle.
+ * What the full-screen job surface shows, ready to display; sizes and the date are formatted. Null (no surface) while
+ * [ArchiveJobs] is Idle.
  */
 @Immutable
 sealed interface BackupDialogState {
@@ -78,13 +78,12 @@ sealed interface BackupDialogState {
     data object ReadingFile : BackupDialogState
 
     /**
-     * The import's preview (docs/plans/step-4f-simplify.md, B1): when the file was exported ([exportDate], formatted in
-     * the phone's zone), what the import will add and what is already on this phone. With [toAdd] 0 it is "Nothing to
-     * import" with OK only.
+     * The import's preview: when the file was exported ([exportDate], formatted in the phone's zone), what the import
+     * will add and what is already on this phone. With [toAdd] 0 it is "Nothing to import" with OK only.
      */
     data class RestoreQuestion(val exportDate: String, val toAdd: Int, val present: Int) : BackupDialogState
 
-    /** "Export failed" with "Export again." and the problem [code] (B2). */
+    /** "Export failed" with "Export again." and the problem [code]. */
     data class ExportNotSaved(val code: String) : BackupDialogState
 
     /** "Export cancelled": nothing was saved (the unfinished file is deleted); OK only. */
@@ -96,8 +95,8 @@ sealed interface BackupDialogState {
 }
 
 /**
- * F3 (docs/plans/step-4b-ui-polish.md, section 3): a failure whose fix lies outside the app, shown as a dialog with OK
- * until it is acknowledged. Kept in saved state under [BackupViewModel.KEY_BLOCKING_PROBLEM] by its name.
+ * A failure whose fix lies outside the app, shown as a dialog with OK until it is acknowledged. Kept in saved state
+ * under [BackupViewModel.KEY_BLOCKING_PROBLEM] by its name.
  */
 enum class BackupBlockingProblem {
     /** No app can show Android's save screen. */
@@ -138,7 +137,7 @@ class BackupViewModel(
         },
     )
 
-    /** F3: the dialog to show, or null for none. */
+    /** The dialog to show, or null for none. */
     val blockingProblem: StateFlow<BackupBlockingProblem?> = _blockingProblem.asStateFlow()
 
     /** "Export" tapped: true when the caller should open the save screen now. */
@@ -169,7 +168,7 @@ class BackupViewModel(
         return true
     }
 
-    /** The open screen returned: the picked document, whose preview is prepared (B1), or null after Back. */
+    /** The open screen returned: the picked document, whose preview is prepared, or null after Back. */
     fun onRestoreDocumentPicked(uri: Uri?) {
         restoreLaunchInProgress = false
         if (uri != null) jobs.checkRestore(uri)
@@ -281,7 +280,7 @@ class BackupViewModel(
     companion object {
         private val FILE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd-HHmm")
 
-        /** Saved-state key of F3's blocking problem (a [BackupBlockingProblem] name). */
+        /** Saved-state key of the blocking problem (a [BackupBlockingProblem] name). */
         internal const val KEY_BLOCKING_PROBLEM = "blocking_problem"
 
         fun factory(container: AppContainer, context: Context): ViewModelProvider.Factory {

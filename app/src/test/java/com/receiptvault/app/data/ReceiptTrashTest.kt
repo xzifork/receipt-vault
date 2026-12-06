@@ -42,8 +42,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Moving to the trash and restoring are one-column updates that never touch a file and never wait for the storage
- * mutex; the trash time is never set before the latest time already recorded; a note save records `updated_at`
- * (docs/plans/step-3c-trash.md, sections 2, 4.2 and 5.3).
+ * mutex; the trash time is never set before the latest time already recorded; a note save records `updated_at`.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -181,7 +180,7 @@ class ReceiptTrashTest {
         }
     }
 
-    // --- The trash time is the phone's current time (docs/plans/step-4f-simplify.md, B13) ---
+    // --- The trash time is the phone's current time ---
 
     @Test
     fun moveToTrash_recordsTheClocksTime() = runTest {

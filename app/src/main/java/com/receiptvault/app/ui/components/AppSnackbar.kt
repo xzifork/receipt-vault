@@ -28,10 +28,9 @@ import com.receiptvault.app.ui.theme.ReceiptVaultSpacing
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 /**
- * The app's short messages (docs/plans/step-4b-ui-polish.md, section 2.5): text only, no action button; in light
- * mode on ink, in dark mode on the tray colour with a 1 dp outline (never a light block on a dark screen). The caller
- * places the host, for example above the capture bar in a `Box` overlay; Material's host announces each message to
- * TalkBack.
+ * The app's short messages: text only, no action button; in light mode on ink, in dark mode on the tray colour with a
+ * 1 dp outline (never a light block on a dark screen). The caller places the host, for example above the capture bar in
+ * a `Box` overlay; Material's host announces each message to TalkBack.
  *
  * A message shown with `withDismissAction = true` (and `SnackbarDuration.Indefinite`), such as "Couldn't save the
  * receipt.", ends with a ✕ and stays until the user taps it, so it cannot be missed; messages sent meanwhile wait

@@ -12,11 +12,10 @@ import java.io.FileNotFoundException
 import org.robolectric.Robolectric
 
 /**
- * A stand-in for Android's MediaStore under the `media` authority (Robolectric has none), for Save to gallery's tests
- * (docs/plans/step-4c-share-receipt.md, section 10.5, R9). It keeps each item's values and pending state and stores its
- * bytes in [dir], which the test puts outside `filesDir` and `cacheDir`, and records every call in [calls] in order, so
- * a test can prove the saver's call sequence, values and clean-up. Items it already holds ([addEarlierCopy]) stand for
- * copies saved earlier.
+ * A stand-in for Android's MediaStore under the `media` authority (Robolectric has none), for Save to gallery's tests.
+ * It keeps each item's values and pending state and stores its bytes in [dir], which the test puts outside `filesDir`
+ * and `cacheDir`, and records every call in [calls] in order, so a test can prove the saver's call sequence, values and
+ * clean-up. Items it already holds ([addEarlierCopy]) stand for copies saved earlier.
  *
  * The hooks let a test fail or hold single steps: [insertResult] decides what an insert returns, [onInsert] and
  * [onUpdate] run before the call is recorded (a test can block them), [openForWrite] and [openForRead] decide which

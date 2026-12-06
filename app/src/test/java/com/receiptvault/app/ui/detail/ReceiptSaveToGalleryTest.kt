@@ -65,13 +65,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * "To gallery" on the receipt screen with the real view model, files and database (docs/plans/step-4c-share-receipt.md,
- * sections 10.1 and 10.6; docs/plans/step-4f-simplify.md, B6 and B8); the gallery itself is a stand-in here
- * (GallerySaverTest covers the MediaStore sequence): the question every time, counting the pages that can be read, and
- * Cancel, "No images to save.", the result messages, "Not enough space" with how much to free (saved state), the
- * blocking "Saving…" dialog that ignores Back and the other actions while saving, a cleared view model cancels the save,
- * a save whose screen moved on while its files were checked does not start, no button in the trash or without stored
- * pages, a double tap asks once, the question is saved state and its Save checks the files again.
+ * "To gallery" on the receipt screen with the real view model, files and database; the gallery itself is a stand-in
+ * here (GallerySaverTest covers the MediaStore sequence): the question every time, counting the pages that can be read,
+ * and Cancel, "No images to save.", the result messages, "Not enough space" with how much to free (saved state), the
+ * blocking "Saving…" dialog that ignores Back and the other actions while saving, a cleared view model cancels the
+ * save, a save whose screen moved on while its files were checked does not start, no button in the trash or without
+ * stored pages, a double tap asks once, the question is saved state and its Save checks the files again.
  */
 @RunWith(AndroidJUnit4::class)
 class ReceiptSaveToGalleryTest {
@@ -244,7 +243,7 @@ class ReceiptSaveToGalleryTest {
         assertEquals(listOf("image/jpeg", "image/jpeg", "image/jpeg"), saved.single().map { it.mimeType })
     }
 
-    /** A missing page is left out without a word (B8): the question counts the pages that can be read. */
+    /** A missing page is left out without a word: the question counts the pages that can be read. */
     @Test
     fun aMissingPage_isLeftOut_theQuestionCountsTheOthers_andSavesPages1And3() {
         val receipt = save(pages = 3)
@@ -362,7 +361,7 @@ class ReceiptSaveToGalleryTest {
         composeRule.onAllNodesWithText("Free", substring = true).assertCountEquals(0)
     }
 
-    /** While the copies are written (B6), "Saving…" covers the screen, Back does nothing and no other action starts. */
+    /** While the copies are written, "Saving…" covers the screen, Back does nothing and no other action starts. */
     @Test
     fun whileSaving_aBlockingDialogShows_backIsIgnored_andTheResultShowsOnTheReceiptScreen() {
         val done = CompletableDeferred<GallerySaveResult>()

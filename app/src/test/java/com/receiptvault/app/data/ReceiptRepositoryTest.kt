@@ -67,8 +67,8 @@ class ReceiptRepositoryTest {
             jpegBytes(width = 60, color = android.graphics.Color.BLACK),
         )
         val uris = pages.mapIndexed { i, bytes -> scannerOutputFile(context, "scan_$i.jpg", bytes) }
-        // The test application's own database opens only when MainActivity starts (step 4c); open it here, as on a
-        // phone where the app's screen is open, and let it finish so its files are in the snapshot.
+        // The test application's own database opens only when MainActivity starts; open it here, as on a phone where
+        // the app's screen is open, and let it finish so its files are in the snapshot.
         val app = context as ReceiptVaultApp
         withContext(Dispatchers.Default) {
             withTimeout(10_000) {

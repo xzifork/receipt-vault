@@ -31,7 +31,7 @@ enum class ExportPhase { READING, WRITING, VERIFYING }
 /** Progress of the current [phase]: image bytes done of the phase's total. */
 data class ExportProgress(val phase: ExportPhase, val bytesDone: Long, val bytesTotal: Long)
 
-/** How an export ended (docs/plans/step-4-zip-export-restore.md, sections 1 and 4.6). */
+/** How an export ended. */
 sealed interface ExportResult {
     /** Written, closed, read back and checked. Left-out pages and receipts are counted; the backup holds the rest. */
     data class Saved(
@@ -70,8 +70,8 @@ sealed interface ExportResult {
 }
 
 /**
- * Exports every receipt (trash included) with every page into one ZIP archive at a document the owner picked
- * (docs/plans/step-4-zip-export-restore.md, section 4). An export never writes to the database or to filesDir.
+ * Exports every receipt (trash included) with every page into one ZIP archive at a document the owner picked. An export
+ * never writes to the database or to filesDir.
  *
  * 1. Snapshot: permanent deletes are paused ([ReceiptRepository.withPermanentDeletesPaused]) and all rows are read in
  *    one transaction. Saves, note writes and trash moves go on; their changes after this moment are not in the backup.

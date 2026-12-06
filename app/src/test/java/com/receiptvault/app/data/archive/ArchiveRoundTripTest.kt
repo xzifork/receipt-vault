@@ -33,12 +33,12 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Export, wipe, restore (docs/plans/step-4-zip-export-restore.md, section 11): every column of every restored receipt and
- * page equals the original (only local row ids differ), every page file is byte-identical and in the same order,
- * `captured_at == added_at` stays exactly true where it was, a receipt in the trash comes back into the trash with its
- * days left, one whose 30 days are over is not restored and is counted, and the list order is identical.
+ * Export, wipe, restore: every column of every restored receipt and page equals the original (only local row ids
+ * differ), every page file is byte-identical and in the same order, `captured_at == added_at` stays exactly true where
+ * it was, a receipt in the trash comes back into the trash with its days left, one whose 30 days are over is not
+ * restored and is counted, and the list order is identical.
  *
- * From step 4 on, every schema change extends this test (CLAUDE.md, hard constraint 8; ArchiveColumnCoverageTest).
+ * Every schema change extends this test (CLAUDE.md, hard constraint 8; ArchiveColumnCoverageTest).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

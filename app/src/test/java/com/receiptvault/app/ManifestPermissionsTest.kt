@@ -59,8 +59,8 @@ class ManifestPermissionsTest {
     }
 
     /**
-     * Save to gallery (step 4c, section 10) adds the app's own images without a permission (Android 10+): the app asks
-     * for no storage, media or media-location permission, and no network permission.
+     * Save to gallery adds the app's own images without a permission (Android 10+): the app asks for no storage, media
+     * or media-location permission, and no network permission.
      */
     @Test
     fun requestsNoStorageMediaLocationOrNetworkPermission() {
@@ -79,9 +79,8 @@ class ManifestPermissionsTest {
     }
 
     /**
-     * Step 4c's share provider (docs/plans/step-4c-share-receipt.md, section 2): our own class, authority
-     * `<packageName>.share`, not exported, granting per-URI permissions only, with exactly one root, `files-path`
-     * `receipts/`. No other provider of the app has that authority.
+     * The share provider: our own class, authority `<packageName>.share`, not exported, granting per-URI permissions
+     * only, with exactly one root, `files-path` `receipts/`. No other provider of the app has that authority.
      */
     @Test
     fun shareProvider_isOurs_notExported_withOneReceiptsRoot() {

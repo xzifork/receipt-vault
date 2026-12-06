@@ -7,10 +7,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * The app's fixed colour tokens (docs/plans/step-4b-ui-polish.md, section 2.6): neutral greys, one teal accent for
- * "act here", red only for what cannot be undone. No dynamic colour, so screenshots are stable and the app looks the
- * same on every phone. Read them through [ReceiptVaultTheme.colors]; they are also mapped onto Material 3's
- * [ColorScheme] ([toColorScheme]) so that no Material component falls back to Material's default palette.
+ * The app's fixed colour tokens: neutral greys, one teal accent for "act here", red only for what cannot be undone. No
+ * dynamic colour, so screenshots are stable and the app looks the same on every phone. Read them through
+ * [ReceiptVaultTheme.colors]; they are also mapped onto Material 3's [ColorScheme] ([toColorScheme]) so that no
+ * Material component falls back to Material's default palette.
  */
 @Immutable
 data class ReceiptVaultColors(
@@ -114,9 +114,9 @@ internal val DarkReceiptVaultColors = ReceiptVaultColors(
 )
 
 /**
- * Every Material 3 role mapped onto the tokens (section 2.6's table). Secondary and tertiary roles are neutral; the
- * surface tint is the surface itself, so elevation never tints anything teal. Every role is set, so the base scheme
- * this copies from contributes nothing.
+ * Every Material 3 role mapped onto the tokens. Secondary and tertiary roles are neutral; the surface tint is the
+ * surface itself, so elevation never tints anything teal. Every role is set, so the base scheme this copies from
+ * contributes nothing.
  */
 internal fun ReceiptVaultColors.toColorScheme(dark: Boolean, inverseAccent: Color): ColorScheme =
     (if (dark) darkColorScheme() else lightColorScheme()).copy(

@@ -12,8 +12,8 @@ import java.time.ZonedDateTime
 data class CaptureTime(val instant: Instant, val utcOffsetMinutes: Int)
 
 /**
- * Interprets an imported photo's EXIF capture time (docs/plans/step-3a-gallery-import.md, section 5.3). Pure
- * Kotlin (plain JUnit); the tag strings come from androidx.exifinterface.
+ * Interprets an imported photo's EXIF capture time. Pure Kotlin (plain JUnit); the tag strings come from
+ * androidx.exifinterface.
  *
  * ExifInterface's own getDateTimeOriginal() is not used, because without an offset it silently treats the local
  * time as UTC.

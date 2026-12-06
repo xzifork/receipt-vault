@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The archive's times (docs/plans/step-4-zip-export-restore.md, section 3.4): exact round trips, strict parsing. */
+/** The archive's times: exact round trips, strict parsing. */
 class TimeCodecTest {
 
     private fun millis(text: String) = Instant.parse(text).toEpochMilli()

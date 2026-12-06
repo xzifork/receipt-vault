@@ -34,10 +34,10 @@ import org.junit.runner.RunWith
  * What you see is what you tap, also while one screen replaces another (screens slide horizontally): only the screen on
  * top takes input. After Back, the screen being left slides out to the right above the list; a tap on the part of it
  * still visible does nothing (it is inert), and a tap on the part of the list it has already uncovered reaches the
- * list. The list's ⋮ and the trash's "Empty trash" sit at the same place in the app bar, so a tap there while the
- * trash slides away never asks to empty the trash, and one after the slide opens the ⋮ menu. A screen being
- * opened slides in above the list, which takes no tap meanwhile; the screen itself takes taps at once, as does a screen
- * returned to with Back, also after a rotation (docs/plans/step-4f-simplify.md, B17).
+ * list. The list's ⋮ and the trash's "Empty trash" sit at the same place in the app bar, so a tap there while the trash
+ * slides away never asks to empty the trash, and one after the slide opens the ⋮ menu. A screen being opened slides in
+ * above the list, which takes no tap meanwhile; the screen itself takes taps at once, as does a screen returned to with
+ * Back, also after a rotation.
  */
 @RunWith(AndroidJUnit4::class)
 class TransitionTapTest {

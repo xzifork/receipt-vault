@@ -44,11 +44,10 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import kotlinx.coroutines.launch
 
 /**
- * A bottom sheet in the design's style (docs/plans/step-4b-ui-polish.md, sections 2.1 and 2.5): the surface colour,
- * 22 dp top corners, a grab handle (only when it can be swiped away), the theme's scrim, and its content padded
- * above the navigation bar; the content scrolls when it is taller than the window. Used for the questions while
- * capturing; the caller lays out the title, at most two lines and the buttons in thumb reach ([SheetTitle],
- * [SheetText], [SheetButtons], [ChoiceTile]).
+ * A bottom sheet in the design's style: the surface colour, 22 dp top corners, a grab handle (only when it can be
+ * swiped away), the theme's scrim, and its content padded above the navigation bar; the content scrolls when it is
+ * taller than the window. Used for the questions while capturing; the caller lays out the title, at most two lines and
+ * the buttons in thumb reach ([SheetTitle], [SheetText], [SheetButtons], [ChoiceTile]).
  *
  * [dismissible] true: a swipe down, a tap on the scrim and Back (also the back gesture) all call [onDismissRequest].
  * [dismissible] false (the photo question): the sheet refuses to hide, ignores the scrim and swipes, and only Back

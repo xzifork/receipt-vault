@@ -13,10 +13,10 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 /**
  * The app's Room database. Every version's schema is exported to app/schemas/ and committed.
  *
- * Hard constraint 8: never use fallbackToDestructiveMigration (or any other wipe on upgrade). Without a
- * migration Room throws instead of wiping, and the app shows the database-error screen. Before Room upgrades the
- * file, its open helper copies the database files to filesDir/db-backups/; if that copy fails, the database is not
- * opened at all ([DatabaseBackup], docs/plans/step-3c-trash.md, section 3).
+ * Hard constraint 8: never use fallbackToDestructiveMigration (or any other wipe on upgrade). Without a migration Room
+ * throws instead of wiping, and the app shows the database-error screen. Before Room upgrades the file, its open helper
+ * copies the database files to filesDir/db-backups/; if that copy fails, the database is not opened at all
+ * ([DatabaseBackup]).
  *
  * A corrupt database file is never deleted, recreated or modified either (owner decision): see
  * [KeepDatabaseOpenHelperFactory].
@@ -57,9 +57,9 @@ abstract class ReceiptDatabase : RoomDatabase() {
         const val VERSION = 2
 
         /**
-         * Version 1 → 2 (step 3c): `updated_at`, backfilled from `added_at`, and the nullable `deleted_at` (the trash).
-         * Only ADD COLUMN (hard constraint 8). Room runs it inside the open's transaction and then validates the whole
-         * schema in the same transaction, so any failure rolls back to the untouched version-1 file.
+         * Version 1 → 2: `updated_at`, backfilled from `added_at`, and the nullable `deleted_at` (the trash). Only ADD
+         * COLUMN (hard constraint 8). Room runs it inside the open's transaction and then validates the whole schema in
+         * the same transaction, so any failure rolls back to the untouched version-1 file.
          */
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

@@ -16,8 +16,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * Room's report); this screen shows "Receipt restored" once it is on top again and clears the notice through
  * [onRestoredNoticeShown].
  *
- * [onRestored] gets the uuid of a receipt a row's Restore brought back (F1: the list marks it "New"); it is called
- * from the application-scope write, on the main thread, even when this screen has been left meanwhile.
+ * [onRestored] gets the uuid of a receipt a row's Restore brought back (the list marks it "New"); it is called from the
+ * application-scope write, on the main thread, even when this screen has been left meanwhile.
  */
 @Composable
 fun TrashRoute(

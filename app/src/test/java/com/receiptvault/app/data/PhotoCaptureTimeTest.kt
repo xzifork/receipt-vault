@@ -6,7 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Plain JUnit: an imported photo's capture time (docs/plans/step-3a-gallery-import.md, section 5.3). */
+/** Plain JUnit: an imported photo's capture time. */
 class PhotoCaptureTimeTest {
 
     private val importTime = Instant.parse("2026-11-27T14:03:00.123Z")

@@ -39,9 +39,8 @@ import android.os.Looper
 
 /**
  * One export or import at a time, its states for the job surface, the import's preview, and that finished, cancelled
- * and refused states stay until the owner taps OK or Done (docs/plans/step-4-zip-export-restore.md, sections 6.2 and
- * 6.3; docs/plans/step-4f-simplify.md, B1 and B2; owner decisions, 2026-12-05: a preview before import, and a result
- * after Cancel).
+ * and refused states stay until the owner taps OK or Done (owner decisions, 2026-12-05: a preview before import, and a
+ * result after Cancel).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

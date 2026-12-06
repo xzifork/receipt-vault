@@ -12,9 +12,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * manifest.json and receipts.json (docs/plans/step-4-zip-export-restore.md, sections 3.2, 3.3 and 5.2): the writer's
- * exact output, and the strict reader's refusal of everything the format does not allow. Robolectric, because the
- * JSON classes are the platform's `android.util.JsonWriter` / `JsonReader`.
+ * manifest.json and receipts.json: the writer's exact output, and the strict reader's refusal of everything the format
+ * does not allow. Robolectric, because the JSON classes are the platform's `android.util.JsonWriter` / `JsonReader`.
  */
 @RunWith(AndroidJUnit4::class)
 class ArchiveJsonTest {

@@ -4,8 +4,8 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * The image formats a page may have (docs/plans/step-3a-gallery-import.md, section 4.2), each with the file
- * extension its page file gets. Once released, an extension is never removed: stored files and archives use it.
+ * The image formats a page may have, each with the file extension its page file gets. Once released, an extension is
+ * never removed: stored files and archives use it.
  */
 enum class ImageFormat(val extension: String) {
     JPEG(ReceiptFiles.EXTENSION_JPG),
@@ -15,9 +15,9 @@ enum class ImageFormat(val extension: String) {
 }
 
 /**
- * Detects a page's format from the first bytes of the file itself. The bytes are the single source of truth: the
- * MIME type a content provider reports is never trusted, and nothing is decoded here. Pure Kotlin (plain JUnit). Used by
- * saves and by restore (docs/plans/step-4-zip-export-restore.md, section 5.3).
+ * Detects a page's format from the first bytes of the file itself. The bytes are the single source of truth: the MIME
+ * type a content provider reports is never trusted, and nothing is decoded here. Pure Kotlin (plain JUnit). Used by
+ * saves and by restore.
  */
 object ImageFormats {
     /** How many bytes of a file [detect] looks at (at most). */

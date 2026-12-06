@@ -50,11 +50,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The 200 % font set (docs/plans/step-4b-ui-polish.md, section 6.1), in light mode (the list also in dark). Every
- * screen follows the "when it does not fit" rules (sections 2.5 and 2.8), not a fixed font scale: on this 411 dp phone
- * some things still fit side by side at font scale 2, and that is correct. The font scale is set through the
- * configuration (`@Config(fontScale = 2f)`), not inside the composition, so dialogs and sheets, which are separate
- * windows, are scaled too.
+ * The 200 % font set, in light mode (the list also in dark). Every screen follows the "when it does not fit" rules, not
+ * a fixed font scale: on this 411 dp phone some things still fit side by side at font scale 2, and that is correct. The
+ * font scale is set through the configuration (`@Config(fontScale = 2f)`), not inside the composition, so dialogs and
+ * sheets, which are separate windows, are scaled too.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -267,8 +266,8 @@ class FontScaleScreenshotTest {
     }
 
     /**
-     * Step 4c: where "Edit note", "To gallery" and Share do not fit on one row at font scale 2, they stack in the row's
-     * order, all at the start.
+     * Where "Edit note", "To gallery" and Share do not fit on one row at font scale 2, they stack in the row's order,
+     * all at the start.
      */
     @Test
     @Config(qualifiers = NARROW_PHONE)

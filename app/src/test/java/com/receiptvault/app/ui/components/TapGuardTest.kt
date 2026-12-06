@@ -20,8 +20,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The tap guard (docs/plans/step-4f-simplify.md, B17): for [TAP_GUARD_MILLIS] after the guarded content appears, taps
- * on it do nothing and a deliberate tap after that works as usual; while blocked, every tap on it does nothing.
+ * The tap guard: for [TAP_GUARD_MILLIS] after the guarded content appears, taps on it do nothing and a deliberate tap
+ * after that works as usual; while blocked, every tap on it does nothing.
  */
 @RunWith(AndroidJUnit4::class)
 class TapGuardTest {

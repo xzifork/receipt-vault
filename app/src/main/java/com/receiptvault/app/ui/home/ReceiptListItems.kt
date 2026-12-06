@@ -10,7 +10,7 @@ import java.time.ZoneId
 /** Whether a row is the first receipt of its day (big day number and weekday) or a later one (the day number, light). */
 enum class DayStub { FIRST, CONTINUATION }
 
-/** One item of the receipt list: a month header or a receipt row (docs/plans/step-4b-ui-polish.md, section 2.3). */
+/** One item of the receipt list: a month header or a receipt row. */
 @Immutable
 sealed interface HomeListItem {
     /** A stable key for the lazy list. */

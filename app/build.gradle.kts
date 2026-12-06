@@ -11,7 +11,7 @@ plugins {
     alias(libs.plugins.room)
 }
 
-// Fixed signing key for CI APKs and releases (roadmap step 1b).
+// Fixed signing key for CI APKs and releases.
 // Android only installs an update over an app signed with the same key; a different key forces an
 // uninstall, which deletes all receipts. CI therefore signs every APK with one fixed key that it
 // receives from GitHub Secrets through these three environment variables. The key itself is never
@@ -28,7 +28,7 @@ val ciKeyAlias = nonBlankEnv("SIGNING_KEY_ALIAS")
 val ciPassword = nonBlankEnv("SIGNING_PASSWORD")
 val useCiSigningKey = ciKeystoreFile != null && ciKeyAlias != null && ciPassword != null
 
-// App version (docs/DECISIONS.md, "Versions and releases").
+// App version.
 // Debug app: android-ci.yml passes the GitHub run number and the short commit SHA through VERSION_RUN_NUMBER and
 // VERSION_COMMIT_SHA: versionCode = run number, so every CI APK installs as an update over the previous one, and
 // versionName = "run<N>-<sha7>", so the phone's app info identifies the exact build. Local builds: 1 and "dev".
@@ -190,7 +190,7 @@ dependencies {
     implementation(libs.mlkit.document.scanner)
     // Only coil-compose: never add coil-network-*, which needs the INTERNET permission.
     implementation(libs.coil.compose)
-    // Reads an imported photo's capture time (EXIF, step 3a); already a runtime dependency of Coil.
+    // Reads an imported photo's capture time (EXIF); already a runtime dependency of Coil.
     implementation(libs.androidx.exifinterface)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

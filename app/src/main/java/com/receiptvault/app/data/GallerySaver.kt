@@ -40,18 +40,18 @@ sealed interface GallerySaveResult {
 }
 
 /**
- * Save to gallery (step ④c, docs/plans/step-4c-share-receipt.md, section 10.2): writes a copy of chosen receipt pages,
- * byte for byte, into the album [relativePath] of the primary volume's images collection (`Pictures/Receipt Vault`;
- * the debug app's is `Pictures/Receipt Vault Debug`, see [relativePathFor]), the one narrow exception to hard
- * constraint 2 besides the user-started ZIP export. The originals stay in `filesDir`; nothing is
- * written anywhere else, no permission is needed (an app adds its own images from Android 10).
+ * Save to gallery: writes a copy of chosen receipt pages, byte for byte, into the album [relativePath] of the primary
+ * volume's images collection (`Pictures/Receipt Vault`; the debug app's is `Pictures/Receipt Vault Debug`, see
+ * [relativePathFor]), the one narrow exception to hard constraint 2 besides the user-started ZIP export. The originals
+ * stay in `filesDir`; nothing is written anywhere else, no permission is needed (an app adds its own images from
+ * Android 10).
  *
  * All or nothing, as far as Android allows:
  * 1. Free space below the pages' total size is "not enough space" before anything is inserted.
  * 2. Each page in page order is inserted with its display name, MIME type, `RELATIVE_PATH` and `IS_PENDING = 1` (no
- *    `DATE_TAKEN`: the gallery dates the copy from the image's own metadata, otherwise the save time; plan Q12 b), the
- *    stored file is streamed into it, and the item is read back in full and its size compared with the stored file's
- *    (size only: Android may remove location data from what an app reads back).
+ *    `DATE_TAKEN`: the gallery dates the copy from the image's own metadata, otherwise the save time), the stored file
+ *    is streamed into it, and the item is read back in full and its size compared with the stored file's (size only:
+ *    Android may remove location data from what an app reads back).
  * 3. Only when every page is written and checked is each item published (`IS_PENDING = 0`).
  * Any failure or cancellation before publishing deletes every item this attempt inserted, in [NonCancellable].
  * Publishing and its clean-up run entirely in [NonCancellable]; a failure there deletes this attempt's items too (best
@@ -211,9 +211,9 @@ class GallerySaver(
         private const val BUFFER_SIZE = 64 * 1024
 
         /**
-         * The album (folder) the copies go to (plan Q8 a): `Pictures/` plus the string `gallery_album`, "Receipt Vault"
-         * in the release app and "Receipt Vault Debug" in the debug app (`src/debug/res`), so test copies never land in
-         * the real app's album.
+         * The album (folder) the copies go to: `Pictures/` plus the string `gallery_album`, "Receipt Vault" in the
+         * release app and "Receipt Vault Debug" in the debug app (`src/debug/res`), so test copies never land in the
+         * real app's album.
          */
         fun relativePathFor(context: Context): String = "Pictures/" + context.getString(R.string.gallery_album)
 

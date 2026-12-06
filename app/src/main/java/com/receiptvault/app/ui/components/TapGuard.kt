@@ -28,8 +28,7 @@ import kotlinx.coroutines.launch
 const val TAP_GUARD_MILLIS = 350L
 
 /**
- * What you see is what you tap, for dialogs, sheets and screens that are not on top (docs/plans/step-4f-simplify.md,
- * B17):
+ * What you see is what you tap, for dialogs, sheets and screens that are not on top:
  * - [guardOnAppear] (dialogs and sheets): for [TAP_GUARD_MILLIS] after this content first appears, every finger that
  *   touches it is ignored (all its pointer events, from its down until it lifts, are consumed before anything inside
  *   sees them), so the second tap of the double tap that opened it does nothing instead of pressing one of its buttons.

@@ -150,7 +150,7 @@ internal fun ZoomablePage(
             model = request,
             contentDescription = contentDescription,
             contentScale = ContentScale.Fit,
-            // About 90 % brightness in dark mode, as every receipt image (plan, risk R8).
+            // About 90 % brightness in dark mode, as every receipt image.
             colorFilter = ReceiptVaultTheme.imageColorFilter,
             onSuccess = { state -> zoomState.imageSize = state.painter.intrinsicSize },
             onError = { failed = true },

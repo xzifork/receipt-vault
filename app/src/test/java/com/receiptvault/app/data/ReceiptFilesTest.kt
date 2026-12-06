@@ -145,7 +145,7 @@ class ReceiptFilesTest {
             "page1.jpg",
             "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D.jpg", // uppercase
             "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", // no extension
-            "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.avif", // AVIF is not supported (step 3a)
+            "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.avif", // AVIF is not supported
             "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.part", // a page being copied, staging only
             "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.PNG",
             "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d.JPG",
@@ -271,7 +271,7 @@ class ReceiptFilesTest {
         assertTrue(committed.exists())
     }
 
-    // --- The shared recursive delete (step 3) ---
+    // --- The shared recursive delete ---
 
     private val otherUuid = "7b1e4d2c-9a8f-4e6d-b5c4-3a2b1c0d9e8f"
 
@@ -421,7 +421,7 @@ class ReceiptFilesTest {
         }
     }
 
-    // --- Delete markers (step 3) ---
+    // --- Delete markers ---
 
     @Test
     fun deleteMarkerPathsAreBuiltAndValidatedLikeReceiptPaths() {

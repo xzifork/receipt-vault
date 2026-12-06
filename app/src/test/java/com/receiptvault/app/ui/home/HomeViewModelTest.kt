@@ -300,7 +300,7 @@ class HomeViewModelTest {
         assertTrue(vm.onScanClick())
     }
 
-    // --- F3: blocking problems are dialogs, not messages ---
+    // --- Blocking problems are dialogs, not messages ---
 
     @Test
     fun scannerUnavailable_showsTheDialog_okClearsIt_andScanWorksAgain() {
@@ -376,7 +376,7 @@ class HomeViewModelTest {
         assertTrue(vm.awaitState { it.showScanHint }.showScanHint)
     }
 
-    // --- Gallery import (step 3a) ---
+    // --- Gallery import ---
 
     private val opens = mutableMapOf<String, AtomicInteger>()
 
@@ -727,7 +727,7 @@ class HomeViewModelTest {
         assertNull(vm.awaitState { it.scrollToReceiptUuid == null }.scrollToReceiptUuid)
     }
 
-    // --- F1: "New" marks (docs/plans/step-4b-ui-polish.md, section 3) ---
+    // --- "New" marks ---
 
     private fun HomeUiState.marked(): List<String> = receipts.orEmpty().filter { it.isNew }.map { it.uuid }
 

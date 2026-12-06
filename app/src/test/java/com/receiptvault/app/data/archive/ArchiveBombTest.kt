@@ -27,9 +27,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Entries a restore does not use are read through within one shared budget of 16 MiB (docs/plans/step-4-zip-export-
- * restore.md, section 5.3), so a large or highly compressed decoy cannot keep the phone busy: the reading stops early,
- * and what was not read counts as "could not be restored".
+ * Entries a restore does not use are read through within one shared budget of 16 MiB, so a large or highly compressed
+ * decoy cannot keep the phone busy: the reading stops early, and what was not read counts as "could not be restored".
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

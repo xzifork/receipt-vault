@@ -56,10 +56,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Share on the receipt screen with the real view model, files and database (docs/plans/step-4c-share-receipt.md,
- * sections 1, 3 and 7): one share sheet per tap (also after a double tap), a page that cannot be read left out without
- * a question (docs/plans/step-4f-simplify.md, B8), "No images to share.", "Can't share", "Couldn't open the share
- * sheet.", no Share in the trash, and that a share writes no file.
+ * Share on the receipt screen with the real view model, files and database: one share sheet per tap (also after a
+ * double tap), a page that cannot be read left out without a question, "No images to share.", "Can't share", "Couldn't
+ * open the share sheet.", no Share in the trash, and that a share writes no file.
  */
 @RunWith(AndroidJUnit4::class)
 class ReceiptShareTest {

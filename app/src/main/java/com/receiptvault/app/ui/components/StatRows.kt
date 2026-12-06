@@ -83,10 +83,10 @@ object StatRowsTestTags {
 }
 
 /**
- * The results card of the full-screen surfaces (section 2.5): labels on the left, numbers on the right (700, tabular
- * figures), a hairline between top-level rows, sub-rows indented 16 dp in faded ink, warning rows in red. When a
- * label and its value do not fit on one line, the value moves below the label (right-aligned); a value is never
- * truncated. Each row is one TalkBack item ("label, value").
+ * The results card of the full-screen surfaces: labels on the left, numbers on the right (700, tabular figures), a
+ * hairline between top-level rows, sub-rows indented 16 dp in faded ink, warning rows in red. When a label and its
+ * value do not fit on one line, the value moves below the label (right-aligned); a value is never truncated. Each row
+ * is one TalkBack item ("label, value").
  */
 @Composable
 fun StatRows(rows: List<StatRow>, modifier: Modifier = Modifier) {

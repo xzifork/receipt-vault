@@ -42,9 +42,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Screenshots of the shared components (docs/plans/step-4b-ui-polish.md, section 2.5) on their own, in light and dark
- * mode and at font scale 2, so the theme and the large-font rules (title left out, stacked buttons, wrapped numbers)
- * can be checked before the screens use them. The screens' own screenshots show them in place.
+ * Screenshots of the shared components on their own, in light and dark mode and at font scale 2, so the theme and the
+ * large-font rules (title left out, stacked buttons, wrapped numbers) can be checked before the screens use them. The
+ * screens' own screenshots show them in place.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

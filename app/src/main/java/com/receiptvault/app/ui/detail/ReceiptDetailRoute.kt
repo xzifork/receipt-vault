@@ -29,17 +29,16 @@ import com.receiptvault.app.ui.components.LocalScreenInert
  * because Room reports a state this screen does not show: the screen closes on its own only on what Room successfully
  * reports ([DetailContent.Closed]), never while loading or after a query failure. Before closing it calls
  * [onMovedToTrash] (opened from the list, the receipt is now in the trash) or [onRestored] (opened from the trash, the
- * receipt is now out of it; with the receipt's uuid, for F1's "New" mark) once, so the screen below shows the message.
+ * receipt is now out of it; with the receipt's uuid, for the "New" mark) once, so the screen below shows the message.
  *
  * [infoStripExpanded] is whether the info strip is expanded; the caller keeps it (one remembered flag for every
  * receipt opened from the list, and a separate one, starting collapsed, for a receipt opened from the trash).
  *
- * Share (step 4c): when the view model hands over a checked share ([ReceiptDetailViewModel.pendingShare]), this starts
- * Android's share sheet with [startActivity] (the activity's own; replaced only by tests) and reports how it went: no
- * app at all (`ActivityNotFoundException`) shows "Can't share", any other failure "Couldn't open the share sheet.".
- * Every resume of the activity (for example back from the share sheet) lets Share be tapped again. Save to gallery's
- * messages ("Saved to the Receipt Vault folder.", "No images to save.", "Couldn't save to gallery. Try again.") are
- * shown here.
+ * Share: when the view model hands over a checked share ([ReceiptDetailViewModel.pendingShare]), this starts Android's
+ * share sheet with [startActivity] (the activity's own; replaced only by tests) and reports how it went: no app at all
+ * (`ActivityNotFoundException`) shows "Can't share", any other failure "Couldn't open the share sheet.". Every resume
+ * of the activity (for example back from the share sheet) lets Share be tapped again. Save to gallery's messages
+ * ("Saved to the Receipt Vault folder.", "No images to save.", "Couldn't save to gallery. Try again.") are shown here.
  */
 @Composable
 fun ReceiptDetailRoute(

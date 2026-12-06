@@ -35,8 +35,8 @@ import com.receiptvault.app.ui.theme.ReceiptVaultSpacing
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 /**
- * The design's button styles (docs/plans/step-4b-ui-polish.md, section 2.5; the mockup's `.btn` classes). The accent
- * means "act here"; ink is for reversible actions; red only for what cannot be undone.
+ * The design's button styles (the mockup's `.btn` classes). The accent means "act here"; ink is for reversible actions;
+ * red only for what cannot be undone.
  */
 enum class AppButtonStyle {
     /** Accent-filled: Scan, Restore, Save, Done. */

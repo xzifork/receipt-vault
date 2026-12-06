@@ -69,7 +69,7 @@ import org.robolectric.Shadows.shadowOf
 /**
  * Navigation in the real app: list → receipt → back, the list's trash icon → trash → a receipt in the trash, the
  * double-tap guards, what survives activity recreation (rotation), the messages after moving to the trash and
- * restoring, that the list keeps the activity-scoped HomeViewModel, and F1's "New" marks across all of it.
+ * restoring, that the list keeps the activity-scoped HomeViewModel, and the "New" marks across all of it.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationTest {
@@ -155,7 +155,7 @@ class NavigationTest {
     @Test
     fun backStackHelpers_openOnlyFromTheList_andCloseOnlyTheTopScreen() {
         val backStack = NavBackStack<NavKey>(HomeKey)
-        // openReceipt says whether it opened, so only an opened receipt loses its "New" mark (F1).
+        // openReceipt says whether it opened, so only an opened receipt loses its "New" mark.
         assertTrue(backStack.openReceipt(5))
         assertFalse(backStack.openReceipt(6))
         assertEquals(listOf(HomeKey, ReceiptDetailKey(5)), backStack.toList())
@@ -252,7 +252,7 @@ class NavigationTest {
         assertOnTheList()
     }
 
-    // --- The info strip remembers whether it was expanded (docs/plans/step-4b-ui-polish.md, section 2.4) ---
+    // --- The info strip remembers whether it was expanded ---
 
     private fun stripSays(label: String) = SemanticsMatcher("strip click label \"$label\"") { node ->
         node.config.getOrNull(SemanticsActions.OnClick)?.label == label
@@ -570,7 +570,7 @@ class NavigationTest {
         composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).onFirst().assertIsDisplayed()
     }
 
-    // --- F1: "New" marks (docs/plans/step-4b-ui-polish.md, section 3) ---
+    // --- "New" marks ---
 
     private val activityHomeViewModel: HomeViewModel
         get() = ViewModelProvider(composeRule.activity, HomeViewModel.factory(container))[HomeViewModel::class.java]

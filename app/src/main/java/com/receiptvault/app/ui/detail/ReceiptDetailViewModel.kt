@@ -87,7 +87,7 @@ fun receiptTimeLines(source: String, capturedAtMillis: Long, addedAtMillis: Long
 @Immutable
 data class ReceiptDetail(
     val id: Long,
-    /** The receipt's permanent identity (UI model only; F1, docs/plans/step-4b-ui-polish.md, section 3). */
+    /** The receipt's permanent identity (UI model only; for the list's "New" mark). */
     val uuid: String,
     /** One of the [ReceiptSource] constants. */
     val source: String,
@@ -102,7 +102,7 @@ data class ReceiptDetail(
     val storedPageCount: Int,
 )
 
-/** How the receipt screen was opened: from the list, or from the trash (docs/plans/step-3c-trash.md, section 6.3). */
+/** How the receipt screen was opened: from the list, or from the trash. */
 enum class DetailMode {
     /** Opened from the list ([com.receiptvault.app.ui.ReceiptDetailKey]): the receipt is expected outside the trash. */
     ACTIVE,
@@ -157,8 +157,8 @@ enum class ShareMessage {
 }
 
 /**
- * "Save 3 pages to gallery?" (docs/plans/step-4c-share-receipt.md, section 10.1, item 2), asked before every save:
- * [count] is the number of pages that can be read, which the save copies (docs/plans/step-4f-simplify.md, B8).
+ * "Save 3 pages to gallery?", asked before every save: [count] is the number of pages that can be read, which the save
+ * copies.
  */
 @Immutable
 data class SaveQuestion(val count: Int)
@@ -175,7 +175,7 @@ enum class SaveMessage {
     FAILED,
 }
 
-/** F3's "Not enough space" after Save to gallery: [bytesToFree] is how much more the pages need, when known. */
+/** The "Not enough space" dialog after Save to gallery: [bytesToFree] is how much more the pages need, when known. */
 @Immutable
 data class SaveNoSpace(val bytesToFree: Long?)
 
@@ -183,7 +183,7 @@ data class SaveNoSpace(val bytesToFree: Long?)
 enum class ShareSheetOutcome {
     STARTED,
 
-    /** No app can receive images (`ActivityNotFoundException`): F3's "Can't share" dialog. */
+    /** No app can receive images (`ActivityNotFoundException`): the "Can't share" dialog. */
     UNAVAILABLE,
 
     /** Any other failure to start it (for example a too-large transaction): "Couldn't open the share sheet.". */
@@ -193,36 +193,33 @@ enum class ShareSheetOutcome {
 /**
  * The receipt screen's logic, scoped to its navigation entry (cleared when the screen leaves the back stack).
  *
- * - [mode] decides what Room's answer means (docs/plans/step-3c-trash.md, section 6.3): opened from the list, a
- *   receipt in the trash closes the screen ([CloseReason.MOVED_TO_TRASH]); opened from the trash, a receipt out of
- *   it closes the screen ([CloseReason.RESTORED]); no row closes it in both ([CloseReason.GONE]). Room's answer, not a
- *   write's result, closes the screen and drives the "Moved to trash" and "Receipt restored" messages, so they also
- *   hold after the screen was recreated. The screen never closes on the initial [DetailContent.Loading] or on a query
- *   failure: a failing query calls [onLoadFailed], which sets the database status to FAILED, so the database-error
- *   screen replaces everything.
+ * - [mode] decides what Room's answer means: opened from the list, a receipt in the trash closes the screen
+ *   ([CloseReason.MOVED_TO_TRASH]); opened from the trash, a receipt out of it closes the screen
+ *   ([CloseReason.RESTORED]); no row closes it in both ([CloseReason.GONE]). Room's answer, not a write's result,
+ *   closes the screen and drives the "Moved to trash" and "Receipt restored" messages, so they also hold after the
+ *   screen was recreated. The screen never closes on the initial [DetailContent.Loading] or on a query failure: a
+ *   failing query calls [onLoadFailed], which sets the database status to FAILED, so the database-error screen replaces
+ *   everything.
  * - Note writes, moves to the trash, restores and permanent deletes run in [writeScope] (application scope), so
  *   leaving the screen never cancels them; their outcome updates this view model's state directly (no one-shot event
  *   a rotation could lose).
  * - Whether a dialog or the note editor is open, the typed note draft, the note's text when the editor opened and
- *   whether "Discard changes?" is asking (F2, docs/plans/step-4b-ui-polish.md, section 3) are kept in
- *   [savedStateHandle], so they survive rotation and process death. Whether a write is running, and whether it
- *   failed, live in memory only (a write cannot survive process death). None of it is stored data: the stored note
- *   changes only through Save.
- * - Share (opened from the list; docs/plans/step-4c-share-receipt.md, section 3; docs/plans/step-4f-simplify.md, B8):
- *   [onShareClick] checks every page file off the main thread, then hands the pages that can be read to the screen
- *   ([pendingShare]), which starts Android's share sheet and reports back ([onShareSheetResult]), or says "No images to
- *   share." when none can. F3's "Can't share" dialog is saved state. A "share starting" flag ignores further taps until
- *   the activity resumes ([onResumed]) or the attempt failed. A check that finishes after the screen moved on (a move,
- *   restore or delete is running, the note editor or the move-to-trash question is open, or the receipt is no longer
- *   shown here) is dropped. Nothing is written: no file, no row.
- * - Save to gallery (opened from the list; section 10 of that plan; B6 and B8): [onSaveToGalleryClick] checks the page
- *   files the same way, then always asks first ([saveQuestion], saved state; "No images to save." when none can be
- *   read). Its Save checks again (asking again when the number changed; dropped when the screen moved on meanwhile) and
- *   copies the readable pages to the gallery in this view model's scope ([isSavingToGallery]): the screen shows a
- *   blocking progress dialog and ignores Back meanwhile, then "Saved to the Receipt Vault folder.", "Couldn't save to
- *   gallery. Try again." or F3's "Not enough space" ([saveNoSpace], saved state). If this view model is cleared during
- *   the save, the save is cancelled; [saveToGallery] then leaves nothing of it behind unless it was already publishing,
- *   which it finishes.
+ *   whether "Discard changes?" is asking are kept in [savedStateHandle], so they survive rotation and process death.
+ *   Whether a write is running, and whether it failed, live in memory only (a write cannot survive process death). None
+ *   of it is stored data: the stored note changes only through Save.
+ * - Share (opened from the list): [onShareClick] checks every page file off the main thread, then hands the pages that
+ *   can be read to the screen ([pendingShare]), which starts Android's share sheet and reports back
+ *   ([onShareSheetResult]), or says "No images to share." when none can. The "Can't share" dialog is saved state. A
+ *   "share starting" flag ignores further taps until the activity resumes ([onResumed]) or the attempt failed. A check
+ *   that finishes after the screen moved on (a move, restore or delete is running, the note editor or the move-to-trash
+ *   question is open, or the receipt is no longer shown here) is dropped. Nothing is written: no file, no row.
+ * - Save to gallery (opened from the list): [onSaveToGalleryClick] checks the page files the same way, then always asks
+ *   first ([saveQuestion], saved state; "No images to save." when none can be read). Its Save checks again (asking
+ *   again when the number changed; dropped when the screen moved on meanwhile) and copies the readable pages to the
+ *   gallery in this view model's scope ([isSavingToGallery]): the screen shows a blocking progress dialog and ignores
+ *   Back meanwhile, then "Saved to the Receipt Vault folder.", "Couldn't save to gallery. Try again." or the "Not
+ *   enough space" ([saveNoSpace], saved state). If this view model is cleared during the save, the save is cancelled;
+ *   [saveToGallery] then leaves nothing of it behind unless it was already publishing, which it finishes.
  *
  * All functions are called on the main thread.
  */
@@ -247,7 +244,7 @@ class ReceiptDetailViewModel(
     /**
      * The uuid of the receipt as Room last reported it (null before its first answer, or when there is no row). When
      * the screen closes as [CloseReason.RESTORED], this is the receipt that left the trash, so the list can mark it
-     * "New" (F1, docs/plans/step-4b-ui-polish.md, section 3). Set off the main thread before [content] changes.
+     * "New". Set off the main thread before [content] changes.
      */
     @Volatile
     var receiptUuid: String? = null
@@ -293,7 +290,7 @@ class ReceiptDetailViewModel(
             savedStateHandle[KEY_NOTE_DRAFT] = value
         }
 
-    /** The note's text when the editor opened, to tell whether the draft was changed (F2). Saved state. */
+    /** The note's text when the editor opened, to tell whether the draft was changed. Saved state. */
     var noteOriginal: String
         get() = noteOriginalState
         private set(value) {
@@ -301,7 +298,7 @@ class ReceiptDetailViewModel(
             savedStateHandle[KEY_NOTE_ORIGINAL] = value
         }
 
-    /** Whether "Discard changes?" is asking (F2). Saved state. */
+    /** Whether "Discard changes?" is asking. Saved state. */
     var isDiscardDialogOpen: Boolean
         get() = discardDialogOpenState
         private set(value) {
@@ -351,7 +348,7 @@ class ReceiptDetailViewModel(
         savedStateHandle.get<Boolean>(KEY_SHARE_UNAVAILABLE_OPEN) ?: false,
     )
 
-    /** F3's "Can't share" dialog is open: no app on the phone can receive images. Saved state. */
+    /** The "Can't share" dialog is open: no app on the phone can receive images. Saved state. */
     var isShareUnavailableOpen: Boolean
         get() = shareUnavailableOpenState
         private set(value) {
@@ -408,7 +405,7 @@ class ReceiptDetailViewModel(
         },
     )
 
-    /** F3's "Not enough space" after a save (null: no dialog). Saved state. */
+    /** The "Not enough space" dialog after a save (null: no dialog). Saved state. */
     var saveNoSpace: SaveNoSpace?
         get() = saveNoSpaceState
         private set(value) {
@@ -444,8 +441,8 @@ class ReceiptDetailViewModel(
     }
 
     /**
-     * ✕ or Back in the editor: with a changed draft ([noteHasChanges]) asks "Discard changes?" first (F2); otherwise
-     * closes the editor. Ignored while a write is running.
+     * ✕ or Back in the editor: with a changed draft ([noteHasChanges]) asks "Discard changes?" first; otherwise closes
+     * the editor. Ignored while a write is running.
      */
     fun onNoteCancel() {
         if (!isNoteDialogOpen || isNoteSaving) return
@@ -643,7 +640,7 @@ class ReceiptDetailViewModel(
     /**
      * Save in the question: the progress dialog shows at once; the files are checked again (after a pause or process
      * death the saved number may be stale), then the readable pages are copied to the gallery; a changed number asks
-     * again. The outcome is a message, or F3's "Not enough space".
+     * again. The outcome is a message, or the "Not enough space" dialog.
      */
     fun onSaveConfirm() {
         val question = saveQuestion ?: return
@@ -767,7 +764,7 @@ class ReceiptDetailViewModel(
                     shareStarting = false
                     shareMessage = ShareMessage.NO_IMAGES
                 }
-                // The pages that can be read, without a question (B8).
+                // The pages that can be read, without a question.
                 is SharePlan.Ready -> pendingShare = plan
             }
         }
@@ -809,7 +806,7 @@ class ReceiptDetailViewModel(
             }
         }.await()
 
-    /** The one place that decides what Room's answer means for this screen (the table in section 6.3). */
+    /** The one place that decides what Room's answer means for this screen. */
     private fun contentFor(row: ReceiptWithPages?): DetailContent {
         if (row == null) return DetailContent.Closed(CloseReason.GONE)
         receiptUuid = row.receipt.uuid

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** What the job surface shows (docs/plans/step-4-zip-export-restore.md, section 6.2; docs/plans/step-4f-simplify.md). */
+/** What the job surface shows. */
 sealed interface ArchiveJobState {
     /** No dialog. */
     data object Idle : ArchiveJobState
@@ -40,13 +40,13 @@ sealed interface ArchiveJobState {
 
 /**
  * Runs at most one export or import at a time, in [scope] (the application scope), so rotating the phone or the
- * activity being recreated never stops it, and holds its state for the job surface (section 6). A job starts only while
- * the state is [ArchiveJobState.Idle]; the surface covers the app while a job runs, so export and import never run
- * together, which the export's snapshot and the import's commits rely on.
+ * activity being recreated never stops it, and holds its state for the job surface. A job starts only while the state
+ * is [ArchiveJobState.Idle]; the surface covers the app while a job runs, so export and import never run together,
+ * which the export's snapshot and the import's commits rely on.
  *
- * An import starts with its preview (docs/plans/step-4f-simplify.md, B1): the picked file's index is checked
- * ([ArchiveRestorer.check], nothing is written) and the preview shown; only Import on it starts the import, which runs
- * every check again. A refused file shows its refusal instead of the preview.
+ * An import starts with its preview: the picked file's index is checked ([ArchiveRestorer.check], nothing is written)
+ * and the preview shown; only Import on it starts the import, which runs every check again. A refused file shows its
+ * refusal instead of the preview.
  *
  * Cancel is cooperative ([CancelSignal]): an export or import stops at its next safe point and cleans up itself. An
  * export cancelled ends in [ArchiveJobState.ExportFinished] with a cancelled [ExportResult.Failed] ("Export

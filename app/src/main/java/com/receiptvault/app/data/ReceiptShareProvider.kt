@@ -15,8 +15,8 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 
 /**
- * Lends receipt images to the app the owner picks in Android's share sheet (step 4c,
- * docs/plans/step-4c-share-receipt.md, section 2): read only, page files only, nothing written.
+ * Lends receipt images to the app the owner picks in Android's share sheet: read only, page files only, nothing
+ * written.
  *
  * - Declared in the manifest with authority `<packageName>.share`, not exported and with `grantUriPermissions`, so
  *   another app reaches only the pages a share granted it. Its paths file (`res/xml/share_paths.xml`) has exactly one
@@ -32,8 +32,8 @@ import java.nio.file.LinkOption
  * - The name other apps see is the share's `displayName` query parameter ([FileProvider.getUriForFile] with a display
  *   name), accepted only when it has the shared name's form ([isValidDisplayName]); otherwise the stored file name.
  *
- * It never touches the database or the app's container, so a process that another app starts in the background to
- * read a shared image only serves the image (plan question Q5 a).
+ * It never touches the database or the app's container, so a process that another app starts in the background to read
+ * a shared image only serves the image.
  */
 class ReceiptShareProvider : FileProvider() {
 

@@ -7,7 +7,7 @@ import com.receiptvault.app.ui.components.StatLine
 import com.receiptvault.app.ui.components.countLine
 import com.receiptvault.app.ui.components.valueLine
 
-/** The labels of the job surface's result rows (docs/plans/step-4b-ui-polish.md, section 4.4). */
+/** The labels of the job surface's result rows. */
 enum class StatLabel(@param:StringRes val text: Int) {
     RECEIPTS(R.string.stat_receipts),
     IN_TRASH(R.string.stat_in_trash),
@@ -45,9 +45,9 @@ fun exportSavedLines(state: BackupDialogState.ExportSaved, texts: StatTexts): Li
 )
 
 /**
- * The import result (docs/plans/step-4f-simplify.md, A1): "Added" always, with "In the trash" under it (those of them
- * that went into the trash, like the export's), then "Already on this phone" and "Couldn't add" (red) when they are
- * not zero. After a Cancel ("Import cancelled") only "Added": the receipts added until then.
+ * The import result: "Added" always, with "In the trash" under it (those of them that went into the trash, like the
+ * export's), then "Already on this phone" and "Couldn't add" (red) when they are not zero. After a Cancel ("Import
+ * cancelled") only "Added": the receipts added until then.
  */
 fun restoreDoneLines(summary: RestoreSummary, texts: StatTexts): List<StatLine> {
     if (summary.cancelled) return listOf(countLine(texts.label(StatLabel.ADDED), summary.added.toLong(), always = true))

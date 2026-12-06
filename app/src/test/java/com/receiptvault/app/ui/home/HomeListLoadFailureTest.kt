@@ -45,9 +45,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The home list query failing after the database opened (an error that is not corruption) sets the database
- * status to FAILED in AppContainer, the same single source of truth every write path checks. From then on a scan
- * result is not saved and the database file stays byte-for-byte unchanged (plan decision D9).
+ * The home list query failing after the database opened (an error that is not corruption) sets the database status to
+ * FAILED in AppContainer, the same single source of truth every write path checks. From then on a scan result is not
+ * saved and the database file stays byte-for-byte unchanged.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)

@@ -27,10 +27,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * A database that cannot be used shows the database-error screen instead of crashing, and the database file
- * stays byte-for-byte unchanged: never deleted, recreated or modified (plan decision D9; owner decision for
- * corruption). Each case prepares the file in its own Application class, before the app creates its container
- * and opens the database through the real start-up path.
+ * A database that cannot be used shows the database-error screen instead of crashing, and the database file stays
+ * byte-for-byte unchanged: never deleted, recreated or modified (owner decision for corruption). Each case prepares the
+ * file in its own Application class, before the app creates its container and opens the database through the real
+ * start-up path.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = DatabaseOpenFailureTest.NewerDatabaseApp::class)
@@ -118,7 +118,7 @@ class DatabaseOpenFailureTest {
             .assertIsDisplayed()
         composeRule.onNodeWithTag(DatabaseErrorTestTags.NEXT_STEP)
             .assertIsDisplayed()
-        // No "Close app": only a failed safety copy has it (docs/plans/step-4f-simplify.md, B11).
+        // No "Close app": only a failed safety copy has it.
         composeRule.onAllNodesWithTag(DatabaseErrorTestTags.CLOSE).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_FAB).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.EMPTY).assertCountEquals(0)

@@ -3,7 +3,7 @@ package com.receiptvault.app.ui.trash
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** How a trash row's days left look (docs/plans/step-4b-ui-polish.md, sections 2.3 and 6.3). */
+/** How a trash row's days left look. */
 class TrashUrgencyTest {
 
     @Test

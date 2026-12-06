@@ -21,9 +21,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The one database-error screen (docs/plans/step-4f-simplify.md, B11): its title and first line for every cause, its
- * one line on what to do (the database can't be used; the safety copy needs space; another safety-copy failure with
- * its code), and "Close app" only after a failed safety copy (docs/plans/step-3c-trash.md, section 3.5).
+ * The one database-error screen: its title and first line for every cause, its one line on what to do (the database
+ * can't be used; the safety copy needs space; another safety-copy failure with its code), and "Close app" only after a
+ * failed safety copy.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rUS")

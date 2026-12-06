@@ -1,7 +1,6 @@
 name: Branch cleanup
 
-# Deletes branches, so nobody deletes them by hand (docs/DECISIONS.md, "Repository and workflow"); the rules are in
-# scripts/branch-cleanup.sh:
+# Deletes branches, so nobody deletes them by hand; the rules are in scripts/branch-cleanup.sh:
 # - when a pull request from this repository is merged, its branch;
 # - when started by hand (gh workflow run branch-cleanup.yml --ref main -f delete="<name> ..." -f archive="<name> ..."),
 #   only the branches named there (separated by spaces or commas), never main or a branch of an open pull request:

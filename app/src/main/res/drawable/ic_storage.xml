@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "storage" stroke icon, drawn for Receipt Vault's design (docs/plans/step-4b-design/within-reach.html).
+<!-- "storage" stroke icon, drawn for Receipt Vault's design.
      Tinted by the composable that shows it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"

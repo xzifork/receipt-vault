@@ -19,9 +19,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * An archive with more than 65,535 entries (docs/plans/step-4-zip-export-restore.md, section 3.6): the writer ends it
- * with ZIP64 records (ZipFile reads them), and the stream reader reads every entry. Images never come near 4 GB, so
- * only the central directory and its end record need ZIP64.
+ * An archive with more than 65,535 entries: the writer ends it with ZIP64 records (ZipFile reads them), and the stream
+ * reader reads every entry. Images never come near 4 GB, so only the central directory and its end record need ZIP64.
  */
 @RunWith(AndroidJUnit4::class)
 class ArchiveZip64Test {

@@ -29,9 +29,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Files that are refused as a whole (docs/plans/step-4-zip-export-restore.md, section 5.2), both by the preview's check
- * (so the refusal shows instead of the preview, docs/plans/step-4f-simplify.md, B1) and by the import before anything
- * is added: afterwards the database, receipts/, pending-deletes/ and staging/ are unchanged.
+ * Files that are refused as a whole, both by the preview's check (so the refusal shows instead of the preview) and by
+ * the import before anything is added: afterwards the database, receipts/, pending-deletes/ and staging/ are unchanged.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

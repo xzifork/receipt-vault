@@ -43,12 +43,11 @@ object ReceiptImageTestTags {
 }
 
 /**
- * A receipt's page as a thumbnail (docs/plans/step-4b-ui-polish.md, section 2.3): cropped from the top, so the shop's
- * name shows, decoded by Coil from [file] into memory at the size it is drawn (Coil's disk cache is off, so no
- * derived file is written), on the paper colour with 2 dp corners and a 1 dp hairline, slightly dimmed in dark mode.
- * A missing [file] (no page), or one that cannot be decoded, draws the hatched "No image" tile instead; its label
- * shows only when the tile is at least 64 dp wide. The caller sets the size; decorative unless
- * [contentDescription] is given.
+ * A receipt's page as a thumbnail: cropped from the top, so the shop's name shows, decoded by Coil from [file] into
+ * memory at the size it is drawn (Coil's disk cache is off, so no derived file is written), on the paper colour with
+ * 2 dp corners and a 1 dp hairline, slightly dimmed in dark mode. A missing [file] (no page), or one that cannot be
+ * decoded, draws the hatched "No image" tile instead; its label shows only when the tile is at least 64 dp wide. The
+ * caller sets the size; decorative unless [contentDescription] is given.
  */
 @Composable
 fun ReceiptImage(file: File?, modifier: Modifier = Modifier, contentDescription: String? = null) {
