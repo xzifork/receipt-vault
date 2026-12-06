@@ -90,4 +90,4 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 ## Automatic updates (not decided)
 
-- The app updates itself automatically.
+- The app checks whether a new version exists and, if so, shows an update button, the way apps usually do it.
