@@ -164,6 +164,35 @@ class ArchiveExportConcurrencyTest {
         }
     }
 
+    /**
+     * docs/CONSTRAINTS.md, rule 15, and the lock order "permanent-delete gate before storageMutex": a permanent delete
+     * waiting for the export holds nothing else, so a save and the finishing of interrupted deletes (which take only
+     * the storage mutex) started after it still complete during the export. Taken the other way round, the waiting
+     * delete would hold the storage mutex and block them until the export ends.
+     */
+    @Test
+    fun aPermanentDeleteWaitingForTheExport_holdsNoOtherLock() = runBlocking {
+        val trashed = save(pages = 1)
+        assertTrue(repo.moveToTrash(trashed.id))
+        val deletedAt = database.findReceiptByUuid(trashed.uuid)!!.deletedAt!!
+
+        val export = startHeldExport()
+        val delete = scope.async { repo.deletePermanently(listOf(TrashedRef(trashed.id, deletedAt))) }
+        delay(500)
+        assertFalse("A permanent delete must wait for the export", delete.isCompleted)
+
+        val saved = withTimeout(10_000) { save(pages = 1) }
+        assertTrue(saved.pages.all { it.isFile })
+        withTimeout(10_000) { repo.finishPendingDeletes() }
+        assertFalse("The delete must still wait for the export", delete.isCompleted)
+        assertTrue(trashed.pages.all { it.isFile })
+
+        release.countDown()
+        assertTrue(withTimeout(20_000) { export.await() } is ExportResult.Saved)
+        assertEquals(1, withTimeout(20_000) { delete.await() }.deleted)
+        assertTrue(trashed.pages.none { it.exists() })
+    }
+
     @Test
     fun theStartUpPurgeWaitsLikewise() = runBlocking {
         val trashed = save(pages = 1)

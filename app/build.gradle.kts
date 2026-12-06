@@ -149,6 +149,10 @@ android {
             all {
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                // ReleaseScriptsTest runs the release scripts, so changing one reruns the unit tests.
+                it.inputs.dir(layout.projectDirectory.dir("../scripts"))
+                    .withPropertyName("releaseScripts")
+                    .withPathSensitivity(PathSensitivity.RELATIVE)
             }
         }
     }
