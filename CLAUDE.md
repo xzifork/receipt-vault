@@ -15,8 +15,6 @@
 | plan steps ⑤–⑦, or discuss or propose new features | [docs/IDEAS.md](docs/IDEAS.md) |
 | build or run tests locally in a cloud session | [docs/DEV-ENV.md](docs/DEV-ENV.md) |
 
-- The earlier decisions log, the roadmap's criteria and notes and all step plans up to ④f were archived and exist only in git history: never read them unless the owner asks (owner decision, 2026-12-06).
-
 - Where things are recorded (never only in conversation memory): progress in `docs/ROADMAP.md` plus the status line above; decisions in `docs/DECISIONS.md` (one line each, with the reason; only what the owner decided, nothing added); undecided ideas the owner raised or approved for recording in `docs/IDEAS.md`; step plans in `docs/plans/step-<id>-<slug>.md`.
 
 ## Project in one sentence
