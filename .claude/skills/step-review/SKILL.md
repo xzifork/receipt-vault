@@ -1,5 +1,5 @@
 ---
-name: review
+name: step-review
 description: Independent review of a Receipt Vault step's plan or of a branch's code changes against main, against CLAUDE.md, docs/CONSTRAINTS.md and docs/DECISIONS.md, with facts checked at their sources. Preloaded by the reviewer role.
 ---
 
@@ -14,7 +14,7 @@ You review a plan or a diff you did not write. You get what to review and the na
 
 ## Code
 
-1. First run the built-in `code-review` skill on the diff (`/code-review high origin/main...origin/<branch>`; never `--fix` or `--comment`) and keep the findings that hold up.
+1. First run the built-in `code-review` skill on the diff (`/code-review high origin/main...origin/<branch>`; never `--fix` or `--comment`) and keep the findings that hold up. If the skill cannot run here, review the diff for correctness bugs yourself.
 2. Then the project checks: every rule in CLAUDE.md and `docs/CONSTRAINTS.md` the change could break; every owner decision in `docs/DECISIONS.md` it contradicts or silently overturns; whether it does what the approved plan says, and nothing more.
 
 ## Plan

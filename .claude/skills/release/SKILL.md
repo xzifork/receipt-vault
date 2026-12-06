@@ -1,7 +1,6 @@
 ---
 name: release
 description: Prepare and publish a release of Receipt Vault. Only when the owner asks for a release.
-disable-model-invocation: true
 ---
 
 # Release

@@ -61,7 +61,7 @@ The main session is the coordinator and does not write feature code itself. Each
 1. **Plan** (`plan` skill): the `planner` writes the plan; the `reviewer` reviews it; for steps that change screens or flows the owner sees, the `ux-reviewer` reviews the design concepts before the owner chooses one; the owner approves.
 2. **Implement**: an implementation subagent works in its own git worktree (`isolation: "worktree"`) and pushes to the step's branch; give it this file, the step goal and the docs that apply. Then the `reviewer` reviews the diff, and the `ux-reviewer` the screenshots when screens change. Fix what they find.
 3. **Deliver**: the `pr` skill.
-4. **Release**: the `release` skill, only when the owner asks for a release (the owner starts it with `/release`).
+4. **Release**: the `release` skill, only when the owner asks for a release.
 
 - Reviews may question any plan, decision or rule and propose ideas; pass those that touch scope, an owner decision or a rule to the owner with your own view. None is adopted without the owner.
 - Before every reply to the owner, check that the reply and the work behind it follow this file and the skills in use.
