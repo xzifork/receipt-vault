@@ -1,6 +1,6 @@
 # Ideas and TODO
 
-Nothing here is decided. Entries are the owner's ideas. Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` (and a rule for the code in `docs/CONSTRAINTS.md`) and, if it becomes work, in `docs/ROADMAP.md`.
+Nothing here is decided. Entries are the owner's ideas. Do not implement any of it.
 
 ## Multi-language support
 
@@ -79,6 +79,10 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 - Extraction rules regression-tested against real OCR text samples the owner provides (`app/src/test/resources/receipts/*.txt`), all samples passing after any rule change (formerly in CLAUDE.md's required checks).
 
+## Re-running OCR (not decided; for step ⑥'s plan)
+
+- Re-run text recognition (OCR) on a saved receipt (formerly in CLAUDE.md's product scope).
+
 ## Page editing and version history (not decided)
 
 - Formerly step ④d, removed from the roadmap on 2026-12-02: add, delete and reorder the pages of a saved receipt.
@@ -90,8 +94,12 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 - The owner's idea: ask an assistant app (such as the Claude app) in natural language to export receipts for analysis. Revisit after V1 (⑦).
 - Two ways: (a) Android AppFunctions: the app declares functions that an on-device assistant can call. As of 2026 it is an experimental preview, so not usable under the stable-releases-only rule; Gemini is the shown caller, and no source was found on whether the Claude Android app can call AppFunctions. (b) After ⑥ extracts merchant, date and total, export a CSV or JSON summary and share it through the share sheet to any AI app.
-- Either way the data goes to an outside AI app, which may send it to its cloud, and CLAUDE.md lists LLMs as out of scope, so the owner decides the scope then.
+- Either way the data goes to an outside AI app, which may send it to its cloud, so the owner decides the scope then.
 
 ## Automatic updates (not decided)
 
 - The app checks whether a new version exists and, if so, shows an update button, the way apps usually do it.
+
+## Scanning without Google services (not decided)
+
+- Phones without Google Play services (most phones sold in mainland China) cannot use the document scanner. A scanner of the app's own (camera, edge detection, crop and deskew, several pages) would work on every phone; the open-source app FairScan (GPL-3.0-only) does this.
