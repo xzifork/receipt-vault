@@ -38,13 +38,13 @@ object CaptureBarTestTags {
 }
 
 /**
- * The capture bar at the bottom of the list: in thumb reach, Import (tonal) on the left and a wider accent Scan on the
+ * The capture bar at the bottom of the list: in thumb reach, Photos (tonal) on the left and a wider accent Scan on the
  * right, both 56 dp high with icon and label. It is drawn on the surface colour with a 1 dp line on top, extends under
  * the navigation bar and pads its buttons by that inset.
  *
  * While [isSaving], a 3 dp line runs along its top edge (still when the phone's animations are off) and "Saving
- * receipt…" shows above the buttons (TalkBack: "Saving a receipt", announced politely); Scan and Import keep working.
- * When the two buttons do not fit side by side (large font), they stack: Import above, Scan below, nearest the thumb.
+ * receipt…" shows above the buttons (TalkBack: "Saving a receipt", announced politely); Scan and Photos keep working.
+ * When the two buttons do not fit side by side (large font), they stack: Photos above, Scan below, nearest the thumb.
  */
 @Composable
 fun CaptureBar(

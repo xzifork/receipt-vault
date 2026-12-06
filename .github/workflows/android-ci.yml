@@ -107,7 +107,7 @@ jobs:
         run: ./gradlew assembleDebug assembleRelease testDebugUnitTest --stacktrace
 
       # The build regenerates the Room schema JSON in app/schemas/. A difference means an entity changed without
-      # the regenerated schema being committed (released schema versions are frozen, docs/CONSTRAINTS.md, rule 8).
+      # the regenerated schema being committed (released schema versions are frozen, docs/CONSTRAINTS.md, rule 8; this check guards it).
       - name: Verify committed Room schemas are up to date
         shell: bash
         run: |

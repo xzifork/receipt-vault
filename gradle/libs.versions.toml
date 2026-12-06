@@ -31,7 +31,7 @@ coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref 
 # Reads an imported photo's capture time. Already in the APK as a runtime dependency of Coil (same
 # version); declared so the app can compile against it. Its manifest adds nothing.
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
-# Navigation 3 (step 3): the app owns the back stack; entry-scoped ViewModels come from lifecycle-viewmodel-navigation3.
+# Navigation 3: the app owns the back stack; entry-scoped ViewModels come from lifecycle-viewmodel-navigation3.
 androidx-navigation3-runtime = { group = "androidx.navigation3", name = "navigation3-runtime", version.ref = "navigation3" }
 androidx-navigation3-ui = { group = "androidx.navigation3", name = "navigation3-ui", version.ref = "navigation3" }
 androidx-lifecycle-viewmodel-navigation3 = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }

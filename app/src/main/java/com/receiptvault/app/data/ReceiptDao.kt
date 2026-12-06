@@ -60,8 +60,7 @@ abstract class ReceiptDao {
 
     /**
      * The home list in one query (no loading of every page): every receipt that is not in the trash, newest capture
-     * first, with the row id as a deterministic tie-break. If transaction dates are added (an idea for
-     * step ⑥ in docs/IDEAS.md), the order would become "transaction date, falling back to capture date".
+     * first, with the row id as a deterministic tie-break.
      */
     @Query(
         """

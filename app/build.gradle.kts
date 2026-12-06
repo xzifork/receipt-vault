@@ -169,7 +169,7 @@ androidComponents {
     }
 }
 
-// Room exports every schema version as JSON into app/schemas/, which is committed (docs/CONSTRAINTS.md, rule 8).
+// Room exports every schema version as JSON into app/schemas/, which is committed, so CI can check that a released schema version never changes (docs/CONSTRAINTS.md, rule 8).
 room {
     schemaDirectory("$projectDir/schemas")
 }

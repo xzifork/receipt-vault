@@ -226,7 +226,7 @@
         <item quantity="other">Couldn\'t delete %d receipts. Try again.</item>
     </plurals>
 
-    <!-- Export and import of a ZIP file Sizes such as "1.2 GB" come from the phone's own formatter. -->
+    <!-- Export and import of a ZIP file. Sizes such as "1.2 GB" come from the phone's own formatter. -->
     <!-- The name the save screen suggests; %1$s is the local date and time, for example "2026-12-02-1403". -->
     <string name="export_file_name" translatable="false">receipt-vault-backup-%1$s.zip</string>
     <!-- No app can show Android's save or open screen: a dialog with OK. -->
