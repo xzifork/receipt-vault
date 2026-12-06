@@ -3,9 +3,9 @@ package com.receiptvault.app.data
 import java.time.Duration
 
 /**
- * How long a receipt stays in the trash (owner decision: 30 days), in one place for the purge and both screens
- * (docs/plans/step-3c-trash.md, section 5.4). All times are UTC epoch milliseconds, so time zones and daylight saving
- * time do not matter: the 30 days are 30 × 24 hours from `deleted_at`, not calendar days.
+ * How long a receipt stays in the trash (owner decision: 30 days), in one place for the purge and both screens. All
+ * times are UTC epoch milliseconds, so time zones and daylight saving time do not matter: the 30 days are 30 × 24 hours
+ * from `deleted_at`, not calendar days.
  */
 object TrashRetention {
     /** A receipt is deleted permanently once it has been in the trash this long. */

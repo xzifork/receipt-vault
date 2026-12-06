@@ -114,7 +114,7 @@ object ReceiptDetailTestTags {
     /** The info strip's Share (active mode only). */
     const val SHARE = "detail_share"
 
-    /** F3's "Can't share". */
+    /** The "Can't share" dialog. */
     const val SHARE_UNAVAILABLE_DIALOG = "detail_share_unavailable_dialog"
     const val SHARE_UNAVAILABLE_OK = "detail_share_unavailable_ok"
 
@@ -129,7 +129,7 @@ object ReceiptDetailTestTags {
     /** The blocking "Saving…" dialog while a save to the gallery runs. */
     const val SAVING_DIALOG = "detail_saving_dialog"
 
-    /** F3's "Not enough space" after Save to gallery. */
+    /** The "Not enough space" dialog after Save to gallery. */
     const val SAVE_NO_SPACE_DIALOG = "gallery_save_no_space_dialog"
     const val SAVE_NO_SPACE_OK = "gallery_save_no_space_ok"
 }
@@ -142,21 +142,20 @@ data class NoteEditorState(
     val isSaving: Boolean,
     /** The last write failed: "Couldn't save the note." is shown, with [text] still in the field. */
     val showError: Boolean,
-    /** "Discard changes?" is asking (F2). */
+    /** "Discard changes?" is asking. */
     val showDiscardQuestion: Boolean = false,
 )
 
 /**
- * The receipt screen (docs/plans/step-4b-ui-polish.md, sections 1, 2.2 and 2.4): an app bar with Back only and the
- * labelled "Move to trash" (or, in the trash, "Delete permanently" in red); the viewer, where the page lies on the
- * desk colour with the edges of its neighbours peeking in at the sides and an "n / N" pill for several pages (swipe
- * between pages at 1×, pinch or double-tap to zoom, [ZoomablePage]); and the [InfoStrip] below it. The note editor
- * is a full-screen layer over the screen. Stateless; all events go to the caller.
+ * The receipt screen: an app bar with Back only and the labelled "Move to trash" (or, in the trash, "Delete
+ * permanently" in red); the viewer, where the page lies on the desk colour with the edges of its neighbours peeking in
+ * at the sides and an "n / N" pill for several pages (swipe between pages at 1×, pinch or double-tap to zoom,
+ * [ZoomablePage]); and the [InfoStrip] below it. The note editor is a full-screen layer over the screen. Stateless; all
+ * events go to the caller.
  *
- * Two modes (docs/plans/step-3c-trash.md, section 6.3):
- * - [trash] null (opened from the list): the note can be edited, the receipt's images can be shared (Share, step 4c)
- *   or saved as copies to the gallery ("To gallery", step 4c section 10), and "Move to trash" asks before it moves the
- *   receipt to the trash.
+ * Two modes:
+ * - [trash] null (opened from the list): the note can be edited, the receipt's images can be shared (Share) or saved as
+ *   copies to the gallery ("To gallery"), and "Move to trash" asks before it moves the receipt to the trash.
  * - [trash] set (opened from the trash): the strip shows the red banner and Restore; the note is read only; "Delete
  *   permanently" asks first.
  *
@@ -164,11 +163,11 @@ data class NoteEditorState(
  * @param infoExpanded whether the info strip is expanded; [onInfoExpandedChange] asks to change it.
  * @param initialPage the page shown first (the current page is saveable, so it survives rotation and process
  *   death); used by screenshots.
- * @param showShareUnavailable F3's "Can't share": no app on the phone can receive images.
+ * @param showShareUnavailable the "Can't share" dialog: no app on the phone can receive images.
  * @param saveQuestion "Save 3 pages to gallery?" is asking.
  * @param isSavingToGallery a save to the gallery runs: the blocking "Saving…" dialog covers the screen and Back does
- *   nothing (docs/plans/step-4f-simplify.md, B6).
- * @param saveNoSpace F3's "Not enough space" after a save.
+ *   nothing.
+ * @param saveNoSpace the "Not enough space" dialog after a save.
  */
 @Composable
 fun ReceiptDetailScreen(
@@ -342,7 +341,7 @@ fun ReceiptDetailScreen(
         }
     }
     if (isSavingToGallery && trash == null) {
-        // The screen cannot be left while the copies are written (B6): Back does nothing, here and in the dialog.
+        // The screen cannot be left while the copies are written: Back does nothing, here and in the dialog.
         BackHandler {}
         ProgressDialog(
             title = stringResource(R.string.gallery_saving),
@@ -376,9 +375,8 @@ private fun DialogThumbnail(receipt: ReceiptDetail) {
 }
 
 /**
- * "Save 3 pages to gallery?" (docs/plans/step-4c-share-receipt.md, section 10.1, item 2), asked before every save, the
- * title alone: the number of pages that can be read (docs/plans/step-4f-simplify.md, B8). The first page that can be
- * shown is its thumbnail; Cancel on the left, Save on the right.
+ * "Save 3 pages to gallery?", asked before every save, the title alone: the number of pages that can be read. The first
+ * page that can be shown is its thumbnail; Cancel on the left, Save on the right.
  */
 @Composable
 private fun SaveQuestionDialog(
@@ -426,8 +424,8 @@ private fun GallerySaveNoSpaceDialog(bytesToFree: Long?, onOk: () -> Unit) {
 }
 
 /**
- * The pages on the desk. Each page is inset from the sides, so the gutters can show that a neighbour exists (its
- * paper edge peeks in) and a zoomed page stays clipped to its own bounds; page swipes work only at 1× (risk R6).
+ * The pages on the desk. Each page is inset from the sides, so the gutters can show that a neighbour exists (its paper
+ * edge peeks in) and a zoomed page stays clipped to its own bounds; page swipes work only at 1×.
  */
 @Composable
 private fun Viewer(

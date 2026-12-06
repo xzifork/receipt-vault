@@ -85,8 +85,9 @@ fun rememberScanLauncher(
 }
 
 /**
- * Scanner options (step 2 plan, decisions D2-D4): full mode (auto-crop, filters, cleanup), JPEG pages only,
- * gallery import inside the scanner allowed (owner decision, step 3a; imported pages come back as new JPEGs and are saved like scans), and no page limit.
+ * Scanner options: full mode (auto-crop, filters, cleanup), JPEG pages only, gallery
+ * import inside the scanner allowed (owner decision; imported pages come back as new JPEGs and are saved like scans),
+ * and no page limit.
  */
 private fun scannerOptions(): GmsDocumentScannerOptions =
     GmsDocumentScannerOptions.Builder()

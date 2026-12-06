@@ -34,9 +34,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi screenshots of the trash (docs/plans/step-4b-ui-polish.md, section 6.1): with receipts, empty, the "Empty
- * trash" question for several and for one, a row whose Restore runs, and "Receipt restored", in light and dark mode.
- * Locale and time zone are fixed so the dates are deterministic; thumbnails come from Coil's preview handler.
+ * Roborazzi screenshots of the trash: with receipts, empty, the "Empty trash" question for several and for one, a row
+ * whose Restore runs, and "Receipt restored", in light and dark mode. Locale and time zone are fixed so the dates are
+ * deterministic; thumbnails come from Coil's preview handler.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

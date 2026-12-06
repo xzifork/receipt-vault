@@ -1,6 +1,6 @@
 package com.receiptvault.app.ui.home
 
-/** What to do with the photos the picker returned (docs/plans/step-3a-gallery-import.md, section 3). */
+/** What to do with the photos the picker returned. */
 sealed interface ImportSelection<out T> {
     /** The picker was cancelled: nothing is imported and no message is shown. */
     data object Nothing : ImportSelection<kotlin.Nothing>

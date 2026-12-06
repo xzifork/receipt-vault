@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that a version can be released (docs/DECISIONS.md, "Versions and releases").
+# Checks that a version can be released.
 # Run by .github/workflows/release.yml before the build, with the tag it is about to create; can also be run locally
 # from the repository root on an up-to-date main:
 #

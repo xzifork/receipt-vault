@@ -7,7 +7,7 @@ import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The list's month headers and day stubs (docs/plans/step-4b-ui-polish.md, sections 2.3 and 6.3). */
+/** The list's month headers and day stubs. */
 class ReceiptListItemsTest {
 
     private val berlin = ZoneId.of("Europe/Berlin")

@@ -15,13 +15,12 @@ import com.receiptvault.app.ui.backup.BackupUi
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
 
 /**
- * Connects [HomeViewModel], the document scanner and the photo picker to the stateless [HomeScreen]. The
- * [scanLauncher] and [importLauncher] are created by the caller with [rememberScanLauncher] and
- * [rememberImportLauncher], wired to the same view model. [onReceiptClick] opens a receipt and returns whether it did
- * (a second tap while one opens is ignored), so only an opened receipt loses its "New" mark (F1); [onTrashClick] opens
- * the trash. [backup] connects the ⋮ menu's "Export" and "Import" to the save and open screens (both off while
- * a job is not idle: running or its result is showing). When no app can show those screens, the job surface's route
- * shows F3's dialog (BackupRoute), not the list.
+ * Connects [HomeViewModel], the document scanner and the photo picker to the stateless [HomeScreen]. The [scanLauncher]
+ * and [importLauncher] are created by the caller with [rememberScanLauncher] and [rememberImportLauncher], wired to the
+ * same view model. [onReceiptClick] opens a receipt and returns whether it did (a second tap while one opens is
+ * ignored), so only an opened receipt loses its "New" mark; [onTrashClick] opens the trash. [backup] connects the ⋮
+ * menu's "Export" and "Import" to the save and open screens (both off while a job is not idle: running or its result is
+ * showing). When no app can show those screens, the job surface's route shows a dialog (BackupRoute), not the list.
  *
  * [viewModel] is the activity-scoped instance, passed in explicitly: an instance created here with viewModel()
  * would be scoped to the navigation entry and would never see a scan or picker result delivered to the activity's

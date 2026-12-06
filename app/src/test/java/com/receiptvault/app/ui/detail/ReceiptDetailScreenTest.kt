@@ -79,8 +79,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * Interaction tests for the stateless [ReceiptDetailScreen]: the viewer's pill, the info strip, the full-screen note
- * editor with "Discard changes?" (F2), the confirmations and the trashed mode (docs/plans/step-4b-ui-polish.md,
- * section 6.2).
+ * editor with "Discard changes?", the confirmations and the trashed mode.
  */
 @RunWith(AndroidJUnit4::class)
 class ReceiptDetailScreenTest {
@@ -433,7 +432,7 @@ class ReceiptDetailScreenTest {
         assertTrue("Confirm is above Cancel", confirm.bottom <= cancel.top)
     }
 
-    // --- Share (step 4c) ---
+    // --- Share ---
 
     private fun bounds(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
 
@@ -534,7 +533,7 @@ class ReceiptDetailScreenTest {
         assertEquals(listOf("share"), calls)
     }
 
-    // --- Save to gallery (step 4c, section 10; step 4f, B6 and B8) ---
+    // --- Save to gallery ---
 
     /** While saving, "Saving…" with a spinner covers the screen; the buttons beneath show no progress of their own. */
     @Test
@@ -548,7 +547,7 @@ class ReceiptDetailScreenTest {
         composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY, useUnmergedTree = true).assertCountEquals(0)
     }
 
-    /** The screen cannot be left while saving (B6): Back (in the dialog or on the screen) and a tap outside do nothing. */
+    /** The screen cannot be left while saving: Back (in the dialog or on the screen) and a tap outside do nothing. */
     @Test
     fun whileSaving_backAndATapOutside_doNothing() {
         composeRule.mainClock.autoAdvance = false
@@ -581,7 +580,7 @@ class ReceiptDetailScreenTest {
         assertEquals(listOf("saveConfirm", "saveDismiss"), calls)
     }
 
-    /** B8: the question counts the pages that can be read, without naming the missing ones. */
+    /** The question counts the pages that can be read, without naming the missing ones. */
     @Test
     fun saveQuestion_withMissingPages_countsTheReadablePages_only() {
         setScreen(receipt(pages = 4, files = listOf(null, File("p2.jpg"), null, File("p4.jpg"))), saveQuestion = SaveQuestion(2))
@@ -881,7 +880,7 @@ class ReceiptDetailScreenTest {
         assertEquals(listOf("save"), calls)
     }
 
-    // --- Discard changes? (F2) ---
+    // --- Discard changes? ---
 
     @Test
     fun discardQuestion_textsAndButtons_keepEditingAndDiscardCallBack() {
@@ -910,7 +909,7 @@ class ReceiptDetailScreenTest {
         assertEquals(listOf("keepEditing"), calls)
     }
 
-    // --- F2 with the real view model: the question, and the stored note untouched after Discard ---
+    // --- "Discard changes?" with the real view model: the question, and the stored note untouched after Discard ---
 
     private fun withRealViewModel(note: String, test: (viewModel: ReceiptDetailViewModel, read: () -> String?) -> Unit) {
         val context = composeRule.activity.applicationContext

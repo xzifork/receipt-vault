@@ -10,10 +10,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The pure rules that turn result counts into stat rows (docs/plans/step-4b-ui-polish.md, sections 2.5 and 6.3):
- * only non-zero rows unless a row is always shown, sub-rows right after their parent and only under a shown parent,
- * warning rows kept as warnings; then the export and import mappings built on them (the job surface): the export
- * result and the import result (docs/plans/step-4f-simplify.md, A1). Labels are the [StatLabel] names here.
+ * The pure rules that turn result counts into stat rows: only non-zero rows unless a row is always shown, sub-rows
+ * right after their parent and only under a shown parent, warning rows kept as warnings; then the export and import
+ * mappings built on them (the job surface): the export result and the import result. Labels are the [StatLabel] names
+ * here.
  */
 class StatRowsTest {
 

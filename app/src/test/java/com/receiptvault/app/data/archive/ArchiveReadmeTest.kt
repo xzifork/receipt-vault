@@ -10,8 +10,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The README copied into every archive documents the format (docs/plans/step-4-zip-export-restore.md, section 3.9):
- * it names every key the writer emits and the current `format_version`.
+ * The README copied into every archive documents the format: it names every key the writer emits and the current
+ * `format_version`.
  */
 @RunWith(AndroidJUnit4::class)
 class ArchiveReadmeTest {

@@ -35,8 +35,8 @@ import com.receiptvault.app.ui.theme.ReceiptVaultSpacing
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 /**
- * The design's button styles (docs/plans/step-4b-ui-polish.md, section 2.5; the mockup's `.btn` classes). The accent
- * means "act here"; ink is for reversible actions; red only for what cannot be undone.
+ * The design's button styles (the mockup's `.btn` classes). The accent means "act here"; ink is for reversible actions;
+ * red only for what cannot be undone.
  */
 enum class AppButtonStyle {
     /** Accent-filled: Scan, Restore, Save, Done. */
@@ -188,7 +188,7 @@ private fun AppButtonStyle.colors(c: ReceiptVaultColors): Pair<Color, Color> = w
     AppButtonStyle.RedText -> Color.Transparent to c.red
 }
 
-/** A 48 dp icon-only button in ink, labelled for TalkBack by [contentDescription] (Back, ✕, the list's trash). */
+/** A 48 dp icon-only button in ink, labelled for TalkBack by [contentDescription] (Back, ✕). */
 @Composable
 fun AppIconButton(
     @DrawableRes icon: Int,

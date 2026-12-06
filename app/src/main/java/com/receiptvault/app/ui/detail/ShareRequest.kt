@@ -38,8 +38,7 @@ sealed interface SharePlan {
     data object NoImages : SharePlan
 
     /**
-     * The readable [pages] in page order; pages that cannot be read are left out without a question
-     * (docs/plans/step-4f-simplify.md, B8).
+     * The readable [pages] in page order; pages that cannot be read are left out without a question.
      */
     @Immutable
     data class Ready(val pages: List<SharedPage>) : SharePlan {
@@ -49,12 +48,12 @@ sealed interface SharePlan {
 }
 
 /**
- * Builds the share of one receipt (docs/plans/step-4c-share-receipt.md, section 2): which pages, the names other apps
- * see and their MIME types ([plan], pure), the page check ([checkPages], file reads only), and the intent
- * ([chooserIntent], which needs a Context to turn files into [ReceiptShareProvider] URIs).
+ * Builds the share of one receipt: which pages, the names other apps see and their MIME types ([plan], pure), the page
+ * check ([checkPages], file reads only), and the intent ([chooserIntent], which needs a Context to turn files into
+ * [ReceiptShareProvider] URIs).
  *
  * Nothing is written: the other app reads the stored originals through a temporary, read-only grant. Save to gallery
- * (plan section 10) uses the same page check and names ([checkPages], [plan]).
+ * uses the same page check and names ([checkPages], [plan]).
  */
 object ShareRequest {
 
@@ -74,7 +73,7 @@ object ShareRequest {
     /**
      * A page can be shared when its file exists, is a regular file (not a link or a directory), is not empty and opens
      * for reading ([open]; replaced only by tests). ③a's header check is not used: a page this phone cannot decode is
-     * still the stored original, and another app may show it (`docs/DECISIONS.md`, "Gallery import").
+     * still the stored original, and another app may show it.
      */
     fun isReadable(file: File, open: (File) -> InputStream = ::FileInputStream): Boolean = try {
         val path = file.toPath()

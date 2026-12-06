@@ -57,7 +57,7 @@ import com.receiptvault.app.ui.components.tapGuard
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
 object BackupTestTags {
-    /** The job surface (it replaced step ④'s backup dialogs). */
+    /** The job surface. */
     const val SURFACE = "backup_surface"
 
     /** The segmented progress bar. */
@@ -81,7 +81,7 @@ object BackupTestTags {
 }
 
 /**
- * [BackupViewModel]'s job surface while a job, the import's preview or a result is showing, and F3's dialogs when the
+ * [BackupViewModel]'s job surface while a job, the import's preview or a result is showing, and the dialogs when the
  * save or open screen cannot be shown. Drawn by AppContent above the back stack while the database is READY, so it
  * covers every screen; its BackHandler is composed after NavDisplay's, so Back never reaches the screen beneath.
  */
@@ -100,7 +100,7 @@ fun BackupRoute(viewModel: BackupViewModel) {
     problem?.let { BackupBlockingDialog(it, onOk = viewModel::onBlockingProblemAcknowledged) }
 }
 
-/** F3: "No app can save files" / "No app can open files" with OK. */
+/** "No app can save files" / "No app can open files" with OK. */
 @Composable
 fun BackupBlockingDialog(problem: BackupBlockingProblem, onOk: () -> Unit) {
     when (problem) {
@@ -120,16 +120,15 @@ fun BackupBlockingDialog(problem: BackupBlockingProblem, onOk: () -> Unit) {
 }
 
 /**
- * The full-screen job surface of export and import (docs/plans/step-4b-ui-polish.md, sections 1.13, 2.1 and 2.5;
- * docs/plans/step-4f-simplify.md), stateless. One screen that changes in place, cross-fading 150 ms between its kinds:
- * progress → result; an import: reading the file → preview → progress → result.
+ * The full-screen job surface of export and import, stateless. One screen that changes in place, cross-fading 150 ms
+ * between its kinds: progress → result; an import: reading the file → preview → progress → result.
  * - It fills the window on the screen background and its bottom layer consumes every pointer event its content does
  *   not take, so nothing beneath can be touched; it is a traversal group for TalkBack (the caller hides the content
  *   beneath from accessibility).
  * - Running ([BackupDialogState.Progress]): numbered stages with the segmented bar, the current amount, "Keep the app
  *   open. Leaving may stop it." and a full-width Cancel ("Cancelling…", disabled, after a tap). Only then is the
  *   screen kept on.
- * - The import's preview ([BackupDialogState.RestoreQuestion], B1): the export date and the counts, Cancel and Import
+ * - The import's preview ([BackupDialogState.RestoreQuestion]): the export date and the counts, Cancel and Import
  *   ("Nothing to import" with OK when nothing would be added); Back = Cancel. Its buttons ignore taps for a moment
  *   after it appears ([tapGuard]), so a late tap on the reading stage's Cancel never presses Import.
  * - Results: rows of labels and numbers (only the non-zero ones), at most two short lines, a problem code, and Done or OK.
@@ -279,7 +278,7 @@ private fun ProgressContent(state: BackupDialogState.Progress, onCancel: () -> U
 }
 
 /**
- * The import's preview (B1): "Import this file?" with the export date and what the import adds, Cancel and Import; or
+ * The import's preview: "Import this file?" with the export date and what the import adds, Cancel and Import; or
  * "Nothing to import" with the date, the receipts already here and OK.
  */
 @Composable
@@ -350,7 +349,7 @@ private fun ExportSavedContent(state: BackupDialogState.ExportSaved, onDone: () 
     }
 }
 
-/** "Export failed": "Export again." and the problem code (B2), like "Import failed" with its reason. */
+/** "Export failed": "Export again." and the problem code, like "Import failed" with its reason. */
 @Composable
 private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk: () -> Unit) {
     ResultSurface(

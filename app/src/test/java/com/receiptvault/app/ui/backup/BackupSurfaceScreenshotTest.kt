@@ -36,9 +36,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi screenshots of every state of the export's and import's job surface (with the import's preview), drawn over the list as AppContent draws it, and
- * F3's two dialogs over the list, in light and dark mode (docs/plans/step-4b-ui-polish.md, section 6.1; replaces step
- * ④'s BackupDialogScreenshotTest). Output goes to app/build/outputs/roborazzi/.
+ * Roborazzi screenshots of every state of the export's and import's job surface (with the import's preview), drawn over
+ * the list as AppContent draws it, and the two blocking-problem dialogs over the list, in light and dark mode. Output
+ * goes to app/build/outputs/roborazzi/.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -101,7 +101,7 @@ class BackupSurfaceScreenshotTest {
         captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
     }
 
-    /** F3's dialogs are their own windows: every window is captured. */
+    /** The blocking-problem dialogs are their own windows: every window is captured. */
     @OptIn(ExperimentalRoborazziApi::class)
     private fun captureDialog(name: String, problem: BackupBlockingProblem) {
         overList { BackupBlockingDialog(problem, onOk = {}) }

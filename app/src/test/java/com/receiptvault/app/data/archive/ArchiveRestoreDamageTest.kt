@@ -34,10 +34,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * A valid index with damaged, missing or cut-off images (owner decision Q2 a; docs/plans/step-4-zip-export-restore.md,
- * sections 5.3 and 5.9; docs/plans/step-4f-simplify.md, A1): every receipt to add whose pages all pass is added, the
- * others are counted as "Couldn't add" and their staging is deleted; nothing beyond the declared size is ever written.
- * A damaged copy of a receipt already on the phone changes nothing and is not counted as failed.
+ * A valid index with damaged, missing or cut-off images (owner decision): every receipt to add whose pages all pass is
+ * added, the others are counted as "Couldn't add" and their staging is deleted; nothing beyond the declared size is
+ * ever written. A damaged copy of a receipt already on the phone changes nothing and is not counted as failed.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

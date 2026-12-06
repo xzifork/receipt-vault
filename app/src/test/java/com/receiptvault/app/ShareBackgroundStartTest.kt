@@ -53,10 +53,9 @@ private fun ActivityScenario<MainActivity>.joinStartup(): Job {
 }
 
 /**
- * Plan question Q5 a (docs/plans/step-4c-share-receipt.md, section 2; owner decision): a process that another app
- * starts in the background to read a shared image (the application is created, no activity) only serves the image. It
- * opens no database, so it finishes no interrupted delete and purges no trash; MainActivity's first start then runs all
- * of the start-up work, once per process.
+ * Owner decision: a process that another app starts in the background to read a shared image (the application is
+ * created, no activity) only serves the image. It opens no database, so it finishes no interrupted delete and purges no
+ * trash; MainActivity's first start then runs all of the start-up work, once per process.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = ShareBackgroundStartTest.PreparedApp::class)

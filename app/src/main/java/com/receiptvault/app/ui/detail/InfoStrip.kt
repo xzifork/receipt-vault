@@ -60,15 +60,14 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
 
 /**
- * The info strip below the viewer (docs/plans/step-4b-ui-polish.md, section 2.4), never over the image, so it cannot
- * clash with pan gestures. Tapping it outside its button toggles [expanded] (200 ms height animation; instant when the
- * phone's animations are off); TalkBack names the tap "Show details" / "Show less". Expanded, it takes at most
- * [maxHeight] (60 % of the screen) and its text scrolls inside (fading at an edge with more beyond it), while its
- * button stays at the bottom, in thumb reach.
+ * The info strip below the viewer, never over the image, so it cannot clash with pan gestures. Tapping it outside its
+ * button toggles [expanded] (200 ms height animation; instant when the phone's animations are off); TalkBack names the
+ * tap "Show details" / "Show less". Expanded, it takes at most [maxHeight] (60 % of the screen) and its text scrolls
+ * inside (fading at an edge with more beyond it), while its button stays at the bottom, in thumb reach.
  *
  * - Active mode ([trash] null): collapsed, the first time line, the note's first line, and "Edit note" / "Add note"
- *   (one tap) with "To gallery" and "Share" at the other end of the same row (step 4c; [StripButtons]; neither for a
- *   receipt without stored pages); expanded, every time line and the whole note, with the same buttons.
+ *   (one tap) with "To gallery" and "Share" at the other end of the same row ([StripButtons]; neither for a receipt
+ *   without stored pages); expanded, every time line and the whole note, with the same buttons.
  * - Trashed mode: collapsed, the red banner ("In the trash, 12 days left", "Moved …") and a full-width Restore, so
  *   the page stays fully visible; expanded, also the time lines and the note (read only).
  *

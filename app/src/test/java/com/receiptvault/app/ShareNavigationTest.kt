@@ -40,9 +40,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Share in the real app (docs/plans/step-4c-share-receipt.md, section 7): the share sheet's URIs reach the stored bytes
- * through the app's own provider, a missing page is left out without a question
- * (docs/plans/step-4f-simplify.md, B8), and a receipt opened from the trash has no Share.
+ * Share in the real app: the share sheet's URIs reach the stored bytes through the app's own provider, a missing page
+ * is left out without a question, and a receipt opened from the trash has no Share.
  */
 @RunWith(AndroidJUnit4::class)
 class ShareNavigationTest {
@@ -128,7 +127,7 @@ class ShareNavigationTest {
         assertEquals(Intent.ACTION_SEND, second.action)
     }
 
-    /** A missing page file is left out without a question (B8): the other pages are shared at once. */
+    /** A missing page file is left out without a question: the other pages are shared at once. */
     @Test
     fun aMissingPage_isLeftOut_andTheOtherPagesAreShared() {
         val pages = openAReceipt(pages = 3)
@@ -142,8 +141,8 @@ class ShareNavigationTest {
     }
 
     /**
-     * Save to gallery's question (step 4c, section 10) survives a rotation; it counts only the pages that can be read
-     * (B8). Cancel then saves nothing.
+     * Save to gallery's question survives a rotation; it counts only the pages that can be read. Cancel then
+     * saves nothing.
      */
     @Test
     fun theSaveToGalleryQuestion_survivesARotation() {

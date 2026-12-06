@@ -85,11 +85,11 @@ object TrashTestTags {
 }
 
 /**
- * The trash (docs/plans/step-4b-ui-polish.md, sections 1 and 2.3): "N receipts. Each is deleted permanently 30 days
- * after it was moved here.", then one row per receipt, most recently moved to the trash first, with the days left on
- * the left (red at 3 or fewer; a red warning and "Deleting soon" once the 30 days are over), the full date with year,
- * the time and page count, one note line and a tonal Restore. "Empty trash" (red text in the app bar) asks first and is
- * hidden while the trash is empty. Tapping a row opens the receipt. Stateless; all events go to the caller.
+ * The trash: "N receipts. Each is deleted permanently 30 days after it was moved here.", then one row per receipt, most
+ * recently moved to the trash first, with the days left on the left (red at 3 or fewer; a red warning and "Deleting
+ * soon" once the 30 days are over), the full date with year, the time and page count, one note line and a tonal
+ * Restore. "Empty trash" (red text in the app bar) asks first and is hidden while the trash is empty. Tapping a row
+ * opens the receipt. Stateless; all events go to the caller.
  *
  * @param rows the rows, or null while loading (nothing is shown then).
  * @param restoringIds rows whose restore is running (their Restore button is disabled and shows a spinner).

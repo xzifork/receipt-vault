@@ -1,6 +1,6 @@
 # Ideas and TODO
 
-Nothing here is decided. Entries are the owner's ideas. Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` and, if it becomes work, in `docs/ROADMAP.md`.
+Nothing here is decided. Entries are the owner's ideas. Do not implement any of it; anything outside the product scope in CLAUDE.md needs the owner's go-ahead first. When an idea is decided, record it in `docs/DECISIONS.md` (and a rule for the code in `docs/CONSTRAINTS.md`) and, if it becomes work, in `docs/ROADMAP.md`.
 
 ## Multi-language support
 
@@ -25,7 +25,7 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 ## Maestro end-to-end tests (removed from the roadmap; not decided)
 
 - Formerly step ③b: Maestro tests on an emulator in GitHub Actions that bypass the document scanner by driving the real gallery import with test images pushed to the emulator's gallery (no hidden injection hook, because the CI APK is the owner's install), covering import → save → list → detail → delete.
-- Removed on 2026-11-27 (see `docs/DECISIONS.md`, "Roadmap"): Robolectric activity-level tests already cover these flows, the real scanner, the real photo picker and the look on a real phone cannot be covered by an emulator anyway, and emulator CI is slow and flaky while a green CI gates every merge. Revisit after V1 if manual testing on the phone becomes a burden.
+- Removed on 2026-11-27: Robolectric activity-level tests already cover these flows, the real scanner, the real photo picker and the look on a real phone cannot be covered by an emulator anyway, and emulator CI is slow and flaky while a green CI gates every merge. Revisit after V1 if manual testing on the phone becomes a burden.
 - Notes kept from ③a, should it ever be planned: use an emulator image with the system photo picker; test images need known (or no) EXIF dates, because imported receipts are placed by photo date; selecting several images shows the "Combine / Import as N" question, which the flow must answer.
 
 ## Very long images (not decided)
@@ -48,6 +48,10 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 
 - When an export fails after the file was created, the app asks the user to delete `receipt-vault-backup-….zip` but does not say which folder it is in, and the incomplete file is named like a good backup, so it could be picked during a later restore. Restore already refuses a damaged file.
 
+## Overwriting an earlier backup (not decided)
+
+- When the user chooses to save an export over an earlier backup file and the export fails after it started writing, the earlier backup is lost (Android's save screen asks before replacing it). Fully safe would mean writing a new file and replacing the old one only after success, which Android's file picker cannot do reliably.
+
 ## Jumping to an older month (not decided)
 
 - The list can only be scrolled; with hundreds of receipts, reaching last year takes many flings, more so at a large font size.
@@ -60,23 +64,34 @@ Ways to view receipts on a computer:
 2. Automatic export to a synced folder. It would need a persistable folder grant (step ④ takes none) and scheduled work (④ runs only while the app is open).
 3. A self-hosted Docker server paired with the phone via QR code, LAN by default.
 
-Option 3 needs network access, which would require relaxing hard constraint 1 at that time.
+Option 3 needs network access, which would require lifting the no-network rule (`docs/CONSTRAINTS.md`) at that time.
 
-## Fall back to the time a receipt was added (not decided)
+## Transaction date and list order (not decided; for step ⑥'s plan)
 
-- The list is sorted by the transaction date (hard constraint 4). When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery.
-- The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
-- To be decided in step ⑥'s plan, where the transaction date arrives; it changes hard constraint 4's fallback ("falling back to capture time").
+- Capture time (`captured_at`) and transaction date (`transaction_date`) as separate fields, the list sorted by transaction date (formerly hard constraint 4).
+- When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery. The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
+
+## Manual corrections (not decided; for step ⑥'s plan)
+
+- Extracted values and manual corrections stored separately (e.g. `extracted_total` and `manual_total`); manual values win when displaying; re-running OCR only overwrites extracted values, never manual ones (formerly hard constraint 5).
+
+## Real OCR samples for extraction tests (not decided; for step ⑥'s plan)
+
+- Extraction rules regression-tested against real OCR text samples the owner provides (`app/src/test/resources/receipts/*.txt`), all samples passing after any rule change (formerly in CLAUDE.md's required checks).
 
 ## Page editing and version history (not decided)
 
-- Formerly step ④d, removed from the roadmap on 2026-12-02 (see `docs/DECISIONS.md`, "Roadmap"): add, delete and reorder the pages of a saved receipt.
+- Formerly step ④d, removed from the roadmap on 2026-12-02: add, delete and reorder the pages of a saved receipt.
 - A full version history, so any edit can be rolled back.
 - Open question: once pages can be added to a saved receipt, a receipt can mix scanned and imported pages added at different times; how should the receipt screen show source and times (for example per page)? Today both are receipt-level.
-- Constraint should it ever be planned: a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s leftover rule depends on it (the repair rule was removed with the add-only import, 2026-12-05) (`docs/DECISIONS.md`, "Offline and storage").
+- Constraint should it ever be planned: a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s leftover rule depends on it (the repair rule was removed with the add-only import, 2026-12-05).
 
 ## Let AI assistants work with the receipts (not decided)
 
 - The owner's idea: ask an assistant app (such as the Claude app) in natural language to export receipts for analysis. Revisit after V1 (⑦).
 - Two ways: (a) Android AppFunctions: the app declares functions that an on-device assistant can call. As of 2026 it is an experimental preview, so not usable under the stable-releases-only rule; Gemini is the shown caller, and no source was found on whether the Claude Android app can call AppFunctions. (b) After ⑥ extracts merchant, date and total, export a CSV or JSON summary and share it through the share sheet to any AI app.
 - Either way the data goes to an outside AI app, which may send it to its cloud, and CLAUDE.md lists LLMs as out of scope, so the owner decides the scope then.
+
+## Automatic updates (not decided)
+
+- The app checks whether a new version exists and, if so, shows an update button, the way apps usually do it.

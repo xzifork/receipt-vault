@@ -41,8 +41,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The two-phase save (docs/plans/step-3a-gallery-import.md, section 4.1): copying a source happens without the
- * storage lock, so a slow or stalled photo never blocks deletes or other saves; only the commit is serialized.
+ * The two-phase save: copying a source happens without the storage lock, so a slow or stalled photo never blocks
+ * deletes or other saves; only the commit is serialized.
  *
  * Runs with a plain Application, so the app's own start-up does not race these tests.
  */

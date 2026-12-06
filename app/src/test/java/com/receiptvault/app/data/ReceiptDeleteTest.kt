@@ -36,10 +36,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Deleting a receipt permanently removes its rows and every image file (hard constraint 6), in the order marker,
- * status re-check, row, status re-check, directory, marker; an interrupted delete is finished at the next start
- * (docs/plans/step-3-detail-notes-delete.md, section 5). Only a receipt that is still in the trash exactly as the
- * caller saw it is ever deleted (docs/plans/step-3c-trash.md, section 4.3).
+ * Deleting a receipt permanently removes its rows and every image file (docs/CONSTRAINTS.md, rules 4 and 5), in the
+ * order marker, status re-check, row, status re-check, directory, marker; an interrupted delete is finished at the next
+ * start. Only a receipt that is still in the trash exactly as the caller saw it is ever deleted.
  *
  * Runs with a plain Application, so the app's own start-up cannot race the markers these tests create.
  */
@@ -157,7 +156,7 @@ class ReceiptDeleteTest {
     private val oneDeleted = ReceiptRepository.PermanentDeleteResult(deleted = 1, skipped = 0, failed = 0)
     private val oneFailed = ReceiptRepository.PermanentDeleteResult(deleted = 0, skipped = 0, failed = 1)
 
-    // --- Step 3's guarantees, now for permanent deletes of receipts in the trash ---
+    // --- The delete guarantees, for permanent deletes of receipts in the trash ---
 
     @Test
     fun deletesRowsAndEveryFile_keepsOtherReceiptsByteIdentical_leavesNoMarker() = runTest {
@@ -425,7 +424,7 @@ class ReceiptDeleteTest {
         val (saved, ref) = savedInTrash(pages = 1)
         val repo = repository()
         repo.restoreFromTrash(saved.id)
-        // The clock moves on, so the second move gets a new deleted_at (section 4.3).
+        // The clock moves on, so the second move gets a new deleted_at.
         clock.advance(Duration.ofHours(1))
         assertTrue(repo.moveToTrash(saved.id))
         assertTrue(deletedAtOf(saved)!! > ref.deletedAt)

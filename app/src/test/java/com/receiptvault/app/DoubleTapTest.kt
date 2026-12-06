@@ -29,9 +29,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
 /**
- * What you see is what you tap, for double taps in the real app (docs/plans/step-4f-simplify.md, B17): the second tap
- * of the double tap that opened a dialog neither closes it nor presses one of its buttons, and a deliberate tap a
- * moment later works as usual. Screens themselves have no such pause.
+ * What you see is what you tap, for double taps in the real app: the second tap of the double tap that opened a dialog
+ * neither closes it nor presses one of its buttons, and a deliberate tap a moment later works as usual. Screens
+ * themselves have no such pause.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp")

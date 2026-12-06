@@ -38,8 +38,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi screenshots of every list state and the database-error screen (docs/plans/step-4b-ui-polish.md, section
- * 6.1), in light and dark mode. Output goes to app/build/outputs/roborazzi/ and CI uploads it.
+ * Roborazzi screenshots of every list state and the database-error screen, in light and dark mode. Output goes to
+ * app/build/outputs/roborazzi/ and CI uploads it.
  *
  * Locale and time zone are fixed so the dates are deterministic. Thumbnails come from Coil's preview handler (a drawn
  * receipt), so no image loading races the capture.

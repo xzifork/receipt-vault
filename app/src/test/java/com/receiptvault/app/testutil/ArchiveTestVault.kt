@@ -142,7 +142,7 @@ class ArchiveTestVault(
         result
     }
 
-    /** The import's preview of [uri] (B1); it writes nothing. */
+    /** The import's preview of [uri]; it writes nothing. */
     fun check(uri: Uri, cancel: CancelSignal = CancelSignal()): RestorePreview =
         runBlocking { restorer().check(uri, cancel) }
 

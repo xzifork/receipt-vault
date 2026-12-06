@@ -25,14 +25,13 @@ object DatabaseErrorTestTags {
 }
 
 /**
- * The one screen shown instead of the app when the receipts cannot be opened (docs/plans/step-4f-simplify.md, B11):
- * "Receipts can't be opened", then not to uninstall (uninstalling deletes all receipts), then one line on what to do.
+ * The one screen shown instead of the app when the receipts cannot be opened: "Receipts can't be opened", then not to
+ * uninstall (uninstalling deletes all receipts), then one line on what to do.
  * - [failure] null: the database cannot be used (a newer schema left by a newer build, after installing an older build
  *   over it, or a corrupt file): install the newest build and, if that does not help, report the problem. No button.
  * - [failure] set: the safety copy that must precede a database upgrade could not be made, so the database was not
- *   opened (docs/plans/step-3c-trash.md, section 3.5): how much storage to free when space was the cause, otherwise a
- *   code to report. "Close app" ends the process ([onClose]): the failure is fixed for the life of the process, so
- *   only a new start tries again.
+ *   opened: how much storage to free when space was the cause, otherwise a code to report. "Close app" ends the process
+ *   ([onClose]): the failure is fixed for the life of the process, so only a new start tries again.
  *
  * Stateless; showing it never touches a file.
  */

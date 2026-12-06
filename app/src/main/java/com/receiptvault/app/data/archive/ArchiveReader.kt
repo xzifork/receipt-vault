@@ -11,7 +11,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 
-/** Why a whole file is refused (docs/plans/step-4-zip-export-restore.md, section 5.2). [code] is for a report. */
+/** Why a whole file is refused. [code] is for a report. */
 enum class RestoreRefusal(val code: String) {
     /** Not a ZIP stream, a foreign ZIP, or the wrong `format`. */
     NOT_BACKUP("restore-not-backup"),
@@ -53,7 +53,7 @@ class ArchiveStreamBrokenException(message: String, cause: Throwable? = null) : 
  */
 private class SourceReadException(cause: IOException) : RuntimeException(cause)
 
-/** What reading one expected image entry gave (section 5.3). */
+/** What reading one expected image entry gave. */
 enum class PageReadResult {
     /** Exactly the declared bytes with the recorded SHA-256 (and, by `ZipInputStream`, a correct CRC-32). */
     OK,
@@ -72,12 +72,12 @@ enum class PageReadResult {
 }
 
 /**
- * Reads an archive once, front to back, as a stream (section 5.3): no random access and no local copy. No path ever
- * comes from the archive: expected entry names are built from the validated index and matched by exact string
- * comparison; anything else is read through (bounded) and never written anywhere.
+ * Reads an archive once, front to back, as a stream: no random access and no local copy. No path ever comes from the
+ * archive: expected entry names are built from the validated index and matched by exact string comparison; anything
+ * else is read through (bounded) and never written anywhere.
  *
- * Open with [open], which reads README.txt, manifest.json and receipts.json and checks all of section 5.2's index
- * rules; then call [Session.nextImage] until it returns null.
+ * Open with [open], which reads README.txt, manifest.json and receipts.json and checks all the index rules;
+ * then call [Session.nextImage] until it returns null.
  */
 class ArchiveReader(private val limits: Limits = Limits()) {
 

@@ -4,7 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** F2's one rule: an exact text comparison (docs/plans/step-4b-ui-polish.md, sections 3 and 6.3). */
+/** "Discard changes?" asks only when the text differs: an exact text comparison. */
 class NoteChangesTest {
 
     @Test

@@ -31,8 +31,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The share of one receipt (docs/plans/step-4c-share-receipt.md, sections 1, 2 and 7): which pages, the names other
- * apps see, the MIME types, the pages left out, and the intent with its grant.
+ * The share of one receipt: which pages, the names other apps see, the MIME types, the pages left out, and the intent
+ * with its grant.
  */
 @RunWith(AndroidJUnit4::class)
 class ShareRequestTest {

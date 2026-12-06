@@ -42,15 +42,13 @@ import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 enum class ConfirmStyle { Ink, Red }
 
 /**
- * A centred confirmation (docs/plans/step-4b-ui-polish.md, section 2.5): an optional 48 × 64 dp receipt [thumbnail]
- * beside the [title] (Move to trash, Delete permanently), one [message] line (none when null: the title is the whole
- * question), then the buttons side by side with
- * [dismissLabel] on the left and [confirmLabel] on the right. When they do not fit side by side they stack, confirm
- * on top and dismiss at the bottom, so the button nearest the thumb is always the harmless one. A tap outside or Back
- * dismisses, as [onDismiss]. [enabled] false disables both buttons (while the action runs).
+ * A centred confirmation: an optional 48 × 64 dp receipt [thumbnail] beside the [title] (Move to trash, Delete
+ * permanently), one [message] line (none when null: the title is the whole question), then the buttons side by side
+ * with [dismissLabel] on the left and [confirmLabel] on the right. When they do not fit side by side they stack,
+ * confirm on top and dismiss at the bottom, so the button nearest the thumb is always the harmless one. A tap outside
+ * or Back dismisses, as [onDismiss]. [enabled] false disables both buttons (while the action runs).
  *
- * Built on a Compose `Dialog`, not Material's `AlertDialog`, whose stacked buttons put confirm below Cancel (plan,
- * risk R2).
+ * Built on a Compose `Dialog`, not Material's `AlertDialog`, whose stacked buttons put confirm below Cancel.
  */
 @Composable
 fun ConfirmDialog(
@@ -109,8 +107,8 @@ fun ConfirmDialog(
 }
 
 /**
- * A failure whose fix lies outside the app (F3: scanner not available, no photo picker, no app to save or open
- * files): [title], one [message] line (none when null) and one "OK". OK, Back and a tap outside all call [onOk].
+ * A failure whose fix lies outside the app (scanner not available, no photo picker, no app to save or open files):
+ * [title], one [message] line (none when null) and one "OK". OK, Back and a tap outside all call [onOk].
  */
 @Composable
 fun BlockingDialog(
@@ -139,10 +137,10 @@ fun BlockingDialog(
 }
 
 /**
- * A short wait (Save to gallery, docs/plans/step-4f-simplify.md, B6; reading a file for the import's preview, B1): a
- * spinner beside [title]. Without [cancelLabel] it has no buttons and Back and a tap outside do nothing; with it, a
- * [cancelLabel] button (placed like a dialog's single button) and Back call [onCancel]. A tap outside does nothing.
- * The caller removes it when the wait is over.
+ * A short wait (Save to gallery; reading a file for the import's preview): a spinner beside [title]. Without
+ * [cancelLabel] it has no buttons and Back and a tap outside do nothing; with it, a [cancelLabel] button (placed like a
+ * dialog's single button) and Back call [onCancel]. A tap outside does nothing. The caller removes it when the wait is
+ * over.
  */
 @Composable
 fun ProgressDialog(
@@ -201,9 +199,9 @@ object DialogTestTags {
  * The shared dialog frame: centred, 24 dp from the screen's sides (at most 560 dp wide), the surface colour with 16 dp
  * corners, the theme's scrim behind it. Its content scrolls when it is taller than the window (very large font).
  *
- * What you see is what you tap: for a moment after the dialog appears its buttons ignore taps and a tap outside it
- * does not close it (the second tap of the double tap that opened it; Back closes it at once). The screen beneath takes
- * taps again as soon as the dialog closes (docs/plans/step-4f-simplify.md, B17).
+ * What you see is what you tap: for a moment after the dialog appears its buttons ignore taps and a tap outside it does
+ * not close it (the second tap of the double tap that opened it; Back closes it at once). The screen beneath takes taps
+ * again as soon as the dialog closes.
  */
 @Composable
 fun AppDialog(

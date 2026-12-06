@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- "download" stroke icon (an arrow into a tray) for Save to gallery, drawn in the style of Receipt Vault's other
-     icons (docs/plans/step-4b-design/within-reach.html). Tinted by the composable that shows it. -->
+     icons. Tinted by the composable that shows it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

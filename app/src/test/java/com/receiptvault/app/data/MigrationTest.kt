@@ -31,9 +31,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Database upgrades never lose data (CLAUDE.md, hard constraint 8): every migration keeps every row with every value,
- * the result matches the exported schema, and a failing migration leaves the old file untouched (with its safety
- * copy beside it). Version 1 → 2 is step 3c (docs/plans/step-3c-trash.md, sections 2 and 10).
+ * Database upgrades never lose data (docs/CONSTRAINTS.md, rule 8): every migration keeps every row with every value,
+ * the result matches the exported schema, and a failing migration leaves the old file untouched (with its safety copy
+ * beside it).
  *
  * Every later schema change adds its migration here, and its migration test asserts that `deleted_at` is unchanged
  * for every row, NULL included.

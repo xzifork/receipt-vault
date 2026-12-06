@@ -33,9 +33,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * [ReceiptShareProvider] is read only and serves page files only (docs/plans/step-4c-share-receipt.md, sections 2 and
- * 7): exact bytes in mode "r", every other mode refused, nothing deleted, inserted or updated, validated display names,
- * types from the name alone, and every URI that tries to leave `receipts/` or names anything but a page refused.
+ * [ReceiptShareProvider] is read only and serves page files only: exact bytes in mode "r", every other mode refused,
+ * nothing deleted, inserted or updated, validated display names, types from the name alone, and every URI that tries to
+ * leave `receipts/` or names anything but a page refused.
  *
  * Runs with a plain Application: the provider never needs the app's container.
  */

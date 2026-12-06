@@ -37,10 +37,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Save to gallery's MediaStore sequence (docs/plans/step-4c-share-receipt.md, sections 10.2 and 10.6), against a fake
- * MediaStore whose bytes live outside `filesDir` and `cacheDir`: pending inserts in page order with exactly the planned
- * values, byte-for-byte copies, publishing only after every page is written and checked, clean-up of exactly this
- * attempt's items on every failure and on cancellation, publishing never interrupted, "no space", and the delete guard.
+ * Save to gallery's MediaStore sequence, against a fake MediaStore whose bytes live outside `filesDir` and `cacheDir`:
+ * pending inserts in page order with exactly the planned values, byte-for-byte copies, publishing only after every page
+ * is written and checked, clean-up of exactly this attempt's items on every failure and on cancellation, publishing
+ * never interrupted, "no space", and the delete guard.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -124,7 +124,7 @@ class GallerySaverTest {
             assertEquals(page.mimeType, values.getAsString(MediaStore.MediaColumns.MIME_TYPE))
             assertEquals("Pictures/Receipt Vault Debug", values.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
             assertEquals(1, values.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
-            assertFalse("No DATE_TAKEN (plan Q12 b)", values.containsKey(MediaStore.MediaColumns.DATE_TAKEN))
+            assertFalse("No DATE_TAKEN", values.containsKey(MediaStore.MediaColumns.DATE_TAKEN))
             assertArrayEquals(page.file.readBytes(), media.fileOf(id).readBytes())
             assertFalse("Published", media.items.getValue(id).pending)
         }
@@ -422,7 +422,7 @@ class GallerySaverTest {
         assertFalse(GallerySaver.isNoSpace(ErrnoException("write", OsConstants.EIO)))
     }
 
-    /** Hard constraint 2: the copies go to the gallery only; nothing is written under filesDir or cacheDir. */
+    /** docs/CONSTRAINTS.md, rule 2: the copies go to the gallery only; nothing is written under filesDir or cacheDir. */
     @Test
     fun aSaveWritesNothingUnderFilesDirOrCacheDir() {
         val pages = threePages()

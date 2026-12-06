@@ -31,12 +31,11 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The shared components' large-font rules (docs/plans/step-4b-ui-polish.md, sections 2.5 and 2.8): the app-bar title
- * is left out rather than cut while its actions stay, the capture bar stacks Import above Scan, dialog buttons stack
- * with confirm above dismiss, and a stat value that does not fit moves below its label. The rules depend on what fits,
- * not on the font scale itself: Android scales large text non-linearly, so on a 411 dp phone at font scale 2 the
- * home bar's title, the capture bar's two buttons and "Cancel" / "Delete" still fit side by side. The stacking cases
- * therefore run on a narrow 320 dp phone at font scale 2.
+ * The shared components' large-font rules: the app-bar title is left out rather than cut while its actions stay, the
+ * capture bar stacks Import above Scan, dialog buttons stack with confirm above dismiss, and a stat value that does not
+ * fit moves below its label. The rules depend on what fits, not on the font scale itself: Android scales large text
+ * non-linearly, so on a 411 dp phone at font scale 2 the home bar's title, the capture bar's two buttons and "Cancel" /
+ * "Delete" still fit side by side. The stacking cases therefore run on a narrow 320 dp phone at font scale 2.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rUS-w411dp-h891dp")

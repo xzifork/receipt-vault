@@ -22,9 +22,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
- * What the import's preview shows before anything changes (docs/plans/step-4f-simplify.md, B1). Counted like the
- * import's result: [toAdd] are the receipts the import will add (also those that go into the trash), [present] those
- * already on this phone; receipts of the file whose 30 days in the trash are over are in neither.
+ * What the import's preview shows before anything changes. Counted like the import's result: [toAdd] are the receipts
+ * the import will add (also those that go into the trash), [present] those already on this phone; receipts of the file
+ * whose 30 days in the trash are over are in neither.
  */
 data class RestorePreview(
     val exportedAt: TimeCodec.ParsedTime,
@@ -39,10 +39,10 @@ enum class RestorePhase { CHECKING, ADDING }
 data class RestoreProgress(val phase: RestorePhase, val done: Long, val total: Long)
 
 /**
- * What an import did (docs/plans/step-4f-simplify.md, A1): the receipts it added, those of the file it found already on
- * this phone (left exactly as they are), and those it could not add. Receipts of the file whose 30 days in the trash are
- * over are neither added nor counted. A Cancel stops after the current receipt, so the counts are those of the receipts
- * handled until then; importing the same file again adds the rest.
+ * What an import did: the receipts it added, those of the file it found already on this phone (left exactly as they
+ * are), and those it could not add. Receipts of the file whose 30 days in the trash are over are neither added nor
+ * counted. A Cancel stops after the current receipt, so the counts are those of the receipts handled until then;
+ * importing the same file again adds the rest.
  */
 data class RestoreSummary(
     val added: Int = 0,
@@ -57,16 +57,16 @@ data class RestoreSummary(
 )
 
 /**
- * Imports a backup archive into the phone (docs/plans/step-4f-simplify.md, A1 and B1): every receipt of the file that is
- * not on the phone (by uuid) is added with all its values, pages and trash state; every receipt already on the phone
- * stays exactly as it is (none of its values or files is written or deleted). Import never deletes a receipt.
+ * Imports a backup archive into the phone: every receipt of the file that is not on the phone (by uuid) is added with
+ * all its values, pages and trash state; every receipt already on the phone stays exactly as it is (none of its values
+ * or files is written or deleted). Import never deletes a receipt.
  *
- * Phase A reads README, manifest and receipts.json (every index check of docs/plans/step-4-zip-export-restore.md,
- * section 5.2), asks the database which receipts are on the phone, and checks the free space for the additions; a file
- * that fails any of these throws [ArchiveRefusedException] before anything is written. It then reads every image,
- * checks it, and stages the receipts it will add in filesDir/staging/ (synced); nothing else is written. Phase B
- * commits them receipt by receipt under the storage lock ([ReceiptRepository.commitRestoredReceipt]). Before the import,
- * [check] runs the same index and space checks for the preview and writes nothing.
+ * Phase A reads README, manifest and receipts.json (every index check), asks the database which receipts are on the
+ * phone, and checks the free space for the additions; a file that fails any of these throws [ArchiveRefusedException]
+ * before anything is written. It then reads every image, checks it, and stages the receipts it will add in
+ * filesDir/staging/ (synced); nothing else is written. Phase B commits them receipt by receipt under the storage lock
+ * ([ReceiptRepository.commitRestoredReceipt]). Before the import, [check] runs the same index and space checks for the
+ * preview and writes nothing.
  *
  * No path ever comes from the archive; staged files are named by validated uuids and page ids only.
  */
@@ -102,10 +102,9 @@ class ArchiveRestorer(
     // ---- Preview ----
 
     /**
-     * The preview (B1): reads only README, manifest and receipts.json (every index check of
-     * docs/plans/step-4-zip-export-restore.md, section 5.2), asks the database which receipts are on the phone and
-     * checks the free space for the additions, exactly as phase A starts; throws [ArchiveRefusedException] for a file
-     * the import would refuse. Writes nothing.
+     * The preview: reads only README, manifest and receipts.json (every index check), asks the database which receipts
+     * are on the phone and checks the free space for the additions, exactly as phase A starts; throws
+     * [ArchiveRefusedException] for a file the import would refuse. Writes nothing.
      */
     suspend fun check(uri: Uri, cancel: CancelSignal): RestorePreview = withContext(ioDispatcher) {
         if (repository.isDatabaseFailed()) throw DatabaseFailedException()

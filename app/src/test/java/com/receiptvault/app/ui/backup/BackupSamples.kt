@@ -4,8 +4,8 @@ import com.receiptvault.app.data.archive.RestoreRefusal
 import com.receiptvault.app.data.archive.RestoreSummary
 
 /**
- * The job surface's states for its screenshots (docs/plans/step-4b-ui-polish.md, section 6.1), shared by the light and
- * dark set and the 200 % set. Sizes are as the phone's formatter gives them in the app: with a no-break space.
+ * The job surface's states for its screenshots, shared by the light and dark set and the 200 % set. Sizes are as the
+ * phone's formatter gives them in the app: with a no-break space.
  */
 object BackupSamples {
     private const val NBSP = " "

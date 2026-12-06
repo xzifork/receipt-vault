@@ -27,11 +27,11 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Import adds only (docs/plans/step-4f-simplify.md, A1): it adds the receipts of the file that are not on the phone and
- * never changes or deletes anything of a receipt already here. Importing twice adds nothing the second time; a receipt
- * on the phone keeps every value, its trash state and its files (even a missing or changed page file is left as it
- * is) and counts as "Already on this phone"; a receipt deleted permanently after the export is added again; a receipt
- * whose 30 days in the trash are over is not added and not counted; times in the future are imported as they are.
+ * Import adds only: it adds the receipts of the file that are not on the phone and never changes or deletes anything of
+ * a receipt already here. Importing twice adds nothing the second time; a receipt on the phone keeps every value, its
+ * trash state and its files (even a missing or changed page file is left as it is) and counts as "Already on this
+ * phone"; a receipt deleted permanently after the export is added again; a receipt whose 30 days in the trash are over
+ * is not added and not counted; times in the future are imported as they are.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -128,7 +128,7 @@ class ArchiveRestoreMergeTest {
         assertNull(vault.row(c).deletedAt)
     }
 
-    /** No repairs (A1): a receipt on the phone with a missing or changed page file keeps exactly what it has. */
+    /** No repairs: a receipt on the phone with a missing or changed page file keeps exactly what it has. */
     @Test
     fun aReceiptOnThePhone_withAMissingOrChangedPageFile_isLeftAsItIs() {
         val (a, b, _) = threeReceipts()
@@ -230,8 +230,8 @@ class ArchiveRestoreMergeTest {
         assertEquals(future + 3, trashedRow.deletedAt)
         assertEquals(future + 5, vault.row(active.receipt.uuid).updatedAt)
 
-        // A receipt moved to the trash afterwards gets the clock's time (docs/plans/step-4f-simplify.md, B13), and
-        // "Delete permanently" works for it and for the imported one.
+        // A receipt moved to the trash afterwards gets the clock's time, and "Delete permanently" works for it and for
+        // the imported one.
         val later = vault.scan(jpegBytes(width = 23))
         vault.moveToTrash(later)
         val laterDeletedAt = vault.row(later).deletedAt!!

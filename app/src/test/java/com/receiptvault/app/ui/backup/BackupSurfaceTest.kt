@@ -46,12 +46,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The stateless job surface [BackupSurface] (docs/plans/step-4b-ui-polish.md, sections 2.1, 2.5 and 6.2): each state's
- * texts and rows (only the non-zero ones), its callbacks, Back (nothing except Cancel on the import's preview, and never
- * the screen beneath), touches that never reach the screen beneath, and keeping the screen on only while a job runs.
- * The import's preview (docs/plans/step-4f-simplify.md, B1) and the mirrored finished, cancelled and failed results of
- * export and import (owner decisions, 2026-12-05).
- * Also F3's two dialogs. Every behaviour step ④'s BackupDialogTest proved is kept here.
+ * The stateless job surface [BackupSurface]: each state's texts and rows (only the non-zero ones), its callbacks, Back
+ * (nothing except Cancel on the import's preview, and never the screen beneath), touches that never reach the screen
+ * beneath, and keeping the screen on only while a job runs. The import's preview and the mirrored finished, cancelled
+ * and failed results of export and import (owner decisions, 2026-12-05). Also the two blocking-problem dialogs.
  */
 @RunWith(AndroidJUnit4::class)
 class BackupSurfaceTest {
@@ -394,7 +392,7 @@ class BackupSurfaceTest {
         title().assertTextEquals("Export failed")
         assertText("Export again.")
         composeRule.onNodeWithTag(BackupTestTags.PROBLEM_CODE).assertTextEquals("Problem code export-verify")
-        // No line about the file (docs/plans/step-4f-simplify.md, B2) and no rows.
+        // No line about the file and no rows.
         assertNoText("file")
         assertNoText("Delete")
         composeRule.onAllNodesWithTag(StatRowsTestTags.CARD).assertCountEquals(0)

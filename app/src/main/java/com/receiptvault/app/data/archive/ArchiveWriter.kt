@@ -7,8 +7,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Writes the archive's ZIP entries (docs/plans/step-4-zip-export-restore.md, sections 3.1, 3.5 and 3.6) with
- * `java.util.zip.ZipOutputStream`, which writes ZIP64 records by itself once the archive passes 4 GB or 65,535 entries.
+ * Writes the archive's ZIP entries with `java.util.zip.ZipOutputStream`, which writes ZIP64 records by itself once the
+ * archive passes 4 GB or 65,535 entries.
  *
  * - Text entries (README, manifest, receipts.json) are DEFLATEd.
  * - Images are STORED (method 0) with their size and CRC-32 known up front, so the local header holds the real values

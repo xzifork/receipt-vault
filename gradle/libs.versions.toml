@@ -28,17 +28,17 @@ androidx-room-runtime = { group = "androidx.room", name = "room-runtime", versio
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
-# Reads an imported photo's capture time (step 3a). Already in the APK as a runtime dependency of Coil (same
+# Reads an imported photo's capture time. Already in the APK as a runtime dependency of Coil (same
 # version); declared so the app can compile against it. Its manifest adds nothing.
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
-# Navigation 3 (step 3): the app owns the back stack; entry-scoped ViewModels come from lifecycle-viewmodel-navigation3.
+# Navigation 3: the app owns the back stack; entry-scoped ViewModels come from lifecycle-viewmodel-navigation3.
 androidx-navigation3-runtime = { group = "androidx.navigation3", name = "navigation3-runtime", version.ref = "navigation3" }
 androidx-navigation3-ui = { group = "androidx.navigation3", name = "navigation3-ui", version.ref = "navigation3" }
 androidx-lifecycle-viewmodel-navigation3 = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
 # Navigation keys are @Serializable so the back stack survives process death.
 kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version.ref = "kotlinxSerialization" }
 # The document scanner runs inside Google Play services. Its dependencies include Google's telemetry transport,
-# which adds network permissions; app/src/main/AndroidManifest.xml removes them (hard constraint 1).
+# which adds network permissions; app/src/main/AndroidManifest.xml removes them (docs/CONSTRAINTS.md, rule 1).
 mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }

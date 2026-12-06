@@ -51,7 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** Interaction tests for the stateless [HomeScreen] (docs/plans/step-4b-ui-polish.md, section 6.2). */
+/** Interaction tests for the stateless [HomeScreen]. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-rUS-w411dp-h891dp")
 class HomeScreenTest {
@@ -204,7 +204,7 @@ class HomeScreenTest {
         assertEquals(listOf("open:3", "open:7"), calls)
     }
 
-    // --- F1: the "New" mark ---
+    // --- The "New" mark ---
 
     @Test
     fun aMarkedRow_showsNew_andItsLabelEndsWithNew_anUnmarkedOneDoesNot() {
@@ -264,7 +264,7 @@ class HomeScreenTest {
         assertTrue("Scan is below Photos", scanBounds.top >= importBounds.bottom)
     }
 
-    // --- The ⋮ menu (docs/plans/step-4f-simplify.md, A3) ---
+    // --- The ⋮ menu ---
 
     /** Opens the ⋮ menu. */
     private fun openMenu() {
@@ -576,7 +576,7 @@ class HomeScreenTest {
         composeRule.onNodeWithText("3 photos picked").assertIsDisplayed()
     }
 
-    // --- F3: blocking problems ---
+    // --- Blocking problems ---
 
     @Test
     fun scannerUnavailable_isADialogWithOk() {

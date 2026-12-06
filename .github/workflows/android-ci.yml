@@ -1,7 +1,7 @@
 name: Android CI
 
-# Builds and tests the debug app (the test app "Receipt Vault Debug"). Releases are built only by release.yml
-# (docs/DECISIONS.md, "Versions and releases"); here assembleRelease is only a build check.
+# Builds and tests the debug app (the test app "Receipt Vault Debug"). Releases are built only by release.yml;
+# here assembleRelease is only a build check.
 on:
   push:
     branches: [main]
@@ -17,7 +17,7 @@ permissions:
 
 env:
   BUILD_TOOLS: "37.0.0"
-  # SHA-256 fingerprint of the fixed CI signing certificate (roadmap step 1b). This is public,
+  # SHA-256 fingerprint of the fixed CI signing certificate. This is public,
   # not a secret: it is embedded in every APK. Only the keystore, alias and password are secrets.
   EXPECTED_CERT_SHA256: "49:F0:7E:71:6E:D2:01:96:ED:91:A9:66:40:19:3E:64:ED:1A:66:F3:56:19:7E:52:B3:70:80:93:12:5B:69:07"
 
@@ -107,7 +107,7 @@ jobs:
         run: ./gradlew assembleDebug assembleRelease testDebugUnitTest --stacktrace
 
       # The build regenerates the Room schema JSON in app/schemas/. A difference means an entity changed without
-      # the regenerated schema being committed (released schema versions are frozen, CLAUDE.md hard constraint 8).
+      # the regenerated schema being committed (released schema versions are frozen, docs/CONSTRAINTS.md, rule 8; this check guards it).
       - name: Verify committed Room schemas are up to date
         shell: bash
         run: |

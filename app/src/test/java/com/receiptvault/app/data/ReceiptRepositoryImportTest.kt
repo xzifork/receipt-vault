@@ -38,9 +38,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Gallery import through the shared save path (docs/plans/step-3a-gallery-import.md, sections 4 and 5): picker-like
- * `content://` URIs, each page's format and extension from its own bytes, files stored exactly as handed over, and
- * the photo's own capture time.
+ * Gallery import through the shared save path: picker-like `content://` URIs, each page's format and extension from its
+ * own bytes, files stored exactly as handed over, and the photo's own capture time.
  *
  * Runs with a plain Application, so the app's own start-up writes nothing into the data directory these tests
  * snapshot.
@@ -262,7 +261,7 @@ class ReceiptRepositoryImportTest {
             val receiptPrefix = files.receiptDir(uuid).relativeTo(context.dataDir.canonicalFile).path + File.separator
             assertTrue("Unexpected files: $created", created.all { it.startsWith(receiptPrefix) })
             assertEquals(3, created.size)
-            // Never MediaStore or external storage (hard constraint 2).
+            // Never MediaStore or external storage (docs/CONSTRAINTS.md, rule 2).
             @Suppress("DEPRECATION")
             assertTrue(shadowOf(context.contentResolver).insertStatements.isEmpty())
             assertTrue(filesBelow(Environment.getExternalStorageDirectory()).isEmpty())

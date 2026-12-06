@@ -6,8 +6,8 @@ import java.io.File
 import java.time.Instant
 
 /**
- * Sample rows for the list's and the trash's screenshots (docs/plans/step-4b-ui-polish.md, section 6.1), shared by
- * the light/dark tests and the 200 % set. Times are meant for the America/Los_Angeles time zone the tests set.
+ * Sample rows for the list's and the trash's screenshots, shared by the light/dark tests and the 200 % set. Times are
+ * meant for the America/Los_Angeles time zone the tests set.
  */
 object ScreenshotSamples {
 

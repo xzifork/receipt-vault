@@ -27,8 +27,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Once the database status is FAILED (open failure or corruption), no save reaches the database, and files
- * already moved into receipts/ are kept ("leak rather than lose"; plan decision D9).
+ * Once the database status is FAILED (open failure or corruption), no save reaches the database, and files already
+ * moved into receipts/ are kept ("leak rather than lose").
  */
 @RunWith(AndroidJUnit4::class)
 class ReceiptRepositoryDatabaseFailedTest {

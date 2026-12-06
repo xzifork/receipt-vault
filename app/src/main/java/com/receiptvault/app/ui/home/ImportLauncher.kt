@@ -17,9 +17,9 @@ class ImportLauncher internal constructor(private val start: () -> Unit) {
 }
 
 /**
- * The photo picker for gallery import (docs/plans/step-3a-gallery-import.md, section 2): images only, numbered in
- * the order they are tapped, no permission. On Android 11 and 12 without the system photo picker, androidx falls
- * back to Google Play services' picker or the system document picker (also without a permission).
+ * The photo picker for gallery import: images only, numbered in the order they are tapped, no permission. On Android 11
+ * and 12 without the system photo picker, androidx falls back to Google Play services' picker or the system document
+ * picker (also without a permission).
  *
  * - [onImagesPicked] receives the picked images' URIs in tap order, or an empty list when the picker was
  *   cancelled. Their read access is temporary (it ends with MainActivity's task), so they are read right away

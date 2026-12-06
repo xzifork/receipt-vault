@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Prepares a release (docs/DECISIONS.md, "Versions and releases"). Run from the repository root on the release PR's
-# branch, then commit app/release.properties with the release notes:
+# Prepares a release. Run from the repository root on the release PR's branch, then commit app/release.properties
+# with the release notes:
 #
 #   scripts/prepare-release.sh 0.2.0
 #

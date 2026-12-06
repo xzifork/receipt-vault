@@ -56,17 +56,14 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The export and import flows in the real app (docs/plans/step-4-zip-export-restore.md, section 11; docs/plans/
- * step-4b-ui-polish.md, sections 2.1 and 6.2; docs/plans/step-4f-simplify.md, A3, B1 and B2): ⋮ → Export → the save
- * screen's document → progress → "Export finished" → Done; Cancel during an export shows "Export cancelled" → OK; ⋮ →
- * Import → the open screen's document → the preview → Import → the result → the receipts in the list; Cancel on the
- * preview adds nothing; a rotation keeps each state of the job surface; a foreign file shows the error instead of the
- * preview. The job surface covers the app: touches and TalkBack do not reach the
- * screens beneath, and Back, dispatched through the activity's real OnBackPressedDispatcher (as Navigation 3 receives
- * it), neither leaves the app from the list nor pops a receipt screen. F3: no app to save or open files is a dialog
- * with OK that survives recreation.
- * Android's save and open screens do not exist under Robolectric, so their results are delivered to the activity, as
- * the photo picker's are in MainActivityTest.
+ * The export and import flows in the real app: ⋮ → Export → the save screen's document → progress → "Export finished" →
+ * Done; Cancel during an export shows "Export cancelled" → OK; ⋮ → Import → the open screen's document → the preview →
+ * Import → the result → the receipts in the list; Cancel on the preview adds nothing; a rotation keeps each state of
+ * the job surface; a foreign file shows the error instead of the preview. The job surface covers the app: touches and
+ * TalkBack do not reach the screens beneath, and Back, dispatched through the activity's real OnBackPressedDispatcher
+ * (as Navigation 3 receives it), neither leaves the app from the list nor pops a receipt screen. No app to save or open
+ * files is a dialog with OK that survives recreation. Android's save and open screens do not exist under Robolectric,
+ * so their results are delivered to the activity, as the photo picker's are in MainActivityTest.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = BackupTestApp::class)
@@ -265,7 +262,7 @@ class MainActivityBackupTest {
         assertArrayEquals(RESTORE_MIME_TYPES, intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
         deliver(intent, "backup.zip")
 
-        // The preview (docs/plans/step-4f-simplify.md, B1): nothing is added before Import.
+        // The preview: nothing is added before Import.
         awaitText(string(R.string.restore_preview_title))
         awaitText("Adds 1 receipt. 1 is already on this phone.")
         recreate()

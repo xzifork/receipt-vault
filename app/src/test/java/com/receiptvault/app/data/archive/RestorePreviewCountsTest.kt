@@ -21,10 +21,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The import's preview (docs/plans/step-4f-simplify.md, B1): [ArchiveRestorer.check] counts the receipts the import will
- * add (also those going into the trash) and those already on this phone, exactly as the import's result later counts
- * them; receipts whose 30 days in the file's trash are over are in neither. It writes nothing: the database, every file
- * below filesDir and the picked document stay exactly as they were.
+ * The import's preview: [ArchiveRestorer.check] counts the receipts the import will add (also those going into the
+ * trash) and those already on this phone, exactly as the import's result later counts them; receipts whose 30 days in
+ * the file's trash are over are in neither. It writes nothing: the database, every file below filesDir and the picked
+ * document stay exactly as they were.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

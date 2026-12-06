@@ -23,10 +23,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * No path ever comes from the archive (docs/plans/step-4-zip-export-restore.md, section 5.3): entries with `..`, absolute
- * names, backslashes or NUL can never match an expected name, so they are read through and never written anywhere.
- * Robolectric runs the host JDK's java.util.zip, which returns such entries (and the reader skips them); on the phone
- * (Android 14+) the platform ends the stream instead, which is safe too.
+ * No path ever comes from the archive: entries with `..`, absolute names, backslashes or NUL can never match an
+ * expected name, so they are read through and never written anywhere. Robolectric runs the host JDK's java.util.zip,
+ * which returns such entries (and the reader skips them); on the phone (Android 14+) the platform ends the stream
+ * instead, which is safe too.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

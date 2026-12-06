@@ -119,12 +119,11 @@ private const val MONTH_HEADER_TYPE = "month"
 private const val RECEIPT_TYPE = "receipt"
 
 /**
- * The list (docs/plans/step-4b-ui-polish.md, sections 1, 2.3 and 2.5): the app bar "Receipt Vault" with one ⋮ button
- * whose menu has Export ([onExportClick]), Import ([onRestoreClick]) and Trash ([onTrashClick])
- * (docs/plans/step-4f-simplify.md, A3); the receipts (none in the trash), newest capture first, under sticky month
- * headers, with day stubs; the capture bar at the bottom (Photos, Scan, the saving line) and short messages just above
- * it. Tapping a row opens the receipt. Stateless apart from whether the menu is open (saveable); every event goes to
- * the caller.
+ * The list: the app bar "Receipt Vault" with one ⋮ button whose menu has Export ([onExportClick]), Import
+ * ([onRestoreClick]) and Trash ([onTrashClick]); the receipts (none in the trash), newest capture first, under sticky
+ * month headers, with day stubs; the capture bar at the bottom (Photos, Scan, the saving line) and short messages just
+ * above it. Tapping a row opens the receipt. Stateless apart from whether the menu is open (saveable); every event goes
+ * to the caller.
  *
  * @param items the list's items ([receiptListItems]), or null while they are loading (nothing is shown then).
  * @param importChoiceCount when not null, the "N photos picked" question is shown for that many photos; it closes only
@@ -132,7 +131,7 @@ private const val RECEIPT_TYPE = "receipt"
  * @param scrollToReceiptUuid a newly saved receipt: once its row is in [items], the list scrolls to it (below its pinned
  *   month header) and then calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
  * @param backupEnabled false while an export or import job is not idle (running or its result is showing): the menu's Export and Import are off.
- * @param blockingProblem F3: a dialog with OK ([onBlockingProblemOk]) for a failure whose fix lies outside the app.
+ * @param blockingProblem a dialog with OK ([onBlockingProblemOk]) for a failure whose fix lies outside the app.
  * @param initialMenuOpen whether the ⋮ menu starts open (it is saveable state); used by screenshots.
  */
 @Composable
@@ -476,9 +475,9 @@ internal fun String.asOneLine(): String =
     lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
 /**
- * The ⋮ button (TalkBack "More options") and its menu (docs/plans/step-4f-simplify.md, A3): Export, Import and Trash.
- * Each entry closes the menu first. Export and Import are off while [backupEnabled] is false (a job is not idle). The
- * menu is a separate window, so it is not shown on a screen that no longer takes input ([LocalScreenInert]).
+ * The ⋮ button (TalkBack "More options") and its menu: Export, Import and Trash. Each entry closes the menu first.
+ * Export and Import are off while [backupEnabled] is false (a job is not idle). The menu is a separate window, so it is
+ * not shown on a screen that no longer takes input ([LocalScreenInert]).
  */
 @Composable
 private fun MoreMenu(

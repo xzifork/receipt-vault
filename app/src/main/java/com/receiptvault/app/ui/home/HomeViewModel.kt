@@ -55,7 +55,7 @@ data class ReceiptRow(
     val thumbnail: File?,
     /** The user's note, or null when there is none. */
     val note: String? = null,
-    /** F1: the receipt came with the latest arrival and has not been opened since ("New"). */
+    /** The receipt came with the latest arrival and has not been opened since ("New"). */
     val isNew: Boolean = false,
 )
 
@@ -72,13 +72,13 @@ data class HomeUiState(
     val importChoiceCount: Int? = null,
     /** A newly saved receipt the list scrolls to once its row is there; null: nothing to scroll to. */
     val scrollToReceiptUuid: String? = null,
-    /** F3: a failure whose fix lies outside the app, shown as a dialog with OK; null: none. */
+    /** A failure whose fix lies outside the app, shown as a dialog with OK; null: none. */
     val blockingProblem: HomeBlockingProblem? = null,
 )
 
 /**
- * F3 (docs/plans/step-4b-ui-polish.md, section 3): Scan or Import cannot work because something outside the app is
- * missing. Shown as a dialog with OK until [HomeViewModel.onBlockingProblemAcknowledged]; kept in saved state.
+ * Scan or Import cannot work because something outside the app is missing. Shown as a dialog with OK until
+ * [HomeViewModel.onBlockingProblemAcknowledged]; kept in saved state.
  */
 enum class HomeBlockingProblem {
     /** The document scanner cannot start (Google Play services missing or out of date). */
@@ -110,7 +110,7 @@ sealed interface HomeMessage {
 
     /**
      * A receipt was moved to the trash (Room reported it there, so the receipt screen closed). No action button: there
-     * is no Undo, the trash is the way back (owner decision, docs/plans/step-3c-trash.md, Q1).
+     * is no Undo, the trash is the way back (owner decision).
      */
     data object MovedToTrash : Fixed(R.string.moved_to_trash)
 
@@ -131,7 +131,7 @@ fun HomeMessage.text(resources: Resources): String = when (this) {
  * Home screen logic. Saves run in [saveScope] (application scope, not viewModelScope), so leaving the screen
  * never cancels a save. All functions are called on the main thread.
  *
- * [savedStateHandle] (the activity's saved state) keeps F1's "New" marks ([KEY_NEW_MARKS]) and F3's blocking problem
+ * [savedStateHandle] (the activity's saved state) keeps the "New" marks ([KEY_NEW_MARKS]) and the blocking problem
  * ([KEY_BLOCKING_PROBLEM]), so both survive rotation and a process killed in the background. [zone] is the time zone
  * the list is grouped in (the phone's current one).
  *
@@ -154,20 +154,19 @@ class HomeViewModel(
     private val messageChannel = Channel<HomeMessage>(Channel.BUFFERED)
 
     /**
-     * Several picked photos (in tap order) waiting for the "Combine / Import as N" answer. Kept in memory only:
-     * the picker's read grant cannot be relied on after process death, so a selection is never kept across it
-     * (docs/plans/step-3a-gallery-import.md, section 3, risk R6). Survives rotation (this view model is
-     * activity-scoped).
+     * Several picked photos (in tap order) waiting for the "Combine / Import as N" answer. Kept in memory only: the
+     * picker's read grant cannot be relied on after process death, so a selection is never kept across it. Survives
+     * rotation (this view model is activity-scoped).
      */
     private val pendingImport = MutableStateFlow<List<Uri>?>(null)
 
     /** The receipt the list scrolls to next; cleared only by [onScrolledToReceipt] or replaced by a newer save. */
     private val scrollTarget = MutableStateFlow<String?>(null)
 
-    /** F1: the latest arrival's receipts. Mirrors [KEY_NEW_MARKS]; written on the main thread only. */
+    /** The latest arrival's receipts. Mirrors [KEY_NEW_MARKS]; written on the main thread only. */
     private val newMarks = MutableStateFlow(NewMarks(savedStateHandle.get<ArrayList<String>>(KEY_NEW_MARKS).orEmpty()))
 
-    /** F3: mirrors [KEY_BLOCKING_PROBLEM]. */
+    /** Mirrors [KEY_BLOCKING_PROBLEM]. */
     private val blockingProblem = MutableStateFlow(
         savedStateHandle.get<String>(KEY_BLOCKING_PROBLEM)?.let { name ->
             HomeBlockingProblem.entries.firstOrNull { it.name == name }
@@ -250,7 +249,7 @@ class HomeViewModel(
         scanHintVisible.value = false
     }
 
-    /** The scanner cannot start: F3's "Scanner not available" dialog, and Scan works again. */
+    /** The scanner cannot start: the "Scanner not available" dialog, and Scan works again. */
     fun onScannerUnavailable() {
         scannerLaunchInProgress = false
         setBlockingProblem(HomeBlockingProblem.SCANNER_UNAVAILABLE)
@@ -286,7 +285,7 @@ class HomeViewModel(
         return true
     }
 
-    /** The picker could not be opened (no app can show one): F3's "No photo picker" dialog, and Import works again. */
+    /** The picker could not be opened (no app can show one): the "No photo picker" dialog, and Import works again. */
     fun onPickerUnavailable() {
         pickerLaunchInProgress = false
         setBlockingProblem(HomeBlockingProblem.PICKER_UNAVAILABLE)
@@ -337,15 +336,15 @@ class HomeViewModel(
     }
 
     /**
-     * F1: the receipt [uuid] was opened (its screen was actually added to the back stack): its "New" mark goes away.
+     * The receipt [uuid] was opened (its screen was actually added to the back stack): its "New" mark goes away.
      */
     fun onReceiptOpened(uuid: String) {
         setNewMarks(newMarks.value.remove(uuid))
     }
 
     /**
-     * F1: the receipt [uuid] was restored from the trash (by a trash row's Restore or on its own screen): it becomes
-     * the new batch. The list does not scroll to it. Main thread only (it writes saved state).
+     * The receipt [uuid] was restored from the trash (by a trash row's Restore or on its own screen): it becomes the
+     * new batch. The list does not scroll to it. Main thread only (it writes saved state).
      */
     fun onRestoredFromTrash(uuid: String) {
         setNewMarks(newMarks.value.replace(listOf(uuid)))
@@ -418,7 +417,7 @@ class HomeViewModel(
     }
 
     /**
-     * A save ended having created [created] (in tap order): the list scrolls to the first one and they become F1's
+     * A save ended having created [created] (in tap order): the list scrolls to the first one and they become the
      * batch, together and on the main thread, because [SavedStateHandle.set] must run there. Nothing created: neither
      * changes.
      */
@@ -479,10 +478,10 @@ class HomeViewModel(
         private const val LIST_LOAD_TAG = "HomeListLoad"
         private const val STOP_TIMEOUT_MS = 5_000L
 
-        /** Saved-state key of F1's batch: the uuids of the latest arrival. */
+        /** Saved-state key of the "New" marks' batch: the uuids of the latest arrival. */
         internal const val KEY_NEW_MARKS = "new_marks"
 
-        /** Saved-state key of F3's blocking problem (a [HomeBlockingProblem] name). */
+        /** Saved-state key of the blocking problem (a [HomeBlockingProblem] name). */
         internal const val KEY_BLOCKING_PROBLEM = "blocking_problem"
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {

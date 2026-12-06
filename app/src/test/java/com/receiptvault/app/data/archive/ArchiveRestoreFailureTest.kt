@@ -33,8 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * An import that is stopped (docs/plans/step-4-zip-export-restore.md, sections 5.5, 5.8 and 5.9; docs/plans/
- * step-4f-simplify.md, A1): a database that becomes FAILED stops it with no query afterwards; what was committed is
+ * An import that is stopped: a database that becomes FAILED stops it with no query afterwards; what was committed is
  * complete and the rest of staging is deleted; a failing insert removes its directory only after a query proves no row;
  * Cancel in phase A changes nothing and its result counts nothing, Cancel in phase B stops after the current receipt
  * and its result counts what was done.

@@ -14,7 +14,7 @@ import coil3.SingletonImageLoader
  * start-up work ([AppContainer.openDatabase]: the safety copy and upgrade, opening, finishing interrupted deletes, the
  * 30-day purge) starts when [MainActivity] is first created in this process. A process that another app starts in the
  * background to read a shared image ([com.receiptvault.app.data.ReceiptShareProvider]) therefore only serves the image
- * and runs no irreversible work while nobody is looking (step 4c, plan question Q5 a, owner decision).
+ * and runs no irreversible work while nobody is looking (owner decision).
  *
  * Open only so that tests can prepare files before the container is created, build the container with test seams,
  * and replace [endProcess].
@@ -33,9 +33,9 @@ open class ReceiptVaultApp : Application(), SingletonImageLoader.Factory {
     protected open fun createContainer(): AppContainer = AppContainer(this)
 
     /**
-     * Ends the app's process, after "Close app" on the database-error screen finished the task. A failed
-     * safety copy is final for the process, so only a new process tries again (docs/plans/step-3c-trash.md,
-     * section 3.5). Safe there: the database was never opened and every write path refuses. Replaced only by tests.
+     * Ends the app's process, after "Close app" on the database-error screen finished the task. A failed safety copy is
+     * final for the process, so only a new process tries again. Safe there: the database was never opened and every
+     * write path refuses. Replaced only by tests.
      */
     open fun endProcess() {
         Process.killProcess(Process.myPid())
@@ -43,7 +43,7 @@ open class ReceiptVaultApp : Application(), SingletonImageLoader.Factory {
 
     /**
      * Coil decodes thumbnails from the image files into memory only. Its disk cache is turned off, so no derived
-     * image files are ever written (hard constraints 2 and 6).
+     * image files are ever written (docs/CONSTRAINTS.md, rules 2 and 4).
      */
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)

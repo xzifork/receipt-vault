@@ -22,10 +22,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The committed archive of format_version 1 (app/src/test/resources/archives/format-v1.zip, synthetic content, generated
- * once by the version-1 code) restores with every value exactly as written here. This test stays forever: every later
- * app version must keep restoring version-1 backups (docs/plans/step-4-zip-export-restore.md, section 3.8). Never
- * regenerate the file; a new format version gets its own fixture and test.
+ * The committed archive of format_version 1 (app/src/test/resources/archives/format-v1.zip, synthetic content,
+ * generated once by the version-1 code) restores with every value exactly as written here. This test stays forever:
+ * every later app version must keep restoring version-1 backups. Never regenerate the file; a new format version gets
+ * its own fixture and test.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

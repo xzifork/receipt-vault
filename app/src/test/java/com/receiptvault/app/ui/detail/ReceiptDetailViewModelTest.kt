@@ -53,9 +53,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The receipt screen's logic in both modes: what Room's answer means (the screen closes only on what Room reports),
- * the note dialog (the draft survives a failed write), moving to the trash, restoring and deleting permanently
- * (docs/plans/step-3c-trash.md, section 6.3).
+ * The receipt screen's logic in both modes: what Room's answer means (the screen closes only on what Room reports), the
+ * note dialog (the draft survives a failed write), moving to the trash, restoring and deleting permanently.
  *
  * Runs with a plain Application, so the app's own start-up cannot race the delete markers deletes create.
  */
@@ -136,7 +135,7 @@ class ReceiptDetailViewModelTest {
 
     private fun insertRaw(sql: String) = database.openHelper.writableDatabase.execSQL(sql)
 
-    // --- Time lines (step 3a) ---
+    // --- Time lines ---
 
     @Test
     fun timeLines_scanShowsScanned_importShowsPhotoTakenAndImported_orOnlyImported() {
@@ -275,7 +274,7 @@ class ReceiptDetailViewModelTest {
         assertEquals(3, runBlocking { database.receiptDao().observeReceiptWithPages(3).first()!!.pages.size })
     }
 
-    // --- What Room's answer means, per mode (the table in section 6.3) ---
+    // --- What Room's answer means, per mode ---
 
     private val gone = DetailContent.Closed(CloseReason.GONE)
     private val movedToTrash = DetailContent.Closed(CloseReason.MOVED_TO_TRASH)
@@ -368,7 +367,7 @@ class ReceiptDetailViewModelTest {
         assertEquals("Old note", database.findReceiptByUuid(uuid)!!.note)
     }
 
-    // --- Discard changes? (F2) ---
+    // --- Discard changes? ---
 
     @Test
     fun cancelWithAChange_asksFirst_keepEditingKeepsTheDraft() {

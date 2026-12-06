@@ -19,7 +19,7 @@ import java.security.MessageDigest
 /**
  * The app's one recursive delete, directory sync, copy-and-sync and SHA-256, shared by [ReceiptFiles] (receipt
  * directories, staging), [ReceiptRepository], [DatabaseBackup] (copies in filesDir/db-backups/) and the archive code,
- * so each exists exactly once (docs/plans/step-4f-simplify.md, B19).
+ * so each exists exactly once.
  */
 object FileTrees {
     private const val TAG = "FileTrees"

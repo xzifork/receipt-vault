@@ -36,8 +36,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as ReceiptVaultApp).container
         // The start-up work runs once per process, when the app's screen is first created, before the database check
-        // below; never in a process another app started in the background to read a shared image (step 4c, plan
-        // question Q5 a). openDatabase() does nothing when it was already started.
+        // below; never in a process another app started in the background to read a shared image. openDatabase() does
+        // nothing when it was already started.
         startupJob = container.openDatabase()
         setContent {
             ReceiptVaultTheme {
@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
                     onImagesPicked = homeViewModel::onImagesPicked,
                     onPickerUnavailable = homeViewModel::onPickerUnavailable,
                 )
-                // The same for the backup's save and open screens (step 4): registered from the first frame.
+                // The same for the backup's save and open screens: registered from the first frame.
                 val backupViewModel: BackupViewModel = viewModel(factory = BackupViewModel.factory(container, applicationContext))
                 val exportLauncher = rememberExportLauncher(
                     onDocumentCreated = backupViewModel::onExportDocumentCreated,

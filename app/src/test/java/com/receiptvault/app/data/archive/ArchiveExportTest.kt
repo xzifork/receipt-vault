@@ -47,10 +47,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The export (docs/plans/step-4-zip-export-restore.md, section 4): a saved archive holds every receipt and page in the
- * writer's order and byte for byte; the check after writing catches every write problem; any failure or Cancel deletes
- * the unfinished document and changes nothing on the phone; unreadable pages and rows the format cannot hold are left
- * out and counted, and the export is still saved.
+ * The export: a saved archive holds every receipt and page in the writer's order and byte for byte; the check after
+ * writing catches every write problem; any failure or Cancel deletes the unfinished document and changes nothing on the
+ * phone; unreadable pages and rows the format cannot hold are left out and counted, and the export is still saved.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -194,6 +193,37 @@ class ArchiveExportTest {
         ArchiveReader().open(FileInputStream(docs.file(docs.uri("backup.zip"))), strict = true).use {
             assertTrue(it.index.receipts.isEmpty())
             assertNull(it.nextImage())
+        }
+    }
+
+    /**
+     * docs/CONSTRAINTS.md, rule 3: app-internal state is never exported (an exported delete marker could delete a
+     * receipt on import). With a delete marker, a pre-upgrade database copy, a staged page, preferences and a stray file
+     * in a receipt's directory on the phone, the archive holds only its three text entries and the pages of the rows.
+     */
+    @Test
+    fun appInternalStateIsNeverExported() = runTest {
+        val uuid = save(listOf(jpegBytes()))
+        val other = files.newReceiptUuid()
+        files.writeDeleteMarker(other)
+        File(context.filesDir, "db-backups/0001-v1-to-v2").apply { mkdirs() }.resolve("receipts.db").writeText("copy")
+        files.stagingDir(other).apply { mkdirs() }.resolve("${files.newPageUuid()}.jpg").writeBytes(jpegBytes())
+        context.getSharedPreferences("export_test_prefs", Context.MODE_PRIVATE).edit().putBoolean("seen", true).commit()
+        File(files.receiptDir(uuid), "stray.jpg").writeBytes(jpegBytes())
+
+        val result = export()
+
+        assertTrue(result.toString(), result is ExportResult.Saved)
+        val file = docs.file(docs.uri("backup.zip"))
+        ZipFile(file).use { zip ->
+            val names = zip.entries().toList().map { it.name }
+            assertEquals(listOf("README.txt", "manifest.json", "receipts.json", "receipts/$uuid/1.jpg"), names)
+            val text = listOf("manifest.json", "receipts.json").joinToString("\n") {
+                zip.getInputStream(zip.getEntry(it)).readBytes().toString(Charsets.UTF_8)
+            }
+            listOf(other, "pending-deletes", "db-backups", "staging", "export_test_prefs", "stray").forEach {
+                assertFalse("The archive's metadata names $it", text.contains(it))
+            }
         }
     }
 

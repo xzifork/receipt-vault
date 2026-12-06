@@ -7,11 +7,10 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * One receipt (schema version 1, see docs/plans/step-2-scan-save.md, section 2; version 2 added [updatedAt] and
- * [deletedAt], docs/plans/step-3c-trash.md, section 2).
+ * One receipt (schema version 1; version 2 added [updatedAt] and [deletedAt]).
  *
  * Once a schema version is installed on the owner's phone its shape is frozen: any change to these classes
- * needs a new database version, a Migration and a migration test (CLAUDE.md, hard constraint 8).
+ * needs a new database version, a Migration and a migration test (docs/CONSTRAINTS.md, rule 8).
  * SchemaIdentityHashTest fails if the shape changes without a version bump.
  */
 @Entity(
@@ -27,9 +26,9 @@ data class ReceiptEntity(
     @ColumnInfo(name = "uuid")
     val uuid: String,
     /**
-     * Epoch milliseconds (UTC) when the receipt was captured: for a scan, when the scan was saved (equal to
-     * [addedAt]); for a gallery import (step 3a), the photo's own capture time when available, otherwise the
-     * import time. Not the transaction date.
+     * Epoch milliseconds (UTC) when the receipt was captured: for a scan, when the scan was saved (equal to [addedAt]);
+     * for a gallery import, the photo's own capture time when available, otherwise the import time. Not the transaction
+     * date.
      */
     @ColumnInfo(name = "captured_at")
     val capturedAt: Long,
@@ -45,13 +44,13 @@ data class ReceiptEntity(
     /** One of the [ReceiptSource] constants. */
     @ColumnInfo(name = "source")
     val source: String,
-    /** User note; a blank note is stored as NULL. Editable from step 3. */
+    /** User note; a blank note is stored as NULL. */
     @ColumnInfo(name = "note")
     val note: String? = null,
     /**
      * Epoch milliseconds (UTC) of the last change the user made to the receipt's own content: [addedAt] when it is
-     * saved, then the time of every note save (from step 6 also every manual correction). Moving to the trash and
-     * restoring do not change it. Rows from schema version 1 were backfilled with [addedAt]. No Kotlin default, so
+     * saved, then the time of every note save (and of every manual correction, once those exist). Moving to the trash
+     * and restoring do not change it. Rows from schema version 1 were backfilled with [addedAt]. No Kotlin default, so
      * every caller sets it; the column default exists only because SQLite's `ADD COLUMN … NOT NULL` needs one, and
      * keeps a fresh table and a migrated one identical.
      */
@@ -104,7 +103,7 @@ data class ReceiptPageEntity(
 object ReceiptSource {
     const val SCAN = "scan"
 
-    /** Gallery import (step 3a). */
+    /** Gallery import. */
     const val IMPORT = "import"
 
     val ALL = setOf(SCAN, IMPORT)

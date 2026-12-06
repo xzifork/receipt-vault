@@ -36,12 +36,12 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The export and import flows from the launchers' results (docs/plans/step-4-zip-export-restore.md, section 11;
- * docs/plans/step-4f-simplify.md, B1 and B2): the save screen's document starts an export; the open screen's document
- * shows the import's preview (its export date in the phone's zone and its counts), and only Import starts the import;
- * a refusal becomes the error result instead of the preview, with nothing written; Cancel on the preview adds nothing;
- * Cancel during a job shows "Export cancelled" or "Import cancelled"; Back (no document) does nothing. F3 (docs/plans/step-4b-ui-polish.md, section 3): a save or open screen that cannot be shown becomes a
- * blocking problem in saved state (a dialog with OK, no message), which OK clears and a recreated view model keeps.
+ * The export and import flows from the launchers' results: the save screen's document starts an export; the open
+ * screen's document shows the import's preview (its export date in the phone's zone and its counts), and only Import
+ * starts the import; a refusal becomes the error result instead of the preview, with nothing written; Cancel on the
+ * preview adds nothing; Cancel during a job shows "Export cancelled" or "Import cancelled"; Back (no document) does
+ * nothing. A save or open screen that cannot be shown becomes a blocking problem in saved state (a dialog with OK, no
+ * message), which OK clears and a recreated view model keeps.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)

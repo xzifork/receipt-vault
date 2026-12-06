@@ -47,10 +47,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The 30-day rule (docs/plans/step-3c-trash.md, section 5): at start-up, after READY and after finishing interrupted
- * deletes, every receipt that has been in the trash for at least 30 days is deleted permanently with every file; a
- * receipt outside the trash, or restored after the candidates were read, never is; and nothing is purged in the start
- * that needed a safety copy.
+ * The 30-day rule: at start-up, after READY and after finishing interrupted deletes, every receipt that has been in the
+ * trash for at least 30 days is deleted permanently with every file; a receipt outside the trash, or restored after the
+ * candidates were read, never is; and nothing is purged in the start that needed a safety copy.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

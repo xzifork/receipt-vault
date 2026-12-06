@@ -11,7 +11,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Locale
 
-/** Why the safety copy before a database upgrade could not be made (docs/plans/step-3c-trash.md, section 3.5). */
+/** Why the safety copy before a database upgrade could not be made. */
 data class DatabaseBackupFailure(
     val reason: Reason,
     /** For [Reason.NO_SPACE]: how many bytes of usable space are missing; 0 otherwise. */
@@ -58,20 +58,19 @@ data class DatabaseInfo(
 )
 
 /**
- * The safety copy of the database files before Room upgrades them (CLAUDE.md, hard constraint 8;
- * docs/plans/step-3c-trash.md, section 3). Run once per process, before the first open, by the database's open
- * helper ([ReceiptDatabase]), while no connection is open.
+ * The safety copy of the database files before Room upgrades them (docs/CONSTRAINTS.md, rule 9). Run once per process,
+ * before the first open, by the database's open helper ([ReceiptDatabase]), while no connection is open.
  *
- * - A copy is required whenever the file exists and its version is not known to be [targetVersion] or newer
- *   (section 3.2). When the version cannot be read, the copy is checked by its bytes only.
+ * - A copy is required whenever the file exists and its version is not known to be [targetVersion] or newer.
+ *   When the version cannot be read, the copy is checked by its bytes only.
  * - Copies live in `filesDir/db-backups/<NNNN>-v<from>-to-v<to>/`, or `<NNNN>-unknown-to-v<to>/` when the version
  *   could not be read. `NNNN` is one more than the highest number already there, so names sort in creation order whatever
  *   the clock says. A copy is written into `<name>.partial/` and renamed once it is complete and verified.
  * - A copy is not repeated while the files are identical to the newest complete copy, and only the newest
  *   [KEEP_PER_LABEL] copies of the same label are kept, so a start that fails the same way every time can never push
- *   out the copy taken before an earlier upgrade (section 3.4).
- * - Nothing in the databases/ directory is ever written, renamed or deleted here; only the read-only version check
- *   may create an empty `-wal` and a `-shm` next to the file (section 3.3).
+ *   out the copy taken before an earlier upgrade.
+ * - Nothing in the databases/ directory is ever written, renamed or deleted here; only the read-only version check may
+ *   create an empty `-wal` and a `-shm` next to the file.
  *
  * The function parameters are replaceable only so tests can make each step fail.
  */

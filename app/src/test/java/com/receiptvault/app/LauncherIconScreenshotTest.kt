@@ -21,8 +21,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Launcher icon previews for visually checking the icons: the regular adaptive icon (foreground on the
- * `ic_launcher_background` colour, the theme's accent teal since step 4b, circle mask) and the monochrome themed-icon
- * layer (tinted dark on a light circle, as the system does).
+ * `ic_launcher_background` colour, the theme's accent teal, circle mask) and the monochrome themed-icon layer (tinted
+ * dark on a light circle, as the system does).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

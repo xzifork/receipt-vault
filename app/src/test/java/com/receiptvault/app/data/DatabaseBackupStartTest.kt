@@ -55,10 +55,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The safety copy on the real start path (docs/plans/step-3c-trash.md, sections 3.1, 3.5 and 3.7): the copy is
- * complete before Room migrates, also when a save is the first database access; a failed copy means BACKUP_FAILED
- * (final for the process) with the version-1 file untouched; and a start that needed a copy deletes nothing
- * automatically. Each [AppContainer] stands for one app start.
+ * The safety copy on the real start path: the copy is complete before Room migrates, also when a save is the first
+ * database access; a failed copy means BACKUP_FAILED (final for the process) with the version-1 file untouched; and a
+ * start that needed a copy deletes nothing automatically. Each [AppContainer] stands for one app start.
  *
  * Runs with a plain Application; the tests build their own containers.
  */
