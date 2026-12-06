@@ -95,3 +95,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 ## Automatic updates (not decided)
 
 - The app checks whether a new version exists and, if so, shows an update button, the way apps usually do it.
+
+## Scanning without Google services (not decided)
+
+- Phones without Google Play services (most phones sold in mainland China) cannot use the document scanner. A scanner of the app's own (camera, edge detection, crop and deskew, several pages) would work on every phone; the open-source app FairScan (GPL-3.0-only) does this.

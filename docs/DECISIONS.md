@@ -27,6 +27,7 @@ Only what the owner decided, one line each, with the reason and its origin: "(ow
 - Android's cloud backup and device-to-device transfer stay off, because the cloud quota (25 MB per app) cannot hold the images, Google's phone transfer moves app data only for apps from the Play Store, and Samsung's Smart Switch does not move app-private data; moving to a new phone goes through the ZIP export (owner decision, 2026-12-06).
 - The dependency license table moved from the decisions log to `README.md` ("License"), because it is a list of facts, not a decision (owner decision, 2026-12-06).
 - Reviewers also read the decisions log; "never a second CLAUDE.md" is about writing rules into it, not about reading it (owner decision, 2026-12-06).
+- When the document scanner is unavailable, its message points to Photos (import from the gallery), because phones without Google Play services cannot use the scanner (owner decision, 2026-12-06).
 
 ## Roadmap and scope
 
