@@ -48,6 +48,10 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 
 - When an export fails after the file was created, the app asks the user to delete `receipt-vault-backup-….zip` but does not say which folder it is in, and the incomplete file is named like a good backup, so it could be picked during a later restore. Restore already refuses a damaged file.
 
+## Overwriting an earlier backup (not decided)
+
+- When the user chooses to save an export over an earlier backup file and the export fails after it started writing, the earlier backup is lost (Android's save screen asks before replacing it). Fully safe would mean writing a new file and replacing the old one only after success, which Android's file picker cannot do reliably.
+
 ## Jumping to an older month (not decided)
 
 - The list can only be scrolled; with hundreds of receipts, reaching last year takes many flings, more so at a large font size.
