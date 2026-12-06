@@ -25,7 +25,7 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 ## Maestro end-to-end tests (removed from the roadmap; not decided)
 
 - Formerly step ③b: Maestro tests on an emulator in GitHub Actions that bypass the document scanner by driving the real gallery import with test images pushed to the emulator's gallery (no hidden injection hook, because the CI APK is the owner's install), covering import → save → list → detail → delete.
-- Removed on 2026-11-27 (see `docs/DECISIONS.md`, "Roadmap"): Robolectric activity-level tests already cover these flows, the real scanner, the real photo picker and the look on a real phone cannot be covered by an emulator anyway, and emulator CI is slow and flaky while a green CI gates every merge. Revisit after V1 if manual testing on the phone becomes a burden.
+- Removed on 2026-11-27: Robolectric activity-level tests already cover these flows, the real scanner, the real photo picker and the look on a real phone cannot be covered by an emulator anyway, and emulator CI is slow and flaky while a green CI gates every merge. Revisit after V1 if manual testing on the phone becomes a burden.
 - Notes kept from ③a, should it ever be planned: use an emulator image with the system photo picker; test images need known (or no) EXIF dates, because imported receipts are placed by photo date; selecting several images shows the "Combine / Import as N" question, which the flow must answer.
 
 ## Very long images (not decided)
@@ -70,7 +70,7 @@ Option 3 needs network access, which would require relaxing hard constraint 1 at
 
 ## Page editing and version history (not decided)
 
-- Formerly step ④d, removed from the roadmap on 2026-12-02 (see `docs/DECISIONS.md`, "Roadmap"): add, delete and reorder the pages of a saved receipt.
+- Formerly step ④d, removed from the roadmap on 2026-12-02: add, delete and reorder the pages of a saved receipt.
 - A full version history, so any edit can be rolled back.
 - Open question: once pages can be added to a saved receipt, a receipt can mix scanned and imported pages added at different times; how should the receipt screen show source and times (for example per page)? Today both are receipt-level.
 - Constraint should it ever be planned: a page file never changes for its page id (an edited or replaced page gets a new id), because ④'s leftover rule depends on it (the repair rule was removed with the add-only import, 2026-12-05) (`docs/DECISIONS.md`, "Offline and storage").

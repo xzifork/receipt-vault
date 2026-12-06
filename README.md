@@ -60,3 +60,18 @@ containing parts covered by the terms of the ML Kit Terms of Service or
 the Android Software Development Kit License, the licensors of this
 Program grant you additional permission to convey the resulting work.
 ```
+
+### Dependency licenses
+
+Every library in the APK (release and debug runtime classpaths), from the POMs of the resolved artifacts:
+
+| Dependencies (direct and transitive) | License | GPLv3 |
+|---|---|---|
+| AndroidX: core, activity, lifecycle, Compose (ui, foundation, material3, ui-tooling, ui-test-manifest, …), Navigation 3, navigationevent, Room runtime, SQLite, exifinterface, savedstate and other transitive `androidx.*` | Apache-2.0 | compatible |
+| Kotlin stdlib, kotlinx-coroutines, kotlinx-serialization-core, `org.jetbrains:annotations`, `org.jetbrains.compose.*` / `org.jetbrains.androidx.*` (via Coil) | Apache-2.0 | compatible |
+| Coil (`io.coil-kt.coil3:*`), Okio, accompanist-drawablepainter, guava `listenablefuture`, `javax.inject`, JSpecify | Apache-2.0 | compatible |
+| `com.google.android.datatransport:*`, `com.google.firebase:firebase-components`, `-encoders`, `-encoders-json`, `-annotations` (via the document scanner) | Apache-2.0 | compatible |
+| `com.google.android.gms:play-services-mlkit-document-scanner`, `com.google.mlkit:common` | ML Kit Terms of Service (non-free) | covered by the additional permission |
+| `com.google.android.gms:play-services-base`, `-basement`, `-tasks` | Android Software Development Kit License (non-free) | covered by the additional permission |
+
+Build-time and test-only dependencies (Room compiler via KSP, the Gradle plugins, JUnit, Robolectric, Roborazzi, room-testing, kotlinx-coroutines-test, androidx.test) do not end up in the APK and need no check.
