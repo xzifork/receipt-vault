@@ -58,9 +58,9 @@ Nothing is kept only in conversation memory.
 
 The main session is the coordinator and does not write feature code itself. Each step runs this loop, and each phase asks the owner its own questions:
 
-1. **Plan** (`plan` skill): the `planner` writes the plan; the `reviewer` reviews it; for steps that change screens or flows the owner sees, the `ux-reviewer` reviews the design concepts before the owner chooses one; the owner approves.
-2. **Implement**: an implementation subagent works in its own git worktree (`isolation: "worktree"`) and pushes to the step's branch; give it this file, the step goal and the docs that apply. Then the `reviewer` reviews the diff, and the `ux-reviewer` the screenshots when screens change. Fix what they find.
-3. **Deliver**: the `pr` skill.
+1. **Plan** (steps marked "plan mode" in `docs/ROADMAP.md`): the `planner` writes the plan (`step-plan` skill); the `reviewer` reviews it; for steps that change screens or flows the owner sees, the `ux-reviewer` reviews the plan's design concepts before the owner chooses one; the owner approves.
+2. **Implement**: an implementation subagent works in its own git worktree (`isolation: "worktree"`) and pushes to the step's branch; give it this file, the step goal and the docs that apply. Then the `reviewer` reviews the diff, and the `ux-reviewer` the screenshots when screens change (give it the screenshot folder, or start the CI workflow on the branch and give it the run). Fix what they find.
+3. **Deliver**: the `pr` skill. Every PR, step or not, is opened, delivered and merged through the `pr` skill.
 4. **Release**: the `release` skill, only when the owner asks for a release.
 
 - Reviews may question any plan, decision or rule and propose ideas; pass those that touch scope, an owner decision or a rule to the owner with your own view. None is adopted without the owner.
@@ -74,6 +74,6 @@ The main session is the coordinator and does not write feature code itself. Each
 
 ### Subagent model and effort
 
-- When spawning a regular (non-fork) subagent, always pass `model` and `effort` explicitly: opus, with effort low for trivial mechanical edits, medium for routine features and small fixes, high for tricky logic, build/CI problems, data safety and every review or UX review. This is a default guide: you may deviate when the task clearly calls for it (state the choice and a one-line reason in your status update to the owner), but never below opus, high for review or data-safety work.
+- When spawning a regular (non-fork) subagent, always pass `model` and `effort` explicitly (for the `reviewer`, `ux-reviewer` and `planner` roles pass neither, so their own settings apply, unless deviating on purpose): opus, with effort low for trivial mechanical edits, medium for routine features and small fixes, high for tricky logic, build/CI problems, data safety and every review or UX review. This is a default guide: you may deviate when the task clearly calls for it (state the choice and a one-line reason in your status update to the owner), but never below opus, high for review or data-safety work.
 - Data safety means a change where a mistake could lose or corrupt receipts or their images with no way back (e.g. a schema migration, the backup format or how import adds receipts, permanent deletion, the signing key), including its plans and reviews; touching export, import or the database for other reasons (a label, a screen) is not data safety.
 - If a subagent fails twice on the same task, escalate (stronger model and/or higher effort). Fable (`fable`, model `claude-fable-5-2`) is not a default: use it when the same task has failed twice and opus, high is not enough, and optionally to review data-safety plans; state the reason in the status update to the owner.

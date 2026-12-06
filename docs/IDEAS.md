@@ -81,7 +81,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 ## Re-running OCR (not decided; for step ⑥'s plan)
 
-- Re-run text recognition (OCR) on a saved receipt (formerly in CLAUDE.md's product scope).
+- Re-run text recognition (OCR) on any saved receipt, beyond "Read again" after a failed reading (formerly in CLAUDE.md's product scope).
 
 ## Page editing and version history (not decided)
 

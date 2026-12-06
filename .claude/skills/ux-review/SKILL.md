@@ -1,6 +1,6 @@
 ---
 name: ux-review
-description: UX review of a Receipt Vault step that changes screens or flows the owner sees, walking realistic tasks as the owner, on design concepts before the owner chooses one and on the implementation before the PR is opened. Preloaded by the ux-reviewer role.
+description: UX review of a Receipt Vault step that changes screens or flows the owner sees, walking realistic tasks as the owner, on design concepts before the owner chooses one and on the implementation before the PR is opened. Preloaded by the ux-reviewer role; used only through it, so the review stays independent.
 ---
 
 # UX review
@@ -10,7 +10,7 @@ Steps that change screens or flows the owner sees get this review; docs, tooling
 ## What you look at
 
 - Design concepts: the concepts and the plan you are given.
-- Implementation: every screenshot (the folder you are given, or the `screenshots-…` artifact of the branch's latest Android CI run, fetched with `gh run download`), the texts in `app/src/main/res/values/strings.xml` and the screens' code, read from the branch as the `step-review` skill describes.
+- Implementation: every screenshot (the folder or the CI run you are given; download a run's `screenshots-…` artifact with `gh run download <run> -D <a folder outside the repository>`), the texts in `app/src/main/res/values/strings.xml` and the screens' code, read from the branch as the `step-review` skill describes.
 
 ## Walk the tasks
 
