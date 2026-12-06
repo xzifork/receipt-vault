@@ -6,8 +6,9 @@ Draft — not approved
 
 - Every page is read with ML Kit Text Recognition on the phone after it is saved: scans, gallery imports, receipts added by Import, and every receipt already on the phone (once, after the update), newest first. Saving is as fast as before (`docs/CONSTRAINTS.md`, rule 19).
 - Recognition runs through WorkManager, one page after another (how far "background" reaches: question 3).
-- Each page's text is rebuilt into rows by position: the words of one printed row become one line, the text on the left and the amount (or whatever stands at the far right) on the right, also when the page is slightly tilted.
+- Each page's text is rebuilt into rows by position: the words of one printed row become one line, the text on the left and the amount (or whatever stands at the far right) on the right. This also works for camera photos added with Photos: a moderate tilt (more than ±5°), skew that differs across the page, and background around the receipt, whose text never merges into the receipt's rows.
 - The receipt screen shows the recognized text and its state (being read, no text found, could not be read); where and how: question 1. The home list does not change; ⑥ adds merchant, date and total.
+- When the scanner is not available (phones without Google Play services), its message points to Photos: "Scanner not available" / "Take a photo of the receipt, then add it with Photos."
 - Latin script only; other scripts are an idea in `docs/IDEAS.md` (multi-language).
 - The APK grows (question 4). New libraries: `com.google.mlkit:text-recognition` 16.0.1 and WorkManager 2.12.0, recorded in `README.md` ("License"); one pre-release dependency needs the owner (question 6).
 
@@ -25,14 +26,14 @@ This step changes stored data (schema 2 → 3), so it counts as data safety.
 
 ## Tests
 
-- Line reconstruction (plain JUnit): two columns, tilted ±5°, row without amount, amount without text, empty page, words in random order.
+- Line reconstruction (plain JUnit, synthetic layouts): two columns, tilted ±5° and ±15°, skew that differs across the page (perspective), text in the background beside the receipt kept out of its rows, row without amount, amount without text, empty page, words in random order.
 - Worker (Robolectric, `work-testing`, fake recognizer): pending → done / no text / failed; missing or broken file; page deleted while read; page saved during a run is read in the same chain; newest receipt first; a page left `'reading'` is read again and becomes `'failed'` after its third attempt, never read a fourth time; an ML Kit error counts toward the same 3 attempts; a stopped run puts its page back to `'pending'` without counting; "read again" resets the count; "model unavailable" leaves pages `'pending'`; not READY / FAILED / BACKUP_FAILED → success without a database access; a background-started process never opens the database (extends `ShareBackgroundStartTest`).
 - Decoding: an EXIF-rotated photo reaches the recognizer upright; an image above the pixel cap is downsampled.
 - Migrations 2 → 3 and 1 → 3, `SchemaIdentityHashTest` (version 3), `ArchiveColumnCoverageTest`, import leaves pages `'pending'`, export unchanged.
 - Save and Import succeed when enqueueing fails (rule 19).
 - `ManifestPermissionsTest` per question 5; no network permission.
 - The receipt screen's page and zoom stay where they are when text arrives.
-- Screenshots of every new text state, light and dark, normal and largest font.
+- Screenshots of every new text state, light and dark, normal and largest font; the scanner-unavailable message, light and dark.
 
 ## Manual test on device
 
@@ -42,7 +43,7 @@ In the debug app "Receipt Vault Debug". If it is empty, first install the curren
 2. Install this PR's build over it and open it. Export again: the numbers are the same; the note is unchanged; every image opens.
 3. Open an older receipt and stay on it: its text appears (a "being read" state may show first) without leaving the screen.
 4. Turn on airplane mode. Scan a printed receipt and open it: its text appears, each printed row (item and price) one line with the price on the right.
-5. Take a photo of a receipt with the camera app, import it with Photos and open it: its text appears.
+5. With the camera app, take a slightly tilted photo of a receipt with some background around it, add it with Photos and open it: its text appears, each printed row one line with the price on the right, with no background text mixed in.
 6. Scan another receipt, go to the home screen right away, come back after a minute and open it: its text is there.
 
 ## Questions for the owner
