@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Database upgrades never lose data (CLAUDE.md, hard constraint 8): every migration keeps every row with every value,
+ * Database upgrades never lose data (docs/CONSTRAINTS.md, rule 8): every migration keeps every row with every value,
  * the result matches the exported schema, and a failing migration leaves the old file untouched (with its safety copy
  * beside it).
  *

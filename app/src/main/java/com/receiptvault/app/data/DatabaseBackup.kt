@@ -58,7 +58,7 @@ data class DatabaseInfo(
 )
 
 /**
- * The safety copy of the database files before Room upgrades them (CLAUDE.md, hard constraint 8). Run once per process,
+ * The safety copy of the database files before Room upgrades them (docs/CONSTRAINTS.md, rule 9). Run once per process,
  * before the first open, by the database's open helper ([ReceiptDatabase]), while no connection is open.
  *
  * - A copy is required whenever the file exists and its version is not known to be [targetVersion] or newer.

@@ -42,9 +42,9 @@ sealed interface GallerySaveResult {
 /**
  * Save to gallery: writes a copy of chosen receipt pages, byte for byte, into the album [relativePath] of the primary
  * volume's images collection (`Pictures/Receipt Vault`; the debug app's is `Pictures/Receipt Vault Debug`, see
- * [relativePathFor]), the one narrow exception to hard constraint 2 besides the user-started ZIP export. The originals
- * stay in `filesDir`; nothing is written anywhere else, no permission is needed (an app adds its own images from
- * Android 10).
+ * [relativePathFor]), the one narrow exception to docs/CONSTRAINTS.md, rule 2, besides the user-started ZIP export. The
+ * originals stay in `filesDir`; nothing is written anywhere else, no permission is needed (an app adds its own images
+ * from Android 10).
  *
  * All or nothing, as far as Android allows:
  * 1. Free space below the pages' total size is "not enough space" before anything is inserted.

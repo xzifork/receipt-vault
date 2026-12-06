@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
  * it was, a receipt in the trash comes back into the trash with its days left, one whose 30 days are over is not
  * restored and is counted, and the list order is identical.
  *
- * Every schema change extends this test (CLAUDE.md, hard constraint 8; ArchiveColumnCoverageTest).
+ * Every schema change extends this test (docs/CONSTRAINTS.md, rule 13; ArchiveColumnCoverageTest).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

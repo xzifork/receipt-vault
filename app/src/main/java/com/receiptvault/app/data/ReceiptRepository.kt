@@ -484,11 +484,12 @@ class ReceiptRepository(
     private enum class Outcome { DELETED, SKIPPED }
 
     /**
-     * Deletes [targets] permanently: rows, page rows and every image file (hard constraint 6), each target on its own
-     * under the storage mutex (so a long batch blocks a save's commit for at most one receipt). Each target first waits
-     * while a backup export has permanent deletes paused ([withPermanentDeletesPaused]). A target is deleted
-     * only if it is still in the trash with exactly the `deleted_at` the caller saw; a receipt restored meanwhile
-     * (or restored and moved to the trash again) is skipped with its files untouched, and so is one already gone.
+     * Deletes [targets] permanently: rows, page rows and every image file (docs/CONSTRAINTS.md, rule 4), each target on
+     * its own under the storage mutex (so a long batch blocks a save's commit for at most one receipt). Each target
+     * first waits while a backup export has permanent deletes paused ([withPermanentDeletesPaused]). A target is
+     * deleted only if it is still in the trash with exactly the `deleted_at` the caller saw; a receipt restored
+     * meanwhile (or restored and moved to the trash again) is skipped with its files untouched, and so is one already
+     * gone.
      *
      * Per target: status check, lookup and comparison, path validation, marker, status re-check, compare-and-delete of
      * the row, status re-check, directory, marker. Throws [DatabaseFailedException] (stopping the batch) once the
@@ -684,7 +685,7 @@ class ReceiptRepository(
     /**
      * The photo time of one imported page, read from its staged copy (so the source is opened only once), or null.
      * Never fails the import: corrupt or hostile metadata can make the parser throw anything (for example an
-     * OutOfMemoryError for a huge declared chunk length), and that only means "no photo time" (hard constraint 3).
+     * OutOfMemoryError for a huge declared chunk length), and that only means "no photo time".
      * The file is opened read-only and saveAttributes() is never called, so it cannot change.
      */
     private fun readPhotoTime(file: File, page: Int, importTime: Instant, zone: ZoneId): CaptureTime? =

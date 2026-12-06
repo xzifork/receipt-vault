@@ -10,7 +10,7 @@ import androidx.room.PrimaryKey
  * One receipt (schema version 1; version 2 added [updatedAt] and [deletedAt]).
  *
  * Once a schema version is installed on the owner's phone its shape is frozen: any change to these classes
- * needs a new database version, a Migration and a migration test (CLAUDE.md, hard constraint 8).
+ * needs a new database version, a Migration and a migration test (docs/CONSTRAINTS.md, rule 8).
  * SchemaIdentityHashTest fails if the shape changes without a version bump.
  */
 @Entity(

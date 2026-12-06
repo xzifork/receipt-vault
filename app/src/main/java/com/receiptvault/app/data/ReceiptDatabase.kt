@@ -13,10 +13,10 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 /**
  * The app's Room database. Every version's schema is exported to app/schemas/ and committed.
  *
- * Hard constraint 8: never use fallbackToDestructiveMigration (or any other wipe on upgrade). Without a migration Room
- * throws instead of wiping, and the app shows the database-error screen. Before Room upgrades the file, its open helper
- * copies the database files to filesDir/db-backups/; if that copy fails, the database is not opened at all
- * ([DatabaseBackup]).
+ * docs/CONSTRAINTS.md, rule 8: never use fallbackToDestructiveMigration (or any other wipe on upgrade). Without a
+ * migration Room throws instead of wiping, and the app shows the database-error screen. Before Room upgrades the file,
+ * its open helper copies the database files to filesDir/db-backups/; if that copy fails, the database is not opened at
+ * all ([DatabaseBackup]).
  *
  * A corrupt database file is never deleted, recreated or modified either (owner decision): see
  * [KeepDatabaseOpenHelperFactory].
@@ -58,8 +58,8 @@ abstract class ReceiptDatabase : RoomDatabase() {
 
         /**
          * Version 1 → 2: `updated_at`, backfilled from `added_at`, and the nullable `deleted_at` (the trash). Only ADD
-         * COLUMN (hard constraint 8). Room runs it inside the open's transaction and then validates the whole schema in
-         * the same transaction, so any failure rolls back to the untouched version-1 file.
+         * COLUMN (docs/CONSTRAINTS.md, rule 8). Room runs it inside the open's transaction and then validates the
+         * whole schema in the same transaction, so any failure rolls back to the untouched version-1 file.
          */
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -71,7 +71,7 @@ abstract class ReceiptDatabase : RoomDatabase() {
 
         /**
          * Every migration, in order. Each one ships with a MigrationTestHelper test; the database files are copied
-         * to filesDir/db-backups/ before Room runs them (hard constraint 8).
+         * to filesDir/db-backups/ before Room runs them (docs/CONSTRAINTS.md, rule 9).
          */
         val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
 

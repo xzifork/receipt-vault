@@ -422,7 +422,7 @@ class GallerySaverTest {
         assertFalse(GallerySaver.isNoSpace(ErrnoException("write", OsConstants.EIO)))
     }
 
-    /** Hard constraint 2: the copies go to the gallery only; nothing is written under filesDir or cacheDir. */
+    /** docs/CONSTRAINTS.md, rule 2: the copies go to the gallery only; nothing is written under filesDir or cacheDir. */
     @Test
     fun aSaveWritesNothingUnderFilesDirOrCacheDir() {
         val pages = threePages()

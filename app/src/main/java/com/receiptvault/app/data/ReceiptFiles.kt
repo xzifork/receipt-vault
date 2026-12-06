@@ -23,11 +23,11 @@ import java.util.UUID
  * ```
  * staging/ is wiped at app start. `<ext>` is one of [KNOWN_EXTENSIONS]; `.part` is never a valid page name. An import
  * stages the receipts it adds the same way, named by the file's receipt uuid and page ids. Images are only ever written
- * below filesDir (hard constraint 2). Nothing here sweeps receipts/: an unreferenced receipt directory is left alone,
- * because a sweep would delete every image if the database were ever empty or unreadable ("leak rather than lose"). A
- * receipt directory is only ever deleted by a running delete, by the cleanup of a failed save, when finishing a delete
- * the user confirmed (a marker exists), or by an import's leftover rule for the one uuid it commits, when every file in
- * it is byte-identical to a page it commits ([ReceiptRepository.commitRestoredReceipt]).
+ * below filesDir (docs/CONSTRAINTS.md, rule 2). Nothing here sweeps receipts/: an unreferenced receipt directory is
+ * left alone, because a sweep would delete every image if the database were ever empty or unreadable ("leak rather than
+ * lose"). A receipt directory is only ever deleted by a running delete, by the cleanup of a failed save, when finishing
+ * a delete the user confirmed (a marker exists), or by an import's leftover rule for the one uuid it commits, when
+ * every file in it is byte-identical to a page it commits ([ReceiptRepository.commitRestoredReceipt]).
  *
  * Every recursive delete goes through one walk that never follows symbolic links ([FileTrees.deleteTree]): a link
  * is deleted as a link, never its target.

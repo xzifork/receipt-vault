@@ -36,9 +36,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Deleting a receipt permanently removes its rows and every image file (hard constraint 6), in the order marker, status
- * re-check, row, status re-check, directory, marker; an interrupted delete is finished at the next start. Only a
- * receipt that is still in the trash exactly as the caller saw it is ever deleted.
+ * Deleting a receipt permanently removes its rows and every image file (docs/CONSTRAINTS.md, rules 4 and 5), in the
+ * order marker, status re-check, row, status re-check, directory, marker; an interrupted delete is finished at the next
+ * start. Only a receipt that is still in the trash exactly as the caller saw it is ever deleted.
  *
  * Runs with a plain Application, so the app's own start-up cannot race the markers these tests create.
  */

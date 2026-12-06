@@ -38,7 +38,7 @@ androidx-lifecycle-viewmodel-navigation3 = { group = "androidx.lifecycle", name 
 # Navigation keys are @Serializable so the back stack survives process death.
 kotlinx-serialization-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-core", version.ref = "kotlinxSerialization" }
 # The document scanner runs inside Google Play services. Its dependencies include Google's telemetry transport,
-# which adds network permissions; app/src/main/AndroidManifest.xml removes them (hard constraint 1).
+# which adds network permissions; app/src/main/AndroidManifest.xml removes them (docs/CONSTRAINTS.md, rule 1).
 mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }

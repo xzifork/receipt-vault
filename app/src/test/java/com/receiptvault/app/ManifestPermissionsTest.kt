@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 import org.xmlpull.v1.XmlPullParser
 
 /**
- * Guards the hard constraint that the app is fully offline.
+ * Guards docs/CONSTRAINTS.md, rule 1: the app requests no network permission.
  * Robolectric reads the merged manifest, so permissions and components added by libraries are caught too.
  */
 @RunWith(AndroidJUnit4::class)

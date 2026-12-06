@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Hard constraint: the app is fully offline and never requests the INTERNET permission.
+  docs/CONSTRAINTS.md, rule 1: the app requests no network permission (INTERNET, ACCESS_NETWORK_STATE).
   ManifestPermissionsTest checks the merged manifest (including permissions added by libraries).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"

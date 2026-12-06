@@ -111,7 +111,7 @@ class ReceiptRepositoryTest {
         val receiptPrefix = files.receiptDir(uuid).relativeTo(context.dataDir.canonicalFile).path + File.separator
         assertTrue("Unexpected files: $created", created.all { it.startsWith(receiptPrefix) })
         assertEquals(3, created.size)
-        // Never MediaStore or external storage (hard constraint 2).
+        // Never MediaStore or external storage (docs/CONSTRAINTS.md, rule 2).
         @Suppress("DEPRECATION")
         assertTrue(shadowOf(context.contentResolver).insertStatements.isEmpty())
         assertTrue(filesBelow(Environment.getExternalStorageDirectory()).isEmpty())

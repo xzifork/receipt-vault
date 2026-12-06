@@ -459,7 +459,7 @@ class ReceiptShareTest {
         waitForDialog(ReceiptDetailTestTags.SHARE_UNAVAILABLE_DIALOG)
     }
 
-    /** Hard constraint 2: sharing writes nothing, anywhere in the app's storage. */
+    /** docs/CONSTRAINTS.md, rule 2: sharing writes nothing, anywhere in the app's storage. */
     @Test
     fun aShareWritesNoFile() {
         val saved = save(pages = 3)

@@ -6,9 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pins Room's identity hash of every released schema version. A released version's shape is frozen (CLAUDE.md,
- * hard constraint 8): changing an entity without a new database version regenerates that version's JSON with a
- * different hash, and this test fails.
+ * Pins Room's identity hash of every released schema version. A released version's shape is frozen
+ * (docs/CONSTRAINTS.md, rule 8): changing an entity without a new database version regenerates that version's JSON with
+ * a different hash, and this test fails.
  *
  * When a new schema version is added, pin its hash here in the same PR, together with its Migration and
  * migration test.
