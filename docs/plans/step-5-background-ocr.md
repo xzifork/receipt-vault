@@ -32,7 +32,7 @@ This step changes stored data (schema 2 → 3), so it counts as data safety.
 ## Other docs changed in this step
 
 - `docs/CONSTRAINTS.md`: rule 19 (above).
-- `docs/RELEASING.md`: the two release APKs; `release.yml` builds, checks (as today) and attaches both. `android-ci.yml` builds and checks both (manifest, permissions, APK contents, recognizer wiring), runs the full unit and screenshot suite for the standard build only, and uploads the standard debug APK only.
+- The `release` skill (`.claude/skills/release/SKILL.md`, formerly `docs/RELEASING.md`): the two release APKs; `release.yml` builds, checks (as today) and attaches both. `android-ci.yml` builds and checks both (manifest, permissions, APK contents, recognizer wiring), runs the full unit and screenshot suite for the standard build only, and uploads the standard debug APK only.
 - `CLAUDE.md`: the required-checks command covers both builds (needs the owner).
 
 ## Tests
