@@ -36,7 +36,7 @@ One line per decision, with the reason. "(owner decision)" marks only what the o
 - `docs/IDEAS.md` entries carry no origin marks, because every idea in it is the owner's (owner decision, 2026-11-30).
 - Branches are deleted by a workflow, not by hand; the manual run handles only branches the coordinator names, each marked for deletion or for archiving; unmerged work is first kept as an `archive/<branch>` tag (owner decision, 2026-12-05).
 - Before every reply to the owner, the coordinator checks that the reply and the work behind it follow CLAUDE.md, because in step ⑤'s planning the coordinator skipped the UX review of design concepts and passed on an unverified recommendation although CLAUDE.md requires both (owner decision, 2026-12-06).
-- The UX review proposes ideas; "does not propose designs", added to CLAUDE.md in ④b's PR, was never the owner's decision (owner decision, 2026-12-06).
+- The UX review proposes ideas, replacing "does not propose designs", which the owner had approved in ④b and which was labelled an owner decision before the two labels were distinguished (owner decision, 2026-12-06).
 
 ## Roadmap
 
