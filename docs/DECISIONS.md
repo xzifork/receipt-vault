@@ -26,7 +26,7 @@ Only what the owner decided, one line each, with the reason and its origin: "(ow
 - Steps ⑤–⑦ keep their "plan mode" mark (approved by the owner, 2026-12-06).
 - Android's cloud backup stays off; device-to-device transfer may be turned on after its facts are checked (owner decision, 2026-12-06).
 - The dependency license table moved from the decisions log to `README.md` ("License"), because it is a list of facts, not a decision (owner decision, 2026-12-06).
-- Step ⑤'s plan draft: OCR text is not exported in the backup but read again after an import; a dependency of a stable library that never had a stable release (ML Kit's `odml:image` 1.0.0-beta1) is allowed when listed in the README's dependency table, with a CI check for unlisted pre-releases; the recognized text is not shown in ⑤ (approved by the owner, 2026-12-06).
+- "Stable releases only" applies to the libraries we declare; a dependency of a stable library that never had a stable release (such as ML Kit's `odml:image` 1.0.0-beta1) is allowed when listed in the README's dependency table, with a CI check for unlisted pre-releases, because no stable on-device text recognition avoids it (approved by the owner, 2026-12-06).
 
 ## Roadmap and scope
 
