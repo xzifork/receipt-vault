@@ -28,6 +28,10 @@ Only what the owner decided, one line each, with the reason and its origin: "(ow
 - The dependency license table moved from the decisions log to `README.md` ("License"), because it is a list of facts, not a decision (owner decision, 2026-12-06).
 - Reviewers also read the decisions log; "never a second CLAUDE.md" is about writing rules into it, not about reading it (owner decision, 2026-12-06).
 - When the document scanner is unavailable, its message points to Photos (import from the gallery), because phones without Google Play services cannot use the scanner (owner decision, 2026-12-06).
+- Step ⑤ (owner decisions, 2026-12-06): the recognized text is not shown in ⑤ and "Read again" comes in ⑥; two release APKs, a standard build using Google Play services' shared model and a build without Google Play services with the model bundled (arm64-v8a); the owner tests only the standard build; WorkManager's extra permissions are removed; recognition runs while the app's process lives after its screen was opened (a background-started process opens no database, a new constraint); `com.google.android.odml:image` 1.0.0-beta1 is allowed, because no stable on-device text recognition avoids it.
+- Steps ⑤ and ⑥ are released together as `0.2.0`, and ⑦ comes next, because ⑤ alone changes nothing the owner can see (owner decision, 2026-12-06).
+- The debug app holds only test data, so schema version 3 may still change during ⑥, before `0.2.0` (owner decision, 2026-12-06).
+- The scanner-unavailable message says to update Google Play services when it is too old and points to Photos when it is missing or turned off (owner decision, 2026-12-06).
 
 ## Roadmap and scope
 
