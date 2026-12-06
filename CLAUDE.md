@@ -97,7 +97,7 @@ Compose UI → ViewModel → Repository → Room / files
 - If content that must not be in the repository gets committed, rewrite the branch history (amend or rebuild) instead of adding a fix commit on top. Never rewrite `main`.
 - As the last commit of a step's PR before merging: tick the step in `docs/ROADMAP.md` and update the status line at the top of this file.
 - Releases: when the owner asks for a release, it goes into the open PR, or a new one if none is open, with release notes in `docs/release-notes/<version>.md` approved by the owner. Once that PR is merged, the coordinator starts the release workflow, which tags the merge commit on `main` as `v<version>` and publishes it.
-- Branches are deleted by a workflow, never by hand: merged PR branches automatically; other branches through its manual run on branches the coordinator names, which first keeps unmerged work as an `archive/<branch>` tag.
+- Agents delete branches only through a workflow (they cannot delete them directly; the owner can): merged PR branches automatically; other branches through its manual run on branches the coordinator names, which first keeps unmerged work as an `archive/<branch>` tag.
 
 ## Orchestration
 
