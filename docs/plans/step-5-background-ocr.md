@@ -45,6 +45,7 @@ In the debug app "Receipt Vault Debug". If it is empty, first install the curren
 4. Turn on airplane mode. Scan a printed receipt and open it: its text appears, each printed row (item and price) one line with the price on the right.
 5. With the camera app, take a slightly tilted photo of a receipt with some background around it, add it with Photos and open it: its text appears, each printed row one line with the price on the right, with no background text mixed in.
 6. Scan another receipt, go to the home screen right away, come back after a minute and open it: its text is there.
+7. On a phone without Google Play services, in airplane mode: install this PR's build, add a receipt photo with Photos and open it: its text appears, and the scanner's message points to Photos.
 
 ## Questions for the owner
 
