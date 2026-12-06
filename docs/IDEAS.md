@@ -60,13 +60,20 @@ Ways to view receipts on a computer:
 2. Automatic export to a synced folder. It would need a persistable folder grant (step ④ takes none) and scheduled work (④ runs only while the app is open).
 3. A self-hosted Docker server paired with the phone via QR code, LAN by default.
 
-Option 3 needs network access, which would require relaxing hard constraint 1 at that time.
+Option 3 needs network access, which would require lifting the no-network rule (`docs/CONSTRAINTS.md`) at that time.
 
-## Fall back to the time a receipt was added (not decided)
+## Transaction date and list order (not decided; for step ⑥'s plan)
 
-- The list is sorted by the transaction date (hard constraint 4). When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery.
-- The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
-- To be decided in step ⑥'s plan, where the transaction date arrives; it changes hard constraint 4's fallback ("falling back to capture time").
+- Capture time (`captured_at`) and transaction date (`transaction_date`) as separate fields, the list sorted by transaction date (formerly hard constraint 4).
+- When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery. The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
+
+## Manual corrections (not decided; for step ⑥'s plan)
+
+- Extracted values and manual corrections stored separately (e.g. `extracted_total` and `manual_total`); manual values win when displaying; re-running OCR only overwrites extracted values, never manual ones (formerly hard constraint 5).
+
+## Real OCR samples for extraction tests (not decided; for step ⑥'s plan)
+
+- Extraction rules regression-tested against real OCR text samples the owner provides (`app/src/test/resources/receipts/*.txt`), all samples passing after any rule change (formerly in CLAUDE.md's required checks).
 
 ## Page editing and version history (not decided)
 

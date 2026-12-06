@@ -17,6 +17,14 @@ Only what the owner decided, one line each, with the reason and its origin: "(ow
 - The decisions recorded before 2026-11-30 (when owner decisions and approvals were first told apart), the roadmap's criteria and notes and all step plans were archived and deleted from the repository: they exist only in git history (`main` at `f6a2389`), and agents never read them unless the owner explicitly asks, so they no longer bind plans or fill the context (owner decision, 2026-12-06).
 - Before every reply to the owner, the coordinator checks that the reply and the work behind it follow CLAUDE.md, because in step ⑤'s planning the coordinator skipped the UX review of design concepts and passed on an unverified recommendation although CLAUDE.md requires both (owner decision, 2026-12-06).
 - The UX review proposes ideas, because proposing ideas is its purpose (owner decision, 2026-12-06).
+- `docs/DECISIONS.md` is a record, never a second CLAUDE.md: each kind of information lives in its own file, and when something fits no file the owner is asked whether to open a new one, because rules kept only in the record were followed or missed by chance (owner decision, 2026-12-06).
+- CLAUDE.md and subagent prompts are kept as short as possible, with detail added only where its absence keeps causing mistakes, because long instructions crowd the context and frame the work (owner decision, 2026-12-06).
+- Every review may question existing plans, decisions and rules and propose new ideas, defending each, because reviews told to check against the existing arrangements brought almost no new ideas (approved by the owner, 2026-12-06).
+- An option the owner chose from proposals ("approved by the owner") counts as the owner's decision (owner decision, 2026-12-06).
+- Rules every code change keeps live in `docs/CONSTRAINTS.md`: CLAUDE.md's hard constraints, reviewed one by one, and the data-safety rules from the archived decisions that later work could break (approved by the owner, 2026-12-06). The no-network rule holds only because no feature needs the network; the owner may lift it for one (owner decision). Hard constraint 3 (save first, recognize later) was dropped as step ⑤ plan material; hard constraints 4 and 5, the list's order by transaction date in the product scope and the real-OCR-samples check moved to `docs/IDEAS.md` as input for step ⑥ (owner decisions, 2026-12-06).
+- Release rules live in `docs/RELEASING.md` (approved by the owner, 2026-12-06).
+- Steps ⑤–⑦ keep their "plan mode" mark (approved by the owner, 2026-12-06).
+- Android's cloud backup stays off; device-to-device transfer may be turned on after its facts are checked (owner decision, 2026-12-06).
 
 ## Roadmap and scope
 
