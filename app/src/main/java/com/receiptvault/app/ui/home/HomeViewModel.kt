@@ -21,8 +21,8 @@ import com.receiptvault.app.data.ReceiptListItem
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.UnsupportedImageException
+import com.receiptvault.app.ui.pageFileOrNull
 import java.io.File
-import java.io.IOException
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -454,17 +454,7 @@ class HomeViewModel(
         capturedAtMillis = capturedAt,
         pageCount = pageCount,
         note = note,
-        thumbnail = thumbnailFileName?.let { name ->
-            try {
-                receiptFiles.pageFile(uuid, name)
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "Invalid page file name for receipt $id", e)
-                null
-            } catch (e: IOException) {
-                Log.w(TAG, "Could not resolve the thumbnail of receipt $id", e)
-                null
-            }
-        },
+        thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG) },
     )
 
     private sealed interface ListState {

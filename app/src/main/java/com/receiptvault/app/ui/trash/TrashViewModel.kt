@@ -20,14 +20,14 @@ import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.TrashListItem
 import com.receiptvault.app.data.TrashRetention
 import com.receiptvault.app.data.TrashedRef
+import com.receiptvault.app.ui.pageFileOrNull
+import com.receiptvault.app.ui.runInWriteScope
+import com.receiptvault.app.ui.savedState
 import java.io.File
-import java.io.IOException
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -146,15 +146,9 @@ class TrashViewModel(
     var isEmptying: Boolean by mutableStateOf(false)
         private set
 
-    private var emptyDialogOpenState by mutableStateOf(savedStateHandle.get<Boolean>(KEY_EMPTY_TRASH_DIALOG_OPEN) ?: false)
-
     /** Whether the "Empty trash" question is open. Saved state. */
-    var isEmptyTrashDialogOpen: Boolean
-        get() = emptyDialogOpenState
-        private set(value) {
-            emptyDialogOpenState = value
-            savedStateHandle[KEY_EMPTY_TRASH_DIALOG_OPEN] = value
-        }
+    var isEmptyTrashDialogOpen: Boolean by savedStateHandle.savedState(KEY_EMPTY_TRASH_DIALOG_OPEN, false)
+        private set
 
     /**
      * A row's Restore: puts the receipt back in the list, then says what happened. When it is back (restored now, or
@@ -168,6 +162,8 @@ class TrashViewModel(
         restoringIds = restoringIds + id
         viewModelScope.launch {
             val result = runInWriteScope(
+                writeScope = writeScope,
+                tag = TAG,
                 failureMessage = "Could not restore receipt $id",
                 block = { repository.restoreFromTrash(id) },
                 afterSuccess = { result ->
@@ -215,7 +211,7 @@ class TrashViewModel(
         if (shown.isEmpty()) return
         isEmptying = true
         viewModelScope.launch {
-            val result = runInWriteScope("Could not empty the trash") {
+            val result = runInWriteScope(writeScope, TAG, "Could not empty the trash") {
                 repository.deletePermanently(shown.map { TrashedRef(it.id, it.deletedAtMillis) })
             }
             isEmptying = false
@@ -224,53 +220,11 @@ class TrashViewModel(
         }
     }
 
-    /**
-     * Runs [block] in the application scope, so leaving the screen never cancels the write, and waits for it here.
-     * Returns its result, or null if it failed. If this view model is cleared meanwhile, the outcome is dropped.
-     * [afterSuccess] then runs with the result in the same application-scope block; it is outside [block]'s failure
-     * handling, so a failure in it is only logged and never turns a successful write into a failed one.
-     */
-    private suspend fun <T : Any> runInWriteScope(
-        failureMessage: String,
-        afterSuccess: suspend (T) -> Unit = {},
-        block: suspend () -> T,
-    ): T? =
-        writeScope.async {
-            val result = try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, failureMessage, e)
-                null
-            }
-            if (result != null) {
-                try {
-                    afterSuccess(result)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, "A callback after a successful write failed", e)
-                }
-            }
-            result
-        }.await()
-
     private fun TrashListItem.toRow(now: Long): TrashRow = TrashRow(
         id = id,
         capturedAtMillis = capturedAt,
         pageCount = pageCount,
-        thumbnail = thumbnailFileName?.let { name ->
-            try {
-                receiptFiles.pageFile(uuid, name)
-            } catch (e: IllegalArgumentException) {
-                Log.w(TAG, "Invalid page file name for receipt $id", e)
-                null
-            } catch (e: IOException) {
-                Log.w(TAG, "Could not resolve the thumbnail of receipt $id", e)
-                null
-            }
-        },
+        thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG) },
         note = note,
         deletedAtMillis = deletedAt,
         daysLeft = TrashRetention.daysLeft(deletedAt, now),
