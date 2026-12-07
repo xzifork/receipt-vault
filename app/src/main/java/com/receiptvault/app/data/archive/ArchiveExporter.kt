@@ -153,12 +153,12 @@ class ArchiveExporter(
                 }
                 val (length, sha256) = finishAndClose(run.output!!)
                 verify(uri, written, length, sha256, prepared.imageBytes, cancel, report)
-                val receipts = written.receipts
-                Log.i(TAG, "Backup saved: ${receipts.size} receipts, $length bytes")
+                val manifest = written.manifest
+                Log.i(TAG, "Backup saved: ${manifest.receiptCount} receipts, $length bytes")
                 ExportResult.Saved(
-                    receiptCount = receipts.size,
-                    trashedCount = receipts.count { it.deletedAtMillis != null },
-                    pageCount = receipts.sumOf { it.pages.size },
+                    receiptCount = manifest.receiptCount,
+                    trashedCount = manifest.trashedReceiptCount,
+                    pageCount = manifest.pageCount,
                     fileBytes = length,
                     unreadablePages = prepared.unreadablePages,
                     skippedReceipts = prepared.skippedReceipts,

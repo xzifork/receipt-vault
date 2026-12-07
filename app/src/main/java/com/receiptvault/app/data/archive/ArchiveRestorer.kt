@@ -320,10 +320,7 @@ class ArchiveRestorer(
                         Log.w(TAG, "Could not add receipt ${item.uuid}", e)
                         null
                     } finally {
-                        if (item.stagingCreated && !files.deleteStagingDir(item.uuid)) {
-                            Log.w(TAG, "Could not delete the staging of ${item.uuid}; it is wiped at the next start")
-                        }
-                        item.stagingCreated = false
+                        clearStaging(item)
                     }
                     aroundCommitForTest(item.uuid, false)
                     when (result) {
@@ -411,13 +408,14 @@ class ArchiveRestorer(
         return CancellableInputStream(input, cancel)
     }
 
-    private fun deleteStaging(items: List<Item>) {
-        for (item in items) {
-            if (item.stagingCreated && !files.deleteStagingDir(item.uuid)) {
-                Log.w(TAG, "Could not delete the staging of ${item.uuid}; it is wiped at the next start")
-            }
-            item.stagingCreated = false
+    private fun deleteStaging(items: List<Item>) = items.forEach(::clearStaging)
+
+    /** Deletes [item]'s staging/<uuid>/ if it made one; a failure is only logged (staging is wiped at the next start). */
+    private fun clearStaging(item: Item) {
+        if (item.stagingCreated && !files.deleteStagingDir(item.uuid)) {
+            Log.w(TAG, "Could not delete the staging of ${item.uuid}; it is wiped at the next start")
         }
+        item.stagingCreated = false
     }
 
     /** Checks [cancel] on every read, so Cancel also works while a provider downloads or the index is parsed. */

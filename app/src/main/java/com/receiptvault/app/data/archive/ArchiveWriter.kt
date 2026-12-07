@@ -24,13 +24,8 @@ class ArchiveWriter(output: OutputStream, private val entryTimeMillis: Long) : A
 
     /** Writes one DEFLATEd entry; [write] gets a stream that must not be closed (closing it is ignored). */
     fun writeTextEntry(name: String, write: (OutputStream) -> Unit) {
-        val entry = ZipEntry(name).apply {
-            method = ZipEntry.DEFLATED
-            time = entryTimeMillis
-        }
-        zip.putNextEntry(entry)
-        write(NonClosingOutputStream(zip))
-        zip.closeEntry()
+        val entry = ZipEntry(name).apply { method = ZipEntry.DEFLATED }
+        writeEntry(entry, write)
     }
 
     /**
@@ -43,8 +38,12 @@ class ArchiveWriter(output: OutputStream, private val entryTimeMillis: Long) : A
             this.size = size
             compressedSize = size
             this.crc = crc
-            time = entryTimeMillis
         }
+        writeEntry(entry, write)
+    }
+
+    private fun writeEntry(entry: ZipEntry, write: (OutputStream) -> Unit) {
+        entry.time = entryTimeMillis
         zip.putNextEntry(entry)
         write(NonClosingOutputStream(zip))
         zip.closeEntry()

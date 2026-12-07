@@ -74,23 +74,29 @@ open class ReceiptFiles(filesDir: File, cacheDir: File) {
         requireInside(receiptsRoot, File(receiptsRoot, requireReceiptUuid(uuid)))
 
     /** filesDir/receipts/<uuid>/<fileName>. */
-    open fun pageFile(uuid: String, fileName: String): File =
-        requireInside(receiptDir(uuid), File(receiptDir(uuid), requirePageFileName(fileName)))
+    open fun pageFile(uuid: String, fileName: String): File {
+        val dir = receiptDir(uuid)
+        return requireInside(dir, File(dir, requirePageFileName(fileName)))
+    }
 
     /** filesDir/staging/<uuid>. */
     fun stagingDir(uuid: String): File =
         requireInside(stagingRoot, File(stagingRoot, requireReceiptUuid(uuid)))
 
     /** filesDir/staging/<uuid>/<fileName>. */
-    fun stagingPageFile(uuid: String, fileName: String): File =
-        requireInside(stagingDir(uuid), File(stagingDir(uuid), requirePageFileName(fileName)))
+    fun stagingPageFile(uuid: String, fileName: String): File {
+        val dir = stagingDir(uuid)
+        return requireInside(dir, File(dir, requirePageFileName(fileName)))
+    }
 
     /**
      * filesDir/staging/<uuid>/<pageUuid>.part: a page while it is copied, before its format is known. The only
      * builder that accepts the `.part` name; it is never a valid page name, so it can never reach receipts/.
      */
-    fun stagingPartFile(uuid: String, pageUuid: String): File =
-        requireInside(stagingDir(uuid), File(stagingDir(uuid), "${requireUuid(pageUuid, "page")}.$PART_EXTENSION"))
+    fun stagingPartFile(uuid: String, pageUuid: String): File {
+        val dir = stagingDir(uuid)
+        return requireInside(dir, File(dir, "${requireUuid(pageUuid, "page")}.$PART_EXTENSION"))
+    }
 
     /**
      * Renames the staged `<pageUuid>.part` to its final name `<pageUuid>.<extension>` (in staging/<uuid>/, before

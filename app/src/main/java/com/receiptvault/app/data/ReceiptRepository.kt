@@ -223,7 +223,7 @@ class ReceiptRepository(
         val capturedAt = if (source == ReceiptSource.IMPORT) {
             PhotoCaptureTime.forReceipt(photoTimes, now, zone)
         } else {
-            CaptureTime(now, zone.rules.getOffset(now).totalSeconds / 60)
+            CaptureTime.at(now, zone)
         }
         return PreparedReceipt(uuid, source, sources, pageFileNames, capturedAt, addedAt = now)
     }
