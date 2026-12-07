@@ -1,6 +1,6 @@
 # Roadmap
 
-Each step is one PR.
+Each step is one PR. A new session picks up a step in progress from the open PRs (`gh pr list`), the step branches (`git branch -r`) and the first line of the step's plan, which says whether the owner has approved it.
 
 ## Done
 
@@ -18,6 +18,7 @@ Each step is one PR.
 
 ## Next
 
-- [ ] **⑤ Background OCR + line reconstruction** — plan mode
-- [ ] **⑥ Merchant / date / total extraction** — plan mode
-- [ ] **⑦ FTS full-text search** — plan mode
+- [ ] **Next session:** run `/simplify` over the whole codebase (behaviour unchanged), reviewed, as its own PR on branch `chore/simplify-codebase`, before step ⑤
+- [ ] **⑤ Background OCR + line reconstruction** — needs a plan
+- [ ] **⑥ Merchant / date / total extraction + manual correction** — needs a plan
+- [ ] **⑦ FTS full-text search** — needs a plan

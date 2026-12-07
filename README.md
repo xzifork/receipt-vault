@@ -22,7 +22,7 @@ Every pull request and every merge to `main` is built by GitHub Actions into the
 
 Local builds are signed with the public debug key and cannot update an app installed from GitHub, so never uninstall the phone's copy to install a local build.
 
-Development rules are in [CLAUDE.md](CLAUDE.md); the constraints every code change keeps, the roadmap, decisions, ideas, release rules, step plans and cloud environment notes are in [docs/](docs/).
+Development rules are in [CLAUDE.md](CLAUDE.md), and the procedures for plans, reviews, pull requests and releases with the agent roles that run them in [.claude/](.claude/); the constraints every code change keeps, the roadmap, decisions, ideas, step plans and cloud environment notes are in [docs/](docs/).
 
 ## License
 
