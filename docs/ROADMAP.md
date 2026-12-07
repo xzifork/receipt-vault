@@ -18,7 +18,7 @@ Each step is one PR. A new session picks up a step in progress from the open PRs
 
 ## Next
 
-- [ ] **Next session:** run `/simplify` over the whole codebase (behaviour unchanged), reviewed, as its own PR, before step ⑤
+- [ ] **Next session:** run `/simplify` over the whole codebase (behaviour unchanged), reviewed, as its own PR on branch `chore/simplify-codebase`, before step ⑤
 - [ ] **⑤ Background OCR + line reconstruction** — needs a plan
 - [ ] **⑥ Merchant / date / total extraction + manual correction** — needs a plan
 - [ ] **⑦ FTS full-text search** — needs a plan
