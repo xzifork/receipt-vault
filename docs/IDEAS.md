@@ -68,20 +68,20 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 ## Transaction date and list order (not decided; for step ⑥'s plan)
 
-- Capture time (`captured_at`) and transaction date (`transaction_date`) as separate fields, the list sorted by transaction date (formerly hard constraint 4).
+- Capture time (`captured_at`) and transaction date (`transaction_date`) as separate fields, the list sorted by transaction date.
 - When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery. The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
 
-## Manual corrections (not decided; for step ⑥'s plan)
+## Storing manual corrections (not decided; for step ⑥'s plan)
 
-- Extracted values and manual corrections stored separately (e.g. `extracted_total` and `manual_total`); manual values win when displaying; re-running OCR only overwrites extracted values, never manual ones (formerly hard constraint 5).
+- Extracted values and manual corrections stored separately (e.g. `extracted_total` and `manual_total`); manual values win when displaying; re-running OCR only overwrites extracted values, never manual ones.
 
 ## Real OCR samples for extraction tests (not decided; for step ⑥'s plan)
 
-- Extraction rules regression-tested against real OCR text samples the owner provides (`app/src/test/resources/receipts/*.txt`), all samples passing after any rule change (formerly in CLAUDE.md's required checks).
+- Extraction rules regression-tested against real OCR text samples the owner provides (`app/src/test/resources/receipts/*.txt`), all samples passing after any rule change.
 
 ## Re-running OCR (not decided; for step ⑥'s plan)
 
-- Re-run text recognition (OCR) on any saved receipt, beyond "Read again" after a failed reading (formerly in CLAUDE.md's product scope).
+- Re-run text recognition (OCR) on any saved receipt, beyond "Read again" after a failed reading.
 
 ## Page editing and version history (not decided)
 
@@ -103,3 +103,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 ## Scanning without Google services (not decided)
 
 - Phones without Google Play services (most phones sold in mainland China) cannot use the document scanner. A scanner of the app's own (camera, edge detection, crop and deskew, several pages) would work on every phone; the open-source app FairScan (GPL-3.0-only) does this.
+
+## Lasting rules and implementation notes in CONSTRAINTS (not decided)
+
+- `docs/CONSTRAINTS.md` mixes lasting rules with temporary implementation notes; tell them apart and sort them out later.
