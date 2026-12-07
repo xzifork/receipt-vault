@@ -8,7 +8,7 @@ description: Prepare and publish a release of Receipt Vault. Only when the owner
 ## When and how
 
 - A release is made whenever the owner asks for one. SemVer (`MAJOR.MINOR.PATCH`) decides which digit it bumps: minor for features, patch for fixes. One release can hold several steps.
-- It goes into the open PR, or a new one if none is open, with release notes in `docs/release-notes/<version>.md` approved by the owner and `app/release.properties` from `scripts/prepare-release.sh <version>`. Once that PR is merged, the coordinator starts `.github/workflows/release.yml` on `main` with the version (`gh workflow run release.yml --ref main -f version=<version>`); it tags the merge commit as `v<version>` and publishes a GitHub Release with the APK attached as `ReceiptVault-<version>.apk`. Missing, empty or still-draft notes fail the release.
+- It goes into the open PR, or a new one if none is open, with release notes in `docs/release-notes/<version>.md` approved by the owner. Once that PR is merged, the coordinator starts `.github/workflows/release.yml` on `main` with the version; it tags the merge commit as `v<version>` and publishes a GitHub Release with the APK attached as `ReceiptVault-<version>.apk`. Missing, empty or still-draft notes fail the release.
 
 ## Two apps, two workflows
 
