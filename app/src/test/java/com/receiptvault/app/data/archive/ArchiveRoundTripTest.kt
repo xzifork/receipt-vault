@@ -6,10 +6,12 @@ import android.graphics.Color
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.OcrStatus
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.TrashRetention
 import com.receiptvault.app.testutil.ArchiveTestVault
 import com.receiptvault.app.testutil.MutableClock
+import com.receiptvault.app.testutil.allPages
 import com.receiptvault.app.testutil.fakeHeicBytes
 import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.jpegBytes
@@ -25,6 +27,7 @@ import java.util.zip.ZipFile
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,7 +39,8 @@ import org.robolectric.annotation.Config
  * Export, wipe, restore: every column of every restored receipt and page equals the original (only local row ids
  * differ), every page file is byte-identical and in the same order, `captured_at == added_at` stays exactly true where
  * it was, a receipt in the trash comes back into the trash with its days left, one whose 30 days are over is not
- * restored and is counted, and the list order is identical.
+ * restored and is counted, and the list order is identical. Text recognition results are not exported: every restored
+ * page is pending again.
  *
  * Every schema change extends this test (docs/CONSTRAINTS.md, rule 13; ArchiveColumnCoverageTest).
  */
@@ -93,6 +97,11 @@ class ArchiveRoundTripTest {
         val trashed = vault.scan(jpegBytes(width = 47), note = "  Trash me  ")
         vault.moveToTrash(trashed)
         at(Duration.ofDays(40))
+        // Pages already read, one that failed and one still pending: text recognition results are not exported.
+        vault.database.openHelper.writableDatabase.apply {
+            execSQL("UPDATE receipt_pages SET ocr_status = 'done', ocr_text = 'Milk\t2.50', ocr_attempts = 1 WHERE id % 2 = 0")
+            execSQL("UPDATE receipt_pages SET ocr_status = 'failed', ocr_attempts = 3 WHERE id = 1")
+        }
 
         val original = vault.snapshot()
         val originalList = vault.listUuids()
@@ -120,6 +129,10 @@ class ArchiveRoundTripTest {
             }
             assertEquals(listOf("README.txt", "manifest.json", "receipts.json") + expectedImages, entries.map { it.name })
             assertTrue(entries.drop(3).all { it.method == ZipEntry.STORED })
+            // The export is unchanged by text recognition: no OCR column, no recognized text.
+            val receiptsJson = zip.getInputStream(zip.getEntry("receipts.json")).readBytes().decodeToString()
+            assertFalse(receiptsJson, receiptsJson.contains("ocr"))
+            assertFalse(receiptsJson.contains("Milk"))
         }
 
         vault.wipe()
@@ -156,5 +169,11 @@ class ArchiveRoundTripTest {
             assertEquals(s.pageFileNames.sorted(), vault.files.receiptDir(s.entity.uuid).list()!!.sorted())
         }
         assertEquals(onePage, restored[0].entity.uuid)
+        // Every restored page is read again: pending, no text, no attempt used.
+        vault.database.allPages().forEach { page ->
+            assertEquals(OcrStatus.PENDING, page.ocrStatus)
+            assertNull(page.ocrText)
+            assertEquals(0, page.ocrAttempts)
+        }
     }
 }

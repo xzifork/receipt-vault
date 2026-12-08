@@ -54,7 +54,7 @@ abstract class ReceiptDatabase : RoomDatabase() {
         const val FILE_NAME = "receipt_vault.db"
 
         /** The current schema version; also the version the pre-open check compares with. */
-        const val VERSION = 2
+        const val VERSION = 3
 
         /**
          * Version 1 → 2: `updated_at`, backfilled from `added_at`, and the nullable `deleted_at` (the trash). Only ADD
@@ -70,10 +70,23 @@ abstract class ReceiptDatabase : RoomDatabase() {
         }
 
         /**
+         * Version 2 → 3: the pages' text recognition columns. Only ADD COLUMN (docs/CONSTRAINTS.md, rule 8): every
+         * existing page becomes `'pending'` with no text and 0 attempts, so it is read once after the update. Receipt
+         * rows, `updated_at` included, are not touched.
+         */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE receipt_pages ADD COLUMN ocr_status TEXT NOT NULL DEFAULT 'pending'")
+                db.execSQL("ALTER TABLE receipt_pages ADD COLUMN ocr_text TEXT")
+                db.execSQL("ALTER TABLE receipt_pages ADD COLUMN ocr_attempts INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
          * Every migration, in order. Each one ships with a MigrationTestHelper test; the database files are copied
          * to filesDir/db-backups/ before Room runs them (docs/CONSTRAINTS.md, rule 9).
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         /**
          * Builds the database object; nothing is opened until first use. The first open in this process (whoever

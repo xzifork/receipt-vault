@@ -99,6 +99,9 @@ object ArchiveFormat {
         "receipt_pages.receipt_id" to "implied by nesting in \"pages\"",
         "receipt_pages.page_index" to "the position in \"pages\"; the entry is <position + 1>.<ext>",
         "receipt_pages.file_name" to "\"id\" plus the extension of \"file\"",
+        "receipt_pages.ocr_status" to "not exported (read again from the image); an imported page starts 'pending'",
+        "receipt_pages.ocr_text" to "not exported (read again from the image); NULL on import",
+        "receipt_pages.ocr_attempts" to "not exported; 0 on import",
     )
 
     /** `receipts/<uuid>/<position + 1>.<extension>`: the entry of a receipt's page at 0-based [position]. */

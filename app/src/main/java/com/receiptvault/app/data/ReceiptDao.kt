@@ -44,6 +44,14 @@ data class TrashedRef(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long,
 )
 
+/** A page text recognition is about to read: its row id, where its image is, and how often reading it started. */
+data class PageToRead(
+    @ColumnInfo(name = "id") val id: Long,
+    @ColumnInfo(name = "receipt_uuid") val receiptUuid: String,
+    @ColumnInfo(name = "file_name") val fileName: String,
+    @ColumnInfo(name = "ocr_attempts") val ocrAttempts: Int,
+)
+
 /** One receipt with all its pages, read in one transaction. The pages are in no particular order. */
 data class ReceiptWithPages(
     @Embedded val receipt: ReceiptEntity,
@@ -161,6 +169,39 @@ abstract class ReceiptDao {
      */
     @Query("DELETE FROM receipts WHERE id = :id AND deleted_at = :deletedAt")
     abstract suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int
+
+    /**
+     * The next page text recognition reads: a `'pending'` page, of the newest receipt first (by capture time, as the
+     * list; trash included), then in page order; null when none is left. [skipped] are left out (pages this run already
+     * tried).
+     */
+    @Query(
+        """
+        SELECT p.id, r.uuid AS receipt_uuid, p.file_name, p.ocr_attempts
+        FROM receipt_pages p JOIN receipts r ON r.id = p.receipt_id
+        WHERE p.ocr_status = 'pending' AND p.id NOT IN (:skipped)
+        ORDER BY r.captured_at DESC, r.id DESC, p.page_index
+        LIMIT 1
+        """,
+    )
+    abstract suspend fun nextPageToRead(skipped: List<Long>): PageToRead?
+
+    /**
+     * Raises a `'pending'` page's attempt count by [delta] (+1 before it is decoded, -1 to give back an attempt that
+     * was not the page's fault); never below 0. Only the OCR columns of that page; returns the number of updated rows.
+     */
+    @Query(
+        "UPDATE receipt_pages SET ocr_attempts = MAX(ocr_attempts + :delta, 0) " +
+            "WHERE id = :pageId AND ocr_status = 'pending'",
+    )
+    abstract suspend fun addOcrAttempts(pageId: Long, delta: Int): Int
+
+    /**
+     * Records a `'pending'` page's result: [status] with [text] (null for [OcrStatus.FAILED]). Only the OCR columns of
+     * that page; returns 0 when it no longer exists.
+     */
+    @Query("UPDATE receipt_pages SET ocr_status = :status, ocr_text = :text WHERE id = :pageId AND ocr_status = 'pending'")
+    abstract suspend fun finishOcr(pageId: Long, status: String, text: String?): Int
 
     @Insert
     protected abstract suspend fun insertReceipt(receipt: ReceiptEntity): Long

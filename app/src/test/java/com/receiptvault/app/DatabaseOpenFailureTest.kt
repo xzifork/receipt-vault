@@ -92,7 +92,7 @@ class DatabaseOpenFailureTest {
         // Its version cannot be read, so a byte copy was made before Room tried to open it.
         assertArrayEquals(
             originalBytes,
-            File(backupsRoot, "0001-unknown-to-v2/${ReceiptDatabase.FILE_NAME}").readBytes(),
+            File(backupsRoot, "0001-unknown-to-v${ReceiptDatabase.VERSION}/${ReceiptDatabase.FILE_NAME}").readBytes(),
         )
     }
 
@@ -125,15 +125,15 @@ class DatabaseOpenFailureTest {
     }
 
     companion object {
-        /** One above the current version (2). */
-        private const val NEWER_VERSION = 3
+        /** One above the current version. */
+        private const val NEWER_VERSION = ReceiptDatabase.VERSION + 1
 
         /** The database file's bytes as the app found them at start. */
         private lateinit var originalBytes: ByteArray
 
         fun writeNewerDatabase(context: Context) {
             val file = writeCurrentDatabase(context)
-            // ... that a newer build has since upgraded to version 3.
+            // ... that a newer build has since upgraded to a newer version.
             SQLiteDatabase.openDatabase(
                 file.path,
                 null,

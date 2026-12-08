@@ -1,5 +1,6 @@
 package com.receiptvault.app.testutil
 
+import com.receiptvault.app.data.PageToRead
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptEntity
 import com.receiptvault.app.data.ReceiptListItem
@@ -36,6 +37,12 @@ open class DelegatingReceiptDao(protected val real: ReceiptDao) : ReceiptDao() {
     override suspend fun restoreFromTrash(id: Long): Int = real.restoreFromTrash(id)
 
     override suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int = real.deleteIfTrashedAt(id, deletedAt)
+
+    override suspend fun nextPageToRead(skipped: List<Long>): PageToRead? = real.nextPageToRead(skipped)
+
+    override suspend fun addOcrAttempts(pageId: Long, delta: Int): Int = real.addOcrAttempts(pageId, delta)
+
+    override suspend fun finishOcr(pageId: Long, status: String, text: String?): Int = real.finishOcr(pageId, status, text)
 
     // Only reached through insertReceiptWithPages, which is forwarded as a whole.
     final override suspend fun insertReceipt(receipt: ReceiptEntity): Long = error("unused")
