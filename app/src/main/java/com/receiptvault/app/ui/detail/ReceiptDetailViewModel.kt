@@ -21,14 +21,15 @@ import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.ReceiptWithPages
 import com.receiptvault.app.data.TrashRetention
 import com.receiptvault.app.data.TrashedRef
+import com.receiptvault.app.ui.pageFileOrNull
+import com.receiptvault.app.ui.runInWriteScope
+import com.receiptvault.app.ui.savedState
 import java.io.File
-import java.io.IOException
 import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -260,67 +261,29 @@ class ReceiptDetailViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DetailContent.Loading)
 
-    // Snapshot state (not a StateFlow), so the note text field reads and writes its text synchronously.
-    private var noteDialogOpenState by mutableStateOf(savedStateHandle.get<Boolean>(KEY_NOTE_DIALOG_OPEN) ?: false)
-    private var noteDraftState by mutableStateOf(savedStateHandle.get<String>(KEY_NOTE_DRAFT) ?: "")
-    private var noteOriginalState by mutableStateOf(savedStateHandle.get<String>(KEY_NOTE_ORIGINAL) ?: "")
-    private var discardDialogOpenState by mutableStateOf(
-        savedStateHandle.get<Boolean>(KEY_DISCARD_DIALOG_OPEN) ?: false,
-    )
-    private var moveToTrashDialogOpenState by mutableStateOf(
-        savedStateHandle.get<Boolean>(KEY_MOVE_TO_TRASH_DIALOG_OPEN) ?: false,
-    )
-    private var deletePermanentlyDialogOpenState by mutableStateOf(
-        savedStateHandle.get<Boolean>(KEY_DELETE_PERMANENTLY_DIALOG_OPEN) ?: false,
-    )
-
     /** Whether the full-screen note editor is open. Saved state. */
-    var isNoteDialogOpen: Boolean
-        get() = noteDialogOpenState
-        private set(value) {
-            noteDialogOpenState = value
-            savedStateHandle[KEY_NOTE_DIALOG_OPEN] = value
-        }
+    var isNoteDialogOpen: Boolean by savedStateHandle.savedState(KEY_NOTE_DIALOG_OPEN, false)
+        private set
 
     /** The text in the note editor, updated on every keystroke. Saved state. */
-    var noteDraft: String
-        get() = noteDraftState
-        private set(value) {
-            noteDraftState = value
-            savedStateHandle[KEY_NOTE_DRAFT] = value
-        }
+    var noteDraft: String by savedStateHandle.savedState(KEY_NOTE_DRAFT, "")
+        private set
 
     /** The note's text when the editor opened, to tell whether the draft was changed. Saved state. */
-    var noteOriginal: String
-        get() = noteOriginalState
-        private set(value) {
-            noteOriginalState = value
-            savedStateHandle[KEY_NOTE_ORIGINAL] = value
-        }
+    var noteOriginal: String by savedStateHandle.savedState(KEY_NOTE_ORIGINAL, "")
+        private set
 
     /** Whether "Discard changes?" is asking. Saved state. */
-    var isDiscardDialogOpen: Boolean
-        get() = discardDialogOpenState
-        private set(value) {
-            discardDialogOpenState = value
-            savedStateHandle[KEY_DISCARD_DIALOG_OPEN] = value
-        }
+    var isDiscardDialogOpen: Boolean by savedStateHandle.savedState(KEY_DISCARD_DIALOG_OPEN, false)
+        private set
 
     /** Whether the move-to-trash question is open (opened from the list). Saved state. */
-    var isMoveToTrashDialogOpen: Boolean
-        get() = moveToTrashDialogOpenState
-        private set(value) {
-            moveToTrashDialogOpenState = value
-            savedStateHandle[KEY_MOVE_TO_TRASH_DIALOG_OPEN] = value
-        }
+    var isMoveToTrashDialogOpen: Boolean by savedStateHandle.savedState(KEY_MOVE_TO_TRASH_DIALOG_OPEN, false)
+        private set
 
     /** Whether the delete-permanently question is open (opened from the trash). Saved state. */
-    var isDeletePermanentlyDialogOpen: Boolean
-        get() = deletePermanentlyDialogOpenState
-        private set(value) {
-            deletePermanentlyDialogOpenState = value
-            savedStateHandle[KEY_DELETE_PERMANENTLY_DIALOG_OPEN] = value
-        }
+    var isDeletePermanentlyDialogOpen: Boolean by savedStateHandle.savedState(KEY_DELETE_PERMANENTLY_DIALOG_OPEN, false)
+        private set
 
     /** A note write is running: the editor's ✕, Save and Back are disabled. */
     var isNoteSaving: Boolean by mutableStateOf(false)
@@ -344,17 +307,9 @@ class ReceiptDetailViewModel(
     var writeFailure: WriteFailure? by mutableStateOf(null)
         private set
 
-    private var shareUnavailableOpenState by mutableStateOf(
-        savedStateHandle.get<Boolean>(KEY_SHARE_UNAVAILABLE_OPEN) ?: false,
-    )
-
     /** The "Can't share" dialog is open: no app on the phone can receive images. Saved state. */
-    var isShareUnavailableOpen: Boolean
-        get() = shareUnavailableOpenState
-        private set(value) {
-            shareUnavailableOpenState = value
-            savedStateHandle[KEY_SHARE_UNAVAILABLE_OPEN] = value
-        }
+    var isShareUnavailableOpen: Boolean by savedStateHandle.savedState(KEY_SHARE_UNAVAILABLE_OPEN, false)
+        private set
 
     /** A short message the screen shows once, then calls [onShareMessageShown]. */
     var shareMessage: ShareMessage? by mutableStateOf(null)
@@ -483,7 +438,9 @@ class ReceiptDetailViewModel(
         isNoteSaving = true
         noteSaveFailed = false
         viewModelScope.launch {
-            val saved = runInWriteScope("Could not save the note") { repository.updateNote(receiptId, text) }
+            val saved = runInWriteScope(writeScope, TAG, "Could not save the note") {
+                repository.updateNote(receiptId, text)
+            }
             isNoteSaving = false
             if (saved != null) {
                 closeNoteEditor()
@@ -693,11 +650,8 @@ class ReceiptDetailViewModel(
      * "Couldn't save to gallery. Try again." (the check failed).
      */
     private suspend fun checkPagesForSaving(receipt: ReceiptDetail): SharePlan.Ready? {
-        val files = if (receipt.storedPageCount == 0) emptyList() else receipt.pages.map { it.storedFile }
         val plan = try {
-            withContext(Dispatchers.IO) {
-                ShareRequest.plan(checkSharePages(files), receipt.capturedAtMillis, clock.zone)
-            }
+            checkPages(receipt)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -738,12 +692,9 @@ class ReceiptDetailViewModel(
     private fun saveStillWanted(): Boolean = saveQuestionStillWanted()
 
     private fun checkPagesThenShare(receipt: ReceiptDetail) {
-        val files = if (receipt.storedPageCount == 0) emptyList() else receipt.pages.map { it.storedFile }
         shareJob = viewModelScope.launch {
             val plan = try {
-                withContext(Dispatchers.IO) {
-                    ShareRequest.plan(checkSharePages(files), receipt.capturedAtMillis, clock.zone)
-                }
+                checkPages(receipt)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -771,6 +722,17 @@ class ReceiptDetailViewModel(
     }
 
     /**
+     * Checks every stored page of [receipt] off the main thread ([checkSharePages]) and plans what Share or Save to
+     * gallery takes: the readable pages, with their names.
+     */
+    private suspend fun checkPages(receipt: ReceiptDetail): SharePlan {
+        val files = if (receipt.storedPageCount == 0) emptyList() else receipt.pages.map { it.storedFile }
+        return withContext(Dispatchers.IO) {
+            ShareRequest.plan(checkSharePages(files), receipt.capturedAtMillis, clock.zone)
+        }
+    }
+
+    /**
      * Runs [write] in the application scope with the buttons disabled. When it returns true the buttons stay disabled
      * (the screen is about to close through Room); false enables them again; a failure enables them and shows
      * [failure] once.
@@ -779,7 +741,7 @@ class ReceiptDetailViewModel(
         isWriting = true
         writeFailure = null
         viewModelScope.launch {
-            when (runInWriteScope(logMessage, write)) {
+            when (runInWriteScope(writeScope, TAG, logMessage, block = write)) {
                 true -> Unit
                 false -> isWriting = false
                 null -> {
@@ -789,22 +751,6 @@ class ReceiptDetailViewModel(
             }
         }
     }
-
-    /**
-     * Runs [block] in the application scope, so leaving the screen never cancels the write, and waits for it here.
-     * Returns its result, or null if it failed. If this view model is cleared meanwhile, the outcome is dropped.
-     */
-    private suspend fun <T : Any> runInWriteScope(failureMessage: String, block: suspend () -> T): T? =
-        writeScope.async {
-            try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, failureMessage, e)
-                null
-            }
-        }.await()
 
     /** The one place that decides what Room's answer means for this screen. */
     private fun contentFor(row: ReceiptWithPages?): DetailContent {
@@ -833,7 +779,8 @@ class ReceiptDetailViewModel(
             listOf(DetailPage(key = "no-pages", file = null))
         } else {
             stored.map { page ->
-                val storedFile = storedPageFileOrNull(receipt.uuid, page.fileName)
+                // The page's stored path if its stored name is valid; the screen shows the page only when it exists.
+                val storedFile = receiptFiles.pageFileOrNull(receipt.uuid, page.fileName, TAG, receiptId)
                 DetailPage(
                     key = "${page.pageIndex}/${page.fileName}",
                     file = storedFile?.takeIf { it.isFile },
@@ -853,22 +800,6 @@ class ReceiptDetailViewModel(
             storedPageCount = stored.size,
         )
     }
-
-    /**
-     * The page's stored path if its stored name is valid (whether or not the file exists); otherwise null. The screen
-     * shows a page only when this file exists ("can't be shown" otherwise).
-     */
-    private fun storedPageFileOrNull(uuid: String, fileName: String): File? =
-        try {
-            receiptFiles.pageFile(uuid, fileName)
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "Invalid page file name in receipt $receiptId", e)
-            null
-        } catch (e: IOException) {
-            // canonicalFile can fail on a broken filesystem; that is a page that cannot be shown, not a failed database.
-            Log.w(TAG, "Could not resolve a page file in receipt $receiptId", e)
-            null
-        }
 
     companion object {
         private const val TAG = "ReceiptDetailViewModel"

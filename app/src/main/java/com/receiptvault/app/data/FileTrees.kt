@@ -96,13 +96,14 @@ object FileTrees {
         }
     }
 
-    /** Flushes a directory's entries to storage (fsync on the directory). Best-effort; logs on failure. */
+    /**
+     * Flushes a directory's entries to storage (fsync on the directory). Best-effort: logs an [IOException]; an
+     * unsupported platform is handled (logged) by [syncDirectoryOrThrow].
+     */
     fun syncDirectory(dir: File) {
         try {
-            FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+            syncDirectoryOrThrow(dir)
         } catch (e: IOException) {
-            Log.w(TAG, "Could not sync directory $dir", e)
-        } catch (e: UnsupportedOperationException) {
             Log.w(TAG, "Could not sync directory $dir", e)
         }
     }

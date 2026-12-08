@@ -4,17 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Real JPEG bytes (Robolectric native graphics), so decode checks behave as on a phone. */
-fun jpegBytes(width: Int = 40, height: Int = 60, color: Int = Color.WHITE): ByteArray {
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
-    return ByteArrayOutputStream().use { out ->
-        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out))
-        out.toByteArray()
-    }
-}
+fun jpegBytes(width: Int = 40, height: Int = 60, color: Int = Color.WHITE): ByteArray =
+    imageBytes(Bitmap.CompressFormat.JPEG, width, height, color)
 
 /** Writes [bytes] where the document scanner writes its output (our cacheDir) and returns its file:// URI. */
 fun scannerOutputFile(context: Context, name: String, bytes: ByteArray): Uri {
