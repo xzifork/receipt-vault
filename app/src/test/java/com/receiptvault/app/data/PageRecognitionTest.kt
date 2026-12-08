@@ -306,6 +306,34 @@ class PageRecognitionTest {
     }
 
     @Test
+    fun neighbouringPagesThatCannotBeDecoded_neverStopTheRun_andFailAfterTheirAttempts() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        val broken = vault.scan(jpegBytes(width = 42), jpegBytes(width = 43))
+        val brokenPages = vault.database.pagesOfReceipt(vault.row(broken).id)
+        brokenPages.forEach { vault.files.pageFile(broken, it.fileName).writeBytes(byteArrayOf(1, 2, 3)) }
+        fun now(page: ReceiptPageEntity) = vault.database.allPages().single { it.id == page.id }
+
+        run()
+
+        // The two broken pages come first and fail one after the other; the run goes on to the older receipt.
+        assertEquals(listOf(41), recognized)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        brokenPages.forEach {
+            assertEquals(OcrStatus.PENDING, now(it).ocrStatus)
+            assertEquals(1, now(it).ocrAttempts)
+        }
+        run()
+        run()
+        brokenPages.forEach {
+            assertEquals(OcrStatus.FAILED, now(it).ocrStatus)
+            assertNull(now(it).ocrText)
+            assertEquals(3, now(it).ocrAttempts)
+        }
+        assertEquals(listOf(41), recognized)
+    }
+
+    @Test
     fun theModel_isCheckedOnlyWhenThereIsAPageToRead() {
         run()
         assertEquals(0, modelChecks.get())

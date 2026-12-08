@@ -35,9 +35,12 @@ import kotlinx.coroutines.withContext
  * - A missing image, or one that cannot be decoded although its header was read, is `'failed'` at once. A missing
  *   model leaves every page `'pending'` without using an attempt and stops the run (the standard build requests the
  *   model; see [ensureModel]); the model is checked only once there is a page to read.
- * - Any other error (an image header that cannot be read, the recognizer failing or timing out, too little memory) may
- *   be the page's or the recognizer's. The page keeps its attempt and is left for a later run; when the next page fails
- *   too, the recognizer is at fault: both get their attempt back and the run stops. When the next page is read, or no
+ * - An image that is there but cannot be decoded now (its header cannot be read, too little memory) is the page's own
+ *   error: it keeps its attempt and is left for a later run, and is `'failed'` once it has used every attempt. It never
+ *   stops the run, so broken pages cannot keep the pages after them from being read.
+ * - A recognizer error (failing or timing out) may be the page's or the recognizer's. The page keeps its attempt and is
+ *   left for a later run; when the next recognized page fails too, the recognizer is at fault: both get their attempt
+ *   back and the run stops. When the next page is read, or no
  *   page is left after it, the error counts as the page's own, so a recognizer that keeps failing still uses up the
  *   attempts of a page that is the only one left to read (for example the only pending page).
  * - A run stopped by WorkManager gives the page it was reading its attempt back.
@@ -133,7 +136,11 @@ class PageRecognition(
                         giveBackAttempt(page)
                         return@withLock Step.MODEL_MISSING
                     }
-                    Outcome.Error -> {
+                    Outcome.DecodeError -> {
+                        skipped += page.id
+                        failedOnItsOwn(page)
+                    }
+                    Outcome.RecognizerError -> {
                         val earlier = unconfirmed
                         if (earlier == null) {
                             unconfirmed = page
@@ -182,7 +189,8 @@ class PageRecognition(
         class Read(val text: String) : Outcome
         data object Unreadable : Outcome
         data object ModelMissing : Outcome
-        data object Error : Outcome
+        data object DecodeError : Outcome
+        data object RecognizerError : Outcome
     }
 
     private suspend fun read(page: PageToRead): Outcome {
@@ -193,7 +201,7 @@ class PageRecognition(
         } catch (e: Throwable) {
             // For example a header that cannot be read now, or too little memory for a very large image.
             Log.w(TAG, "Could not decode page ${page.id}", e)
-            return Outcome.Error
+            return Outcome.DecodeError
         } ?: return Outcome.Unreadable
         return try {
             val words = recognize(decoded.bitmap, decoded.rotationDegrees)
@@ -204,7 +212,7 @@ class PageRecognition(
             Outcome.ModelMissing
         } catch (e: Throwable) {
             Log.w(TAG, "Could not read page ${page.id}", e)
-            Outcome.Error
+            Outcome.RecognizerError
         }
     }
 
