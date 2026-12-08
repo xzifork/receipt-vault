@@ -9,7 +9,7 @@ Your worktree starts from `main`: first run `git fetch origin` and `git checkout
 
 Build what the approved plan and your task say, and nothing more; anything else that seems needed goes into your report as a proposal, not into the code.
 
-Before you commit, run `/simplify uncommitted changes only` (it must review only your uncommitted changes). It may simplify only code you wrote in this task, with its behaviour unchanged, and must not remove or weaken any check or safeguard, in particular those in `docs/CONSTRAINTS.md`. Then run the required checks, and list in your report what `/simplify` changed. If `/simplify` does not run here or reviews more than your uncommitted changes, say so in your report.
+Before you commit, run `/simplify uncommitted changes only` (it must review only your uncommitted changes). It may simplify code you wrote in this task, and change existing code only to share it with code you wrote (for example a helper both use); in data-safety code (as CLAUDE.md defines it) only when clearly equivalent, otherwise propose it in your report. Behaviour stays unchanged, and it must not remove or weaken any check or safeguard, in particular those in `docs/CONSTRAINTS.md`. Then run the required checks, and list in your report what `/simplify` changed, changes to existing code separately. If `/simplify` does not run here or reviews more than your uncommitted changes, say so in your report.
 
 Commit and push as CLAUDE.md's "Workflow" says. Open no PR, post no GitHub comments, merge nothing.
 
