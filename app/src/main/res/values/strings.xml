@@ -50,7 +50,10 @@
 
     <!-- Scan and save errors -->
     <string name="scan_unavailable_title">Scanner not available</string>
-    <string name="scan_unavailable_message">Update Google Play services, then try again.</string>
+    <!-- Without Google Play services, with them turned off, or when the scanner cannot run on this phone. -->
+    <string name="scan_unavailable_photos">Take a photo of the receipt, then add it with Photos.</string>
+    <!-- Google Play services is too old for the scanner. -->
+    <string name="scan_unavailable_update">Update Google Play services, then try again.</string>
     <string name="save_failed">Couldn\'t save the receipt.</string>
     <!-- TalkBack's name for the ✕ of a message that stays until it is dismissed ("Couldn't save the receipt."). -->
     <string name="snackbar_dismiss">Dismiss</string>

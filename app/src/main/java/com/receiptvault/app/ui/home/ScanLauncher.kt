@@ -1,6 +1,7 @@
 package com.receiptvault.app.ui.home
 
 import android.app.Activity
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.LocalActivity
@@ -11,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -26,8 +29,8 @@ class ScanLauncher internal constructor(private val start: () -> Unit) {
  *
  * - [onScanFinished] receives the scanned pages' image URIs in page order, or an empty list when the user
  *   cancelled (or Google's screen returned without a result, which looks the same).
- * - [onScannerUnavailable] is called when the scanner cannot start, for example without an up-to-date
- *   Google Play services, or on a low-RAM device.
+ * - [onScannerUnavailable] is called when the scanner cannot start, for example without Google Play services, with
+ *   them too old ([playServicesOutdated] then true), or on a low-RAM device.
  *
  * The result launcher re-registers under a saveable key after activity recreation, so a result is still
  * delivered when the activity (or the whole process) was destroyed while the scanner was open.
@@ -35,7 +38,7 @@ class ScanLauncher internal constructor(private val start: () -> Unit) {
 @Composable
 fun rememberScanLauncher(
     onScanFinished: (List<Uri>) -> Unit,
-    onScannerUnavailable: () -> Unit,
+    onScannerUnavailable: (playServicesOutdated: Boolean) -> Unit,
 ): ScanLauncher {
     val activity = LocalActivity.current
     val currentOnScanFinished by rememberUpdatedState(onScanFinished)
@@ -53,9 +56,10 @@ fun rememberScanLauncher(
     return remember(activity, resultLauncher) {
         ScanLauncher {
             if (activity == null) {
-                currentOnScannerUnavailable()
+                currentOnScannerUnavailable(false)
                 return@ScanLauncher
             }
+            val unavailable = { currentOnScannerUnavailable(playServicesOutdated(activity)) }
             try {
                 GmsDocumentScanning.getClient(scannerOptions())
                     .getStartScanIntent(activity)
@@ -69,19 +73,32 @@ fun rememberScanLauncher(
                             } else {
                                 Log.w(TAG, "Could not launch the document scanner", e)
                             }
-                            currentOnScannerUnavailable()
+                            unavailable()
                         }
                     }
                     .addOnFailureListener { e ->
                         Log.w(TAG, "Document scanner is not available", e)
-                        currentOnScannerUnavailable()
+                        unavailable()
                     }
             } catch (e: RuntimeException) {
                 Log.w(TAG, "Document scanner is not available", e)
-                currentOnScannerUnavailable()
+                unavailable()
             }
         }
     }
+}
+
+/**
+ * Whether Google Play services is installed but too old for the scanner (the only case where updating it helps). Missing,
+ * turned off, updating right now, not genuine, or up to date while the scanner still fails (for example on a low-RAM
+ * phone): false, and the dialog points to Photos, which works on every phone.
+ */
+private fun playServicesOutdated(context: Context): Boolean = try {
+    GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) ==
+        ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED
+} catch (e: RuntimeException) {
+    Log.w(TAG, "Could not check Google Play services", e)
+    false
 }
 
 /**

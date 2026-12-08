@@ -81,8 +81,14 @@ data class HomeUiState(
  * [HomeViewModel.onBlockingProblemAcknowledged]; kept in saved state.
  */
 enum class HomeBlockingProblem {
-    /** The document scanner cannot start (Google Play services missing or out of date). */
+    /**
+     * The document scanner cannot start: Google Play services is missing or turned off, or the scanner cannot run on
+     * this phone. The dialog points to Photos.
+     */
     SCANNER_UNAVAILABLE,
+
+    /** The document scanner cannot start because Google Play services is too old. The dialog says to update it. */
+    SCANNER_OUTDATED,
 
     /** No app can show a photo picker. */
     PICKER_UNAVAILABLE,
@@ -249,10 +255,15 @@ class HomeViewModel(
         scanHintVisible.value = false
     }
 
-    /** The scanner cannot start: the "Scanner not available" dialog, and Scan works again. */
-    fun onScannerUnavailable() {
+    /**
+     * The scanner cannot start: the "Scanner not available" dialog, which says to update Google Play services when
+     * [playServicesOutdated] and points to Photos otherwise; Scan works again.
+     */
+    fun onScannerUnavailable(playServicesOutdated: Boolean = false) {
         scannerLaunchInProgress = false
-        setBlockingProblem(HomeBlockingProblem.SCANNER_UNAVAILABLE)
+        setBlockingProblem(
+            if (playServicesOutdated) HomeBlockingProblem.SCANNER_OUTDATED else HomeBlockingProblem.SCANNER_UNAVAILABLE,
+        )
     }
 
     /** OK on a blocking problem's dialog: it closes. */

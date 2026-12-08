@@ -232,9 +232,15 @@ fun HomeScreen(
         )
     }
     when (blockingProblem) {
-        HomeBlockingProblem.SCANNER_UNAVAILABLE -> BlockingDialog(
+        HomeBlockingProblem.SCANNER_UNAVAILABLE, HomeBlockingProblem.SCANNER_OUTDATED -> BlockingDialog(
             title = stringResource(R.string.scan_unavailable_title),
-            message = stringResource(R.string.scan_unavailable_message),
+            message = stringResource(
+                if (blockingProblem == HomeBlockingProblem.SCANNER_OUTDATED) {
+                    R.string.scan_unavailable_update
+                } else {
+                    R.string.scan_unavailable_photos
+                },
+            ),
             onOk = onBlockingProblemOk,
             modifier = Modifier.testTag(HomeTestTags.SCANNER_UNAVAILABLE),
         )

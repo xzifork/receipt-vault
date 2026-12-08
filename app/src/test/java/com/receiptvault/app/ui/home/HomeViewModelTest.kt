@@ -323,6 +323,17 @@ class HomeViewModelTest {
         vm.onBlockingProblemAcknowledged()
         assertNull(vm.awaitState { it.blockingProblem == null }.blockingProblem)
         assertNull(viewModel(handle = handle).awaitState { it.receipts != null }.blockingProblem)
+
+        // Google Play services too old: the dialog that says to update them.
+        assertTrue(vm.onScanClick())
+        vm.onScannerUnavailable(playServicesOutdated = true)
+        assertEquals(HomeBlockingProblem.SCANNER_OUTDATED, vm.awaitState { it.blockingProblem != null }.blockingProblem)
+        assertEquals(
+            HomeBlockingProblem.SCANNER_OUTDATED,
+            viewModel(handle = handle).awaitState { it.receipts != null }.blockingProblem,
+        )
+        vm.onBlockingProblemAcknowledged()
+        assertNull(vm.awaitState { it.blockingProblem == null }.blockingProblem)
         assertTrue(vm.onScanClick())
     }
 

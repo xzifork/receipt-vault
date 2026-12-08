@@ -85,9 +85,10 @@ class MainActivityTest {
 
         assertTrue(container.preferences.scanHintShown)
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
-        // Robolectric has no Google Play services, so the scanner cannot start: a dialog instead of a crash.
+        // Robolectric has no Google Play services, so the scanner cannot start: a dialog instead of a crash, pointing to
+        // Photos (updating Google Play services cannot help where they are missing).
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.scan_unavailable_title)), timeoutMillis = 10_000)
-        composeRule.onNodeWithText(string(R.string.scan_unavailable_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_photos)).assertIsDisplayed()
         composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithText(string(R.string.scan_unavailable_title)).fetchSemanticsNodes().isEmpty()
