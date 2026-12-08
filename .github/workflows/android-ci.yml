@@ -1,7 +1,9 @@
 name: Android CI
 
-# Builds and tests the debug app (the test app "Receipt Vault Debug"). Releases are built only by release.yml;
-# here assembleRelease is only a build check.
+# Builds and tests the debug app (the test app "Receipt Vault Debug") in both builds: standard (text recognition through
+# Google Play services) and noGooglePlay (the model bundled). The full unit and screenshot suite runs for the standard
+# build; for both, the manifest, permissions and APK contents are checked. Only the standard debug APK is uploaded.
+# Releases are built only by release.yml; here assembleRelease is only a build check.
 on:
   push:
     branches: [main]
@@ -17,6 +19,9 @@ permissions:
 
 env:
   BUILD_TOOLS: "37.0.0"
+  # The debug APKs of both builds; the APK checks below run on each.
+  STANDARD_APK: app/build/outputs/apk/standard/debug/app-standard-debug.apk
+  NO_GOOGLE_PLAY_APK: app/build/outputs/apk/noGooglePlay/debug/app-noGooglePlay-debug.apk
   # SHA-256 fingerprint of the fixed CI signing certificate. This is public,
   # not a secret: it is embedded in every APK. Only the keystore, alias and password are secrets.
   EXPECTED_CERT_SHA256: "49:F0:7E:71:6E:D2:01:96:ED:91:A9:66:40:19:3E:64:ED:1A:66:F3:56:19:7E:52:B3:70:80:93:12:5B:69:07"
@@ -93,8 +98,9 @@ jobs:
           echo "file=$KEYSTORE" >> "$GITHUB_OUTPUT"
 
       # The debug build is a separate test app (com.receiptvault.app.debug, "Receipt Vault Debug"). assembleRelease
-      # only checks that the release build still builds; its APK is neither checked nor uploaded here.
-      - name: Build debug APK + release build check + unit tests + screenshot tests
+      # only checks that the release builds still build; their APKs are neither checked nor uploaded here. The full
+      # unit and screenshot suite runs for the standard build; for noGooglePlay only its manifest test.
+      - name: Build debug APKs + release build check + unit tests + screenshot tests
         env:
           # Read by app/build.gradle.kts; if any of them is empty the committed debug key is used
           SIGNING_KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
@@ -104,7 +110,9 @@ jobs:
           # update; versionName = "run<N>-<sha7>", shown in the phone's app info
           VERSION_RUN_NUMBER: ${{ github.run_number }}
           VERSION_COMMIT_SHA: ${{ steps.sha.outputs.short }}
-        run: ./gradlew assembleDebug assembleRelease testDebugUnitTest --stacktrace
+        run: >-
+          ./gradlew assembleDebug assembleRelease testStandardDebugUnitTest
+          testNoGooglePlayDebugUnitTest --tests '*ManifestPermissionsTest' --stacktrace
 
       # The build regenerates the Room schema JSON in app/schemas/. A difference means an entity changed without
       # the regenerated schema being committed (released schema versions are frozen, docs/CONSTRAINTS.md, rule 8; this check guards it).
@@ -119,44 +127,63 @@ jobs:
             exit 1
           fi
 
-      - name: Verify APK has no INTERNET permission
+      # No network permission (fully offline), and none of the permissions WorkManager's manifest adds (wake lock, boot,
+      # foreground service), which app/src/main/AndroidManifest.xml removes.
+      - name: Verify APKs have no network, wake lock, boot or foreground service permission
         shell: bash
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump permissions "$APK" | tee permissions.txt
-          grep -q '^package:' permissions.txt || { echo "::error::aapt2 output empty"; exit 1; }
-          if grep -E "android.permission.(INTERNET|ACCESS_NETWORK_STATE)" permissions.txt; then
-            echo "::error::APK requests a network permission, which violates the fully-offline constraint"
-            exit 1
-          fi
+          set -euo pipefail
+          for APK in "$STANDARD_APK" "$NO_GOOGLE_PLAY_APK"; do
+            "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump permissions "$APK" | tee permissions.txt
+            grep -q '^package:' permissions.txt || { echo "::error::aapt2 output empty for $APK"; exit 1; }
+            if grep -E "android.permission.(INTERNET|ACCESS_NETWORK_STATE)" permissions.txt; then
+              echo "::error::$APK requests a network permission, which violates the fully-offline constraint"
+              exit 1
+            fi
+            if grep -E "android.permission.(WAKE_LOCK|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE)" permissions.txt; then
+              echo "::error::$APK requests a wake lock, boot or foreground service permission"
+              exit 1
+            fi
+          done
+
+      # The build without Google Play services bundles the recognizer and its model (arm64-v8a only); the standard
+      # build contains none of it.
+      - name: Verify text recognition wiring
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEXDUMP="$ANDROID_HOME/build-tools/${BUILD_TOOLS}/dexdump"
+          bash scripts/check-recognizer-wiring.sh standard "$STANDARD_APK"
+          bash scripts/check-recognizer-wiring.sh noGooglePlay "$NO_GOOGLE_PLAY_APK"
 
       # A CI APK with versionCode 1 could not be installed over a newer one, so check the version reached the APK.
-      # Also checks the id and launcher label of the separate test app.
+      # Also checks the id and launcher label of the separate test app (the same in both builds).
       - name: Verify APK version
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$APK" > badging.txt
-          grep -E "^(package:|application-label:)" badging.txt || true
           RUN="${{ github.run_number }}"
           SHA="${{ steps.sha.outputs.short }}"
-          if ! grep -qE "^package: name='com\.receiptvault\.app\.debug' versionCode='${RUN}' versionName='run${RUN}-${SHA}'" badging.txt; then
-            echo "::error::APK is not com.receiptvault.app.debug with versionCode ${RUN} / versionName run${RUN}-${SHA}"
-            exit 1
-          fi
-          if ! grep -qE "^application-label:'Receipt Vault Debug'$" badging.txt; then
-            echo "::error::APK's launcher label is not 'Receipt Vault Debug'"
-            exit 1
-          fi
+          for APK in "$STANDARD_APK" "$NO_GOOGLE_PLAY_APK"; do
+            "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$APK" > badging.txt
+            grep -E "^(package:|application-label:)" badging.txt || true
+            if ! grep -qE "^package: name='com\.receiptvault\.app\.debug' versionCode='${RUN}' versionName='run${RUN}-${SHA}'" badging.txt; then
+              echo "::error::$APK is not com.receiptvault.app.debug with versionCode ${RUN} / versionName run${RUN}-${SHA}"
+              exit 1
+            fi
+            if ! grep -qE "^application-label:'Receipt Vault Debug'$" badging.txt; then
+              echo "::error::$APK's launcher label is not 'Receipt Vault Debug'"
+              exit 1
+            fi
+          done
 
       # Every published APK must carry the fixed key, otherwise it cannot update the installed app
-      # without an uninstall (which deletes all receipts). Must run before the APK upload.
+      # without an uninstall (which deletes all receipts). Must run before the APK upload (only the standard one).
       - name: Verify APK signing certificate
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          APK="$STANDARD_APK"
           if ! "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" > signing.txt 2>&1; then
             cat signing.txt
             echo "::error::apksigner could not verify the APK signature"
@@ -182,10 +209,10 @@ jobs:
         id: apk
         run: |
           NAME="ReceiptVault-debug-run${{ github.run_number }}-${{ steps.sha.outputs.short }}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          cp "$STANDARD_APK" "$NAME"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Upload debug APK (not zipped, installable directly on the phone)
+      - name: Upload the standard debug APK (not zipped, installable directly on the phone)
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.apk.outputs.name }}

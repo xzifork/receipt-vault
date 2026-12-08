@@ -39,7 +39,7 @@ Nothing is kept only in conversation memory.
 ## Required checks for every change
 
 ```bash
-./gradlew assembleDebug assembleRelease testDebugUnitTest
+./gradlew assembleDebug assembleRelease testStandardDebugUnitTest testNoGooglePlayDebugUnitTest --tests '*ManifestPermissionsTest'
 ```
 
 - Business logic: JUnit + Robolectric tests.

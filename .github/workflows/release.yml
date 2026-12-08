@@ -1,7 +1,8 @@
 name: Release
 
-# Builds the release app (com.receiptvault.app) from the head of main, checks the APK, then tags that commit
-# v<version> and publishes it as a GitHub Release. Pull requests, main and other manual runs use android-ci.yml
+# Builds the release app (com.receiptvault.app) from the head of main in both builds, checks both APKs, then tags that
+# commit v<version> and publishes it as a GitHub Release with both: ReceiptVault-<version>.apk (standard: text recognition
+# through Google Play services) and ReceiptVault-<version>-no-google-play.apk (the model bundled). Pull requests, main and other manual runs use android-ci.yml
 # instead. Prepare a release with scripts/prepare-release.sh <version> in the release PR; after it is squash-merged,
 # start this workflow on main with that version:
 #
@@ -31,16 +32,20 @@ env:
   EXPECTED_CERT_SHA256: "49:F0:7E:71:6E:D2:01:96:ED:91:A9:66:40:19:3E:64:ED:1A:66:F3:56:19:7E:52:B3:70:80:93:12:5B:69:07"
   # The tag to create, e.g. "v0.1.0". Passed to scripts through the environment, never pasted into a script.
   RELEASE_TAG: v${{ inputs.version }}
-  RELEASE_APK: app/build/outputs/apk/release/app-release.apk
+  # The release APKs of both builds; every APK check below runs on each.
+  STANDARD_APK: app/build/outputs/apk/standard/release/app-standard-release.apk
+  NO_GOOGLE_PLAY_APK: app/build/outputs/apk/noGooglePlay/release/app-noGooglePlay-release.apk
 
 jobs:
   build:
-    name: Build and check the release APK
+    name: Build and check the release APKs
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
       apk: ${{ steps.apk.outputs.name }}
       apk-sha256: ${{ steps.apk.outputs.sha256 }}
+      no-google-play-apk: ${{ steps.apk.outputs.no-google-play-name }}
+      no-google-play-apk-sha256: ${{ steps.apk.outputs.no-google-play-sha256 }}
       version: ${{ steps.check.outputs.version }}
       commit: ${{ steps.check.outputs.commit }}
 
@@ -134,7 +139,7 @@ jobs:
           fi
           echo "file=$KEYSTORE" >> "$GITHUB_OUTPUT"
 
-      - name: Build release APK
+      - name: Build release APKs
         env:
           # Read by app/build.gradle.kts; if any of them is empty the committed debug key is used
           SIGNING_KEYSTORE_FILE: ${{ steps.keystore.outputs.file }}
@@ -144,18 +149,37 @@ jobs:
           VERSION_RELEASE_TAG: ${{ env.RELEASE_TAG }}
         run: ./gradlew assembleRelease --stacktrace
 
-      - name: Verify APK has no INTERNET permission
+      # No network permission (fully offline), and none of the permissions WorkManager's manifest adds (wake lock, boot,
+      # foreground service), which app/src/main/AndroidManifest.xml removes.
+      - name: Verify APKs have no network, wake lock, boot or foreground service permission
         shell: bash
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump permissions "$RELEASE_APK" | tee permissions.txt
-          grep -q '^package:' permissions.txt || { echo "::error::aapt2 output empty"; exit 1; }
-          if grep -E "android.permission.(INTERNET|ACCESS_NETWORK_STATE)" permissions.txt; then
-            echo "::error::APK requests a network permission, which violates the fully-offline constraint"
-            exit 1
-          fi
+          for APK in "$STANDARD_APK" "$NO_GOOGLE_PLAY_APK"; do
+            "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump permissions "$APK" | tee permissions.txt
+            grep -q '^package:' permissions.txt || { echo "::error::aapt2 output empty for $APK"; exit 1; }
+            if grep -E "android.permission.(INTERNET|ACCESS_NETWORK_STATE)" permissions.txt; then
+              echo "::error::$APK requests a network permission, which violates the fully-offline constraint"
+              exit 1
+            fi
+            if grep -E "android.permission.(WAKE_LOCK|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE)" permissions.txt; then
+              echo "::error::$APK requests a wake lock, boot or foreground service permission"
+              exit 1
+            fi
+          done
 
-      # The real app's id, the version from the tag and app/release.properties, its launcher label, and not debuggable.
+      # The build without Google Play services bundles the recognizer and its model (arm64-v8a only); the standard
+      # build contains none of it.
+      - name: Verify text recognition wiring
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEXDUMP="$ANDROID_HOME/build-tools/${BUILD_TOOLS}/dexdump"
+          bash scripts/check-recognizer-wiring.sh standard "$STANDARD_APK"
+          bash scripts/check-recognizer-wiring.sh noGooglePlay "$NO_GOOGLE_PLAY_APK"
+
+      # The real app's id, the version from the tag and app/release.properties, its launcher label, and not debuggable;
+      # the same in both builds, so either installs over the other.
       - name: Verify APK id, version and label
         shell: bash
         env:
@@ -163,21 +187,23 @@ jobs:
           VERSION_CODE: ${{ steps.check.outputs.version-code }}
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$RELEASE_APK" > badging.txt
-          grep -E "^(package:|application-label:|application-debuggable)" badging.txt || true
           FAIL=0
-          if ! grep -qE "^package: name='com\.receiptvault\.app' versionCode='${VERSION_CODE}' versionName='${VERSION//./\\.}'" badging.txt; then
-            echo "::error::APK is not com.receiptvault.app with versionCode ${VERSION_CODE} and versionName ${VERSION}"
-            FAIL=1
-          fi
-          if ! grep -qE "^application-label:'Receipt Vault'$" badging.txt; then
-            echo "::error::APK's launcher label is not 'Receipt Vault'"
-            FAIL=1
-          fi
-          if grep -q '^application-debuggable' badging.txt; then
-            echo "::error::APK is debuggable"
-            FAIL=1
-          fi
+          for APK in "$STANDARD_APK" "$NO_GOOGLE_PLAY_APK"; do
+            "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/aapt2" dump badging "$APK" > badging.txt
+            grep -E "^(package:|application-label:|application-debuggable)" badging.txt || true
+            if ! grep -qE "^package: name='com\.receiptvault\.app' versionCode='${VERSION_CODE}' versionName='${VERSION//./\\.}'" badging.txt; then
+              echo "::error::$APK is not com.receiptvault.app with versionCode ${VERSION_CODE} and versionName ${VERSION}"
+              FAIL=1
+            fi
+            if ! grep -qE "^application-label:'Receipt Vault'$" badging.txt; then
+              echo "::error::$APK's launcher label is not 'Receipt Vault'"
+              FAIL=1
+            fi
+            if grep -q '^application-debuggable' badging.txt; then
+              echo "::error::$APK is debuggable"
+              FAIL=1
+            fi
+          done
           exit "$FAIL"
 
       # A release must carry the fixed key, otherwise it cannot update the installed app without an uninstall (which
@@ -188,22 +214,24 @@ jobs:
           set -euo pipefail
           # Same comparison as android-ci.yml: every signature scheme must report the single expected certificate.
           EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
-          if ! "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/apksigner" verify --print-certs "$RELEASE_APK" > signing.txt 2>&1; then
+          for APK in "$STANDARD_APK" "$NO_GOOGLE_PLAY_APK"; do
+            if ! "$ANDROID_HOME/build-tools/${BUILD_TOOLS}/apksigner" verify --print-certs "$APK" > signing.txt 2>&1; then
+              cat signing.txt
+              echo "::error::apksigner could not verify the signature of $APK"
+              exit 1
+            fi
             cat signing.txt
-            echo "::error::apksigner could not verify the APK signature"
-            exit 1
-          fi
-          cat signing.txt
-          ACTUAL=$( { grep -E 'certificate SHA-256 digest:' signing.txt || true; } \
-            | sed -E 's/^.*digest:[[:space:]]*//; s/[[:space:]]+$//' | tr -d ':' | tr '[:upper:]' '[:lower:]' \
-            | sort -u | paste -sd ' ' -)
-          if [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "::error::APK is not signed with the fixed signing key (expected certificate SHA-256 $EXPECTED, got '${ACTUAL:-none}'). Check that the SIGNING_* repository secrets are set; without them the build falls back to the debug key."
-            exit 1
-          fi
-          echo "APK is signed with the fixed signing key ($EXPECTED)"
+            ACTUAL=$( { grep -E 'certificate SHA-256 digest:' signing.txt || true; } \
+              | sed -E 's/^.*digest:[[:space:]]*//; s/[[:space:]]+$//' | tr -d ':' | tr '[:upper:]' '[:lower:]' \
+              | sort -u | paste -sd ' ' -)
+            if [ "$ACTUAL" != "$EXPECTED" ]; then
+              echo "::error::$APK is not signed with the fixed signing key (expected certificate SHA-256 $EXPECTED, got '${ACTUAL:-none}'). Check that the SIGNING_* repository secrets are set; without them the build falls back to the debug key."
+              exit 1
+            fi
+            echo "$APK is signed with the fixed signing key ($EXPECTED)"
+          done
 
-      - name: Name the APK
+      - name: Name the APKs
         id: apk
         shell: bash
         env:
@@ -211,15 +239,27 @@ jobs:
         run: |
           set -euo pipefail
           NAME="ReceiptVault-$VERSION.apk"
-          cp "$RELEASE_APK" "$NAME"
+          NO_GOOGLE_PLAY_NAME="ReceiptVault-$VERSION-no-google-play.apk"
+          cp "$STANDARD_APK" "$NAME"
+          cp "$NO_GOOGLE_PLAY_APK" "$NO_GOOGLE_PLAY_NAME"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum "$NAME" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "no-google-play-name=$NO_GOOGLE_PLAY_NAME" >> "$GITHUB_OUTPUT"
+          echo "no-google-play-sha256=$(sha256sum "$NO_GOOGLE_PLAY_NAME" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
-      # Hands the checked APK to the "release" job; the release asset itself never expires.
-      - name: Upload the checked APK
+      # Hands the checked APKs to the "release" job; the release assets themselves never expire.
+      - name: Upload the checked standard APK
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.apk.outputs.name }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload the checked APK without Google Play services
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.apk.outputs.no-google-play-name }}
           archive: false
           if-no-files-found: error
           retention-days: 7
@@ -243,26 +283,39 @@ jobs:
           persist-credentials: false
 
       # skip-decompress: an APK is a ZIP file and must be saved as it is, not extracted.
-      - name: Download the checked APK
+      - name: Download the checked standard APK
         uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build.outputs.apk }}
           path: release-download
           skip-decompress: true
 
-      - name: Check the downloaded APK
+      - name: Download the checked APK without Google Play services
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.no-google-play-apk }}
+          path: release-download
+          skip-decompress: true
+
+      - name: Check the downloaded APKs
         shell: bash
         env:
           APK_NAME: ${{ needs.build.outputs.apk }}
           APK_SHA256: ${{ needs.build.outputs.apk-sha256 }}
+          NO_GOOGLE_PLAY_APK_NAME: ${{ needs.build.outputs.no-google-play-apk }}
+          NO_GOOGLE_PLAY_APK_SHA256: ${{ needs.build.outputs.no-google-play-apk-sha256 }}
         run: |
           set -euo pipefail
           ls -l release-download
-          ACTUAL=$(sha256sum "release-download/$APK_NAME" | cut -d ' ' -f 1)
-          if [ -z "$APK_SHA256" ] || [ "$ACTUAL" != "$APK_SHA256" ]; then
-            echo "::error::Downloaded APK differs from the one the build job checked (expected '$APK_SHA256', got '$ACTUAL')"
-            exit 1
-          fi
+          for PAIR in "$APK_NAME=$APK_SHA256" "$NO_GOOGLE_PLAY_APK_NAME=$NO_GOOGLE_PLAY_APK_SHA256"; do
+            NAME="${PAIR%%=*}"
+            EXPECTED="${PAIR#*=}"
+            ACTUAL=$(sha256sum "release-download/$NAME" | cut -d ' ' -f 1)
+            if [ -z "$NAME" ] || [ -z "$EXPECTED" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+              echo "::error::Downloaded APK '$NAME' differs from the one the build job checked (expected '$EXPECTED', got '$ACTUAL')"
+              exit 1
+            fi
+          done
 
       # The tag is created first, in one API call that fails (HTTP 422) if it already exists, so two runs cannot both
       # release it; then gh releases exactly that tag (--verify-tag), and the tag is read back.
@@ -271,6 +324,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APK_NAME: ${{ needs.build.outputs.apk }}
+          NO_GOOGLE_PLAY_APK_NAME: ${{ needs.build.outputs.no-google-play-apk }}
           VERSION: ${{ needs.build.outputs.version }}
           COMMIT: ${{ needs.build.outputs.commit }}
         run: |
@@ -292,7 +346,7 @@ jobs:
             exit 1
           fi
           echo "Created tag $RELEASE_TAG at $COMMIT"
-          if ! gh release create "$RELEASE_TAG" "release-download/$APK_NAME" \
+          if ! gh release create "$RELEASE_TAG" "release-download/$APK_NAME" "release-download/$NO_GOOGLE_PLAY_APK_NAME" \
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
               --title "Receipt Vault $VERSION" \
