@@ -1,0 +1,90 @@
+package com.receiptvault.app.data
+
+import android.graphics.Bitmap
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.common.MlKitException
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * ML Kit Text Recognition (Latin script) on the phone. In the standard build its model comes from Google Play services;
+ * in the build without them it is bundled in the APK. The client is created on first use, never in a process that only
+ * starts.
+ */
+class MlKitTextReader {
+
+    /** The recognizer client, created on first use and kept for the life of the process. */
+    val client: TextRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+
+    private val tasks = OneTaskAtATime(TIMEOUT_MS)
+
+    /**
+     * The words of [bitmap] turned upright by [rotationDegrees], their corners in the upright image. Throws
+     * [RecognitionModelMissingException] when the model is not on the phone, [RecognitionTimeoutException] after
+     * [TIMEOUT_MS].
+     */
+    suspend fun read(bitmap: Bitmap, rotationDegrees: Int): List<LineReconstruction.Word> {
+        val text = try {
+            tasks.run { client.process(InputImage.fromBitmap(bitmap, rotationDegrees)) }
+        } catch (e: MlKitException) {
+            if (e.errorCode == MlKitException.UNAVAILABLE) throw RecognitionModelMissingException(e)
+            throw e
+        }
+        return text.textBlocks.flatMap { block -> block.lines }.flatMap { line -> line.elements }.mapNotNull { element ->
+            val corners = element.cornerPoints?.takeIf { it.size == 4 }?.flatMap { listOf(it.x.toFloat(), it.y.toFloat()) }
+                ?: element.boundingBox?.let { box ->
+                    listOf(box.left, box.top, box.right, box.top, box.right, box.bottom, box.left, box.bottom).map { it.toFloat() }
+                }
+                ?: return@mapNotNull null
+            LineReconstruction.Word(element.text, corners.toFloatArray())
+        }
+    }
+
+    private companion object {
+        /** A page that takes longer than this counts as an error of that page (or of the recognizer). */
+        const val TIMEOUT_MS = 60_000L
+    }
+}
+
+/**
+ * Runs Play services [Task]s one at a time. A Task cannot be cancelled: after a timeout (or when the caller is
+ * cancelled) it keeps running, and the next one starts only once it has finished, so two recognitions never run at once.
+ */
+class OneTaskAtATime(private val timeoutMs: Long) {
+    private val busy = Mutex()
+
+    /** Starts [start]'s task once the previous one has finished, and waits at most [timeoutMs] for its result. */
+    suspend fun <T> run(start: () -> Task<T>): T {
+        busy.lock()
+        val task = try {
+            start()
+        } catch (e: Throwable) {
+            busy.unlock()
+            throw e
+        }
+        // Released when the task finishes, not when this caller stops waiting.
+        task.addOnCompleteListener(Runnable::run) { busy.unlock() }
+        return withTimeoutOrNull(timeoutMs) { task.await() } ?: throw RecognitionTimeoutException()
+    }
+
+    private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
+        addOnCompleteListener(Runnable::run) { task ->
+            val error = task.exception
+            when {
+                error != null -> continuation.resumeWithException(error)
+                task.isCanceled -> continuation.resumeWithException(IllegalStateException("The task was cancelled"))
+                else -> continuation.resume(task.result)
+            }
+        }
+    }
+}
+
+/** A recognition took longer than allowed; the task itself keeps running until it finishes. */
+class RecognitionTimeoutException : Exception("Text recognition timed out")

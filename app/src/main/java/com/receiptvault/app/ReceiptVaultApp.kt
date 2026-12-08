@@ -14,7 +14,8 @@ import coil3.SingletonImageLoader
  * start-up work ([AppContainer.openDatabase]: the safety copy and upgrade, opening, finishing interrupted deletes, the
  * 30-day purge) starts when [MainActivity] is first created in this process. A process that another app starts in the
  * background to read a shared image ([com.receiptvault.app.data.ReceiptShareProvider]) therefore only serves the image
- * and runs no irreversible work while nobody is looking (owner decision).
+ * and runs no irreversible work while nobody is looking (owner decision). The same holds for a process Android starts
+ * for leftover text recognition work ([com.receiptvault.app.data.RecognitionWorker]): it reads nothing there.
  *
  * Open only so that tests can prepare files before the container is created, build the container with test seams,
  * and replace [endProcess].

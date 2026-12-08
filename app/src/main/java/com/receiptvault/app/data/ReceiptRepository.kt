@@ -55,6 +55,11 @@ class ReceiptRepository(
      */
     val isDatabaseFailed: () -> Boolean = { false },
     /**
+     * Called after a receipt's rows were inserted (a save or an import), so text recognition reads its pages. A failure
+     * here never fails the save (docs/CONSTRAINTS.md, rule 18).
+     */
+    private val onPagesAdded: () -> Unit = {},
+    /**
      * The header check every page must pass: this phone can read the image's dimensions from its header. Replaceable
      * only so tests can accept HEIC, whose headers Robolectric cannot read.
      */
@@ -292,6 +297,12 @@ class ReceiptRepository(
                 removeUnreferencedReceiptDir(uuid)
             }
             throw e
+        }
+        // Saved: its pages are read later; nothing here can undo or fail the save.
+        try {
+            onPagesAdded()
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not start text recognition for receipt $uuid; its pages are read later", e)
         }
     }
 
