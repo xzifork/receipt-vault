@@ -8,6 +8,9 @@ import android.util.Log
 import java.io.FileNotFoundException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * How export and restore reach the document the owner picked in Android's save or open screen (the Storage Access
@@ -80,6 +83,21 @@ class CancelSignal {
     /** Throws [JobCancelledException] once [cancel] was called. */
     fun check() {
         if (isCancelled) throw JobCancelledException()
+    }
+
+    /**
+     * Waits until [block] returns, for at most [timeoutMillis]; false when the time ran out first. A Cancel meanwhile
+     * stops the wait with [JobCancelledException].
+     */
+    suspend fun waitAtMost(timeoutMillis: Long, block: suspend () -> Unit): Boolean = withTimeoutOrNull(timeoutMillis) {
+        coroutineScope {
+            val waiting = launch { block() }
+            while (withTimeoutOrNull(CANCEL_POLL_MS) { waiting.join() } == null) check()
+        }
+    } != null
+
+    private companion object {
+        const val CANCEL_POLL_MS = 100L
     }
 }
 

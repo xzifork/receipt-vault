@@ -9,6 +9,7 @@ import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -47,8 +48,14 @@ class MlKitTextReader {
         }
     }
 
+    /** Returns once the last recognition has finished, also one that timed out and keeps running. */
+    suspend fun awaitIdle() = tasks.awaitIdle()
+
     private companion object {
-        /** A page that takes longer than this counts as an error of that page (or of the recognizer). */
+        /**
+         * A page that takes longer than this, the wait for an earlier task included, counts as an error of that page (or
+         * of the recognizer).
+         */
         const val TIMEOUT_MS = 60_000L
     }
 }
@@ -60,8 +67,12 @@ class MlKitTextReader {
 class OneTaskAtATime(private val timeoutMs: Long) {
     private val busy = Mutex()
 
-    /** Starts [start]'s task once the previous one has finished, and waits at most [timeoutMs] for its result. */
-    suspend fun <T> run(start: () -> Task<T>): T {
+    /**
+     * Starts [start]'s task once the previous one has finished, and returns its result. Throws
+     * [RecognitionTimeoutException] when the wait for the previous task and this task's own run together take longer
+     * than [timeoutMs], so a task that never finishes cannot hold up the ones after it for longer.
+     */
+    suspend fun <T : Any> run(start: () -> Task<T>): T = withTimeoutOrNull(timeoutMs) {
         busy.lock()
         val task = try {
             start()
@@ -71,7 +82,12 @@ class OneTaskAtATime(private val timeoutMs: Long) {
         }
         // Released when the task finishes, not when this caller stops waiting.
         task.addOnCompleteListener(Runnable::run) { busy.unlock() }
-        return withTimeoutOrNull(timeoutMs) { task.await() } ?: throw RecognitionTimeoutException()
+        task.await()
+    } ?: throw RecognitionTimeoutException()
+
+    /** Returns once no task runs, however long that takes. */
+    suspend fun awaitIdle() {
+        busy.withLock {}
     }
 
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->

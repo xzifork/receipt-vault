@@ -19,7 +19,11 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 /** Starts Google's document scanner. Obtain one with [rememberScanLauncher]. */
-class ScanLauncher internal constructor(private val start: () -> Unit) {
+class ScanLauncher internal constructor(
+    /** Whether Google Play services, which runs the scanner, is available on this phone (true when it cannot be checked). */
+    val playServicesAvailable: () -> Boolean = { true },
+    private val start: () -> Unit,
+) {
     fun launch() = start()
 }
 
@@ -54,7 +58,10 @@ fun rememberScanLauncher(
         currentOnScanFinished(scannedPagesToSave(result.resultCode, pages))
     }
     return remember(activity, resultLauncher) {
-        ScanLauncher {
+        val playServicesAvailable = {
+            activity != null && playServicesStatus(activity).let { it == null || it == ConnectionResult.SUCCESS }
+        }
+        ScanLauncher(playServicesAvailable) {
             if (activity == null) {
                 currentOnScannerUnavailable(false)
                 return@ScanLauncher
@@ -93,12 +100,15 @@ fun rememberScanLauncher(
  * turned off, updating right now, not genuine, or up to date while the scanner still fails (for example on a low-RAM
  * phone): false, and the dialog points to Photos, which works on every phone.
  */
-private fun playServicesOutdated(context: Context): Boolean = try {
-    GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) ==
-        ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED
+private fun playServicesOutdated(context: Context): Boolean =
+    playServicesStatus(context) == ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED
+
+/** Google Play services' [ConnectionResult] code on this phone, or null when it cannot be checked. */
+private fun playServicesStatus(context: Context): Int? = try {
+    GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context)
 } catch (e: RuntimeException) {
     Log.w(TAG, "Could not check Google Play services", e)
-    false
+    null
 }
 
 /**

@@ -157,12 +157,14 @@ class AppContainer(
                 appVersionName = version?.versionName.orEmpty(),
                 appVersionCode = version?.longVersionCode ?: 0L,
                 readme = { appContext.assets.open(ArchiveFormat.README_ASSET).use { it.readBytes() } },
+                awaitRecognitionIdle = { pageRecognition.awaitNoPageInFlight() },
             ),
             restorer = ArchiveRestorer(
                 repository = receiptRepository,
                 files = receiptFiles,
                 documents = documents,
                 clock = clock,
+                awaitRecognitionIdle = { pageRecognition.awaitNoPageInFlight() },
             ),
         )
     }
@@ -171,7 +173,8 @@ class AppContainer(
 
     /**
      * Background text recognition of every pending page ([RecognitionWorker] runs it). It reads only while the database
-     * is READY in this process and no export or import runs.
+     * is READY in this process and no export or import runs; an export or import waits for the page being read before
+     * it writes.
      */
     val pageRecognition: PageRecognition = PageRecognition(
         dao = dao,
@@ -184,6 +187,7 @@ class AppContainer(
             onInstalled = ::requestRecognition,
         )::ensureAvailable,
         recognize = recognize ?: textReader::read,
+        awaitRecognizerIdle = textReader::awaitIdle,
     )
 
     /**

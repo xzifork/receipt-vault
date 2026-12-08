@@ -12,16 +12,22 @@ import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.data.TrashedRef
 import com.receiptvault.app.data.archive.ArchiveJobState
+import com.receiptvault.app.data.archive.ExportResult
 import com.receiptvault.app.testutil.MutableClock
 import com.receiptvault.app.testutil.TempDocuments
 import com.receiptvault.app.testutil.allPages
+import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.registerContentUri
 import com.receiptvault.app.testutil.scannerOutputFile
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -37,9 +43,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * When the app starts text recognition runs: once the database is READY, after every save or import, and when an export
- * or import ends; never before the database is open or after it failed. A run that cannot be started never fails a save
- * or an import (docs/CONSTRAINTS.md, rule 18).
+ * When the app starts text recognition runs: once the database is READY, after every save (scan or Photos), and when an
+ * export or import ends; never before the database is open or after it failed. A run that cannot be started never fails
+ * a save (docs/CONSTRAINTS.md, rule 18). An export opens its document only once the page being read is finished.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)
@@ -68,13 +74,17 @@ class RecognitionStartTest {
         context.deleteDatabase(databaseName)
     }
 
-    private fun container(enqueue: (Context) -> Unit = { requests.incrementAndGet() }) = AppContainer(
+    private fun container(
+        enqueue: (Context) -> Unit = { requests.incrementAndGet() },
+        recognize: suspend () -> Unit = {},
+    ) = AppContainer(
         context,
         databaseName,
         clock,
         archiveDocuments = docs.documents,
         recognize = { _, _ ->
             recognized.incrementAndGet()
+            recognize()
             emptyList()
         },
         ensureRecognizerModel = { true },
@@ -98,7 +108,7 @@ class RecognitionStartTest {
     }
 
     @Test
-    fun aRunIsRequested_onceReady_afterEverySaveAndImport_andWhenAnExportEnds() {
+    fun aRunIsRequested_onceReady_afterEverySave_andWhenAnExportOrImportEnds() {
         val container = container()
 
         // Before the screen opens the database: nothing is requested, and a run reads nothing.
@@ -108,7 +118,7 @@ class RecognitionStartTest {
 
         runBlocking { withTimeout(10_000) { container.openDatabase()!!.join() } }
         awaitRequests(1)
-        scan(container)
+        val scanned = scan(container)
         assertEquals(2, requests.get())
         import(container)
         assertEquals(3, requests.get())
@@ -122,9 +132,58 @@ class RecognitionStartTest {
         container.archiveJobs.acknowledge()
         awaitRequests(4)
 
+        // An import of the backup adds the scan back without requesting a run itself; the run is requested when the
+        // import ends.
+        runBlocking {
+            val repository = container.receiptRepository
+            assertTrue(repository.moveToTrash(container.database.findReceiptByUuid(scanned)!!.id))
+            val trashed = container.database.findReceiptByUuid(scanned)!!
+            assertEquals(1, repository.deletePermanently(listOf(TrashedRef(trashed.id, trashed.deletedAt!!))).deleted)
+        }
+        assertTrue(container.archiveJobs.checkRestore(docs.uri("backup.zip")))
+        runBlocking { withTimeout(10_000) { container.archiveJobs.state.first { it is ArchiveJobState.RestoreReady } } }
+        assertTrue(container.archiveJobs.confirmRestore())
+        val finished = runBlocking {
+            withTimeout(10_000) { container.archiveJobs.state.first { it is ArchiveJobState.RestoreFinished } }
+        }
+        assertEquals(1, (finished as ArchiveJobState.RestoreFinished).summary.added)
+        assertEquals(4, requests.get())
+        container.archiveJobs.acknowledge()
+        awaitRequests(5)
+
         runBlocking { container.pageRecognition.readPendingPages() }
         assertEquals(2, recognized.get())
         assertTrue(container.database.allPages().all { it.ocrStatus == OcrStatus.DONE })
+    }
+
+    @Test
+    fun anExport_opensItsDocumentOnlyOnceThePageBeingReadIsFinished() {
+        val reading = CompletableDeferred<Unit>()
+        val finishPage = CompletableDeferred<Unit>()
+        val container = container(recognize = {
+            reading.complete(Unit)
+            finishPage.await()
+        })
+        runBlocking { withTimeout(10_000) { container.openDatabase()!!.join() } }
+        scan(container)
+        scan(container)
+
+        runBlocking {
+            val reader = async(Dispatchers.Default) { container.pageRecognition.readPendingPages() }
+            withTimeout(10_000) { reading.await() }
+            assertTrue(container.archiveJobs.startExport(docs.uri("backup.zip")))
+            delay(500)
+            assertEquals(0, docs.outputOpens)
+
+            finishPage.complete(Unit)
+            val finished = withTimeout(10_000) {
+                container.archiveJobs.state.first { it is ArchiveJobState.ExportFinished }
+            }
+            assertTrue((finished as ArchiveJobState.ExportFinished).result is ExportResult.Saved)
+            withTimeout(10_000) { reader.await() }
+        }
+        assertEquals(1, docs.outputOpens)
+        assertEquals("The second page waits for the export", 1, recognized.get())
     }
 
     @Test

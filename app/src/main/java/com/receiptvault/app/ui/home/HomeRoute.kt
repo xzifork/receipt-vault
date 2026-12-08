@@ -58,7 +58,7 @@ fun HomeRoute(
         items = state.listItems,
         isSaving = state.isSaving,
         showScanHint = state.showScanHint,
-        onScanClick = { if (viewModel.onScanClick()) scanLauncher.launch() },
+        onScanClick = { if (viewModel.onScanClick(scanLauncher.playServicesAvailable())) scanLauncher.launch() },
         onImportClick = { if (viewModel.onImportClick()) importLauncher.launch() },
         onScanHintConfirm = { if (viewModel.onScanHintConfirmed()) scanLauncher.launch() },
         onScanHintDismiss = viewModel::onScanHintDismissed,

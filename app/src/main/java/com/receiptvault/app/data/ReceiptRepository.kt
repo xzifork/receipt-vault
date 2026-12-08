@@ -55,8 +55,9 @@ class ReceiptRepository(
      */
     val isDatabaseFailed: () -> Boolean = { false },
     /**
-     * Called after a receipt's rows were inserted (a save or an import), so text recognition reads its pages. A failure
-     * here never fails the save (docs/CONSTRAINTS.md, rule 18).
+     * Called after a save inserted a receipt's rows, so text recognition reads its pages. A failure here never fails the
+     * save (docs/CONSTRAINTS.md, rule 18). Not called for an import of a backup, which pauses recognition; the app starts
+     * a run when the import ends.
      */
     private val onPagesAdded: () -> Unit = {},
     /**
@@ -253,6 +254,12 @@ class ReceiptRepository(
             pageFileNames = prepared.pageFileNames,
             isComplete = { file, _ -> file.isFile && file.length() > 0L },
         )
+        // Saved: its pages are read later; nothing here can undo or fail the save.
+        try {
+            onPagesAdded()
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not start text recognition for receipt $uuid; its pages are read later", e)
+        }
 
         // Only after the commit, and only for scans: best-effort delete of the scanner's temporary files.
         if (prepared.source == ReceiptSource.SCAN) {
@@ -297,12 +304,6 @@ class ReceiptRepository(
                 removeUnreferencedReceiptDir(uuid)
             }
             throw e
-        }
-        // Saved: its pages are read later; nothing here can undo or fail the save.
-        try {
-            onPagesAdded()
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not start text recognition for receipt $uuid; its pages are read later", e)
         }
     }
 

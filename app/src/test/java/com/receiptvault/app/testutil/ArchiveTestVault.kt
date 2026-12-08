@@ -2,6 +2,7 @@ package com.receiptvault.app.testutil
 
 import android.content.Context
 import androidx.room.Room
+import com.receiptvault.app.data.PageRecognition
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptEntity
@@ -80,7 +81,10 @@ class ArchiveTestVault(
         afterCommitForTest = { afterCommit(it) },
     ).also { repository = it }
 
-    fun exporter() = ArchiveExporter(
+    fun exporter(
+        awaitRecognitionIdle: suspend () -> Unit = {},
+        recognitionWaitMs: Long = PageRecognition.ARCHIVE_JOB_WAIT_MS,
+    ) = ArchiveExporter(
         repository = repository,
         files = files,
         documents = docs.documents,
@@ -88,9 +92,15 @@ class ArchiveTestVault(
         appVersionName = "0.1.0-test",
         appVersionCode = 7,
         readme = { context.assets.open(ArchiveFormat.README_ASSET).use { it.readBytes() } },
+        awaitRecognitionIdle = awaitRecognitionIdle,
+        recognitionWaitMs = recognitionWaitMs,
     )
 
-    fun restorer(limits: ArchiveReader.Limits = ArchiveReader.Limits()) = ArchiveRestorer(
+    fun restorer(
+        limits: ArchiveReader.Limits = ArchiveReader.Limits(),
+        awaitRecognitionIdle: suspend () -> Unit = {},
+        recognitionWaitMs: Long = PageRecognition.ARCHIVE_JOB_WAIT_MS,
+    ) = ArchiveRestorer(
         repository = repository,
         files = files,
         documents = docs.documents,
@@ -99,6 +109,8 @@ class ArchiveTestVault(
         readerLimits = limits,
         beforePhaseBForTest = { beforePhaseB() },
         aroundCommitForTest = { uuid, before -> aroundCommit(uuid, before) },
+        awaitRecognitionIdle = awaitRecognitionIdle,
+        recognitionWaitMs = recognitionWaitMs,
     )
 
     // ---- Making receipts ----

@@ -2,10 +2,18 @@ package com.receiptvault.app.data
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.archive.ArchiveRefusedException
+import com.receiptvault.app.data.archive.CancelSignal
+import com.receiptvault.app.data.archive.ExportResult
+import com.receiptvault.app.data.archive.RestoreRefusal
 import com.receiptvault.app.testutil.ArchiveTestVault
 import com.receiptvault.app.testutil.DelegatingReceiptDao
 import com.receiptvault.app.testutil.MutableClock
@@ -14,6 +22,7 @@ import com.receiptvault.app.testutil.allReceipts
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
 import com.receiptvault.app.testutil.withExif
+import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -25,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -62,6 +72,16 @@ class PageRecognitionTest {
     /** What the recognizer does with the page of a width; by default it finds one word, "W<width>". */
     private val behaviour = mutableMapOf<Int, suspend () -> List<LineReconstruction.Word>>()
 
+    /** How many recognitions run right now. */
+    private val recognizing = AtomicInteger()
+
+    /** The colour of each decoded page's left edge, in order (to see whether it was mirrored). */
+    private val leftEdges: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+
+    /** While set and not complete, the recognizer's last task still runs (one that timed out keeps running). */
+    @Volatile
+    private var recognizerBusy: CompletableDeferred<Unit>? = null
+
     @After
     fun tearDown() {
         vault.close()
@@ -82,8 +102,15 @@ class PageRecognitionTest {
         recognize = { bitmap, rotation ->
             recognized += bitmap.width
             rotations += rotation
-            behaviour[bitmap.width]?.invoke() ?: listOf(word("W${bitmap.width}"))
+            leftEdges += bitmap.getPixel(0, bitmap.height / 2)
+            recognizing.incrementAndGet()
+            try {
+                behaviour[bitmap.width]?.invoke() ?: listOf(word("W${bitmap.width}"))
+            } finally {
+                recognizing.decrementAndGet()
+            }
         },
+        awaitRecognizerIdle = { recognizerBusy?.await() },
         maxPixels = maxPixels,
     )
 
@@ -170,20 +197,29 @@ class PageRecognitionTest {
     }
 
     @Test
-    fun missingOrBrokenImage_isFailed_withoutRecognition() {
+    fun missingImage_isFailedAtOnce_andOneWhoseHeaderCannotBeRead_usesItsAttempts() {
         val uuid = vault.scan(jpegBytes(width = 41), jpegBytes(width = 42))
         val (first, second) = vault.database.pagesOfReceipt(vault.row(uuid).id)
         vault.files.pageFile(uuid, first.fileName).delete()
         vault.files.pageFile(uuid, second.fileName).writeBytes(byteArrayOf(1, 2, 3))
+        fun now(page: ReceiptPageEntity) = vault.database.allPages().single { it.id == page.id }
 
         run()
 
         assertTrue(recognized.isEmpty())
-        vault.database.allPages().forEach { page ->
-            assertEquals(OcrStatus.FAILED, page.ocrStatus)
-            assertNull(page.ocrText)
-            assertEquals(1, page.ocrAttempts)
-        }
+        assertEquals(OcrStatus.FAILED, now(first).ocrStatus)
+        assertNull(now(first).ocrText)
+        assertEquals(1, now(first).ocrAttempts)
+        // The header may be unreadable only for now: the page is read again, up to its third attempt.
+        assertEquals(OcrStatus.PENDING, now(second).ocrStatus)
+        assertEquals(1, now(second).ocrAttempts)
+        run()
+        assertEquals(OcrStatus.PENDING, now(second).ocrStatus)
+        run()
+        assertEquals(OcrStatus.FAILED, now(second).ocrStatus)
+        assertNull(now(second).ocrText)
+        assertEquals(3, now(second).ocrAttempts)
+        assertTrue(recognized.isEmpty())
         // Nothing is written to the files: the broken one stays as it was, the missing one stays missing.
         assertFalse(vault.files.pageFile(uuid, first.fileName).exists())
         assertArrayEquals(byteArrayOf(1, 2, 3), vault.files.pageFile(uuid, second.fileName).readBytes())
@@ -270,6 +306,18 @@ class PageRecognitionTest {
     }
 
     @Test
+    fun theModel_isCheckedOnlyWhenThereIsAPageToRead() {
+        run()
+        assertEquals(0, modelChecks.get())
+
+        vault.scan(jpegBytes(width = 41))
+        run()
+        assertEquals(1, modelChecks.get())
+        run()
+        assertEquals("Nothing left to read", 1, modelChecks.get())
+    }
+
+    @Test
     fun modelMissingWhileReading_givesTheAttemptBack_requestsTheModel_andStops() {
         vault.scan(jpegBytes(width = 41), jpegBytes(width = 42))
         behaviour[41] = { throw RecognitionModelMissingException() }
@@ -336,28 +384,160 @@ class PageRecognitionTest {
         vault.scan(jpegBytes(width = 41))
         later(1)
         vault.scan(jpegBytes(width = 42))
+
+        // A job that runs when a run starts: nothing is read.
         archiveJob.set(true)
-
         run()
-
         assertTrue(recognized.isEmpty())
         assertPage(41, OcrStatus.PENDING, null, attempts = 0)
         assertPage(42, OcrStatus.PENDING, null, attempts = 0)
-
-        // A job that starts during a run stops it after the page being read.
         archiveJob.set(false)
+
+        // An export that starts while page 42 is read, over an earlier backup: it opens the document only once that page
+        // is finished, and from then on until it ends no page is read.
+        val backup = vault.document("backup.zip", byteArrayOf(7, 7, 7))
+        val reading = CompletableDeferred<Unit>()
+        val finishPage = CompletableDeferred<Unit>()
         behaviour[42] = {
-            archiveJob.set(true)
+            reading.complete(Unit)
+            finishPage.await()
             listOf(word("W42"))
         }
-        run()
+        val recognizingAtOpen = AtomicInteger(-1)
+        vault.docs.wrapOutput = { out ->
+            recognizingAtOpen.set(recognizing.get())
+            out
+        }
+        val recognition = recognition()
+        runBlocking {
+            val reader = async(Dispatchers.Default) { recognition.readPendingPages() }
+            withTimeout(30_000) { reading.await() }
+            // ArchiveJobs leaves Idle before the export starts.
+            archiveJob.set(true)
+            val export = async(Dispatchers.Default) {
+                vault.exporter(awaitRecognitionIdle = recognition::awaitNoPageInFlight).export(backup, CancelSignal()) {}
+            }
+            delay(500)
+            assertEquals("Not opened while page 42 is read", 0, vault.docs.outputOpens)
+            assertArrayEquals(byteArrayOf(7, 7, 7), vault.docs.file(backup).readBytes())
+
+            finishPage.complete(Unit)
+            assertTrue(withTimeout(30_000) { export.await() } is ExportResult.Saved)
+            withTimeout(30_000) { reader.await() }
+        }
+        assertEquals(1, vault.docs.outputOpens)
+        assertEquals("No recognition runs when the export writes", 0, recognizingAtOpen.get())
         assertEquals(listOf(42), recognized)
+        assertPage(42, OcrStatus.DONE, "W42", attempts = 1)
         assertPage(41, OcrStatus.PENDING, null, attempts = 0)
 
         archiveJob.set(false)
         run()
         assertEquals(listOf(42, 41), recognized)
         assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+    }
+
+    @Test
+    fun anExport_waitsForARecognitionThatTimedOutAndStillRuns() {
+        vault.scan(jpegBytes(width = 41))
+        val backup = vault.document("backup.zip", byteArrayOf(7, 7, 7))
+        val stillRunning = CompletableDeferred<Unit>()
+        behaviour[41] = {
+            recognizerBusy = stillRunning
+            archiveJob.set(true)
+            throw RecognitionTimeoutException()
+        }
+        val recognition = recognition()
+        run(recognition)
+        assertEquals(listOf(41), recognized)
+
+        runBlocking {
+            val export = async(Dispatchers.Default) {
+                vault.exporter(awaitRecognitionIdle = recognition::awaitNoPageInFlight).export(backup, CancelSignal()) {}
+            }
+            delay(500)
+            assertEquals("Not opened while the timed-out task runs", 0, vault.docs.outputOpens)
+
+            stillRunning.complete(Unit)
+            assertTrue(withTimeout(30_000) { export.await() } is ExportResult.Saved)
+        }
+    }
+
+    @Test
+    fun aRecognitionThatNeverEnds_failsTheExportAndTheImport_beforeAnythingIsWritten() {
+        vault.scan(jpegBytes(width = 41))
+        vault.export("full.zip")
+        val full = vault.docs.uri("full.zip")
+        val backup = vault.document("backup.zip", byteArrayOf(7, 7, 7))
+        recognizerBusy = CompletableDeferred()
+        val wait = recognition()::awaitNoPageInFlight
+        val opensBefore = vault.docs.outputOpens
+
+        val result = runBlocking {
+            withTimeout(30_000) { vault.exporter(wait, recognitionWaitMs = 300).export(backup, CancelSignal()) {} }
+        }
+
+        assertTrue(result is ExportResult.Failed)
+        result as ExportResult.Failed
+        assertEquals(ExportResult.CODE_OTHER, result.code)
+        assertFalse(result.cancelled)
+        assertTrue(result.fileUntouched)
+        assertEquals(opensBefore, vault.docs.outputOpens)
+        assertArrayEquals(byteArrayOf(7, 7, 7), vault.docs.file(backup).readBytes())
+
+        // Cancel while waiting ends the export at once, the earlier backup untouched.
+        val cancel = CancelSignal().apply { cancel() }
+        val cancelled = runBlocking { withTimeout(30_000) { vault.exporter(wait).export(backup, cancel) {} } }
+        assertTrue(cancelled is ExportResult.Failed && cancelled.cancelled)
+        assertArrayEquals(byteArrayOf(7, 7, 7), vault.docs.file(backup).readBytes())
+
+        // An import is refused before it writes anything.
+        vault.wipe()
+        val refused = runCatching {
+            runBlocking {
+                withTimeout(30_000) {
+                    vault.restorer(awaitRecognitionIdle = wait, recognitionWaitMs = 300).restore(full, CancelSignal()) {}
+                }
+            }
+        }.exceptionOrNull()
+        assertEquals(RestoreRefusal.OTHER, (refused as ArchiveRefusedException).reason)
+        assertTrue(vault.database.allReceipts().isEmpty())
+        assertTrue(vault.fileListing().isEmpty())
+    }
+
+    @Test
+    fun anImport_writesNothingWhileAPageIsRead() {
+        vault.scan(jpegBytes(width = 41))
+        vault.export("full.zip")
+        val full = vault.docs.uri("full.zip")
+        vault.wipe()
+        vault.scan(jpegBytes(width = 42))
+        val reading = CompletableDeferred<Unit>()
+        val finishPage = CompletableDeferred<Unit>()
+        behaviour[42] = {
+            reading.complete(Unit)
+            finishPage.await()
+            listOf(word("W42"))
+        }
+        val recognition = recognition()
+        val filesBefore = vault.fileListing()
+        runBlocking {
+            val reader = async(Dispatchers.Default) { recognition.readPendingPages() }
+            withTimeout(30_000) { reading.await() }
+            archiveJob.set(true)
+            val import = async(Dispatchers.Default) {
+                vault.restorer(awaitRecognitionIdle = recognition::awaitNoPageInFlight).restore(full, CancelSignal()) {}
+            }
+            delay(500)
+            assertEquals("Nothing staged or added while page 42 is read", filesBefore, vault.fileListing())
+            assertEquals(1, vault.database.allReceipts().size)
+
+            finishPage.complete(Unit)
+            assertEquals(1, withTimeout(30_000) { import.await() }.added)
+            withTimeout(30_000) { reader.await() }
+        }
+        assertEquals(listOf(42), recognized)
+        assertEquals(2, vault.database.allReceipts().size)
     }
 
     // --- Errors ---
@@ -440,6 +620,35 @@ class PageRecognitionTest {
 
         assertEquals(listOf(90), rotations)
         assertPage(41, OcrStatus.DONE, LineReconstruction.rebuild(words, 60, 41), attempts = 1)
+    }
+
+    @Test
+    fun mirroredOrientations_areFlippedBeforeRecognition() {
+        // Black on the left, white on the right.
+        val halves = Bitmap.createBitmap(40, 60, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+            Canvas(this).drawRect(0f, 0f, 20f, 60f, Paint().apply { color = Color.BLACK })
+        }
+        val jpeg = ByteArrayOutputStream().also { halves.compress(Bitmap.CompressFormat.JPEG, 100, it) }.toByteArray()
+        val orientations = listOf(
+            ExifInterface.ORIENTATION_NORMAL to 0,
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL to 0,
+            ExifInterface.ORIENTATION_FLIP_VERTICAL to 180,
+            ExifInterface.ORIENTATION_TRANSPOSE to 270,
+            ExifInterface.ORIENTATION_TRANSVERSE to 90,
+        )
+        orientations.forEachIndexed { minutes, (orientation, _) ->
+            later(minutes.toLong())
+            vault.import(withExif(jpeg, "jpg", mapOf(ExifInterface.TAG_ORIENTATION to orientation.toString())))
+        }
+
+        run()
+
+        // Newest first: the rotation is passed on, and every mirrored page is flipped (white now on its left edge).
+        val expected = orientations.reversed()
+        assertEquals(expected.map { it.second }, rotations)
+        assertEquals(expected.map { it.first != ExifInterface.ORIENTATION_NORMAL }, leftEdges.map { Color.red(it) > 128 })
+        assertTrue(vault.database.allPages().all { it.ocrStatus == OcrStatus.DONE })
     }
 
     @Test

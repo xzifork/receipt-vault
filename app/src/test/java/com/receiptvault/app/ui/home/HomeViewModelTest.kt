@@ -375,6 +375,23 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun withoutGooglePlayServices_theFirstTapStartsTheScannerAtOnce_andTheHintStaysForLater() {
+        val vm = viewModel()
+
+        // The scanner is started (and fails into its "Scanner not available" dialog) without the hint.
+        assertTrue(vm.onScanClick(playServicesAvailable = false))
+        assertFalse(vm.awaitState { it.receipts != null }.showScanHint)
+        assertFalse(preferences.scanHintShown)
+        vm.onScannerUnavailable()
+        assertEquals(HomeBlockingProblem.SCANNER_UNAVAILABLE, vm.awaitState { it.blockingProblem != null }.blockingProblem)
+        vm.onBlockingProblemAcknowledged()
+
+        // Once Google Play services is there, the first tap shows the hint.
+        assertFalse(vm.onScanClick(playServicesAvailable = true))
+        assertTrue(vm.awaitState { it.showScanHint }.showScanHint)
+    }
+
+    @Test
     fun dismissedHint_isShownAgainNextTime() {
         val vm = viewModel()
 

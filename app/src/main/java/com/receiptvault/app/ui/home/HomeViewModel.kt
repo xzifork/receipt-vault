@@ -228,11 +228,13 @@ class HomeViewModel(
 
     /**
      * Scan tapped. Returns true when the caller should start the scanner now. Taps are ignored while a launch
-     * is in progress or the scanner is open. The first tap ever shows the one-time hint instead.
+     * is in progress or the scanner is open. The first tap ever shows the one-time hint instead, unless
+     * [playServicesAvailable] is false: the hint is about Google Play services' download, so then the scanner is started
+     * at once and its "Scanner not available" dialog follows (the hint stays unconfirmed).
      */
-    fun onScanClick(): Boolean {
+    fun onScanClick(playServicesAvailable: Boolean = true): Boolean {
         if (scannerLaunchInProgress || scanHintVisible.value) return false
-        if (!preferences.scanHintShown) {
+        if (playServicesAvailable && !preferences.scanHintShown) {
             scanHintVisible.value = true
             return false
         }
