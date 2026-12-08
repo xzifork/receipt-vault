@@ -1,7 +1,5 @@
 # Step ⑤ — Background OCR + line reconstruction
 
-Draft — not approved
-
 ## What changes for the owner
 
 - Nothing new is visible except the scanner-unavailable message: the app reads every page and stores its text, but shows it nowhere yet. ⑥ shows merchant, date and total and adds "Read again".
@@ -16,7 +14,7 @@ Draft — not approved
   - `text-recognition` 16.0.1 itself depends on `play-services-mlkit-text-recognition` (19.0.1, resolved to 19.0.2), so the build without Google Play services holds both backends; ML Kit uses the bundled one because its module descriptor is in the APK (`TextRecognizerOptions` asks `DynamiteModule.getLocalVersion` for `com.google.mlkit.dynamite.text.latin`). `ModuleInstallClient` (in `play-services-base` 18.5.0) is called only from the standard build's source set.
 - New libraries: the two above, WorkManager 2.12.0, and the pre-release `com.google.android.odml:image` 1.0.0-beta1 that both text recognition libraries need (approved by the owner, 2026-12-06). `README.md`'s dependency table ("License") lists every new library that ends up in either APK, transitive ones included (`play-services-mlkit-text-recognition-common`, `vision-common`, `vision-interfaces`, `text-recognition-bundled-common`, odml image).
 - WorkManager's `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` and `FOREGROUND_SERVICE` permissions are removed, like its `ACCESS_NETWORK_STATE` (rules 1 and 2).
-- Other docs: `docs/CONSTRAINTS.md` gets rule 19 (see "Data safety"). The `release` skill: the two release APKs; `release.yml` builds, checks (as today) and attaches both. `android-ci.yml` builds and checks both (manifest, permissions, APK contents, recognizer wiring as in "Tests"), runs the full unit and screenshot suite for the standard build only, and uploads the standard debug APK only. `CLAUDE.md`: the required-checks command covers both builds (owner decision, 2026-12-08).
+- Other docs: `docs/CONSTRAINTS.md` rule 6 now also says a background-started process never opens or upgrades the database (see "Data safety"). The `release` skill: the two release APKs; `release.yml` builds, checks (as today) and attaches both. `android-ci.yml` builds and checks both (manifest, permissions, APK contents, recognizer wiring as in "Tests"), runs the full unit and screenshot suite for the standard build only, and uploads the standard debug APK only. `CLAUDE.md`: the required-checks command covers both builds (owner decision, 2026-12-08).
 
 ## Data safety
 
@@ -27,7 +25,7 @@ This step changes stored data (schema 2 → 3), so it counts as data safety.
 - **Backup**: OCR columns are not exported (they can be made again from the images); imported pages start `'pending'`. `format_version` stays 1; `COLUMN_MAPPING` records the columns as not exported (rule 13).
 - **Recognition writes only the OCR columns of a page that still exists**, by page id; it never changes an image, a receipt row or a note, and writes no files: images are decoded in memory (rules 2 and 4).
 - **No page can crash the app on every launch** (recognition starts with the app, so such a page would keep it from opening, and no export could be made): before a page is decoded, its `ocr_attempts` is raised by 1 and committed; that is the crash marker, with no separate status. A `'pending'` page is decoded only while it has fewer than 3 attempts; one with 3 attempts that is still `'pending'` (the process was killed, crashed or ran out of memory on its last attempt) becomes `'failed'` at the next run without being decoded.
-- **Background start** (new rule 19 in `docs/CONSTRAINTS.md`: a process Android starts in the background never opens or upgrades the database until the app's screen opens in that process): if the database is not READY in its process (never opened there, FAILED, BACKUP_FAILED), the worker returns at once without touching the database. It checks again before every write and stops when the database is not READY (rule 10). So it never opens, upgrades or writes a failed database, and never deletes or purges (rules 6 and 10).
+- **Background start** (`docs/CONSTRAINTS.md` rule 6: a process Android starts in the background never opens or upgrades the database until the app's screen opens in it): if the database is not READY in its process (never opened there, FAILED, BACKUP_FAILED), the worker returns at once without touching the database. It checks again before every write and stops when the database is not READY (rule 10). So it never opens, upgrades or writes a failed database, and never deletes or purges (rules 6 and 10).
 - **Recognition pauses while an export or import runs** (`ArchiveJobs.state` not idle) and resumes after it: recognition runs in the app's process, and a crash there during an export over an earlier backup (opened with `"wt"`, which truncates it) would leave neither backup.
 
 ## Tests
