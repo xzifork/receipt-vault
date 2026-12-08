@@ -22,11 +22,15 @@ fun imageBytes(
     color: Int = Color.WHITE,
 ): ByteArray {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
-    return ByteArrayOutputStream().use { out ->
-        check(bitmap.compress(format, 90, out)) { "Could not encode $format" }
+    return bitmap.encode(format)
+}
+
+/** [this] encoded in [format] at quality 90. */
+private fun Bitmap.encode(format: Bitmap.CompressFormat): ByteArray =
+    ByteArrayOutputStream().use { out ->
+        check(compress(format, 90, out)) { "Could not encode $format" }
         out.toByteArray()
     }
-}
 
 fun pngBytes(width: Int = 40, height: Int = 60, color: Int = Color.WHITE) =
     imageBytes(Bitmap.CompressFormat.PNG, width, height, color)
@@ -38,11 +42,7 @@ fun webpBytes(width: Int = 40, height: Int = 60, color: Int = Color.WHITE) =
 fun noisyJpegBytes(width: Int = 200, height: Int = 200): ByteArray {
     val random = Random(42)
     val pixels = IntArray(width * height) { Color.rgb(random.nextInt(256), random.nextInt(256), random.nextInt(256)) }
-    val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-    return ByteArrayOutputStream().use { out ->
-        check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out))
-        out.toByteArray()
-    }
+    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).encode(Bitmap.CompressFormat.JPEG)
 }
 
 private fun ascii(text: String) = text.toByteArray(Charsets.ISO_8859_1)

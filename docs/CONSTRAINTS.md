@@ -34,10 +34,6 @@ Rules every change to the code must keep. Breaking one is a bug. Approved by the
 16. **Every CI and release APK is signed with the one fixed key and its certificate is checked before it is published; `versionCode` only grows**, because an APK with another key or a lower `versionCode` cannot update the app, and uninstalling deletes all receipts.
 17. **No cloud backup**: Android's cloud backup is off (`allowBackup=false`, `data_extraction_rules.xml`); off-device backups go through the in-app ZIP export.
 
-## Texts
-
-18. **"Try again" appears only where retrying can succeed**: after the action the text names, or because the failure can be temporary.
-
 ## Recognition
 
-19. **A receipt is saved first and recognized later**: a failure of text recognition or extraction never prevents or undoes a save; it only records a status and can be retried.
+18. **A receipt is saved first and recognized later**: a failure of text recognition or extraction never prevents or undoes a save; it only records a status and can be retried.

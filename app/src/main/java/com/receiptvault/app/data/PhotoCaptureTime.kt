@@ -9,7 +9,13 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
 /** A receipt's capture time as stored: the instant (`captured_at`) and the UTC offset at it (`captured_utc_offset_min`). */
-data class CaptureTime(val instant: Instant, val utcOffsetMinutes: Int)
+data class CaptureTime(val instant: Instant, val utcOffsetMinutes: Int) {
+    companion object {
+        /** [instant] with [zone]'s UTC offset at that instant. */
+        fun at(instant: Instant, zone: ZoneId): CaptureTime =
+            CaptureTime(instant, zone.rules.getOffset(instant).totalSeconds / 60)
+    }
+}
 
 /**
  * Interprets an imported photo's EXIF capture time. Pure Kotlin (plain JUnit); the tag strings come from
@@ -62,7 +68,7 @@ object PhotoCaptureTime {
      */
     fun forReceipt(pageTimes: List<CaptureTime?>, importTime: Instant, zone: ZoneId): CaptureTime =
         pageTimes.filterNotNull().minByOrNull { it.instant }
-            ?: CaptureTime(importTime, zone.rules.getOffset(importTime).totalSeconds / 60)
+            ?: CaptureTime.at(importTime, zone)
 
     private fun parseLocalDateTime(value: String?): LocalDateTime? {
         // EXIF strings may carry trailing NULs or spaces.
