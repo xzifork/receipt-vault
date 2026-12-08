@@ -454,7 +454,7 @@ class HomeViewModel(
         capturedAtMillis = capturedAt,
         pageCount = pageCount,
         note = note,
-        thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG) },
+        thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG, id) },
     )
 
     private sealed interface ListState {

@@ -224,7 +224,7 @@ class TrashViewModel(
         id = id,
         capturedAtMillis = capturedAt,
         pageCount = pageCount,
-        thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG) },
+        thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG, id) },
         note = note,
         deletedAtMillis = deletedAt,
         daysLeft = TrashRetention.daysLeft(deletedAt, now),

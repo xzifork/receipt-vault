@@ -261,8 +261,6 @@ class ReceiptDetailViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DetailContent.Loading)
 
-    // Snapshot state (not a StateFlow), so the note text field reads and writes its text synchronously.
-
     /** Whether the full-screen note editor is open. Saved state. */
     var isNoteDialogOpen: Boolean by savedStateHandle.savedState(KEY_NOTE_DIALOG_OPEN, false)
         private set
@@ -782,7 +780,7 @@ class ReceiptDetailViewModel(
         } else {
             stored.map { page ->
                 // The page's stored path if its stored name is valid; the screen shows the page only when it exists.
-                val storedFile = receiptFiles.pageFileOrNull(receipt.uuid, page.fileName, TAG)
+                val storedFile = receiptFiles.pageFileOrNull(receipt.uuid, page.fileName, TAG, receiptId)
                 DetailPage(
                     key = "${page.pageIndex}/${page.fileName}",
                     file = storedFile?.takeIf { it.isFile },

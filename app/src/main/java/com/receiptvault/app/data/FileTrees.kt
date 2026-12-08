@@ -96,7 +96,10 @@ object FileTrees {
         }
     }
 
-    /** Flushes a directory's entries to storage (fsync on the directory). Best-effort; logs on failure. */
+    /**
+     * Flushes a directory's entries to storage (fsync on the directory). Best-effort: logs an [IOException]; an
+     * unsupported platform is handled (logged) by [syncDirectoryOrThrow].
+     */
     fun syncDirectory(dir: File) {
         try {
             syncDirectoryOrThrow(dir)
