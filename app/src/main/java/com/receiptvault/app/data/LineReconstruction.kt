@@ -291,13 +291,26 @@ object LineReconstruction {
      * small errors of single words average out. Without long groups, the groups' median slope.
      */
     private class SlopeField(groups: List<Group>, unit: Double) {
-        private val long = groups.filter { it.isLong(unit) }
+        /** The long groups by height, sorted once. */
+        private val long = groups.filter { it.isLong(unit) }.sortedBy { it.centerY }
+        private val centers = DoubleArray(long.size) { long[it].centerY }
         private val fallback = median(groups.map { it.slope })
 
         fun at(y: Double): Double {
-            val nearest = long.sortedBy { abs(it.centerY - y) }.take(NEAREST)
-            if (nearest.isEmpty()) return fallback
-            return nearest.sumOf { it.slope * it.span } / nearest.sumOf { it.span }
+            if (long.isEmpty()) return fallback
+            // Widen a window around y in the sorted list, taking the nearer neighbour each time.
+            val found = centers.binarySearch(y)
+            var above = if (found >= 0) found else -found - 1
+            var below = above - 1
+            var weighted = 0.0
+            var span = 0.0
+            repeat(min(NEAREST, long.size)) {
+                val takeBelow = below >= 0 && (above >= long.size || y - centers[below] <= centers[above] - y)
+                val group = if (takeBelow) long[below--] else long[above++]
+                weighted += group.slope * group.span
+                span += group.span
+            }
+            return weighted / span
         }
 
         private companion object {

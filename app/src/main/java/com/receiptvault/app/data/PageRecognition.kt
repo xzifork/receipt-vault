@@ -27,22 +27,23 @@ import kotlinx.coroutines.withContext
  *   app's screen), it returns at once without touching the database. It checks again before every write and stops when
  *   the database is no longer READY (rule 10).
  * - Export and import: no page is decoded while one runs (a crash during an export over an earlier backup would leave
- *   neither); the run stops, and the app starts a new one when the job ends. Each page is read under one lock, from
- *   that check to its result; an export takes the lock before it opens its document and an import before its first
- *   write ([awaitNoPageInFlight]), so the page being read when the job started is finished first.
+ *   neither); the run stops, and the app starts a new one when the job ends. Each page is decoded and recognized under
+ *   one lock, together with that check; an export takes the lock before it opens its document and an import before its
+ *   first write ([awaitNoPageInFlight]), so the page being read when the job started is finished first.
  * - Crash marker: before a page is decoded its `ocr_attempts` is raised and committed. A page still `'pending'` with
  *   [MAX_ATTEMPTS] attempts (the app died while reading it each time) becomes `'failed'` without being decoded again.
  * - A missing image, or one that cannot be decoded although its header was read, is `'failed'` at once. A missing
  *   model leaves every page `'pending'` without using an attempt and stops the run (the standard build requests the
  *   model; see [ensureModel]); the model is checked only once there is a page to read.
- * - An image that is there but cannot be decoded now (its header cannot be read, too little memory) is the page's own
- *   error: it keeps its attempt and is left for a later run, and is `'failed'` once it has used every attempt. It never
- *   stops the run, so broken pages cannot keep the pages after them from being read.
+ * - An image that is there but cannot be decoded now (its header cannot be read, too little memory), or whose rows
+ *   cannot be rebuilt, is the page's own error: it keeps its attempt and is left for a later run, and is `'failed'`
+ *   once it has used every attempt. It never stops the run, so broken pages cannot keep the pages after them from being
+ *   read.
  * - A recognizer error (failing or timing out) may be the page's or the recognizer's. The page keeps its attempt and is
  *   left for a later run; when the next recognized page fails too, the recognizer is at fault: both get their attempt
- *   back and the run stops. When the next page is read, or no
- *   page is left after it, the error counts as the page's own, so a recognizer that keeps failing still uses up the
- *   attempts of a page that is the only one left to read (for example the only pending page).
+ *   back and the run stops. When the recognizer reads the next page, or no page is left after it, the error counts as
+ *   the page's own, so a recognizer that keeps failing still uses up the attempts of a page that is the only one left
+ *   to read (for example the only pending page).
  * - A run stopped by WorkManager gives the page it was reading its attempt back.
  */
 class PageRecognition(
@@ -70,6 +71,8 @@ class PageRecognition(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** A page is decoded at most this large; smaller only in tests. */
     private val maxPixels: Long = MAX_PIXELS,
+    /** Rebuilds a page's rows ([LineReconstruction.rebuild]); replaceable only by tests. */
+    private val rebuildRows: (List<LineReconstruction.Word>, width: Int, height: Int) -> String = LineReconstruction::rebuild,
 ) {
     /** Held while one page is read, from the export and import check to its result. */
     private val pageInFlight = Mutex()
@@ -97,8 +100,6 @@ class PageRecognition(
         awaitRecognizerIdle()
     }
 
-    private enum class Step { NEXT, NONE_LEFT, MODEL_MISSING }
-
     private suspend fun readUntilDone() {
         checkReady()
         if (dao.nextPageToRead(emptyList()) == null) return
@@ -108,59 +109,62 @@ class PageRecognition(
         // The last page whose error may have been the recognizer's rather than its own.
         var unconfirmed: PageToRead? = null
         while (true) {
-            val step = pageInFlight.withLock {
+            // Only decoding and recognizing hold the lock; the rows are rebuilt and written after it.
+            val (page, outcome) = pageInFlight.withLock {
                 // Under the lock: a page that starts after an export or import took it sees the job.
                 if (isArchiveJobActive()) throw StopRun("an export or import runs")
                 checkReady()
-                val page = dao.nextPageToRead(skipped) ?: return@withLock Step.NONE_LEFT
+                val page = dao.nextPageToRead(skipped) ?: return@withLock null
                 if (page.ocrAttempts >= MAX_ATTEMPTS) {
                     Log.w(TAG, "Page ${page.id} was not read in $MAX_ATTEMPTS attempts; giving up")
-                    write { dao.finishOcr(page.id, OcrStatus.FAILED, null) }
-                    return@withLock Step.NEXT
+                    return@withLock page to Outcome.Failed
                 }
                 write { dao.addOcrAttempts(page.id, 1) }
-                val outcome = try {
-                    read(page)
+                try {
+                    page to read(page)
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) { giveBackAttempt(page) }
                     throw e
                 }
-                when (outcome) {
-                    is Outcome.Read -> {
-                        write { dao.finishOcr(page.id, OcrStatus.DONE, outcome.text) }
-                        unconfirmed?.let { failedOnItsOwn(it) }
-                        unconfirmed = null
+            } ?: break
+            when (outcome) {
+                is Outcome.Recognized -> {
+                    // The recognizer worked, so an earlier page's error was that page's own.
+                    unconfirmed?.let { failedOnItsOwn(it) }
+                    unconfirmed = null
+                    val text = try {
+                        rebuildRows(outcome.words, outcome.width, outcome.height)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not rebuild the rows of page ${page.id}", e)
+                        null
                     }
-                    Outcome.Unreadable -> write { dao.finishOcr(page.id, OcrStatus.FAILED, null) }
-                    Outcome.ModelMissing -> {
-                        giveBackAttempt(page)
-                        return@withLock Step.MODEL_MISSING
-                    }
-                    Outcome.DecodeError -> {
+                    if (text != null) {
+                        write { dao.finishOcr(page.id, OcrStatus.DONE, text) }
+                    } else {
                         skipped += page.id
                         failedOnItsOwn(page)
                     }
-                    Outcome.RecognizerError -> {
-                        val earlier = unconfirmed
-                        if (earlier == null) {
-                            unconfirmed = page
-                            skipped += page.id
-                        } else {
-                            giveBackAttempt(page)
-                            giveBackAttempt(earlier)
-                            throw StopRun("the recognizer failed on two pages in a row")
-                        }
-                    }
                 }
-                Step.NEXT
-            }
-            when (step) {
-                Step.NEXT -> Unit
-                Step.NONE_LEFT -> break
-                Step.MODEL_MISSING -> {
-                    // Outside the lock: asking Play services must not hold up an export or import.
+                Outcome.Failed -> write { dao.finishOcr(page.id, OcrStatus.FAILED, null) }
+                Outcome.ModelMissing -> {
+                    giveBackAttempt(page)
                     ensureModel()
                     throw StopRun("the text recognition model is missing")
+                }
+                Outcome.DecodeError -> {
+                    skipped += page.id
+                    failedOnItsOwn(page)
+                }
+                Outcome.RecognizerError -> {
+                    val earlier = unconfirmed
+                    if (earlier == null) {
+                        unconfirmed = page
+                        skipped += page.id
+                    } else {
+                        giveBackAttempt(page)
+                        giveBackAttempt(earlier)
+                        throw StopRun("the recognizer failed on two pages in a row")
+                    }
                 }
             }
         }
@@ -186,8 +190,11 @@ class PageRecognition(
     }
 
     private sealed interface Outcome {
-        class Read(val text: String) : Outcome
-        data object Unreadable : Outcome
+        /** The words the recognizer found, in the upright image of [width] × [height]. */
+        class Recognized(val words: List<LineReconstruction.Word>, val width: Int, val height: Int) : Outcome
+
+        /** `'failed'` without another attempt: the image is missing or cannot be decoded, or every attempt is used. */
+        data object Failed : Outcome
         data object ModelMissing : Outcome
         data object DecodeError : Outcome
         data object RecognizerError : Outcome
@@ -202,10 +209,9 @@ class PageRecognition(
             // For example a header that cannot be read now, or too little memory for a very large image.
             Log.w(TAG, "Could not decode page ${page.id}", e)
             return Outcome.DecodeError
-        } ?: return Outcome.Unreadable
+        } ?: return Outcome.Failed
         return try {
-            val words = recognize(decoded.bitmap, decoded.rotationDegrees)
-            Outcome.Read(LineReconstruction.rebuild(words, decoded.uprightWidth, decoded.uprightHeight))
+            Outcome.Recognized(recognize(decoded.bitmap, decoded.rotationDegrees), decoded.uprightWidth, decoded.uprightHeight)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RecognitionModelMissingException) {

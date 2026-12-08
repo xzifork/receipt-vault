@@ -1,5 +1,6 @@
 package com.receiptvault.app.ui.backup
 
+import com.receiptvault.app.data.archive.ExportResult
 import com.receiptvault.app.data.archive.RestoreRefusal
 import com.receiptvault.app.data.archive.RestoreSummary
 
@@ -27,6 +28,9 @@ object BackupSamples {
 
     /** Not saved, with its problem code. */
     val exportFailed = BackupDialogState.ExportNotSaved(code = "export-write")
+
+    /** Not saved because text recognition did not finish its page: close the app from Recents first. */
+    val exportRecognitionStuck = BackupDialogState.ExportNotSaved(code = ExportResult.CODE_RECOGNITION_STUCK)
 
     /** After Cancel: the title alone. */
     val exportCancelled = BackupDialogState.ExportCancelled
@@ -65,4 +69,7 @@ object BackupSamples {
     val errorNewer = BackupDialogState.RestoreError(RestoreRefusal.NEWER, null)
 
     val errorNoSpace = BackupDialogState.RestoreError(RestoreRefusal.NO_SPACE, "138${NBSP}MB")
+
+    /** Mirrors [exportRecognitionStuck]. */
+    val errorRecognitionStuck = BackupDialogState.RestoreError(RestoreRefusal.RECOGNITION_STUCK, null)
 }

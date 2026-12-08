@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.receiptvault.app.R
+import com.receiptvault.app.data.archive.ExportResult
 import com.receiptvault.app.data.archive.RestoreRefusal
 import com.receiptvault.app.data.archive.RestoreSummary
 import com.receiptvault.app.ui.components.AppButton
@@ -349,7 +350,10 @@ private fun ExportSavedContent(state: BackupDialogState.ExportSaved, onDone: () 
     }
 }
 
-/** "Export failed": "Export again." and the problem code, like "Import failed" with its reason. */
+/**
+ * "Export failed": "Export again." (or, when text recognition did not finish, to close the app from Recents first) and
+ * the problem code, like "Import failed" with its reason.
+ */
 @Composable
 private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk: () -> Unit) {
     ResultSurface(
@@ -359,7 +363,12 @@ private fun ExportNotSavedContent(state: BackupDialogState.ExportNotSaved, onOk:
         button = stringResource(R.string.ok),
         onButton = onOk,
     ) {
-        JobLine(R.drawable.ic_restore, stringResource(R.string.export_failed_message))
+        val message = if (state.code == ExportResult.CODE_RECOGNITION_STUCK) {
+            R.string.export_failed_recognition_stuck
+        } else {
+            R.string.export_failed_message
+        }
+        JobLine(R.drawable.ic_restore, stringResource(message))
         ProblemCode(state.code)
     }
 }
@@ -428,6 +437,8 @@ private fun RestoreErrorContent(state: BackupDialogState.RestoreError, onOk: () 
             RestoreRefusal.NO_SPACE ->
                 R.drawable.ic_storage to stringResource(R.string.restore_error_no_space, state.amountToFree.orEmpty())
             RestoreRefusal.OTHER -> R.drawable.ic_info to stringResource(R.string.restore_error_other)
+            RestoreRefusal.RECOGNITION_STUCK ->
+                R.drawable.ic_restore to stringResource(R.string.restore_error_recognition_stuck)
         }
         JobLine(icon, text)
         ProblemCode(state.reason.code)

@@ -67,6 +67,9 @@ sealed interface ExportResult {
         const val CODE_CHANGED = "export-changed"
         const val CODE_TOO_LARGE = "export-too-large"
         const val CODE_OTHER = "export-other"
+
+        /** Text recognition did not finish its page in time; only a new app process can end it. */
+        const val CODE_RECOGNITION_STUCK = "export-recognition-stuck"
     }
 }
 
@@ -160,7 +163,7 @@ class ArchiveExporter(
                     }
                     val prepared = preRead(snapshot, cancel, report)
                     if (!cancel.waitAtMost(recognitionWaitMs, awaitRecognitionIdle)) {
-                        throw ExportFailure(ExportResult.CODE_OTHER, "Text recognition did not finish its page")
+                        throw ExportFailure(ExportResult.CODE_RECOGNITION_STUCK, "Text recognition did not finish its page")
                     }
                     prepared to write(uri, run, prepared, exportedAt, cancel, report)
                 }

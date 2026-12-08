@@ -37,6 +37,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -90,6 +91,7 @@ class PageRecognitionTest {
     private fun recognition(
         dao: ReceiptDao = vault.database.receiptDao(),
         maxPixels: Long = PageRecognition.MAX_PIXELS,
+        rebuildRows: (List<LineReconstruction.Word>, Int, Int) -> String = LineReconstruction::rebuild,
     ) = PageRecognition(
         dao = dao,
         files = vault.files,
@@ -112,6 +114,7 @@ class PageRecognitionTest {
         },
         awaitRecognizerIdle = { recognizerBusy?.await() },
         maxPixels = maxPixels,
+        rebuildRows = rebuildRows,
     )
 
     private fun run(recognition: PageRecognition = recognition()) = runBlocking {
@@ -507,7 +510,7 @@ class PageRecognitionTest {
 
         assertTrue(result is ExportResult.Failed)
         result as ExportResult.Failed
-        assertEquals(ExportResult.CODE_OTHER, result.code)
+        assertEquals(ExportResult.CODE_RECOGNITION_STUCK, result.code)
         assertFalse(result.cancelled)
         assertTrue(result.fileUntouched)
         assertEquals(opensBefore, vault.docs.outputOpens)
@@ -528,7 +531,7 @@ class PageRecognitionTest {
                 }
             }
         }.exceptionOrNull()
-        assertEquals(RestoreRefusal.OTHER, (refused as ArchiveRefusedException).reason)
+        assertEquals(RestoreRefusal.RECOGNITION_STUCK, (refused as ArchiveRefusedException).reason)
         assertTrue(vault.database.allReceipts().isEmpty())
         assertTrue(vault.fileListing().isEmpty())
     }
@@ -569,6 +572,36 @@ class PageRecognitionTest {
     }
 
     // --- Errors ---
+
+    @Test
+    fun rowsThatCannotBeRebuilt_areThePagesOwnError_andAreRebuiltOutsideTheLock() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42), jpegBytes(width = 43))
+        behaviour[42] = { listOf(word("broken")) }
+        behaviour[43] = { listOf(word("broken")) }
+        lateinit var recognition: PageRecognition
+        val lockFreeWhileRebuilding = Collections.synchronizedList(mutableListOf<Boolean>())
+        recognition = recognition(rebuildRows = { words, width, height ->
+            // An export or import does not wait for the rows to be rebuilt.
+            lockFreeWhileRebuilding += runBlocking { withTimeoutOrNull(5_000) { recognition.awaitNoPageInFlight() } } != null
+            if (words.single().text == "broken") throw IllegalStateException("cannot rebuild")
+            LineReconstruction.rebuild(words, width, height)
+        })
+
+        run(recognition)
+
+        // Two neighbouring pages failing in a row is not the recognizer's fault: the run goes on.
+        assertEquals(listOf(42, 43, 41), recognized)
+        assertTrue(lockFreeWhileRebuilding.all { it })
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(42, OcrStatus.PENDING, null, attempts = 1)
+        assertPage(43, OcrStatus.PENDING, null, attempts = 1)
+        run(recognition)
+        run(recognition)
+        assertPage(42, OcrStatus.FAILED, null, attempts = 3)
+        assertPage(43, OcrStatus.FAILED, null, attempts = 3)
+    }
 
     @Test
     fun aPageThatFailsOnItsOwn_staysPendingForALaterRun_untilItsThirdAttempt() {

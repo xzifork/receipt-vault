@@ -63,7 +63,7 @@ data class RestoreSummary(
  * or files is written or deleted). Import never deletes a receipt.
  *
  * Before anything else an import waits until text recognition reads no page ([awaitRecognitionIdle]); when that takes
- * too long the file is refused with [RestoreRefusal.OTHER] and nothing is written.
+ * too long the file is refused with [RestoreRefusal.RECOGNITION_STUCK] and nothing is written.
  *
  * Phase A reads README, manifest and receipts.json (every index check), asks the database which receipts are on the
  * phone, and checks the free space for the additions; a file that fails any of these throws [ArchiveRefusedException]
@@ -141,7 +141,7 @@ class ArchiveRestorer(
         withContext(ioDispatcher) {
             if (repository.isDatabaseFailed()) throw DatabaseFailedException()
             if (!cancel.waitAtMost(recognitionWaitMs, awaitRecognitionIdle)) {
-                throw ArchiveRefusedException(RestoreRefusal.OTHER, "Text recognition did not finish its page")
+                throw ArchiveRefusedException(RestoreRefusal.RECOGNITION_STUCK, "Text recognition did not finish its page")
             }
             val throttle = ProgressThrottle()
             val report: (RestoreProgress, Boolean) -> Unit = { p, force -> if (throttle.shouldReport(force)) onProgress(p) }

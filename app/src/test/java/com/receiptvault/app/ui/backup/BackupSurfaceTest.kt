@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.archive.ExportResult
 import com.receiptvault.app.data.archive.RestoreRefusal
 import com.receiptvault.app.data.archive.RestoreSummary
 import com.receiptvault.app.ui.components.DialogTestTags
@@ -406,6 +407,17 @@ class BackupSurfaceTest {
     }
 
     @Test
+    fun exportFailed_whenRecognitionDidNotFinish_saysToCloseTheAppFirst() {
+        show(BackupDialogState.ExportNotSaved(ExportResult.CODE_RECOGNITION_STUCK))
+
+        title().assertTextEquals("Export failed")
+        assertText("Reading a receipt's text didn't finish. Close the app from Recents, then export again.")
+        assertNoText("Export again.")
+        composeRule.onNodeWithTag(BackupTestTags.PROBLEM_CODE)
+            .assertTextEquals("Problem code ${ExportResult.CODE_RECOGNITION_STUCK}")
+    }
+
+    @Test
     fun importDone_everyRow_noHintLine_andDone() {
         show(BackupDialogState.RestoreDone(RestoreSummary(added = 3, addedToTrash = 1, present = 117, failed = 2)))
 
@@ -479,6 +491,8 @@ class BackupSurfaceTest {
             RestoreRefusal.UNREADABLE to "The file couldn't be read. If it's stored online, make it available and try again.",
             RestoreRefusal.NO_SPACE to "Free 250 MB, then try again.",
             RestoreRefusal.OTHER to "Something went wrong reading the file.",
+            RestoreRefusal.RECOGNITION_STUCK to
+                "Reading a receipt's text didn't finish. Close the app from Recents, then import again.",
         )
         show(null)
         expected.forEach { (reason, text) ->
