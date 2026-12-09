@@ -29,6 +29,7 @@ Nothing is kept only in conversation memory.
 ## Key facts
 
 - **Simple code**: no interface layers, use-case layers or extra modules "for later".
+- **Change before adding**: edit the existing code, doc entry or rule instead of adding a copy, wrapper, flag, special case or new entry beside it.
 - **Versions** live in `gradle/libs.versions.toml`; stable releases only (no alpha/beta/rc).
 - **Signing key**: the owner keeps the only backup of the signing key outside the repo; if it is lost, every future update requires an uninstall, which deletes all receipts. Never delete or regenerate the committed public `app/debug.keystore` (local builds and tests only), and never commit any other keystore.
 - **License**: after adding any library, confirm its license is compatible with GPLv3 or covered by the additional permission for the ML Kit / Google Play services libraries (`README.md`, "License"), and record it in the dependency table in `README.md` ("License").
