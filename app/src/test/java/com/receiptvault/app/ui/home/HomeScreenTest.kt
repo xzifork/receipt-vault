@@ -584,6 +584,7 @@ class HomeScreenTest {
         composeRule.onNodeWithText(string(R.string.scan_unavailable_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.scan_unavailable_update)).assertIsDisplayed()
         composeRule.onAllNodesWithText(string(R.string.scan_unavailable_photos)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_no_play_services)).assertCountEquals(0)
         composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("ok"), calls)
@@ -595,7 +596,20 @@ class HomeScreenTest {
         composeRule.onNodeWithText(string(R.string.scan_unavailable_title)).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.scan_unavailable_photos)).assertIsDisplayed()
         composeRule.onAllNodesWithText(string(R.string.scan_unavailable_update)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_no_play_services)).assertCountEquals(0)
         composeRule.onNodeWithTag(DialogTestTags.OK).assertTextEquals(string(R.string.ok)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("ok"), calls)
+    }
+
+    @Test
+    fun scannerWithoutPlayServices_saysItNeedsThem_andPointsToPhotos() {
+        setHome(blockingProblem = HomeBlockingProblem.SCANNER_NO_PLAY_SERVICES)
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_no_play_services)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_update)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_photos)).assertCountEquals(0)
+        composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("ok"), calls)
     }

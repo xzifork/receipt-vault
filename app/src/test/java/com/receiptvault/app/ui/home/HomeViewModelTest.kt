@@ -324,16 +324,15 @@ class HomeViewModelTest {
         assertNull(vm.awaitState { it.blockingProblem == null }.blockingProblem)
         assertNull(viewModel(handle = handle).awaitState { it.receipts != null }.blockingProblem)
 
-        // Google Play services too old: the dialog that says to update them.
-        assertTrue(vm.onScanClick())
-        vm.onScannerUnavailable(playServicesOutdated = true)
-        assertEquals(HomeBlockingProblem.SCANNER_OUTDATED, vm.awaitState { it.blockingProblem != null }.blockingProblem)
-        assertEquals(
-            HomeBlockingProblem.SCANNER_OUTDATED,
-            viewModel(handle = handle).awaitState { it.receipts != null }.blockingProblem,
-        )
-        vm.onBlockingProblemAcknowledged()
-        assertNull(vm.awaitState { it.blockingProblem == null }.blockingProblem)
+        // Google Play services missing or too old: the dialogs that say so.
+        for (problem in listOf(HomeBlockingProblem.SCANNER_NO_PLAY_SERVICES, HomeBlockingProblem.SCANNER_OUTDATED)) {
+            assertTrue(vm.onScanClick())
+            vm.onScannerUnavailable(problem)
+            assertEquals(problem, vm.awaitState { it.blockingProblem != null }.blockingProblem)
+            assertEquals(problem, viewModel(handle = handle).awaitState { it.receipts != null }.blockingProblem)
+            vm.onBlockingProblemAcknowledged()
+            assertNull(vm.awaitState { it.blockingProblem == null }.blockingProblem)
+        }
         assertTrue(vm.onScanClick())
     }
 

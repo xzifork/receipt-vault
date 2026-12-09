@@ -50,7 +50,9 @@
 
     <!-- Scan and save errors -->
     <string name="scan_unavailable_title">Scanner not available</string>
-    <!-- Without Google Play services, with them turned off, or when the scanner cannot run on this phone. -->
+    <!-- Google Play services is missing, turned off or not genuine. -->
+    <string name="scan_unavailable_no_play_services">The scanner needs Google Play services. Take a photo of the receipt, then add it with Photos.</string>
+    <!-- Google Play services is there, but the scanner cannot start (for example on a low-RAM phone). -->
     <string name="scan_unavailable_photos">Take a photo of the receipt, then add it with Photos.</string>
     <!-- Google Play services is too old for the scanner. -->
     <string name="scan_unavailable_update">Update Google Play services, then try again.</string>

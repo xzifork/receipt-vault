@@ -232,13 +232,16 @@ fun HomeScreen(
         )
     }
     when (blockingProblem) {
-        HomeBlockingProblem.SCANNER_UNAVAILABLE, HomeBlockingProblem.SCANNER_OUTDATED -> BlockingDialog(
+        HomeBlockingProblem.SCANNER_UNAVAILABLE,
+        HomeBlockingProblem.SCANNER_NO_PLAY_SERVICES,
+        HomeBlockingProblem.SCANNER_OUTDATED,
+        -> BlockingDialog(
             title = stringResource(R.string.scan_unavailable_title),
             message = stringResource(
-                if (blockingProblem == HomeBlockingProblem.SCANNER_OUTDATED) {
-                    R.string.scan_unavailable_update
-                } else {
-                    R.string.scan_unavailable_photos
+                when (blockingProblem) {
+                    HomeBlockingProblem.SCANNER_NO_PLAY_SERVICES -> R.string.scan_unavailable_no_play_services
+                    HomeBlockingProblem.SCANNER_OUTDATED -> R.string.scan_unavailable_update
+                    else -> R.string.scan_unavailable_photos
                 },
             ),
             onOk = onBlockingProblemOk,
