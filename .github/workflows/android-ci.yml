@@ -218,7 +218,7 @@ jobs:
           path: ${{ steps.apk.outputs.name }}
           archive: false
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 5
 
       - name: Upload screenshots
         if: always()
