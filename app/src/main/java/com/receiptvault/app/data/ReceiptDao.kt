@@ -184,7 +184,7 @@ abstract class ReceiptDao {
     abstract suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int
 
     /**
-     * The next page text recognition reads ([TO_READ]): the `'pending'` ones first, then those an older version read; of
+     * The next page text recognition reads ([TO_READ]): the `'pending'` ones first, then those of an older version; of
      * the newest receipt first (by capture time, trash included), then in page order. Null when none is left. [skipped]
      * are left out (pages this run already tried).
      */
@@ -212,7 +212,8 @@ abstract class ReceiptDao {
     /**
      * Records the result of a page to read ([TO_READ]): [status] with [text] (null for [OcrStatus.FAILED]) and the reading
      * version, and in the same transaction sets its receipt's `extraction_version` to 0, so the rules run on the receipt
-     * again. A page that was read before stays `'done'`, and keeps its text when the new reading failed or found none.
+     * again. A page that was read before stays `'done'`, and keeps its text when the new reading failed or found none; a
+     * `'failed'` one becomes `'done'` when it can be read now.
      * Returns 0 when the page no longer exists.
      */
     @Transaction
@@ -251,7 +252,7 @@ abstract class ReceiptDao {
     )
     abstract suspend fun readAgain(pageId: Long): Int
 
-    /** How many pages are not read yet (trash included); not those that are read again. */
+    /** How many pages are not read yet (trash included); not those that were read or failed and are read again. */
     @Query("SELECT COUNT(*) FROM receipt_pages WHERE ocr_status = 'pending'")
     abstract suspend fun countPendingPages(): Int
 
@@ -312,9 +313,8 @@ abstract class ReceiptDao {
     protected abstract suspend fun insertPages(pages: List<ReceiptPageEntity>)
 
     private companion object {
-        /** A page text recognition has to read: not read yet, or only by an older version of the reading. */
-        const val TO_READ = "(ocr_status = 'pending' " +
-            "OR (ocr_status = 'done' AND ocr_version < ${PageRecognition.READING_VERSION}))"
+        /** A page text recognition has to read: not read yet, or read or given up by an older version of the reading. */
+        const val TO_READ = "(ocr_status = 'pending' OR ocr_version < ${PageRecognition.READING_VERSION})"
 
         const val LIST_COLUMNS = "SELECT r.*, " +
             "(SELECT p.file_name FROM receipt_pages p WHERE p.receipt_id = r.id " +

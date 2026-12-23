@@ -112,7 +112,7 @@ object ReceiptRules {
      */
     fun read(rows: List<String>, isComplete: Boolean, capturedOn: LocalDate, region: Region): Reading {
         val repaired = rows.map(Misreadings::repaired)
-        val totals = TotalRule.find(repaired)
+        val totals = TotalRule.find(repaired, rows.indices.filter { repaired[it] != rows[it] }.toSet())
         val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(repaired[it.row], it.value) }
         val signs = repaired.flatMap(Amounts::signs)
         val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign)

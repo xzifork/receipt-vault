@@ -48,7 +48,8 @@ enum class ReadingState {
  * A page whose text an older version of the reading made ([READING_VERSION]) is read again, after the pages that were never
  * read, and everything below holds for it too, except that it stays `'done'` with its text until the new one is stored:
  * wherever a page becomes `'failed'`, this one keeps its text and is not read again by this version. It keeps it as well
- * when the new reading finds no text at all.
+ * when the new reading finds no text at all. A page an older version gave up is read again in the same way, and stays
+ * `'failed'` unless it can be read now.
  *
  * It writes only the OCR columns of a page that still exists, by page id, and with them its receipt's
  * `extraction_version`: never an image or a value of the user's, and no files (images are decoded in memory).

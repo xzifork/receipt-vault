@@ -28,7 +28,11 @@ internal object DateRule {
             // 12/05/26 can also be a day in 2012: offered after the other dates on the paper.
             .sortedBy { (date) -> isYearsOlder(date, found.date) }
             .map { (date, row) -> Candidate(date.toString(), row) }
-        return Result(candidates.distinctBy { it.value }, found.isUnsure || dates.any { !it.isLater && isMisread(it.date, found.date) })
+        val isOnlyRepaired = dates.none { it.date == found.date && !it.isRepaired }
+        return Result(
+            candidates.distinctBy { it.value },
+            found.isUnsure || isOnlyRepaired || dates.any { !it.isLater && isMisread(it.date, found.date) },
+        )
     }
 
     /** Whether two dates are the same but for a digit missing in the day or month: "10/17/26" and "1/17/26". */
@@ -44,6 +48,8 @@ internal object DateRule {
         /** The other readings of the same digits (03/04, 26-12-05) that are days up to the scan as well. */
         val others: List<LocalDate>,
         val isUnsure: Boolean,
+        /** Whether it was not printed as it was read here ([readable], [withZeros]). */
+        val isRepaired: Boolean,
         val isLater: Boolean,
         val isBesideTimeOrLabel: Boolean,
         val isBeforeAmount: Boolean,
@@ -82,6 +88,7 @@ internal object DateRule {
                 isUnsure = readings[0] != null && inOrder == null || mayBeYearFirst ||
                     inOrder != null && otherOrder != null && otherOrder != inOrder &&
                     (foreignCurrency || isLikelier(otherOrder, inOrder, capturedOn)),
+                isRepaired = match.value !in printed,
                 isLater = isYearFirst && isAfterScan || isLater(row, match),
                 isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
@@ -106,7 +113,7 @@ internal object DateRule {
 
     /**
      * The dates on a row that are no day of any month as they are printed: a 0 is often read as 8 or 9 ("88/14/2026").
-     * Only for a paper without another date of the purchase, and always unsure.
+     * Only for a paper without another date of the purchase, and as every date that is put right unsure.
      */
     private fun misreadDatesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean): List<PrintedDate> {
         val row = readable(printed, capturedOn)
@@ -120,7 +127,8 @@ internal object DateRule {
                 row = index,
                 date = date,
                 others = emptyList(),
-                isUnsure = true,
+                isUnsure = false,
+                isRepaired = true,
                 isLater = isLater(row, match),
                 isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),

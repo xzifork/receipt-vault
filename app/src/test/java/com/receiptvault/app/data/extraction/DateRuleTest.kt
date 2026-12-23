@@ -139,8 +139,8 @@ class DateRuleTest {
     fun monthNames() {
         assertEquals("2013-12-21", date("Dec.21'13"))
         assertEquals("2018-06-24", date("Jun 24 20:49:53 2018"))
-        assertEquals("2018-10-05", date("0ct 5, 2018"))
-        assertEquals("2018-07-05", date("Ju1 5, 2018"))
+        assertEquals("2018-10-05?", date("0ct 5, 2018"))
+        assertEquals("2018-07-05?", date("Ju1 5, 2018"))
         assertEquals("2018-10-05", date("5 October 2018"))
         assertEquals("2018-10-05", date("05-OCT-18"))
         assertEquals("2018-10-05", date("Fri, October 5th, 2018"))
@@ -230,9 +230,13 @@ class DateRuleTest {
 
     @Test
     fun aYearSplitByASpace_isOneYear() {
-        for (row in listOf("10/17/202 6", "10/17/20 26", "10/17/2 026", "10-17-20 26", "10/17/202 6 16:40", "10/17/20 26 16:40", "Date: 10/17/ 2026")) {
-            assertEquals(row, "2026-10-17", date(row))
+        for (row in listOf("10/17/202 6", "10/17/20 26", "10/17/2 026", "10-17-20 26", "10/17/202 6 16:40", "10/17/20 26 16:40")) {
+            assertEquals(row, "2026-10-17?", date(row))
+            // The same date read as it is, or beside something that was put right, is sure.
+            assertEquals(row, "2026-10-17", date("$row\n10/17/2026"))
         }
+        assertEquals("2026-10-17", date("Date: 10/17/ 2026"))
+        assertEquals("2026-10-17", date("10/17/2026 0CT"))
         // The time or an amount after a year of two digits is no part of it.
         for (row in listOf("10/17/20 16:40", "10/17/20 16.40", "10/17/20 1640", "10/17/20 16-40", "10/17/20 16 40", "10/17/20 16h40")) assertEquals(row, "2020-10-17", date(row))
         // Nor is any other number, and what stands alone behind it is a year only when it is one of now.

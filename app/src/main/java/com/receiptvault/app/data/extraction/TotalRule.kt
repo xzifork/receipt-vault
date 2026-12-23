@@ -20,13 +20,15 @@ internal object TotalRule {
      */
     class Result(val amounts: List<Candidate>, val isFound: Boolean, val unsure: Boolean)
 
-    fun find(rows: List<String>): Result {
-        val exact = Paper(rows, rows.map(Amounts::withDecimals))
+    /** @param repaired the rows that were not printed as they are here ([Misreadings.repaired]). */
+    fun find(rows: List<String>, repaired: Set<Int>): Result {
+        val exact = Paper(rows, repaired, rows.map(Amounts::withDecimals))
         if (exact.hasLabelledTotal) return exact.result()
         // No amount with two decimals stands beside a total word: "¥1200", "1,234" and "12.5" count there as well.
         // Whole numbers on other rows are not taken as amounts, but the total is then not the only one.
         val whole = Paper(
             rows,
+            repaired,
             rows.mapIndexed { i, row ->
                 val belowTotal = i > 0 && isTotal(rows[i - 1]) && !Amounts.hasWords(row) && Amounts.any(rows[i - 1]).isEmpty()
                 if (isTotal(row) || belowTotal) Amounts.any(row) else Amounts.withDecimals(row)
@@ -37,7 +39,12 @@ internal object TotalRule {
     }
 
     /** @param otherNumbers numbers that are no amounts of the paper, but could be. */
-    private class Paper(val rows: List<String>, val amounts: List<List<Amount>>, val otherNumbers: List<Long> = emptyList()) {
+    private class Paper(
+        val rows: List<String>,
+        val repaired: Set<Int>,
+        val amounts: List<List<Amount>>,
+        val otherNumbers: List<Long> = emptyList(),
+    ) {
         private val cents = amounts.map { row -> row.map { it.cents } }
         private val scores = mutableMapOf<Long, Double>()
 
@@ -141,13 +148,24 @@ internal object TotalRule {
             return Result(
                 amounts = ranked.map(::candidate),
                 isFound = !isGuess || rows.indices.any { total in cents[it] && !DUE.containsMatchIn(rows[it]) },
-                unsure = !isSure(evidence(total), rivals.isNotEmpty()),
+                unsure = !isSure(evidence(total), rivals.isNotEmpty()) || isOnlyRepaired(total),
             )
         }
 
         private fun candidate(value: Long): Candidate {
             val row = bestRow.getValue(value)
             return Candidate(amounts[row].first { it.cents == value }.text, row)
+        }
+
+        /**
+         * Whether [total] was found only on rows that were put right, and neither the subtotal plus tax, the cash minus change
+         * nor a payment that was read as it is confirms it.
+         */
+        private fun isOnlyRepaired(total: Long): Boolean {
+            fun isAsRead(row: Int) = total in near(row) && row !in repaired && amountRow[row] !in repaired
+            val named = totalRows.filter { total in near(it) }.ifEmpty { rows.indices }
+            return named.none(::isAsRead) && paymentRows.none(::isAsRead) &&
+                evidence(total).none { it == Evidence.SUBTOTAL_PLUS_TAX || it == Evidence.CASH_MINUS_CHANGE }
         }
 
         /** Whether [total] can be a proven amount plus a tip, or is what several payments minus the change add up to. */

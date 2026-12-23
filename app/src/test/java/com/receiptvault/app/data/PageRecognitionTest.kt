@@ -909,18 +909,25 @@ class PageRecognitionTest {
 
     // --- Pages an older version of the reading read ---
 
-    /** The page as the version before this one left it, with "Old <width>". */
-    private fun readByAnOlderVersion(vararg widths: Int) = widths.forEach { width ->
+    /** The page as the version before this one left it: read, with "Old <width>", or failed, without text. */
+    private fun leftByAnOlderVersion(width: Int, status: String, text: String?) =
         vault.database.openHelper.writableDatabase.execSQL(
-            "UPDATE receipt_pages SET ocr_status = 'done', ocr_text = ?, ocr_attempts = 0, ocr_version = ? WHERE id = ?",
-            arrayOf<Any>("Old $width", PageRecognition.READING_VERSION - 1, page(width).id),
+            "UPDATE receipt_pages SET ocr_status = ?, ocr_text = ?, ocr_attempts = 0, ocr_version = ? WHERE id = ?",
+            arrayOf<Any?>(status, text, PageRecognition.READING_VERSION - 1, page(width).id),
         )
-    }
+
+    private fun readByAnOlderVersion(vararg widths: Int) = widths.forEach { leftByAnOlderVersion(it, OcrStatus.DONE, "Old $it") }
+
+    private fun failedInAnOlderVersion(vararg widths: Int) = widths.forEach { leftByAnOlderVersion(it, OcrStatus.FAILED, null) }
 
     /** The page still has its old text and waits to be read again. */
-    private fun assertStillOld(width: Int, attempts: Int) {
+    private fun assertStillOld(width: Int, attempts: Int) = assertStill(width, OcrStatus.DONE, "Old $width", attempts)
+
+    private fun assertStillFailed(width: Int, attempts: Int) = assertStill(width, OcrStatus.FAILED, null, attempts)
+
+    private fun assertStill(width: Int, status: String, text: String?, attempts: Int) {
         val page = page(width)
-        assertEquals(listOf(OcrStatus.DONE, "Old $width"), listOf(page.ocrStatus, page.ocrText))
+        assertEquals(listOf(status, text), listOf(page.ocrStatus, page.ocrText))
         assertEquals(listOf(attempts, PageRecognition.READING_VERSION - 1), listOf(page.ocrAttempts, page.ocrVersion))
     }
 
@@ -1068,5 +1075,66 @@ class PageRecognitionTest {
         withTimeout(30_000) { recognition().readPendingPages() }
         assertEquals(listOf(42, 43), recognized)
         for (width in 41..43) assertPage(width, OcrStatus.DONE, "W$width", attempts = 0)
+    }
+
+    // --- Pages an older version of the reading gave up ---
+
+    @Test
+    fun pagesAnOlderVersionGaveUp_areReadAgain_afterThoseNeverRead_trashIncluded() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42))
+        later(2)
+        vault.moveToTrash(vault.scan(jpegBytes(width = 43)))
+        failedInAnOlderVersion(42, 43)
+        behaviour[42] = {
+            // Its attempt counts, and it does not look unread.
+            assertStillFailed(42, attempts = 1)
+            assertEquals(0, vault.database.receiptDao().countPendingPages())
+            listOf(word("W42"))
+        }
+
+        run()
+
+        assertEquals(listOf(41, 43, 42), recognized)
+        for (width in 41..43) assertPage(width, OcrStatus.DONE, "W$width", attempts = 0)
+    }
+
+    @Test
+    fun pagesAnOlderVersionGaveUp_thatFailAgain_areGivenUpForGood_withoutStoppingTheOthers() {
+        val uuid = vault.scan(jpegBytes(width = 41), jpegBytes(width = 42), jpegBytes(width = 43), jpegBytes(width = 44))
+        failedInAnOlderVersion(41, 42, 43, 44)
+        // The app died three times while reading page 42 again; page 43 cannot be read, page 44 can.
+        setAttempts(42, 3)
+        behaviour[43] = { throw IllegalStateException("cannot be read") }
+        val missing = page(41)
+        vault.files.pageFile(uuid, missing.fileName).delete()
+
+        run()
+
+        assertEquals(missing.copy(ocrVersion = PageRecognition.READING_VERSION), vault.database.allPages().single { it.id == missing.id })
+        assertPage(44, OcrStatus.DONE, "W44", attempts = 0)
+        assertPage(42, OcrStatus.FAILED, null, attempts = 0)
+        assertStillFailed(43, attempts = 1)
+        repeat(2) { run() }
+        assertPage(43, OcrStatus.FAILED, null, attempts = 0)
+        recognized.clear()
+        run()
+        assertTrue(recognized.isEmpty())
+    }
+
+    @Test
+    fun aPageAnOlderVersionGaveUp_waits_whileNothingCanBeRead() {
+        vault.scan(jpegBytes(width = 41))
+        failedInAnOlderVersion(41)
+        for (blocked in listOf(modelPresent to false, archiveJob to true, ready to false)) {
+            blocked.first.set(blocked.second)
+            run()
+            assertStillFailed(41, attempts = 0)
+            blocked.first.set(!blocked.second)
+        }
+        assertTrue(recognized.isEmpty())
+        run()
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
     }
 }

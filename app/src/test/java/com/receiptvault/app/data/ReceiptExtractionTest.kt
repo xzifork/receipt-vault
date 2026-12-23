@@ -297,6 +297,25 @@ class ReceiptExtractionTest {
     }
 
     @Test
+    fun aPageAnOlderVersionGaveUp_addsWhatItShows_andKeepsTheUsersValues() {
+        val uuid = saved("CITY HARDWARE\n11/28/2026", null)
+        sql("UPDATE receipts SET manual_merchant = 'My shop' WHERE uuid = '$uuid'")
+        run()
+        assertNull(values(uuid).extractedTotal)
+        val readings = countReadings()
+        // Only the page that failed is of the older version.
+        sql("UPDATE receipt_pages SET ocr_version = ${PageRecognition.READING_VERSION - 1} WHERE ocr_status = 'failed'")
+        val before = vault.row(uuid)
+
+        run()
+
+        assertEquals(1, readings())
+        val after = vault.row(uuid)
+        assertEquals(listOf("7.10", "2026-11-28", "My shop"), listOf(after.values.extractedTotal, after.values.extractedDate, after.values.manualMerchant))
+        assertEquals(before.updatedAt, after.updatedAt)
+    }
+
+    @Test
     fun aBackupOfAnOlderVersion_isReadOnce_byThisOne() {
         val uuid = saved(paper)
         vault.edit(uuid, ReceiptEdit("My shop"))
