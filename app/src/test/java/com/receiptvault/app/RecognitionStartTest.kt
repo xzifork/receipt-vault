@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.AppPreferences
 import com.receiptvault.app.data.DatabaseBackup
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.OcrStatus
@@ -184,6 +185,33 @@ class RecognitionStartTest {
         }
         assertEquals(1, docs.outputOpens)
         assertEquals("The second page waits for the export", 1, recognized.get())
+    }
+
+    @Test
+    fun afterAStuckRecognition_exactlyOneProcessThatOpenedTheDatabaseReadsNoPages() {
+        val stuck = container()
+        runBlocking { withTimeout(10_000) { stuck.openDatabase()!!.join() } }
+        scan(stuck)
+        stuck.preferences.recognitionStuck = true
+
+        // A process Android started in the background (the database is not open) does not use the flag up.
+        val background = container()
+        runBlocking { background.pageRecognition.readPendingPages() }
+        assertTrue(AppPreferences(context).recognitionStuck)
+
+        val next = container()
+        runBlocking { withTimeout(10_000) { next.openDatabase()!!.join() } }
+        runBlocking { next.pageRecognition.readPendingPages() }
+        assertFalse(AppPreferences(context).recognitionStuck)
+        scan(next)
+        runBlocking { next.pageRecognition.readPendingPages() }
+        assertEquals("Remembered for the whole process", 0, recognized.get())
+        assertTrue(next.database.allPages().all { it.ocrStatus == OcrStatus.PENDING && it.ocrAttempts == 0 })
+
+        val after = container()
+        runBlocking { withTimeout(10_000) { after.openDatabase()!!.join() } }
+        runBlocking { after.pageRecognition.readPendingPages() }
+        assertEquals(2, recognized.get())
     }
 
     @Test

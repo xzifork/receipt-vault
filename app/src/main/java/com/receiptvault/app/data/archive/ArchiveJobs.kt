@@ -59,6 +59,8 @@ class ArchiveJobs(
     private val scope: CoroutineScope,
     private val exporter: ArchiveExporter,
     private val restorer: ArchiveRestorer,
+    /** Called before an export or import that failed because a text recognition did not finish shows its result. */
+    private val onRecognitionStuck: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow<ArchiveJobState>(ArchiveJobState.Idle)
     val state: StateFlow<ArchiveJobState> = _state.asStateFlow()
@@ -90,6 +92,7 @@ class ArchiveJobs(
                 Log.e(TAG, "The export stopped unexpectedly", e)
                 ExportResult.Failed(ExportResult.CODE_OTHER, cancelled = false, fileDeleted = false, fileName = null)
             }
+            if (result is ExportResult.Failed && result.code == ExportResult.CODE_RECOGNITION_STUCK) onRecognitionStuck()
             _state.value = ArchiveJobState.ExportFinished(result)
         }
         return true
@@ -162,6 +165,7 @@ class ArchiveJobs(
                 ArchiveJobState.RestoreFinished(RestoreSummary(cancelled = true))
             } catch (e: ArchiveRefusedException) {
                 Log.w(TAG, "The file cannot be imported (${e.reason.code}): ${e.message}", e)
+                if (e.reason == RestoreRefusal.RECOGNITION_STUCK) onRecognitionStuck()
                 ArchiveJobState.RestoreRefused(e.reason, e.bytesToFree)
             } catch (e: DatabaseFailedException) {
                 ArchiveJobState.Idle

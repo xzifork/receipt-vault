@@ -11,6 +11,8 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.tasks.TaskCompletionSource
+import com.receiptvault.app.data.archive.ArchiveJobState
+import com.receiptvault.app.data.archive.ArchiveJobs
 import com.receiptvault.app.data.archive.ArchiveRefusedException
 import com.receiptvault.app.data.archive.CancelSignal
 import com.receiptvault.app.data.archive.ExportResult
@@ -31,11 +33,15 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -67,6 +73,9 @@ class PageRecognitionTest {
     private val modelPresent = AtomicBoolean(true)
     private val modelChecks = AtomicInteger()
 
+    /** Stands in for [AppPreferences.recognitionStuck]. */
+    private val stuckFlag = AtomicBoolean(false)
+
     /** The widths of the decoded pages given to the recognizer, in order, and their rotations. */
     private val recognized: MutableList<Int> = Collections.synchronizedList(mutableListOf())
     private val rotations: MutableList<Int> = Collections.synchronizedList(mutableListOf())
@@ -94,6 +103,7 @@ class PageRecognitionTest {
         maxPixels: Long = PageRecognition.MAX_PIXELS,
         rebuildRows: (List<LineReconstruction.Word>, Int, Int) -> String = LineReconstruction::rebuild,
         awaitRecognizerIdle: suspend () -> Unit = { recognizerBusy?.await() },
+        idleWaitMs: Long = PageRecognition.IDLE_WAIT_MS,
     ) = PageRecognition(
         dao = dao,
         files = vault.files,
@@ -115,7 +125,9 @@ class PageRecognitionTest {
             }
         },
         awaitRecognizerIdle = awaitRecognizerIdle,
+        takeSkipFlag = { stuckFlag.getAndSet(false) },
         maxPixels = maxPixels,
+        idleWaitMs = idleWaitMs,
         rebuildRows = rebuildRows,
     )
 
@@ -613,7 +625,7 @@ class PageRecognitionTest {
         vault.scan(jpegBytes(width = 42))
         later(2)
         vault.scan(jpegBytes(width = 43))
-        behaviour[42] = { throw RecognitionTimeoutException() }
+        behaviour[42] = { throw IllegalStateException("cannot be read") }
 
         run()
 
@@ -649,66 +661,111 @@ class PageRecognitionTest {
         assertPage(41, OcrStatus.PENDING, null, attempts = 0)
     }
 
-    @Test
-    fun aPageWhoseRecognitionNeverFinishes_isFailedAfterThreeAppStarts_andStopsBlockingExports() {
-        vault.scan(jpegBytes(width = 41))
-        later(1)
-        vault.scan(jpegBytes(width = 42))
-
-        /** A new process: its recognizer is free, reads page 41 and never finishes page 42. */
-        fun startApp(): PageRecognition {
-            val tasks = OneTaskAtATime(timeoutMs = 500)
-            behaviour[41] = {
-                tasks.run { TaskCompletionSource<List<LineReconstruction.Word>>().apply { setResult(listOf(word("W41"))) }.task }
-            }
-            behaviour[42] = { tasks.run { TaskCompletionSource<List<LineReconstruction.Word>>().task } }
-            return recognition(awaitRecognizerIdle = tasks::awaitIdle)
+    /** An app process whose recognizer never finishes the pages of the [hanging] widths. */
+    private fun startApp(vararg hanging: Int): PageRecognition {
+        val tasks = OneTaskAtATime(timeoutMs = 200)
+        for (width in listOf(41, 42)) {
+            val task = TaskCompletionSource<List<LineReconstruction.Word>>()
+            if (width !in hanging) task.setResult(listOf(word("W$width")))
+            behaviour[width] = { tasks.run { task.task } }
         }
+        return recognition(awaitRecognizerIdle = tasks::awaitIdle, idleWaitMs = 200)
+    }
 
-        fun export(recognition: PageRecognition) = runBlocking {
-            withTimeout(30_000) {
-                vault.exporter(recognition::awaitNoPageInFlight, recognitionWaitMs = 300)
-                    .export(vault.document("backup.zip", byteArrayOf(7, 7, 7)), CancelSignal()) {}
-            }
+    private fun exportWith(recognition: PageRecognition): ExportResult {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val jobs = ArchiveJobs(
+            scope,
+            vault.exporter(recognition::awaitNoPageInFlight, recognitionWaitMs = 300),
+            vault.restorer(),
+            onRecognitionStuck = { stuckFlag.set(true) },
+        )
+        assertTrue(jobs.startExport(vault.document("backup.zip", byteArrayOf(7, 7, 7))))
+        val finished = runBlocking { withTimeout(30_000) { jobs.state.first { it is ArchiveJobState.ExportFinished } } }
+        scope.cancel()
+        return (finished as ArchiveJobState.ExportFinished).result
+    }
+
+    private fun assertExportWorksAfterOneRestart(vararg hanging: Int) {
+        val stuck = startApp(*hanging)
+        // The second run in the same process finds the recognizer still busy and charges no page.
+        repeat(2) {
+            run(stuck)
+            assertPage(42, OcrStatus.PENDING, null, attempts = 1)
+            assertPage(41, OcrStatus.PENDING, null, attempts = 0)
         }
+        assertEquals(ExportResult.CODE_RECOGNITION_STUCK, (exportWith(stuck) as ExportResult.Failed).code)
+        recognized.clear()
 
-        for (starts in 1..3) {
-            val recognition = startApp()
-            // The second run in the same process finds the recognizer still busy: its page only waits.
-            repeat(2) {
-                run(recognition)
-                assertPage(42, if (starts < 3) OcrStatus.PENDING else OcrStatus.FAILED, null, attempts = starts)
-                assertPage(41, OcrStatus.PENDING, null, attempts = 0)
-            }
-            assertEquals(ExportResult.CODE_RECOGNITION_STUCK, (export(recognition) as ExportResult.Failed).code)
-        }
-
-        val recognition = startApp()
-        run(recognition)
-        assertPage(42, OcrStatus.FAILED, null, attempts = 3)
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
-        assertTrue(export(recognition) is ExportResult.Saved)
+        val restarted = startApp(*hanging)
+        run(restarted)
+        assertTrue(exportWith(restarted) is ExportResult.Saved)
+        run(restarted)
+        assertTrue("This whole process reads no pages", recognized.isEmpty())
+        assertPage(42, OcrStatus.PENDING, null, attempts = 1)
     }
 
     @Test
-    fun aTimeoutNextToAnotherError_keepsItsAttempt_andTheOtherPageGetsItsBack() {
+    fun onePageThatNeverFinishes_blocksExportsForOneRestartOnly_andFailsAfterItsAttempts() {
         vault.scan(jpegBytes(width = 41))
         later(1)
         vault.scan(jpegBytes(width = 42))
-        later(2)
-        vault.scan(jpegBytes(width = 43))
-        behaviour[43] = { throw IllegalStateException("recognizer broken") }
-        behaviour[42] = { throw RecognitionTimeoutException() }
 
-        repeat(3) { run() }
+        assertExportWorksAfterOneRestart(42)
 
-        assertEquals(List(3) { listOf(43, 42) }.flatten(), recognized)
-        assertPage(43, OcrStatus.PENDING, null, attempts = 0)
+        // The processes after that read again: the page uses up its attempts, then the older one is read.
+        run(startApp(42))
+        assertPage(42, OcrStatus.PENDING, null, attempts = 2)
+        run(startApp(42))
         assertPage(42, OcrStatus.FAILED, null, attempts = 3)
+        assertPage(41, OcrStatus.PENDING, null, attempts = 0)
+        val last = startApp(42)
+        run(last)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertTrue(exportWith(last) is ExportResult.Saved)
+    }
 
-        // Without page 42 in between, the run goes on.
-        run()
-        assertPage(43, OcrStatus.PENDING, null, attempts = 1)
+    @Test
+    fun aRecognizerThatNeverFinishesAnyPage_blocksExportsForOneRestartOnly() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42))
+
+        assertExportWorksAfterOneRestart(41, 42)
+    }
+
+    @Test
+    fun aHealthyPageAfterASlowOne_isNeverCharged() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42))
+        val tasks = OneTaskAtATime(timeoutMs = 200)
+        lateinit var slow: TaskCompletionSource<String>
+        behaviour[42] = {
+            slow = TaskCompletionSource()
+            tasks.run { slow.task }
+            emptyList()
+        }
+        behaviour[41] = {
+            tasks.run { TaskCompletionSource<String>().apply { setResult("W41") }.task }
+            listOf(word("W41"))
+        }
+        val recognition = recognition(awaitRecognizerIdle = tasks::awaitIdle, idleWaitMs = 10_000)
+
+        for (attempts in 1..3) {
+            run(recognition)
+            assertPage(42, if (attempts < 3) OcrStatus.PENDING else OcrStatus.FAILED, null, attempts)
+            assertPage(41, OcrStatus.PENDING, null, attempts = 0)
+            if (attempts < 3) slow.setResult("late")
+        }
+        runBlocking {
+            val reader = async(Dispatchers.Default) { recognition.readPendingPages() }
+            // Longer than a page may take: the wait for the slow page is not the healthy one's.
+            delay(500)
+            assertPage(41, OcrStatus.PENDING, null, attempts = 0)
+            slow.setResult("late")
+            withTimeout(30_000) { reader.await() }
+        }
         assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
     }
 

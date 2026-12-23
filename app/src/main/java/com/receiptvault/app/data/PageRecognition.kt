@@ -14,6 +14,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Reads the text of every `'pending'` page, one page after another, newest receipt first, and stores it rebuilt into
@@ -39,14 +40,16 @@ import kotlinx.coroutines.withContext
  *   cannot be rebuilt, is the page's own error: it keeps its attempt and is left for a later run, and is `'failed'`
  *   once it has used every attempt. It never stops the run, so broken pages cannot keep the pages after them from being
  *   read.
- * - A recognizer error (failing or timing out) may be the page's or the recognizer's. The page keeps its attempt and is
- *   left for a later run; when the next recognized page fails too, the recognizer is at fault: the run stops and each of
- *   the two gets its attempt back, unless its own recognition timed out. When the recognizer reads the next page, or no
- *   page is left after it, the error counts as the page's own, so a recognizer that keeps failing still uses up the
- *   attempts of a page that is the only one left to read (for example the only pending page).
- * - A page whose own recognition timed out always keeps its attempt: one that never finishes blocks the recognizer, and
- *   with it every export and import, until the app is started again, so it must become `'failed'` after
- *   [MAX_ATTEMPTS] starts. A page that only waited for such a recognition gets its attempt back, and the run stops.
+ * - A recognizer error may be the page's or the recognizer's. The page keeps its attempt and is left for a later run;
+ *   when the next recognized page fails too, the recognizer is at fault: both get their attempt back and the run stops.
+ *   When the recognizer reads the next page, or no page is left after it, the error counts as the page's own, so a
+ *   recognizer that keeps failing still uses up the attempts of a page that is the only one left to read (for example
+ *   the only pending page).
+ * - A page whose recognition times out keeps its attempt and the run stops, because the recognizer is still busy with it.
+ *   Before every page the run waits until the recognizer is idle, and stops when that takes too long, so no page is
+ *   charged for an earlier one.
+ * - After an export or import failed because a recognition did not finish, the next process reads no pages, so
+ *   restarting the app once is enough for it to work, whatever the recognizer hangs on ([takeSkipFlag]).
  * - A run stopped by WorkManager gives the page it was reading its attempt back.
  */
 class PageRecognition(
@@ -63,8 +66,7 @@ class PageRecognition(
     private val ensureModel: suspend () -> Boolean,
     /**
      * The words of one decoded page, its corners in the upright image (turned by the rotation). Throws
-     * [RecognitionModelMissingException] when the model is missing, [RecognitionTimeoutException] when this page's own
-     * recognition timed out, [RecognizerBusyException] when it was never started because an earlier one still runs.
+     * [RecognitionModelMissingException] when the model is missing, [RecognitionTimeoutException] when it takes too long.
      */
     private val recognize: suspend (bitmap: Bitmap, rotationDegrees: Int) -> List<LineReconstruction.Word>,
     /**
@@ -72,9 +74,13 @@ class PageRecognition(
      * ([OneTaskAtATime.awaitIdle]).
      */
     private val awaitRecognizerIdle: suspend () -> Unit = {},
+    /** Whether this process must read no pages; clears the stored flag, so it is asked only once per process. */
+    private val takeSkipFlag: () -> Boolean = { false },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** A page is decoded at most this large; smaller only in tests. */
     private val maxPixels: Long = MAX_PIXELS,
+    /** How long a run waits for [awaitRecognizerIdle] before it stops; lowered only by tests. */
+    private val idleWaitMs: Long = IDLE_WAIT_MS,
     /** Rebuilds a page's rows ([LineReconstruction.rebuild]); replaceable only by tests. */
     private val rebuildRows: (List<LineReconstruction.Word>, width: Int, height: Int) -> String = LineReconstruction::rebuild,
 ) {
@@ -84,6 +90,11 @@ class PageRecognition(
      */
     private val pageInFlight = Mutex()
 
+    /** Held by a whole run, so a run that is still being stopped cannot start a recognition during the next one. */
+    private val oneRun = Mutex()
+
+    private val skipThisProcess: Boolean by lazy { takeSkipFlag() }
+
     /** Reads every pending page; returns when none is left, or when it must stop (see the class description). */
     suspend fun readPendingPages(): Unit = withContext(ioDispatcher) {
         if (!isDatabaseReady()) {
@@ -91,7 +102,7 @@ class PageRecognition(
             return@withContext
         }
         try {
-            readUntilDone()
+            oneRun.withLock { readUntilDone() }
         } catch (e: StopRun) {
             Log.i(TAG, "Text recognition stopped: ${e.message}")
         }
@@ -108,15 +119,18 @@ class PageRecognition(
     }
 
     private suspend fun readUntilDone() {
+        // Only once READY: a process Android started in the background must not use the flag up.
         checkReady()
+        if (skipThisProcess) throw StopRun("a recognition did not finish in the previous process; none is started in this one")
         if (dao.nextPageToRead(emptyList()) == null) return
         if (!ensureModel()) throw StopRun("the text recognition model is not on the phone yet")
         // Pages that failed in this run and stay pending for a later one.
         val skipped = mutableListOf<Long>()
         // The last page whose error may have been the recognizer's rather than its own.
         var unconfirmed: PageToRead? = null
-        var unconfirmedTimedOut = false
         while (true) {
+            // Outside the lock, and before a page is picked and its attempt raised.
+            withTimeoutOrNull(idleWaitMs) { awaitRecognizerIdle() } ?: throw StopRun("an earlier recognition still runs")
             // Only decoding and recognizing hold the lock; the rows are rebuilt and written after it.
             val (page, outcome) = pageInFlight.withLock {
                 // Under the lock: a page that starts after an export or import took it sees the job.
@@ -164,22 +178,20 @@ class PageRecognition(
                     skipped += page.id
                     failedOnItsOwn(page)
                 }
-                is Outcome.RecognizerError -> {
+                Outcome.TimedOut -> {
+                    failedOnItsOwn(page)
+                    throw StopRun("the recognition of page ${page.id} timed out")
+                }
+                Outcome.RecognizerError -> {
                     val earlier = unconfirmed
                     if (earlier == null) {
                         unconfirmed = page
-                        unconfirmedTimedOut = outcome.timedOut
                         skipped += page.id
                     } else {
-                        recognizerFailedOn(page, outcome.timedOut)
-                        recognizerFailedOn(earlier, unconfirmedTimedOut)
+                        giveBackAttempt(page)
+                        giveBackAttempt(earlier)
                         throw StopRun("the recognizer failed on two pages in a row")
                     }
-                }
-                Outcome.RecognizerBusy -> {
-                    giveBackAttempt(page)
-                    unconfirmed?.let { recognizerFailedOn(it, unconfirmedTimedOut) }
-                    throw StopRun("an earlier recognition still runs")
                 }
             }
         }
@@ -189,11 +201,6 @@ class PageRecognition(
     /** [page]'s error was its own: once it has used every attempt it is `'failed'`; before that it stays pending. */
     private suspend fun failedOnItsOwn(page: PageToRead) {
         if (page.ocrAttempts + 1 >= MAX_ATTEMPTS) write { dao.finishOcr(page.id, OcrStatus.FAILED, null) }
-    }
-
-    /** The recognizer is at fault for [page]'s error; still, a page whose own recognition timed out keeps its attempt. */
-    private suspend fun recognizerFailedOn(page: PageToRead, timedOut: Boolean) {
-        if (timedOut) failedOnItsOwn(page) else giveBackAttempt(page)
     }
 
     private suspend fun giveBackAttempt(page: PageToRead) {
@@ -217,12 +224,8 @@ class PageRecognition(
         data object Failed : Outcome
         data object ModelMissing : Outcome
         data object DecodeError : Outcome
-
-        /** The recognizer failed on the page, or its recognition [timedOut] after it was started. */
-        class RecognizerError(val timedOut: Boolean) : Outcome
-
-        /** The page was never given to the recognizer: an earlier recognition still runs. */
-        data object RecognizerBusy : Outcome
+        data object TimedOut : Outcome
+        data object RecognizerError : Outcome
     }
 
     private suspend fun read(page: PageToRead): Outcome {
@@ -241,11 +244,11 @@ class PageRecognition(
             throw e
         } catch (e: RecognitionModelMissingException) {
             Outcome.ModelMissing
-        } catch (e: RecognizerBusyException) {
-            Outcome.RecognizerBusy
+        } catch (e: RecognitionTimeoutException) {
+            Outcome.TimedOut
         } catch (e: Throwable) {
             Log.w(TAG, "Could not read page ${page.id}", e)
-            Outcome.RecognizerError(timedOut = e is RecognitionTimeoutException)
+            Outcome.RecognizerError
         }
     }
 
@@ -295,6 +298,9 @@ class PageRecognition(
 
         /** A page is decoded at most this large (12 megapixels, about 48 MB in memory). */
         const val MAX_PIXELS = 12_000_000L
+
+        /** How long a run waits for a recognition that timed out earlier in this process to finish. */
+        const val IDLE_WAIT_MS = 60_000L
 
         /**
          * How long an export or import waits for the page being read ([awaitNoPageInFlight]): longer than a page takes

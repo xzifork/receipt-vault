@@ -166,6 +166,7 @@ class AppContainer(
                 clock = clock,
                 awaitRecognitionIdle = { pageRecognition.awaitNoPageInFlight() },
             ),
+            onRecognitionStuck = { preferences.recognitionStuck = true },
         )
     }
 
@@ -188,6 +189,7 @@ class AppContainer(
         )::ensureAvailable,
         recognize = recognize ?: textReader::read,
         awaitRecognizerIdle = textReader::awaitIdle,
+        takeSkipFlag = { preferences.recognitionStuck.also { if (it) preferences.recognitionStuck = false } },
     )
 
     /**
