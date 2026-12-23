@@ -465,6 +465,52 @@ class TotalRuleTest {
     }
 
     @Test
+    fun balanceDue_isWhatIsLeft_belowALargerTotalOrPayment() {
+        assertEquals("45.00", total("CITY GARAGE\nBrakes 30.00\nOil 15.00\nTOTAL 45.00\nDEPOSIT 20.00\nBALANCE DUE 25.00"))
+        assertEquals("45.00", total("CITY GARAGE\nBrakes 30.00\nOil 15.00\nTOTAL 45.00\nVoucher 20.00\nBal. due: 25.00"))
+        assertEquals("90.00?", total("PIER HOTEL\nRoom 1 night\nPAYMENT 90.00\nBALANCE DUE 0.00"))
+        // Alone, or with the tip or tax, it is the total.
+        assertEquals("45.00", total("CITY GARAGE\nBrakes 30.00\nOil 15.00\nBALANCE DUE 45.00"))
+        assertEquals("50.00?", total("PIER CAFE\nTOTAL 45.00\nTIP 5.00\nBALANCE DUE 50.00\nVISA 50.00"))
+        assertEquals("45.00", total("CITY GARAGE\nBrakes 30.00\nOil 15.00\nBALANCE DUE 45.00\nAMERICAN EXPRESS 45.00"))
+    }
+
+    @Test
+    fun withNothingLeftToPay_theTotalIsWhatWasPaid_notALargerAmountInATerm() {
+        val terms = "A CLEANING FEE OF 250.00 MAY APPLY"
+        assertEquals("109.10", total("PIER HOTEL\nStay 100.00\nTAX 9.10\nPAYMENT VISA 109.10\nBalance due 0.00\n$terms"))
+        assertEquals("109.10", total("PIER HOTEL\nStay 100.00\nTAX 9.10\nVISA 109.10\nBALANCE 0.00\n$terms"))
+        // The column of the payments beside the total says nothing about that.
+        assertEquals("109.10", total("PIER HOTEL\nCREDIT 45.00\nTOTAL 109.10 0.00\nBALANCE 109.10"))
+    }
+
+    @Test
+    fun thePaymentOfAnEarlierBill_doesNotMakeTheNewBalanceWhatIsLeft() {
+        assertEquals("42.85?", total("CITY WATER\nPREVIOUS BALANCE 80.00\nPAYMENT RECEIVED -80.00\nNew charges 42.85\nBALANCE DUE 42.85"))
+        assertEquals("42.85?", total("CITY WATER\nPREVIOUS BALANCE 80.00\nPAYMENT 80.00\nNew charges 42.85\nBALANCE 42.85"))
+    }
+
+    @Test
+    fun otherWordsForAPayment() {
+        for (payment in listOf("AMERICAN EXPRESS", "DISCOVER", "PAYMENT", "Payments")) {
+            assertEquals(payment, "42.85", total("CITY HARDWARE\nPaint 40.00\nBrush 5.00\nCoupon -2.15\nTOTAL 42.85\n$payment 42.85\nPoints 12.00"))
+        }
+        // These can name the total itself, which is then not confirmed; and a cashier is no cash.
+        for (row in listOf("PAYMENT AMOUNT", "TOTAL PAYMENT")) assertEquals(row, "42.85?", total("CITY HARDWARE\nPaint 40.00\nBrush 5.00\n$row 42.85"))
+        assertEquals("42.85?", total("CITY HARDWARE\nCASHIER 50.00\nPaint 40.00\nTOTAL 42.85"))
+        assertEquals("5.00", total("CITY HARDWARE\nCASHIER 7.15\nPaint 5.00\nTOTAL 5.00\nCHANGE 2.15"))
+    }
+
+    @Test
+    fun aWeight_andPaymentTerms_areNoTotal() {
+        for (row in listOf("TOTAL 7 lb", "Total: 7.5 kg", "TOTAL 12 PCS", "TOTAL 9 oz.", "NET 30", "Terms: Net 45 days")) {
+            assertEquals(row, "42.85?", total("CITY HARDWARE\n$row\nNails 42.85\nPAID 42.85"))
+        }
+        assertEquals("42.85?", total("CITY HARDWARE\nNails 40.00\nVAT 2.85\nNET 40.00\nTOTAL 42.85\nPAID 42.85"))
+        assertEquals("37", total("CITY HARDWARE\nNET 37"))
+    }
+
+    @Test
     fun aProvenAmount_comesBeforeATotalWithoutProof_marked() {
         val reading = readPaper("PIER CAFE\nSUBTOTAL 20.00\nTAX 1.60\nTOTAL 71.60\nVISA 21.60")
         assertEquals("21.60", reading.total)
