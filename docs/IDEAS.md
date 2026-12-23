@@ -74,6 +74,10 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 - The user can set a default currency symbol, for receipts on which the currency cannot be seen.
 
+## Diagnostics button (not decided)
+
+- When the user finds a receipt with a wrong value, a button sends that receipt's data to the developer, like the usual diagnostics button.
+
 ## Re-running OCR (not decided)
 
 - Re-run text recognition (OCR) on any saved receipt, beyond "Read again" after a failed reading.
