@@ -1,5 +1,3 @@
-Draft — not approved
-
 # Step ⑥ — Merchant / date / total extraction + manual correction
 
 Numbers in brackets are the drawings in `docs/plans/step-6-extraction/`, light and dark.
