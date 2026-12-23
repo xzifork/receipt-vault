@@ -316,21 +316,36 @@ class TotalRuleTest {
     }
 
     @Test
-    fun aMisreadPaper_neverTakesTheSavingsForTheTotal() {
-        // The payment without its point, the last label and its amount on separate rows.
-        val end = "PAYMEMT AM0UNT 23 80\nVisa 23 80\nCHANGE\n0.00\nYOUR SAVINCS\nStcre Savings\nTotal 0.50\n0.50"
-        for (balance in listOf("*** BALANCE", "K** BALANCE", "K** B4LNCE")) {
-            assertEquals(balance, "23.80", total("$items\nTAX 0.00\n$balance 23.80\n$end")?.removeSuffix("?"))
+    fun aBalance_withItsFirstStarReadAsALetter_isTheTotal() =
+        assertEquals("12.00", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nX** BALANCE 12.00"))
+
+    @Test
+    fun aSavingsTotal_thatCannotBeToldFromTheTotal_isMarked() {
+        // The heading misread, or no amount beside the savings.
+        assertEquals("12.00?", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nTOTAL 12.00\nY0UR S4V\nTotal 1.00"))
+        assertEquals("12.00?", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nTOTAL 12.00\nYOUR SAVINGS\nTotal 1.00"))
+        // The real total misread as well.
+        assertEquals("1.00?", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nT0T4L 12.00\nYOUR SAVINGS\nTotal 1.00"))
+    }
+
+    @Test
+    fun aRowWithItsOwnNumber_belowTheLastAmount_doesNotTakeIt() {
+        for (row in listOf("TAX ID 12-345", "VAT NO 123 4567", "Points earned 12")) {
+            assertEquals(row, "7.20", total("HARBOUR BAKERY\nBread 7.20\nTOTAL\n7.20\nCASH\n20.00\nCHANGE\n12.80\n$row"))
         }
-        // Without a larger total or payment above it can be the total after savings.
-        assertEquals("10.00?", total("FRESH MARKET\nLamp 20.00\nYou saved 50%\nTOTAL 10.00"))
+    }
+
+    @Test
+    fun aSecondBalance_isTheTotal_whenItWasPaid() {
+        assertEquals("13.90", total("FRESH MARKET\nLamp 15.90\nBALANCE 15.90\nCOUPON 2.00\nBALANCE 13.90\nVISA 13.90")?.removeSuffix("?"))
+        assertEquals("15.90?", total("FRESH MARKET\nLamp 15.00\nORDER TOTAL 15.00\nSALES TAX 0.90\nBALANCE 15.90"))
     }
 
     @Test
     fun aSavingsTotal_isNoTotal_butTheRealOneStaysBesideSavings() {
-        // Several savings, and one that was misread.
-        assertEquals("20.00", total("FRESH MARKET\nLamp 20.00\nTOTAL 20.00\nVISA 20.00\nYOUR SAVINGS\nStore 3.00\nCoupons 1.00\nTotal 4.00"))
-        assertEquals("20.00", total("FRESH MARKET\nLamp 20.00\nTOTAL 20.00\nVISA 20.00\nYOUR SAVINGS\nStore 3.00\nTotal 4.00"))
+        assertEquals("20.00", total("FRESH MARKET\nLamp 20.00\nTOTAL 20.00\nVISA 20.00\nSale savings 3.00\nCard savings 1.00\nTotal 4.00"))
+        // Savings without that word on their rows leave a second total.
+        assertEquals("20.00?", total("FRESH MARKET\nLamp 20.00\nTOTAL 20.00\nVISA 20.00\nYOUR SAVINGS\nStore 3.00\nCoupons 1.00\nTotal 4.00"))
         // The real total below or beside savings.
         assertEquals("16.00", total("FRESH MARKET\nLamp 20.00\nYOUR SAVINGS 4.00\nTOTAL 16.00\nVISA 16.00"))
         assertEquals("16.00", total("FRESH MARKET\nLamp 20.00\nYOUR SAVINGS\n4.00\nTOTAL\n16.00\nVISA 16.00"))

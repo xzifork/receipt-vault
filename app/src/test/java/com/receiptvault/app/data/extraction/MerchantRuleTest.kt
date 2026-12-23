@@ -102,7 +102,11 @@ class MerchantRuleTest {
         assertEquals("Corner Shop", name("Corner Shop\nHOME DEPOT\n25.00\nTOTAL\n25.00"))
         assertEquals("Corner Shop", name("Corner Shop\nHOME DEPOT\nGift card 25.00\nTOTAL 25.00"))
         assertEquals("Costco", name("COSTCO WHOLESALE\n5.00\nTOTAL\n5.00"))
+        assertEquals("Corner Shop", name("Corner Shop\nHOME DEPOT\nGift card\n25.00\nTOTAL 25.00"))
         assertEquals("Costco", name("COSTCO WHOLESALE\nGift card 25.00\nTOTAL 25.00"))
+        assertEquals("Whole Foods Market", name("WHOLE FOODS\nMARKET\nTea 5.00\nTOTAL 5.00\nGift card 5.00"))
+        // A date with dots is no price.
+        assertEquals("Costco", name("Win a trip today\nCOSTCO\n04.10.2026\nTea 5.00"))
     }
 
     @Test
@@ -135,6 +139,31 @@ class MerchantRuleTest {
             "Call 555-555-0188 or Albertsons.com/offers" to "Albertsons",
         )
         for ((proof, chain) in proofs) assertEquals(proof, chain, name("Win a trip today\nTea 5.00\nTOTAL 5.00\n$proof"))
+    }
+
+    @Test
+    fun homeDepotsLongSlogan_canHaveOneLetterMisread() {
+        for (read in listOf(
+            "How doers\na get more done.", "H0w doers get more done", "How doers get more dore.", "How doer get\nmore done", "How doers get more done.™",
+        )) {
+            assertEquals(read, "Home Depot", name("Corner Shop\nTea 5.00\n$read"))
+        }
+    }
+
+    @Test
+    fun aMisreadGreeting_andStraySignsAtTheEnd_areDropped() {
+        for (row in listOf(
+            "Welcome to Pier Cafe", "Wel come to Pier Cafe", "We1come to Pier Cafe", "Wejcome to Pier Cafe", "elcome to Pier Cafe", "WELCOM E T0 Pier Cafe",
+            "Pier Cafe |", "Pier Cafe >*", "Pier Cafe _ ~", "We lcome to Pier Cafe |",
+        )) {
+            assertEquals(row, "Pier Cafe", name("$row\nTea 5.00"))
+        }
+        assertEquals("Pier Cafe", name("Wel come to\nPier Cafe\nTea 5.00"))
+        assertEquals("Costco", name("Win a trip today\nWel come to Costco |\nTea 5.00"))
+        // Only at the start, and only this greeting; signs that belong to a name stay.
+        for (row in listOf("Harbour to Pier Cafe", "Come to Pier Cafe", "Farm to Table", "Yum!", "Pier Cafe (North)", "Tea & Co.", "Bar +", "*PIER CAFE*")) {
+            assertEquals(row, row, name("$row\nTea 5.00"))
+        }
     }
 
     @Test
@@ -174,7 +203,7 @@ class MerchantRuleTest {
     @Test
     fun anotherSlogan_namesNoChain() {
         for (other in listOf(
-            "How makers get more done", "How doors get more done", "How doers got more done", "Get more done", "More saving. More living.",
+            "How makers get more done", "How movers get more done", "How doers get it done", "Doers get more done", "Get more done", "More saving. More living.",
             "More saving. More going.", "More shaving. More doing.", "More doing. More saving.", "Expect less. Pay less.", "Expect more. Play less.",
             "Expect more. Get more.", "Pay less", "Save more. Live better.", "Save money. Give better.", "Save energy. Live better.", "Live better",
         )) {

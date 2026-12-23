@@ -208,14 +208,23 @@ class DateRuleTest {
     }
 
     @Test
-    fun aDatePrintedTwice_andMisreadOnce_isMarked() {
-        for (paper in listOf("10/17/26 16:A2\n1/17/26 16:42", "10/17/26 16:42\n10/1/26 16:42")) {
-            val reading = readPaper("KIOSK\nTea 5.00\n$paper")
-            assertEquals(paper, "2026-10-17", reading.date)
-            assertTrue(paper, reading.isDateUnsure)
+    fun aTimeWithMisreadMinutes_stillShowsTheDateOfThePurchase() {
+        assertEquals("2026-10-17", readPaper("KIOSK\n10/17/26 09:3O\n10/14/26\nTea 5.00").date)
+        assertEquals("2026-10-17", readPaper("KIOSK\n10/14/26\n10/17/26 09:B0\nTea 5.00").date)
+    }
+
+    @Test
+    fun aSecondDateWithADigitLess_marksTheDate() {
+        for (other in listOf("1/17/26", "10/1/26", "10/7/26")) {
+            val reading = readPaper("KIOSK\n10/17/26\nTea 5.00\n$other")
+            assertEquals(other, "2026-10-17", reading.date)
+            assertTrue(other, reading.isDateUnsure)
         }
-        // Two other days, and a day to return it by.
-        assertFalse(readPaper("KIOSK\n10/17/26 16:42\n10/14/26 09:10").isDateUnsure)
-        assertFalse(readPaper("KIOSK\n10/17/26 16:42\nReturn by 10/1/26").isDateUnsure)
+    }
+
+    @Test
+    fun anotherDay_orADayToReturnItBy_doesNotMarkTheDate() {
+        assertFalse(readPaper("KIOSK\n10/17/26\nTea 5.00\n10/14/26").isDateUnsure)
+        assertFalse(readPaper("KIOSK\n10/17/26\nTea 5.00\nReturn by 10/1/26").isDateUnsure)
     }
 }
