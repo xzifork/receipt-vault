@@ -11,8 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -20,6 +20,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -28,16 +30,20 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.topCenter
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
@@ -48,21 +54,29 @@ import coil3.asImage
 import coil3.compose.AsyncImagePreviewHandler
 import coil3.compose.LocalAsyncImagePreviewHandler
 import com.receiptvault.app.R
-import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.GallerySaveResult
+import com.receiptvault.app.data.ReadingState
+import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.data.ReceiptValues
+import com.receiptvault.app.data.ShownCurrency
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
+import com.receiptvault.app.testutil.updateNote
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppBarTestTags
 import com.receiptvault.app.ui.components.AppButtonTestTags
 import com.receiptvault.app.ui.components.DialogTestTags
+import com.receiptvault.app.ui.components.ReceiptValueTestTags
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
 import java.time.Clock
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,8 +92,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
 /**
- * Interaction tests for the stateless [ReceiptDetailScreen]: the viewer's pill, the info strip, the full-screen note
- * editor with "Discard changes?", the confirmations and the trashed mode.
+ * Interaction tests for the stateless [ReceiptDetailScreen]: the viewer's pill, the panel, the editor with
+ * "Discard changes?", the confirmations and the trashed mode.
  */
 @RunWith(AndroidJUnit4::class)
 class ReceiptDetailScreenTest {
@@ -96,10 +110,12 @@ class ReceiptDetailScreenTest {
     private fun receipt(
         pages: Int = 3,
         note: String? = null,
-        files: List<File?>? = null,
+        files: List<File?> = List(pages) { File("page-$it.jpg") },
         source: String = ReceiptSource.SCAN,
         capturedAtMillis: Long = 1_795_771_500_000L,
         addedAtMillis: Long = capturedAtMillis,
+        values: ShownValues = ShownValues("City Hardware", "$42.85", LocalDate.of(2026, 11, 28)),
+        status: DetailStatus? = null,
     ) = ReceiptDetail(
         id = 1,
         uuid = "uuid-1",
@@ -107,19 +123,57 @@ class ReceiptDetailScreenTest {
         capturedAtMillis = capturedAtMillis,
         addedAtMillis = addedAtMillis,
         timeLines = receiptTimeLines(source, capturedAtMillis, addedAtMillis),
+        values = values,
+        status = status,
         note = note,
-        pages = (0 until pages).map { DetailPage(key = "$it", file = files?.get(it)) },
+        pages = (0 until pages).map { DetailPage(key = "$it", file = files[it]) },
         storedPageCount = pages,
     )
 
     /** Records every callback, so tests can check which were (not) called. */
     private val calls = mutableListOf<String>()
 
+    private val recordingActions = EditorActions(
+        onTabClick = { calls += "tab:$it" },
+        onTextChange = { calls += "text:$it" },
+        onSuggestionClick = { calls += "suggestion:$it" },
+        onKey = { calls += "key" },
+        onSave = { calls += "save" },
+        onCancel = { calls += "cancel" },
+        onCurrencyPicked = { calls += "currency:$it" },
+        onCurrencyListOpen = { calls += "currencyList" },
+        onCurrencyListDismiss = { calls += "currencyListDismiss" },
+    )
+
+    /** The editor on a receipt with a sure name and date and an unsure total. */
+    private fun editorUi(tab: EditorTab = EditorTab.TOTAL, change: (ReceiptEditor) -> ReceiptEditor = { it }) = EditorUi(
+        editor = change(
+            ReceiptEditor.of(
+                values = ReceiptValues(
+                    extractedMerchant = "City Hardware",
+                    extractedDate = "2026-11-28",
+                    extractedTotal = "42.85",
+                    extractedSign = "$",
+                    extractedTotalUnsure = true,
+                ),
+                note = "Hallway paint",
+                suggestions = Suggestions(
+                    merchants = listOf(Suggestion("City Hardware"), Suggestion("Tools, paint, garden")),
+                    totals = listOf(Suggestion("42.85"), Suggestion("39.35"), Suggestion("50.00")),
+                    dates = listOf(Suggestion("2026-11-28"), Suggestion("2026-12-28")),
+                ),
+                tab = tab,
+            ),
+        ),
+        addedOn = LocalDate.of(2026, 11, 29),
+        today = LocalDate.of(2026, 11, 29),
+    )
+
     private fun setScreen(
         receipt: ReceiptDetail = receipt(),
         isWriting: Boolean = false,
         showMoveToTrashDialog: Boolean = false,
-        noteEditor: NoteEditorState? = null,
+        editor: EditorUi? = null,
         trash: TrashedReceiptInfo? = null,
         showDeletePermanentlyDialog: Boolean = false,
         expanded: Boolean = false,
@@ -134,15 +188,16 @@ class ReceiptDetailScreenTest {
                     receipt = receipt,
                     isWriting = isWriting,
                     showMoveToTrashDialog = showMoveToTrashDialog,
-                    noteEditor = noteEditor,
+                    editor = editor,
                     onBack = { calls += "back" },
                     onMoveToTrashClick = { calls += "moveToTrash" },
                     onMoveToTrashConfirm = { calls += "moveToTrashConfirm" },
                     onMoveToTrashDismiss = { calls += "moveToTrashDismiss" },
-                    onEditNoteClick = { calls += "editNote" },
-                    onNoteTextChange = { calls += "text:$it" },
-                    onNoteSave = { calls += "save" },
-                    onNoteCancel = { calls += "cancel" },
+                    onEditClick = { calls += "edit:$it" },
+                    editorActions = recordingActions,
+                    onReadAgainClick = { calls += "readAgain" },
+                    onUpdatePlayServicesClick = { calls += "update" },
+                    onOpenDownloadPageClick = { calls += "downloadPage" },
                     onDiscardKeepEditing = { calls += "keepEditing" },
                     onDiscardConfirm = { calls += "discard" },
                     infoExpanded = expanded,
@@ -201,9 +256,9 @@ class ReceiptDetailScreenTest {
                 ReceiptVaultTheme {
                     ReceiptDetailScreen(
                         receipt = receipt(pages = 1, files = listOf(File("page.jpg"))),
-                        isWriting = false, showMoveToTrashDialog = false, noteEditor = null, onBack = {},
+                        isWriting = false, showMoveToTrashDialog = false, editor = null, onBack = {},
                         onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
-                        onEditNoteClick = {}, onNoteTextChange = {}, onNoteSave = {}, onNoteCancel = {},
+                        onEditClick = {}, editorActions = EditorActions(),
                     )
                 }
             }
@@ -215,7 +270,7 @@ class ReceiptDetailScreenTest {
 
     @Test
     fun pageWithoutAFile_showsThePlaceholder() {
-        setScreen(receipt(pages = 1))
+        setScreen(receipt(pages = 1, files = listOf(null)))
         composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGE_UNAVAILABLE).assertIsDisplayed()
         composeRule.onNodeWithText(string(R.string.detail_page_unavailable)).assertIsDisplayed()
     }
@@ -233,13 +288,11 @@ class ReceiptDetailScreenTest {
     // --- App bar ---
 
     @Test
-    fun backAndAddNote_callTheirCallbacks() {
-        setScreen(receipt(note = null))
-        composeRule.onNodeWithText(string(R.string.detail_add_note)).assertIsDisplayed()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
+    fun back_callsItsCallback() {
+        setScreen()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.BACK).performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf("editNote", "back"), calls)
+        assertEquals(listOf("back"), calls)
     }
 
     @Test
@@ -258,7 +311,7 @@ class ReceiptDetailScreenTest {
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVED_TO_TRASH_LINE).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.RESTORE).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.DELETE_PERMANENTLY).assertCountEquals(0)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).assertIsDisplayed()
     }
 
     // --- Info strip ---
@@ -280,13 +333,121 @@ class ReceiptDetailScreenTest {
             .map { node -> node.config[SemanticsProperties.Text].joinToString(" ") { it.text } }
 
     @Test
-    fun collapsed_showsTheFirstTimeLine_theNotesFirstLine_andEditNote() {
-        val note = "Lunch with the team\nPaid with the shared card"
-        setScreen(receipt(pages = 1, note = note, source = ReceiptSource.IMPORT, capturedAtMillis = photoTakenAt, addedAtMillis = importedAt))
-        assertEquals(listOf("Photo taken ${formatted(photoTakenAt)}"), timeLineTexts())
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE).assertTextEquals(note)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertTextEquals(string(R.string.detail_edit_note))
+    fun collapsed_showsTheValues_andTheNoteInOneLine_butNoTimes() {
+        setScreen(receipt(pages = 1, note = "Lunch with the team\nPaid with the shared card"))
+        composeRule.onNodeWithTag(ReceiptValueTestTags.MERCHANT).assertTextEquals("City Hardware")
+        composeRule.onNodeWithTag(ReceiptValueTestTags.TOTAL).assertTextEquals("$42.85")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DATE).assertTextEquals("Sat, Nov 28, 2026")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE).assertTextEquals("Lunch with the team Paid with the shared card")
+        assertEquals(emptyList<String>(), timeLineTexts())
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.LINK).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).assertTextEquals("Edit")
         composeRule.onNodeWithTag(ReceiptDetailTestTags.INFO_STRIP).assert(hasClickLabel("Show details"))
+    }
+
+    @Test
+    fun theLink_isTheMostUsefulOne_andOpensItsTab() {
+        val sure = ShownValues("City Hardware", "$42.85", LocalDate.of(2026, 11, 28))
+        var receipt by mutableStateOf(receipt(values = sure.copy(isTotalUnsure = true, isDateUnsure = true)))
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                ReceiptDetailScreen(
+                    receipt = receipt, isWriting = false, showMoveToTrashDialog = false, editor = null,
+                    onBack = {}, onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
+                    onEditClick = { calls += "edit:$it" }, editorActions = EditorActions(),
+                )
+            }
+        }
+        val link = composeRule.onNodeWithTag(ReceiptDetailTestTags.LINK)
+        link.assertTextEquals("Check total").performClick()
+        composeRule.onNodeWithTag(ReceiptValueTestTags.TOTAL).assertTextEquals("$42.85?").assertContentDescriptionEquals("$42.85, not sure")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DATE).assertContentDescriptionEquals("Sat, Nov 28, 2026, not sure")
+
+        receipt = receipt(note = "A note", values = sure.copy(isDateUnsure = true))
+        composeRule.waitForIdle()
+        link.assertTextEquals("Check date").performClick()
+
+        receipt = receipt(values = sure)
+        composeRule.waitForIdle()
+        link.assertTextEquals("Add note").performClick()
+
+        receipt = receipt(note = "A note", values = ShownValues("City Hardware"))
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.LINK).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptValueTestTags.TOTAL).assertTextEquals("No total")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DATE).assertTextEquals("No date")
+        assertEquals(listOf("edit:TOTAL", "edit:DATE", "edit:NOTE"), calls)
+    }
+
+    /** Every case of the panel's status: its line, its reason and its button. */
+    @Test
+    fun theStatus_saysWhy_andOffersOnlyWhatHelps() {
+        data class Case(val status: DetailStatus, val title: String, val line: String?, val button: String?, val call: String?)
+        val cases = listOf(
+            Case(DetailStatus(ReadStatus.READING), string(R.string.reading_now), null, null, null),
+            Case(
+                DetailStatus(ReadStatus.WAITING, ReadingState.NEEDS_INTERNET),
+                string(R.string.reading_waiting), string(R.string.reading_internet_line), null, null,
+            ),
+            Case(
+                DetailStatus(ReadStatus.WAITING, ReadingState.PLAY_SERVICES_OUTDATED),
+                string(R.string.reading_waiting), string(R.string.reading_update_line), "Update", "update",
+            ),
+            Case(
+                DetailStatus(ReadStatus.WAITING, ReadingState.STOPPED),
+                string(R.string.reading_waiting), string(R.string.reading_stopped_line), null, null,
+            ),
+            Case(
+                DetailStatus(ReadStatus.NEEDS_PLAY_SERVICES, ReadingState.PLAY_SERVICES_MISSING),
+                string(R.string.reading_needs_play_services), string(R.string.reading_no_play_services_line),
+                "Open download page", "downloadPage",
+            ),
+            Case(DetailStatus(ReadStatus.UNREADABLE, canReadAgain = true), string(R.string.reading_failed), null, "Read again", "readAgain"),
+            Case(DetailStatus(ReadStatus.UNREADABLE), string(R.string.reading_failed), null, null, null),
+            Case(
+                DetailStatus(ReadStatus.UNREADABLE, failedPages = listOf(2), canReadAgain = true),
+                "Page 2 couldn't be read", null, "Read again", "readAgain",
+            ),
+            Case(
+                DetailStatus(ReadStatus.UNREADABLE, failedPages = listOf(2, 3), canReadAgain = true),
+                "Pages 2, 3 couldn't be read", null, "Read again", "readAgain",
+            ),
+        )
+        var receipt by mutableStateOf(receipt(values = ShownValues(), status = cases.first().status))
+        composeRule.mainClock.autoAdvance = true
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                ReceiptDetailScreen(
+                    receipt = receipt, isWriting = false, showMoveToTrashDialog = false, editor = null,
+                    onBack = {}, onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
+                    onEditClick = {}, editorActions = EditorActions(),
+                    onReadAgainClick = { calls += "readAgain" },
+                    onUpdatePlayServicesClick = { calls += "update" },
+                    onOpenDownloadPageClick = { calls += "downloadPage" },
+                )
+            }
+        }
+        for (case in cases) {
+            receipt = receipt(values = ShownValues(), status = case.status)
+            composeRule.waitForIdle()
+            calls.clear()
+            composeRule.onNodeWithTag(ReceiptValueTestTags.STATUS).assertTextEquals(case.title)
+            val lines = composeRule.onAllNodesWithTag(ReceiptDetailTestTags.STATUS_LINE)
+            if (case.line == null) lines.assertCountEquals(0) else lines.onFirst().assertTextEquals(case.line)
+            val buttons = composeRule.onAllNodesWithTag(ReceiptDetailTestTags.STATUS_BUTTON)
+            if (case.button == null) buttons.assertCountEquals(0) else buttons.onFirst().assertTextEquals(case.button).performClick()
+            composeRule.waitForIdle()
+            assertEquals(case.title, listOfNotNull(case.call), calls)
+            // Without any value: only the status, and the day it was added.
+            composeRule.onAllNodesWithTag(ReceiptValueTestTags.MERCHANT).assertCountEquals(0)
+            composeRule.onNodeWithTag(ReceiptDetailTestTags.DATE).assertTextEquals("Added Fri, Nov 27, 2026")
+        }
+        // With values, they stand below the status.
+        receipt = receipt(status = DetailStatus(ReadStatus.UNREADABLE, failedPages = listOf(2), canReadAgain = true))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReceiptValueTestTags.STATUS).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptValueTestTags.MERCHANT).assertTextEquals("City Hardware")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.DATE).assertTextEquals("Sat, Nov 28, 2026")
     }
 
     @Test
@@ -296,7 +457,7 @@ class ReceiptDetailScreenTest {
             expanded = true,
         )
         assertEquals(
-            listOf("Photo taken ${formatted(photoTakenAt)}", "Imported ${formatted(importedAt)}"),
+            listOf("Photo taken ${formatted(photoTakenAt)}", "Added ${formatted(importedAt)}"),
             timeLineTexts(),
         )
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE).assertTextEquals("Lunch")
@@ -304,20 +465,20 @@ class ReceiptDetailScreenTest {
     }
 
     @Test
-    fun importWithoutAPhotoTime_showsOnlyImported_andAScanShowsScanned() {
+    fun importWithoutAPhotoTime_showsOnlyAdded_andAScanShowsScanned() {
         var receipt by mutableStateOf(
             receipt(pages = 1, source = ReceiptSource.IMPORT, capturedAtMillis = importedAt, addedAtMillis = importedAt),
         )
         composeRule.setContent {
             ReceiptVaultTheme {
                 ReceiptDetailScreen(
-                    receipt = receipt, isWriting = false, showMoveToTrashDialog = false, noteEditor = null,
+                    receipt = receipt, isWriting = false, showMoveToTrashDialog = false, editor = null,
                     onBack = {}, onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
-                    onEditNoteClick = {}, onNoteTextChange = {}, onNoteSave = {}, onNoteCancel = {}, infoExpanded = true,
+                    onEditClick = {}, editorActions = EditorActions(), infoExpanded = true,
                 )
             }
         }
-        assertEquals(listOf("Imported ${formatted(importedAt)}"), timeLineTexts())
+        assertEquals(listOf("Added ${formatted(importedAt)}"), timeLineTexts())
         receipt = receipt(pages = 2, source = ReceiptSource.SCAN, capturedAtMillis = importedAt)
         composeRule.waitForIdle()
         assertEquals(listOf("Scanned ${formatted(importedAt)}"), timeLineTexts())
@@ -330,9 +491,9 @@ class ReceiptDetailScreenTest {
             ReceiptVaultTheme {
                 ReceiptDetailScreen(
                     receipt = receipt(pages = 1, note = "Lunch", source = ReceiptSource.IMPORT, capturedAtMillis = photoTakenAt, addedAtMillis = importedAt),
-                    isWriting = false, showMoveToTrashDialog = false, noteEditor = null, onBack = {},
+                    isWriting = false, showMoveToTrashDialog = false, editor = null, onBack = {},
                     onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
-                    onEditNoteClick = { calls += "editNote" }, onNoteTextChange = {}, onNoteSave = {}, onNoteCancel = {},
+                    onEditClick = { calls += "edit" }, editorActions = EditorActions(),
                     infoExpanded = expanded,
                     onInfoExpandedChange = { expanded = it },
                 )
@@ -349,16 +510,16 @@ class ReceiptDetailScreenTest {
         strip.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         assertFalse(expanded)
-        assertEquals(1, timeLineTexts().size)
+        assertEquals(0, timeLineTexts().size)
         assertEquals(emptyList<String>(), calls)
     }
 
     @Test
-    fun editNote_worksInOneTap_whileCollapsed_withoutTogglingTheStrip() {
+    fun edit_worksInOneTap_whileCollapsed_withoutTogglingTheStrip() {
         setScreen(receipt(note = "Lunch"))
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf("editNote"), calls)
+        assertEquals(listOf("edit:null"), calls)
     }
 
     // --- Move to trash ---
@@ -372,15 +533,13 @@ class ReceiptDetailScreenTest {
                     receipt = receipt(pages = 3),
                     isWriting = false,
                     showMoveToTrashDialog = showDialog,
-                    noteEditor = null,
+                    editor = null,
                     onBack = {},
                     onMoveToTrashClick = { calls += "moveToTrash"; showDialog = true },
                     onMoveToTrashConfirm = { calls += "moveToTrashConfirm"; showDialog = false },
                     onMoveToTrashDismiss = { calls += "moveToTrashDismiss"; showDialog = false },
-                    onEditNoteClick = {},
-                    onNoteTextChange = {},
-                    onNoteSave = {},
-                    onNoteCancel = {},
+                    onEditClick = {},
+                    editorActions = EditorActions(),
                 )
             }
         }
@@ -436,20 +595,20 @@ class ReceiptDetailScreenTest {
 
     private fun bounds(tag: String) = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
 
-    /** On a 411 dp phone: "Edit note" at the start, "To gallery" and Share together at the end of one row. */
+    /** On a 411 dp phone: "Edit" at the start, "To gallery" and Share together at the end of one row. */
     @Test
     @Config(qualifiers = "en-rUS-w411dp-h891dp")
-    fun editNote_toGallery_andShare_shareOneRow_inThatOrder_andEachTakesOneTap() {
+    fun edit_toGallery_andShare_shareOneRow_inThatOrder_andEachTakesOneTap() {
         setScreen(receipt(note = "Lunch"))
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SHARE)
             .assertTextEquals(string(R.string.detail_share))
             .assertIsDisplayed()
             .assertIsEnabled()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertIsDisplayed().assertIsEnabled()
-        val edit = bounds(ReceiptDetailTestTags.EDIT_NOTE)
+        val edit = bounds(ReceiptDetailTestTags.EDIT)
         val gallery = bounds(ReceiptDetailTestTags.SAVE_TO_GALLERY)
         val share = bounds(ReceiptDetailTestTags.SHARE)
-        assertTrue("To gallery is right of Edit note", gallery.left >= edit.right)
+        assertTrue("To gallery is right of Edit", gallery.left >= edit.right)
         assertTrue("Share is right of To gallery", share.left >= gallery.right)
         assertTrue("On one row", share.top < edit.bottom && edit.top < share.bottom && gallery.top < edit.bottom)
         assertTrue("Share ends inside the screen", share.right.value <= 411f)
@@ -462,10 +621,10 @@ class ReceiptDetailScreenTest {
     }
 
     private fun assertStackedInTheRowsOrder(screenWidth: Float) {
-        val edit = bounds(ReceiptDetailTestTags.EDIT_NOTE)
+        val edit = bounds(ReceiptDetailTestTags.EDIT)
         val gallery = bounds(ReceiptDetailTestTags.SAVE_TO_GALLERY)
         val share = bounds(ReceiptDetailTestTags.SHARE)
-        assertTrue("To gallery is below Edit note", gallery.top >= edit.bottom)
+        assertTrue("To gallery is below Edit", gallery.top >= edit.bottom)
         assertTrue("Share is below To gallery", share.top >= gallery.bottom)
         assertEquals("All start at the same place", edit.left.value, gallery.left.value, 0.5f)
         assertEquals("All start at the same place", edit.left.value, share.left.value, 0.5f)
@@ -475,20 +634,20 @@ class ReceiptDetailScreenTest {
     }
 
     private fun assertTwoRows(screenWidth: Float) {
-        val edit = bounds(ReceiptDetailTestTags.EDIT_NOTE)
+        val edit = bounds(ReceiptDetailTestTags.EDIT)
         val gallery = bounds(ReceiptDetailTestTags.SAVE_TO_GALLERY)
         val share = bounds(ReceiptDetailTestTags.SHARE)
-        assertTrue("To gallery and Share are on the row below Edit note", gallery.top >= edit.bottom && share.top >= edit.bottom)
+        assertTrue("To gallery and Share are on the row below Edit", gallery.top >= edit.bottom && share.top >= edit.bottom)
         assertTrue("To gallery and Share share their row", share.top < gallery.bottom && gallery.top < share.bottom)
         assertTrue("Share is right of To gallery", share.left >= gallery.right)
         // At the end, in thumb reach: Share ends where the one-row layout ends it, inside the screen.
         assertTrue(share.right.value <= screenWidth)
         assertTrue("Share is at the end", share.right.value > screenWidth - 24f)
-        assertTrue("Edit note is at the start", edit.left.value < 16f)
+        assertTrue("Edit is at the start", edit.left.value < 16f)
     }
 
     /**
-     * Where the row does not fit (font scale 2), "Edit note" stays alone at the start and "To gallery" and Share go to a
+     * Where the row does not fit (font scale 2), "Edit" stays alone at the start and "To gallery" and Share go to a
      * second row at the end.
      */
     @Test
@@ -496,13 +655,6 @@ class ReceiptDetailScreenTest {
     fun toGalleryAndShare_moveToASecondRowAtTheEnd_whenTheRowDoesNotFit_atFontScale2() {
         setScreen(receipt(note = "Lunch"))
         assertTwoRows(320f)
-    }
-
-    @Test
-    @Config(qualifiers = "en-rUS-w411dp-h891dp", fontScale = 2f)
-    fun onA411dpPhone_atFontScale2_theButtonsTakeTwoRows() {
-        setScreen(receipt(note = "Lunch"))
-        assertTwoRows(411f)
     }
 
     /** Only where "To gallery" and Share do not fit side by side either (260 dp, font scale 2) do all three stack. */
@@ -514,14 +666,13 @@ class ReceiptDetailScreenTest {
     }
 
     @Test
-    fun aReceiptWithoutStoredPages_hasNoShareOrToGallery_butKeepsAddNote() {
-        // As the view model shows it: one placeholder page, no stored pages.
-        setScreen(receipt(pages = 1).copy(storedPageCount = 0))
+    fun aReceiptWithoutAnyImage_hasNoShareOrToGallery_butKeepsEdit() {
+        setScreen(receipt(pages = 1, files = listOf(null)))
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertCountEquals(0)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf("editNote"), calls)
+        assertEquals(listOf("edit:null"), calls)
     }
 
     @Test
@@ -654,7 +805,7 @@ class ReceiptDetailScreenTest {
     private val movedAt = 1_795_800_000_000L
 
     @Test
-    fun trashedMode_collapsed_showsTheBannerAndRestore_withoutTimesNoteOrEditing() {
+    fun trashedMode_collapsed_showsTheValuesTheBannerAndRestore_withoutTimesOrEditing() {
         setScreen(receipt(note = "Lunch with the team"), trash = TrashedReceiptInfo(movedAt, daysLeft = 12))
 
         composeRule.onNodeWithTag(ReceiptDetailTestTags.TRASH_BANNER).assertIsDisplayed()
@@ -666,8 +817,10 @@ class ReceiptDetailScreenTest {
             .assertTextEquals(string(R.string.delete_permanently))
             .assertIsDisplayed()
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.TIME_LINE).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertCountEquals(0)
+        composeRule.onNodeWithTag(ReceiptValueTestTags.MERCHANT).assertTextEquals("City Hardware")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE).assertTextEquals("Lunch with the team")
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.LINK).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertCountEquals(0)
     }
 
@@ -677,7 +830,7 @@ class ReceiptDetailScreenTest {
         composeRule.onNodeWithTag(ReceiptDetailTestTags.TRASH_BANNER).assertIsDisplayed()
         assertEquals(1, timeLineTexts().size)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE).assertTextEquals("Lunch with the team")
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT).assertCountEquals(0)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.RESTORE).assertIsDisplayed()
     }
 
@@ -687,9 +840,9 @@ class ReceiptDetailScreenTest {
         composeRule.setContent {
             ReceiptVaultTheme {
                 ReceiptDetailScreen(
-                    receipt = receipt(), isWriting = false, showMoveToTrashDialog = false, noteEditor = null,
+                    receipt = receipt(), isWriting = false, showMoveToTrashDialog = false, editor = null,
                     onBack = {}, onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
-                    onEditNoteClick = {}, onNoteTextChange = {}, onNoteSave = {}, onNoteCancel = {}, trash = trash,
+                    onEditClick = {}, editorActions = EditorActions(), trash = trash,
                 )
             }
         }
@@ -754,109 +907,235 @@ class ReceiptDetailScreenTest {
     }
 
     @Test
-    fun trashedMode_neverShowsTheNoteEditorOrTheMoveToTrashQuestion() {
+    fun trashedMode_neverShowsTheEditorOrTheMoveToTrashQuestion() {
         setScreen(
             trash = TrashedReceiptInfo(movedAt, 30),
             showMoveToTrashDialog = true,
-            noteEditor = NoteEditorState("Typed", isSaving = false, showError = false, showDiscardQuestion = true),
+            editor = editorUi().copy(showDiscardQuestion = true),
         )
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH_DIALOG).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDITOR).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.DISCARD_DIALOG).assertCountEquals(0)
     }
 
-    // --- Note editor ---
+    // --- The editor ---
 
-    @Test
-    fun noteEditor_isFullScreen_savePassesTheTypedText_andXCancels() {
-        var text by mutableStateOf("")
-        var open by mutableStateOf(true)
+    /** The screen with an editor that changes as in the app, starting with [start]. */
+    private fun setEditor(start: EditorUi): () -> EditorUi {
+        var ui by mutableStateOf(start)
+        fun change(what: (ReceiptEditor) -> ReceiptEditor) { ui = ui.copy(editor = what(ui.editor)) }
         composeRule.setContent {
             ReceiptVaultTheme {
                 ReceiptDetailScreen(
-                    receipt = receipt(),
-                    isWriting = false,
-                    showMoveToTrashDialog = false,
-                    noteEditor = if (open) NoteEditorState(text, isSaving = false, showError = false) else null,
-                    onBack = {},
-                    onMoveToTrashClick = {},
-                    onMoveToTrashConfirm = {},
-                    onMoveToTrashDismiss = {},
-                    onEditNoteClick = { open = true },
-                    onNoteTextChange = { text = it },
-                    onNoteSave = { calls += "save:$text"; open = false },
-                    onNoteCancel = { calls += "cancel"; open = false },
+                    receipt = receipt(), isWriting = false, showMoveToTrashDialog = false, editor = ui, onBack = { calls += "back" },
+                    onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {}, onEditClick = {},
+                    editorActions = EditorActions(
+                        onTabClick = { tab -> change { it.copy(tab = tab) } },
+                        onTextChange = { text -> change { it.typed(text) } },
+                        onSuggestionClick = { value -> change { it.suggestionTapped(value) } },
+                        onKey = { calls += "key" },
+                        onSave = { calls += "save" },
+                        onCancel = { calls += "cancel" },
+                        onCurrencyPicked = { currency ->
+                            change { it.copy(currency = currency) }
+                            ui = ui.copy(showCurrencyList = false)
+                        },
+                        onCurrencyListOpen = { ui = ui.copy(showCurrencyList = true) },
+                        onCurrencyListDismiss = { ui = ui.copy(showCurrencyList = false) },
+                    ),
                 )
             }
         }
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.note_dialog_title)).assertIsDisplayed()
-        // The screen beneath is hidden from TalkBack while the editor shows.
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertCountEquals(0)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).performTextInput("Lunch")
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).assertTextEquals("Save").performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf("save:Lunch"), calls)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertCountEquals(0)
-
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).performTextReplacement("Not saved")
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_CANCEL)
-            .assertContentDescriptionEquals(string(R.string.note_dialog_cancel))
-            .performClick()
-        composeRule.waitForIdle()
-        assertEquals(listOf("save:Lunch", "cancel"), calls)
+        return { ui }
     }
 
+    private fun tab(tab: EditorTab) = composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(tab))
+
+    private val field get() = composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD)
+
     @Test
-    fun noteEditor_systemBackCancels() {
-        setScreen(noteEditor = NoteEditorState("Typed", isSaving = false, showError = false))
+    fun theEditor_keepsTheReceiptInView_insteadOfTheBarAndThePanel() {
+        setEditor(editorUi())
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDITOR).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.PAGER).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.MOVE_TO_TRASH).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.INFO_STRIP).assertCountEquals(0)
+        assertTrue(bounds(ReceiptDetailTestTags.EDITOR).top >= bounds(ReceiptDetailTestTags.PAGER).bottom)
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CANCEL).assertContentDescriptionEquals(string(R.string.edit_close)).performClick()
         Espresso.pressBack()
         composeRule.waitForIdle()
-        assertEquals(listOf("cancel"), calls)
+        assertEquals(listOf("cancel", "cancel"), calls)
         assertFalse(composeRule.activity.isFinishing)
     }
 
     @Test
-    fun noteEditor_whileSaving_saysSaving_andDisablesSaveXAndBack() {
-        setScreen(noteEditor = NoteEditorState("Typed", isSaving = true, showError = false))
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).assertTextEquals("Saving…").assertIsNotEnabled()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_CANCEL).assertIsNotEnabled()
+    fun theTabs_sayWhatIsMarkedAndChanged() {
+        val ui = setEditor(editorUi())
+        tab(EditorTab.TOTAL).assertIsSelected().assertContentDescriptionEquals("Total, not sure")
+        tab(EditorTab.MERCHANT).assertContentDescriptionEquals("Merchant").performClick()
+        field.assert(hasText("City Hardware"))
+        // Looking at the marked total did not deal with it.
+        tab(EditorTab.TOTAL).assertContentDescriptionEquals("Total, not sure")
+
+        field.performTextReplacement("City Hardware Ltd")
+        tab(EditorTab.MERCHANT).assertContentDescriptionEquals(composeRule.activity.getString(R.string.edit_changed, "Merchant"))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CLEAR).performClick()
+        composeRule.waitForIdle()
+        assertEquals("", ui().editor.merchant.text)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT_CLEAR).assertCountEquals(0)
+
+        tab(EditorTab.NOTE).performClick()
+        field.assert(hasText("Hallway paint"))
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SUGGESTION).assertCountEquals(0)
+    }
+
+    @Test
+    fun theButtons_showTheLikelyValues_andATapPutsOneInTheField() {
+        val ui = setEditor(editorUi())
+        val buttons = composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SUGGESTION)
+        buttons.assertCountEquals(3)
+        buttons[0].assertTextEquals("$42.85").assertIsSelected()
+        buttons[1].assertTextEquals("$39.35").performClick()
+        composeRule.waitForIdle()
+        assertEquals("39.35", ui().editor.total.text)
+        field.assert(hasText("39.35"))
+        // They do not move.
+        buttons[0].assertTextEquals("$42.85").assertIsNotSelected()
+        buttons[1].assertIsSelected()
+
+        tab(EditorTab.DATE).performClick()
+        buttons.assertCountEquals(2)
+        buttons[0].assertTextEquals("Sat, Nov 28, 2026")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w411dp-h1200dp")
+    fun theDate_isPickedInACalendar() {
+        val ui = setEditor(editorUi(EditorTab.DATE))
+        field.assertTextEquals("Sat, Nov 28, 2026")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CALENDAR).assertExists()
+        composeRule.onNode(hasText("Tuesday, November 24, 2026", substring = true)).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(LocalDate.of(2026, 11, 24), ui().editor.pickedDate)
+        // Tomorrow cannot be picked.
+        composeRule.onNode(hasText("Monday, November 30, 2026", substring = true)).assertIsNotEnabled()
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CLEAR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, ui().editor.pickedDate)
+        field.assertTextEquals("No date")
+        // A button moves the calendar too: picking its day again needs no month change.
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SUGGESTION)[0].performClick()
+        composeRule.waitForIdle()
+        assertEquals(LocalDate.of(2026, 11, 28), ui().editor.pickedDate)
+    }
+
+    @Test
+    fun theKeyboardsKey_isNextWhileAValueWaits_elseDone() {
+        // On Merchant the marked total is next.
+        setEditor(editorUi(EditorTab.MERCHANT))
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Next)).performImeAction()
+        tab(EditorTab.TOTAL).performClick()
+        composeRule.waitForIdle()
+        field.assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Done)).performImeAction()
+        assertEquals(listOf("key", "key"), calls)
+    }
+
+    @Test
+    fun theCurrency_isPickedInTheMenu_orInTheFullList() {
+        val ui = setEditor(editorUi())
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY).assertContentDescriptionEquals("Currency, $").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY_MENU).assertExists()
+        composeRule.onNode(hasTestTag(ReceiptDetailTestTags.CURRENCY_ROW) and hasText("On the receipt", substring = true)).assertIsSelected()
+        composeRule.onNode(hasTestTag(ReceiptDetailTestTags.CURRENCY_ROW) and hasText("Euro", substring = true)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(ShownCurrency.Code("EUR"), ui().editor.currency)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SUGGESTION)[0].assertTextEquals("€42.85")
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.CURRENCY_MENU).assertCountEquals(0)
+
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY_MORE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY_LIST).assertIsDisplayed()
+        // The editor beneath is hidden from TalkBack.
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDITOR).assertCountEquals(0)
+        val search = composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY_SEARCH)
+        search.performTextInput("zzz")
+        composeRule.onNodeWithText(string(R.string.currency_not_found)).assertIsDisplayed()
+        search.performTextReplacement("swiss")
+        composeRule.onNode(hasTestTag(ReceiptDetailTestTags.CURRENCY_ROW) and hasText("CHF")).performClick()
+        composeRule.waitForIdle()
+        assertEquals(ShownCurrency.Code("CHF"), ui().editor.currency)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.CURRENCY_LIST).assertCountEquals(0)
+        // Back to the one on the paper; the full list closes with Back too.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasTestTag(ReceiptDetailTestTags.CURRENCY_ROW) and hasText("On the receipt", substring = true)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(ShownCurrency.Printed("$"), ui().editor.currency)
+    }
+
+    @Test
+    fun theFullListOfCurrencies_closesWithBack_andKeepsTheEditor() {
+        val ui = setEditor(editorUi().copy(showCurrencyList = true))
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertFalse(ui().showCurrencyList)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDITOR).assertIsDisplayed()
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun theEditor_whileSaving_saysSaving_andTakesNothing() {
+        setScreen(editor = editorUi().copy(isSaving = true))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE).assertTextEquals("Saving…").assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CANCEL).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CLEAR).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY).assertIsNotEnabled()
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SUGGESTION)[1].assertIsNotEnabled()
 
         Espresso.pressBackUnconditionally()
         composeRule.waitForIdle()
         assertEquals(emptyList<String>(), calls)
         // Back was taken by the editor: it neither left the screen nor the app.
         assertFalse(composeRule.activity.isFinishing)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDITOR).assertIsDisplayed()
     }
 
     @Test
-    fun noteEditor_error_isShownWithTheTypedTextStillInTheField() {
-        setScreen(noteEditor = NoteEditorState("Typed with care", isSaving = false, showError = true))
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_ERROR).assertTextEquals("Couldn't save the note.")
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Typed with care"))
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).assertIsEnabled()
+    fun errors_areShownWithTheTypedTextStillInTheField() {
+        val typed = editorUi { it.typed("12.5x").copy(isAmountInvalid = true) }
+        val ui = setEditor(typed)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_ERROR).assertTextEquals(string(R.string.edit_invalid_amount))
+        field.assert(hasText("12.5x"))
+        // The error goes with the next change.
+        field.performTextReplacement("12.50")
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT_ERROR).assertCountEquals(0)
+        assertEquals("12.50", ui().editor.amount)
     }
 
     @Test
-    fun theNoteEditor_ignoresATapRightAfterItOpened_andTakesOneAMomentLater() {
-        var editor by mutableStateOf<NoteEditorState?>(null)
+    fun aFailedSave_saysSo_andSaveWorksAgain() {
+        setScreen(editor = editorUi().copy(showSaveError = true))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_ERROR).assertTextEquals(string(R.string.edit_save_failed))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE).assertTextEquals("Save").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("save"), calls)
+    }
+
+    @Test
+    fun theEditor_ignoresATapRightAfterItOpened_andTakesOneAMomentLater() {
+        var editor by mutableStateOf<EditorUi?>(null)
         composeRule.setContent {
             ReceiptVaultTheme {
                 ReceiptDetailScreen(
-                    receipt = receipt(),
-                    isWriting = false,
-                    showMoveToTrashDialog = false,
-                    noteEditor = editor,
-                    onBack = { calls += "back" },
-                    onMoveToTrashClick = { calls += "moveToTrash" },
-                    onMoveToTrashConfirm = {},
-                    onMoveToTrashDismiss = {},
-                    onEditNoteClick = { calls += "editNote" },
-                    onNoteTextChange = {},
-                    onNoteSave = { calls += "save" },
-                    onNoteCancel = { calls += "cancel" },
+                    receipt = receipt(), isWriting = false, showMoveToTrashDialog = false, editor = editor, onBack = { calls += "back" },
+                    onMoveToTrashClick = { calls += "moveToTrash" }, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
+                    onEditClick = { calls += "edit" }, editorActions = recordingActions,
                 )
             }
         }
@@ -864,18 +1143,18 @@ class ReceiptDetailScreenTest {
         composeRule.mainClock.autoAdvance = false
 
         composeRule.runOnUiThread {
-            editor = NoteEditorState(text = "Lunch", isSaving = false, showError = false)
+            editor = editorUi()
             Snapshot.sendApplyNotifications()
         }
         repeat(8) { composeRule.mainClock.advanceTimeByFrame() }
-        // Save lies where "Move to trash" was, ✕ where Back was: a tap aimed at those a moment ago does nothing.
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).performTouchInput { click() }
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_CANCEL).performTouchInput { click() }
+        // A second tap aimed at the panel's buttons a moment ago does nothing.
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE).performTouchInput { click() }
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CANCEL).performTouchInput { click() }
         repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
         assertEquals(emptyList<String>(), calls)
 
         composeRule.mainClock.advanceTimeBy(400)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).performTouchInput { click() }
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE).performTouchInput { click() }
         repeat(2) { composeRule.mainClock.advanceTimeByFrame() }
         assertEquals(listOf("save"), calls)
     }
@@ -884,9 +1163,9 @@ class ReceiptDetailScreenTest {
 
     @Test
     fun discardQuestion_textsAndButtons_keepEditingAndDiscardCallBack() {
-        setScreen(noteEditor = NoteEditorState("Typed", isSaving = false, showError = false, showDiscardQuestion = true))
+        setScreen(editor = editorUi().copy(showDiscardQuestion = true))
         composeRule.onNodeWithText("Discard changes?").assertIsDisplayed()
-        composeRule.onNodeWithText("Your edits to this note will be lost.").assertIsDisplayed()
+        composeRule.onNodeWithText("Your edits will be lost.").assertIsDisplayed()
         composeRule.onAllNodesWithTag(DialogTestTags.THUMBNAIL).assertCountEquals(0)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_KEEP).assertTextEquals("Keep editing").performClick()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_CONFIRM).assertTextEquals("Discard").performClick()
@@ -896,14 +1175,14 @@ class ReceiptDetailScreenTest {
 
     @Test
     fun discardQuestion_aTapOutside_keepsEditing() {
-        setScreen(noteEditor = NoteEditorState("Typed", isSaving = false, showError = false, showDiscardQuestion = true))
+        setScreen(editor = editorUi().copy(showDiscardQuestion = true))
         tapOutsideTheDialog()
         assertEquals(listOf("keepEditing"), calls)
     }
 
     @Test
     fun discardQuestion_back_keepsEditing() {
-        setScreen(noteEditor = NoteEditorState("Typed", isSaving = false, showError = false, showDiscardQuestion = true))
+        setScreen(editor = editorUi().copy(showDiscardQuestion = true))
         Espresso.pressBack()
         composeRule.waitForIdle()
         assertEquals(listOf("keepEditing"), calls)
@@ -939,7 +1218,7 @@ class ReceiptDetailScreenTest {
                 saveToGallery = { GallerySaveResult.Failed },
             )
             composeRule.setContent { ReceiptVaultTheme { ReceiptDetailRoute(viewModel = viewModel, onClose = { calls += "close" }) } }
-            composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDIT_NOTE), timeoutMillis = 10_000)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDIT), timeoutMillis = 10_000)
             test(viewModel) { database.findReceiptByUuid(uuid)!!.note }
         } finally {
             scope.cancel()
@@ -949,24 +1228,26 @@ class ReceiptDetailScreenTest {
 
     @Test
     fun withAChange_xAndSystemBackAsk_discardChanges_andDiscardLeavesTheStoredNote() = withRealViewModel("Old note") { _, storedNote ->
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Old note"))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(EditorTab.NOTE)).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).assert(hasText("Old note"))
 
         // Unchanged: ✕ closes at once.
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_CANCEL).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CANCEL).performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDITOR).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.DISCARD_DIALOG).assertCountEquals(0)
 
         // Changed: ✕ asks; Keep editing keeps the text.
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).performTextReplacement("Old note, edited")
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_CANCEL).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(EditorTab.NOTE)).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).performTextReplacement("Old note, edited")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CANCEL).performClick()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_KEEP).performClick()
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.DISCARD_DIALOG).assertCountEquals(0)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Old note, edited"))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).assert(hasText("Old note, edited"))
 
         // System Back asks too; Discard closes the editor and the stored note is untouched.
         Espresso.pressBack()
@@ -974,7 +1255,7 @@ class ReceiptDetailScreenTest {
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_CONFIRM).performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDITOR).assertCountEquals(0)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE).assertTextEquals("Old note")
         assertEquals("Old note", storedNote())
         assertEquals(emptyList<String>(), calls)

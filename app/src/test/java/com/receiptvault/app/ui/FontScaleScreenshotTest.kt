@@ -19,6 +19,7 @@ import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.receiptvault.app.data.DatabaseBackupFailure
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.testutil.ScreenshotSamples
 import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
@@ -26,6 +27,10 @@ import com.receiptvault.app.ui.backup.BackupDialogState
 import com.receiptvault.app.ui.backup.BackupSamples
 import com.receiptvault.app.ui.backup.BackupSurface
 import com.receiptvault.app.ui.detail.DetailSamples
+import com.receiptvault.app.ui.detail.DetailStatus
+import com.receiptvault.app.ui.detail.EditorActions
+import com.receiptvault.app.ui.detail.EditorTab
+import com.receiptvault.app.ui.detail.EditorUi
 import com.receiptvault.app.ui.detail.ReceiptDetail
 import com.receiptvault.app.ui.detail.ReceiptDetailScreen
 import com.receiptvault.app.ui.detail.SaveQuestion
@@ -115,7 +120,7 @@ class FontScaleScreenshotTest {
     private fun home(receipts: List<ReceiptRow>, importChoiceCount: Int? = null, menuOpen: Boolean = false) =
         setScreen {
             HomeScreen(
-                items = receiptListItems(receipts, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
+                items = receiptListItems(receipts, ScreenshotSamples.lastAdded, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
                 isSaving = false,
                 showScanHint = false,
                 onScanClick = {},
@@ -162,7 +167,11 @@ class FontScaleScreenshotTest {
         composeRule.mainClock.autoAdvance = false
         setScreen {
             HomeScreen(
-                items = receiptListItems(ScreenshotSamples.homeRows, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
+                items = receiptListItems(
+                    ScreenshotSamples.homeRows,
+                    ScreenshotSamples.lastAdded,
+                    ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE),
+                ),
                 isSaving = false,
                 showScanHint = false,
                 onScanClick = {},
@@ -175,6 +184,20 @@ class FontScaleScreenshotTest {
         }
         composeRule.mainClock.advanceTimeBy(1_000)
         capture("font200_narrow_home_save_failed")
+    }
+
+    /** Every "?" beside a day, and a missing total, at 200 %. */
+    @Test
+    fun font200_home_marks() {
+        home(ScreenshotSamples.markedRowsOfOctober())
+        capture("font200_home_marks")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun font200_home_marks_dark() {
+        home(ScreenshotSamples.markedRowsOfOctober())
+        capture("font200_home_marks_dark")
     }
 
     @Test
@@ -229,6 +252,7 @@ class FontScaleScreenshotTest {
         receipt: ReceiptDetail,
         expanded: Boolean = false,
         showMoveToTrashDialog: Boolean = false,
+        editor: EditorUi? = null,
         saveQuestion: SaveQuestion? = null,
         isSavingToGallery: Boolean = false,
     ) = setScreen {
@@ -236,29 +260,27 @@ class FontScaleScreenshotTest {
             receipt = receipt,
             isWriting = false,
             showMoveToTrashDialog = showMoveToTrashDialog,
-            noteEditor = null,
+            editor = editor,
             onBack = {},
             onMoveToTrashClick = {},
             onMoveToTrashConfirm = {},
             onMoveToTrashDismiss = {},
-            onEditNoteClick = {},
-            onNoteTextChange = {},
-            onNoteSave = {},
-            onNoteCancel = {},
+            onEditClick = {},
+            editorActions = EditorActions(),
             infoExpanded = expanded,
             saveQuestion = saveQuestion,
             isSavingToGallery = isSavingToGallery,
         )
     }
 
-    /** Collapsed: one time line, one note line, "Edit note" and Share; "Move to trash" keeps its label. */
+    /** Collapsed: the values, one note line, Edit and Share; "Move to trash" keeps its label. */
     @Test
     fun font200_detail_collapsed() {
         detail(DetailSamples.scanTwoPages)
         capture("font200_detail_collapsed")
     }
 
-    /** Expanded with a long note: the strip takes at most 60 % of the screen and its text scrolls; "Edit note" stays. */
+    /** Expanded with a long note: the strip takes at most 60 % of the screen and its text scrolls; Edit stays. */
     @Test
     fun font200_detail_expanded() {
         detail(DetailSamples.importedWithLongNote.copy(note = DetailSamples.longNote), expanded = true)
@@ -266,7 +288,7 @@ class FontScaleScreenshotTest {
     }
 
     /**
-     * Where "Edit note", "To gallery" and Share do not fit on one row at font scale 2, they stack in the row's order,
+     * Where Edit, "To gallery" and Share do not fit on one row at font scale 2, they stack in the row's order,
      * all at the start.
      */
     @Test
@@ -289,6 +311,58 @@ class FontScaleScreenshotTest {
     fun font200_tiny_detail_collapsed() {
         detail(DetailSamples.scanTwoPages)
         capture("font200_tiny_detail_collapsed")
+    }
+
+    /** The date's link wraps below it, as the total goes below the merchant where they do not fit side by side. */
+    @Test
+    fun font200_detail_check_total() {
+        detail(DetailSamples.unsure)
+        capture("font200_detail_check_total")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_detail_page_failed() {
+        detail(DetailSamples.pageFailed)
+        capture("font200_narrow_detail_page_failed")
+    }
+
+    @Test
+    fun font200_detail_needs_play_services() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.NEEDS_PLAY_SERVICES, ReadingState.PLAY_SERVICES_MISSING)))
+        capture("font200_detail_needs_play_services")
+    }
+
+    @Test
+    fun font200_edit_total() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.TOTAL))
+        capture("font200_edit_total")
+    }
+
+    @Test
+    fun font200_edit_date() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.DATE))
+        capture("font200_edit_date")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_edit_total() {
+        detail(DetailSamples.unsure, editor = DetailSamples.invalidAmount)
+        capture("font200_narrow_edit_total")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_edit_note() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.NOTE).copy(showSaveError = true))
+        capture("font200_narrow_edit_note")
+    }
+
+    @Test
+    fun font200_currency_list() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.TOTAL).copy(showCurrencyList = true))
+        capture("font200_currency_list")
     }
 
     /** "Save 2 pages to gallery?" at 200 % on a narrow phone: the title wraps; the buttons stay reachable. */

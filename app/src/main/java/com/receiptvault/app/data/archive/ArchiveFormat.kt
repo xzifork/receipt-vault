@@ -2,13 +2,16 @@ package com.receiptvault.app.data.archive
 
 import com.receiptvault.app.data.ImageFormat
 import com.receiptvault.app.data.ReceiptFiles
+import com.receiptvault.app.data.ReceiptValues
+import com.receiptvault.app.data.StoredValues
 
 /**
- * The backup archive, `format_version` 1: constants, the in-memory model and how every Room column maps onto it. The
+ * The backup archive, `format_version` 2: constants, the in-memory model and how every Room column maps onto it. The
  * format is documented for people in `app/src/main/assets/archive/README.txt`.
  *
  * Once the owner holds one backup the format is frozen: any change of its content or meaning needs a new
- * [CURRENT_VERSION], a frozen reader for every older version and a committed fixture archive.
+ * [CURRENT_VERSION], a frozen reader for every older version and a committed fixture archive. Version 1 had none of
+ * [VALUE_KEYS].
  *
  * ```
  * README.txt                     what the file is, every field (plain English)
@@ -23,7 +26,7 @@ object ArchiveFormat {
     const val FORMAT_ID = "receipt-vault-archive"
 
     /** The only version the writer writes; restore accepts 1 through this one. */
-    const val CURRENT_VERSION = 1
+    const val CURRENT_VERSION = 2
 
     const val README_ENTRY = "README.txt"
     const val MANIFEST_ENTRY = "manifest.json"
@@ -65,6 +68,12 @@ object ArchiveFormat {
     const val KEY_UPDATED_AT = "updated_at"
     const val KEY_DELETED_AT = "deleted_at"
     const val KEY_NOTE = "note"
+    const val KEY_MANUAL_MERCHANT = "manual_merchant"
+    const val KEY_MANUAL_DATE = "manual_date"
+    const val KEY_MANUAL_TOTAL = "manual_total"
+    const val KEY_MANUAL_SIGN = "manual_sign"
+    const val KEY_MANUAL_CURRENCY = "manual_currency"
+    const val KEY_ASSUMED_CURRENCY = "assumed_currency"
     const val KEY_PAGES = "pages"
     const val KEY_PAGE_ID = "id"
     const val KEY_PAGE_FILE = "file"
@@ -75,9 +84,17 @@ object ArchiveFormat {
         KEY_FORMAT, KEY_FORMAT_VERSION, KEY_EXPORTED_AT, KEY_APP_VERSION_NAME, KEY_APP_VERSION_CODE,
         KEY_RECEIPT_COUNT, KEY_TRASHED_RECEIPT_COUNT, KEY_PAGE_COUNT, KEY_IMAGE_BYTES,
     )
-    val RECEIPT_KEYS: List<String> = listOf(
-        KEY_UUID, KEY_SOURCE, KEY_CAPTURED_AT, KEY_ADDED_AT, KEY_UPDATED_AT, KEY_DELETED_AT, KEY_NOTE, KEY_PAGES,
+
+    /** What the user typed or checked, and the currency the app assumed; since version 2. */
+    val VALUE_KEYS: List<String> = listOf(
+        KEY_MANUAL_MERCHANT, KEY_MANUAL_DATE, KEY_MANUAL_TOTAL, KEY_MANUAL_SIGN, KEY_MANUAL_CURRENCY, KEY_ASSUMED_CURRENCY,
     )
+
+    /** The keys of a receipt in [version]; each is always present, and no other. */
+    fun receiptKeys(version: Int): List<String> = listOf(
+        KEY_UUID, KEY_SOURCE, KEY_CAPTURED_AT, KEY_ADDED_AT, KEY_UPDATED_AT, KEY_DELETED_AT, KEY_NOTE, KEY_PAGES,
+    ) + if (version >= 2) VALUE_KEYS else emptyList()
+
     val PAGE_KEYS: List<String> = listOf(KEY_PAGE_ID, KEY_PAGE_FILE, KEY_PAGE_BYTES, KEY_PAGE_SHA256)
 
     /**
@@ -95,6 +112,19 @@ object ArchiveFormat {
         "receipts.note" to "\"note\" (restored through ReceiptRepository.normalizeNote)",
         "receipts.updated_at" to "\"updated_at\" (UTC)",
         "receipts.deleted_at" to "\"deleted_at\" (UTC) or null; an expired one is not restored",
+        "receipts.extracted_merchant" to "not exported (found again from the image); NULL on import",
+        "receipts.extracted_date" to "not exported (found again from the image); NULL on import",
+        "receipts.extracted_total" to "not exported (found again from the image); NULL on import",
+        "receipts.extracted_sign" to "not exported (found again from the image); NULL on import",
+        "receipts.extracted_date_unsure" to "not exported; 0 on import",
+        "receipts.extracted_total_unsure" to "not exported; 0 on import",
+        "receipts.extraction_version" to "not exported; 0 on import, so the rules run on the receipt",
+        "receipts.manual_merchant" to "\"manual_merchant\" (not in version 1: NULL)",
+        "receipts.manual_date" to "\"manual_date\" (not in version 1: NULL)",
+        "receipts.manual_total" to "\"manual_total\" (not in version 1: NULL)",
+        "receipts.manual_sign" to "\"manual_sign\" (not in version 1: NULL)",
+        "receipts.manual_currency" to "\"manual_currency\" (not in version 1: NULL)",
+        "receipts.assumed_currency" to "\"assumed_currency\" (not in version 1: NULL)",
         "receipt_pages.id" to "not exported (local row id)",
         "receipt_pages.receipt_id" to "implied by nesting in \"pages\"",
         "receipt_pages.page_index" to "the position in \"pages\"; the entry is <position + 1>.<ext>",
@@ -149,8 +179,8 @@ data class ArchiveManifest(
 }
 
 /**
- * One receipt of receipts.json: every column of its row except the local id. Times are exact epoch milliseconds;
- * [capturedOffsetMinutes] is `captured_utc_offset_min`.
+ * One receipt of receipts.json: every column of its row except the local id and what is found again from the images.
+ * Times are exact epoch milliseconds; [capturedOffsetMinutes] is `captured_utc_offset_min`.
  */
 data class ArchiveReceipt(
     val uuid: String,
@@ -161,9 +191,28 @@ data class ArchiveReceipt(
     val updatedAtMillis: Long,
     val deletedAtMillis: Long?,
     val note: String?,
+    /** Only what the user typed or checked, and the assumed currency ([exportedValues]). */
+    val values: ReceiptValues,
     /** In page order (`page_index`). */
     val pages: List<ArchivePage>,
 )
+
+/**
+ * What the archive holds of [values], each in its stored form, so an export never writes a value that import refuses: a
+ * shop name is repaired, any other value that has no stored form is left out.
+ */
+fun exportedValues(values: ReceiptValues) = ReceiptValues(
+    manualMerchant = values.manualMerchant?.let(StoredValues::merchant),
+    manualDate = values.manualDate?.takeIf(::isDateOrEmpty),
+    manualTotal = values.manualTotal?.takeIf(::isAmountOrEmpty),
+    manualSign = values.manualSign?.takeIf(StoredValues::isSign),
+    manualCurrency = values.manualCurrency?.takeIf(StoredValues::isCurrency),
+    assumedCurrency = values.assumedCurrency?.takeIf(StoredValues::isCurrency),
+)
+
+private fun isDateOrEmpty(text: String) = text.isEmpty() || StoredValues.date(text) != null
+
+private fun isAmountOrEmpty(text: String) = text.isEmpty() || StoredValues.isAmount(text)
 
 /**
  * One page: [id] is the random UUID part of its stored file name (its stable identity together with the receipt's

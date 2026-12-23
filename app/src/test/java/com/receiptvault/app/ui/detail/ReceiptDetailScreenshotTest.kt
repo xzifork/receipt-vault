@@ -6,7 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil3.annotation.ExperimentalCoilApi
 import coil3.asImage
@@ -16,12 +18,17 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.data.ReceiptValues
 import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.After
@@ -33,8 +40,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Roborazzi screenshots of the receipt screen: the viewer, the info strip collapsed and expanded (with "Edit note" and
- * Share), the note editor and its states, the confirmations, Share's and Save to gallery's dialogs and the trashed
+ * Roborazzi screenshots of the receipt screen: the viewer, the panel collapsed and expanded with its
+ * statuses, the editor and its states, the confirmations, Share's and Save to gallery's dialogs and the trashed
  * mode, each in light and dark mode. Output goes to app/build/outputs/roborazzi/ and CI uploads it.
  *
  * Locale and time zone are fixed so the dates are deterministic. Pages come from Coil's preview handler (a drawn
@@ -44,6 +51,11 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "en-rUS-" + RobolectricDeviceQualifiers.Pixel7)
 class ReceiptDetailScreenshotTest {
+
+    private companion object {
+        /** The height of a paper 900 wide that does not fit on the screen. */
+        const val LONG_PAPER = 2600
+    }
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -67,8 +79,8 @@ class ReceiptDetailScreenshotTest {
     }
 
     @OptIn(ExperimentalCoilApi::class)
-    private fun setScreen(content: @Composable () -> Unit) {
-        val receiptImage = fakeReceiptBitmap(width = 900, height = 1600).asImage()
+    private fun setScreen(imageHeight: Int = 1600, content: @Composable () -> Unit) {
+        val receiptImage = fakeReceiptBitmap(width = 900, height = imageHeight).asImage()
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalInspectionMode provides true,
@@ -84,7 +96,8 @@ class ReceiptDetailScreenshotTest {
         receipt: ReceiptDetail,
         expanded: Boolean = false,
         showMoveToTrashDialog: Boolean = false,
-        noteEditor: NoteEditorState? = null,
+        editor: EditorUi? = null,
+        imageHeight: Int = 1600,
         initialPage: Int = 0,
         trash: TrashedReceiptInfo? = null,
         showDeletePermanentlyDialog: Boolean = false,
@@ -92,20 +105,18 @@ class ReceiptDetailScreenshotTest {
         isSavingToGallery: Boolean = false,
         saveQuestion: SaveQuestion? = null,
         saveNoSpace: SaveNoSpace? = null,
-    ) = setScreen {
+    ) = setScreen(imageHeight) {
         ReceiptDetailScreen(
             receipt = receipt,
             isWriting = false,
             showMoveToTrashDialog = showMoveToTrashDialog,
-            noteEditor = noteEditor,
+            editor = editor,
             onBack = {},
             onMoveToTrashClick = {},
             onMoveToTrashConfirm = {},
             onMoveToTrashDismiss = {},
-            onEditNoteClick = {},
-            onNoteTextChange = {},
-            onNoteSave = {},
-            onNoteCancel = {},
+            onEditClick = {},
+            editorActions = EditorActions(),
             infoExpanded = expanded,
             trash = trash,
             showDeletePermanentlyDialog = showDeletePermanentlyDialog,
@@ -193,64 +204,278 @@ class ReceiptDetailScreenshotTest {
         capture("detail_no_pages_dark")
     }
 
-    // --- Note editor ---
+    // --- The panel: marks and statuses ---
 
-    private val draft = NoteEditorState(
-        text = "Kettle. Return by 12 Dec if it leaks.\nBox is in the hall cupboard",
-        isSaving = false,
-        showError = false,
-    )
-
+    /** A long receipt fills the width and scrolls; its total has a "?", so the link is "Check total". */
     @Test
-    fun detail_note_editor_light() {
-        detail(DetailSamples.scanTwoPages, noteEditor = draft)
-        capture("detail_note_editor_light")
+    fun detail_check_total_light() {
+        detail(DetailSamples.unsure, imageHeight = LONG_PAPER)
+        capture("detail_check_total_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
-    fun detail_note_editor_dark() {
-        detail(DetailSamples.scanTwoPages, noteEditor = draft)
-        capture("detail_note_editor_dark")
+    fun detail_check_total_dark() {
+        detail(DetailSamples.unsure, imageHeight = LONG_PAPER)
+        capture("detail_check_total_dark")
     }
 
     @Test
-    fun detail_note_editor_saving_light() {
-        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(isSaving = true))
-        capture("detail_note_editor_saving_light")
-    }
-
-    @Test
-    @Config(qualifiers = "+night")
-    fun detail_note_editor_saving_dark() {
-        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(isSaving = true))
-        capture("detail_note_editor_saving_dark")
-    }
-
-    @Test
-    fun detail_note_editor_error_light() {
-        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(showError = true))
-        capture("detail_note_editor_error_light")
+    fun detail_check_date_light() {
+        detail(DetailSamples.unsureDate)
+        capture("detail_check_date_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
-    fun detail_note_editor_error_dark() {
-        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(showError = true))
-        capture("detail_note_editor_error_dark")
+    fun detail_check_date_dark() {
+        detail(DetailSamples.unsureDate)
+        capture("detail_check_date_dark")
+    }
+
+    @Test
+    fun detail_reading_light() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.READING)))
+        capture("detail_reading_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_reading_dark() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.READING)))
+        capture("detail_reading_dark")
+    }
+
+    @Test
+    fun detail_waiting_for_internet_light() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.WAITING, ReadingState.NEEDS_INTERNET)))
+        capture("detail_waiting_for_internet_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_waiting_for_internet_dark() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.WAITING, ReadingState.NEEDS_INTERNET)))
+        capture("detail_waiting_for_internet_dark")
+    }
+
+    @Test
+    fun detail_play_services_outdated_light() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.WAITING, ReadingState.PLAY_SERVICES_OUTDATED)))
+        capture("detail_play_services_outdated_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_play_services_outdated_dark() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.WAITING, ReadingState.PLAY_SERVICES_OUTDATED)))
+        capture("detail_play_services_outdated_dark")
+    }
+
+    @Test
+    fun detail_needs_play_services_light() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.NEEDS_PLAY_SERVICES, ReadingState.PLAY_SERVICES_MISSING)))
+        capture("detail_needs_play_services_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_needs_play_services_dark() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.NEEDS_PLAY_SERVICES, ReadingState.PLAY_SERVICES_MISSING)))
+        capture("detail_needs_play_services_dark")
+    }
+
+    @Test
+    fun detail_reading_stopped_light() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.WAITING, ReadingState.STOPPED)))
+        capture("detail_reading_stopped_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_reading_stopped_dark() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.WAITING, ReadingState.STOPPED)))
+        capture("detail_reading_stopped_dark")
+    }
+
+    @Test
+    fun detail_unreadable_light() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.UNREADABLE, canReadAgain = true)))
+        capture("detail_unreadable_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_unreadable_dark() {
+        detail(DetailSamples.unread(DetailStatus(ReadStatus.UNREADABLE, canReadAgain = true)))
+        capture("detail_unreadable_dark")
+    }
+
+    /** Page 2 could not be read: what page 1 says is shown below it, its total marked. */
+    @Test
+    fun detail_page_failed_light() {
+        detail(DetailSamples.pageFailed)
+        capture("detail_page_failed_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_page_failed_dark() {
+        detail(DetailSamples.pageFailed)
+        capture("detail_page_failed_dark")
+    }
+
+    // --- The editor ---
+
+    @Test
+    fun detail_edit_merchant_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.MERCHANT), imageHeight = LONG_PAPER)
+        capture("detail_edit_merchant_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_edit_merchant_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.MERCHANT), imageHeight = LONG_PAPER)
+        capture("detail_edit_merchant_dark")
+    }
+
+    /** The receipt is scrolled to the total; the button of the value in the field is marked. */
+    @Test
+    fun detail_edit_total_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.TOTAL), imageHeight = LONG_PAPER)
+        capture("detail_edit_total_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_edit_total_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.TOTAL), imageHeight = LONG_PAPER)
+        capture("detail_edit_total_dark")
+    }
+
+    @Test
+    fun detail_edit_date_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.DATE), imageHeight = LONG_PAPER)
+        capture("detail_edit_date_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_edit_date_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.DATE), imageHeight = LONG_PAPER)
+        capture("detail_edit_date_dark")
+    }
+
+    @Test
+    fun detail_edit_note_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.NOTE), imageHeight = LONG_PAPER)
+        capture("detail_edit_note_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_edit_note_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.NOTE), imageHeight = LONG_PAPER)
+        capture("detail_edit_note_dark")
+    }
+
+    /** Changed tabs have a dot; the total lost its "?" with the tap on another button. */
+    @Test
+    fun detail_edit_changed_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)), imageHeight = LONG_PAPER)
+        capture("detail_edit_changed_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_edit_changed_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)), imageHeight = LONG_PAPER)
+        capture("detail_edit_changed_dark")
+    }
+
+    @Test
+    fun detail_edit_invalid_amount_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.invalidAmount, imageHeight = LONG_PAPER)
+        capture("detail_edit_invalid_amount_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_edit_invalid_amount_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.invalidAmount, imageHeight = LONG_PAPER)
+        capture("detail_edit_invalid_amount_dark")
+    }
+
+    @Test
+    fun detail_edit_saving_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.NOTE).copy(isSaving = true))
+        capture("detail_edit_saving_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_edit_saving_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.NOTE).copy(isSaving = true))
+        capture("detail_edit_saving_dark")
+    }
+
+    @Test
+    fun detail_edit_save_failed_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.NOTE).copy(showSaveError = true))
+        capture("detail_edit_save_failed_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_edit_save_failed_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.NOTE).copy(showSaveError = true))
+        capture("detail_edit_save_failed_dark")
+    }
+
+    @Test
+    fun detail_currency_menu_light() {
+        currencyMenu()
+        captureScreen("detail_currency_menu_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_currency_menu_dark() {
+        currencyMenu()
+        captureScreen("detail_currency_menu_dark")
+    }
+
+    @Test
+    fun detail_currency_list_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.TOTAL).copy(showCurrencyList = true))
+        capture("detail_currency_list_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_currency_list_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.TOTAL).copy(showCurrencyList = true))
+        capture("detail_currency_list_dark")
     }
 
     @Test
     fun detail_discard_dialog_light() {
-        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(showDiscardQuestion = true))
+        detail(DetailSamples.scanTwoPages, editor = DetailSamples.editor(EditorTab.NOTE).copy(showDiscardQuestion = true))
         captureScreen("detail_discard_dialog_light")
     }
 
     @Test
     @Config(qualifiers = "+night")
     fun detail_discard_dialog_dark() {
-        detail(DetailSamples.scanTwoPages, noteEditor = draft.copy(showDiscardQuestion = true))
+        detail(DetailSamples.scanTwoPages, editor = DetailSamples.editor(EditorTab.NOTE).copy(showDiscardQuestion = true))
         captureScreen("detail_discard_dialog_dark")
+    }
+
+    private fun currencyMenu() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.TOTAL), imageHeight = LONG_PAPER)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY).performClick()
+        composeRule.waitForIdle()
     }
 
     // --- Confirmations ---
@@ -394,6 +619,8 @@ internal object DetailSamples {
         source: String = ReceiptSource.SCAN,
         capturedAt: Long = millis("2026-11-29T02:42:00Z"),
         addedAt: Long = capturedAt,
+        values: ShownValues = ShownValues("CITY HARDWARE", "$42.85", LocalDate.of(2026, 11, 28)),
+        status: DetailStatus? = null,
         note: String? = null,
         pages: List<DetailPage>,
         storedPageCount: Int = pages.size,
@@ -404,6 +631,8 @@ internal object DetailSamples {
         capturedAtMillis = capturedAt,
         addedAtMillis = addedAt,
         timeLines = receiptTimeLines(source, capturedAt, addedAt),
+        values = values,
+        status = status,
         note = note,
         pages = pages,
         storedPageCount = storedPageCount,
@@ -426,7 +655,7 @@ internal object DetailSamples {
         pages = files(1),
     )
 
-    /** One page, no note: no pill, "Add note". */
+    /** One page, no note: no pill, the link "Add note". */
     val singlePage = receipt(id = 3, pages = files(1))
 
     /** Three pages, the second cannot be shown. */
@@ -438,13 +667,71 @@ internal object DetailSamples {
     )
 
     /** No stored pages: one placeholder page. */
-    val noPages = receipt(id = 5, pages = listOf(DetailPage("no-pages", null)), storedPageCount = 0)
+    val noPages = receipt(id = 5, values = ShownValues(), status = DetailStatus(ReadStatus.UNREADABLE), pages = listOf(DetailPage("no-pages", null)), storedPageCount = 0)
 
     /** In the trash: two pages and a note. */
     val trashed = receipt(id = 6, capturedAt = millis("2026-11-02T16:44:00Z"), note = "Duplicate scan", pages = files(2))
 
     /** Moved to the trash on 10 Nov 2026 at 21:30 (Los Angeles time), 12 days left. */
     val inTrash = TrashedReceiptInfo(movedAtMillis = millis("2026-11-11T05:30:00Z"), daysLeft = 12)
+
+    /** A long receipt with a total that may be wrong, and no note. */
+    val unsure = receipt(
+        id = 7,
+        values = ShownValues("BIGMART", "$171.02", LocalDate.of(2026, 10, 9), isTotalUnsure = true),
+        pages = files(1),
+    )
+
+    /** Only the date may be wrong. */
+    val unsureDate = receipt(
+        id = 8,
+        values = ShownValues("PIER CAFE", "$8.20", LocalDate.of(2026, 10, 11), isDateUnsure = true),
+        note = "Breakfast",
+        pages = files(1),
+    )
+
+    /** A receipt nothing is known of, with [status]. */
+    fun unread(status: DetailStatus) = receipt(id = 9, values = ShownValues(), status = status, note = "Hallway paint, keep for warranty", pages = files(1))
+
+    /** Two pages, the second could not be read. */
+    val pageFailed = receipt(
+        id = 10,
+        values = ShownValues("CITY HARDWARE", "$42.85", LocalDate.of(2026, 11, 28), isTotalUnsure = true),
+        status = DetailStatus(ReadStatus.UNREADABLE, failedPages = listOf(2), canReadAgain = true),
+        note = "Hallway paint, keep for warranty",
+        pages = files(2),
+    )
+
+    /** The editor on [unsure], open on [tab]. */
+    fun editor(tab: EditorTab) = EditorUi(
+        editor = ReceiptEditor.of(
+            values = ReceiptValues(
+                extractedMerchant = "BIGMART",
+                extractedDate = "2026-10-09",
+                extractedTotal = "171.02",
+                extractedSign = "$",
+                extractedTotalUnsure = true,
+            ),
+            note = "Party supplies. Return the unopened packs by the end of the month",
+            suggestions = Suggestions(
+                merchants = listOf(Suggestion("BIGMART", PaperPosition(0, 0.05f)), Suggestion("Everything for the home and the garden", PaperPosition(0, 0.08f))),
+                totals = listOf("171.02", "182.64", "11.62").map { Suggestion(it, PaperPosition(0, 0.75f)) },
+                dates = listOf(Suggestion("2026-10-09", PaperPosition(0, 0.2f)), Suggestion("2026-09-10", PaperPosition(0, 0.2f))),
+            ),
+            tab = tab,
+        ),
+        addedOn = LocalDate.of(2026, 10, 10),
+        today = LocalDate.of(2026, 11, 29),
+    )
+
+    /** [ui] with another total tapped and the note and merchant typed over. */
+    fun changed(ui: EditorUi): EditorUi {
+        val typed = ui.editor.copy(tab = EditorTab.NOTE).typed("Party supplies")
+            .copy(tab = EditorTab.MERCHANT).typed("Bigmart, Station Yard")
+        return ui.copy(editor = typed.copy(tab = EditorTab.TOTAL).suggestionTapped("182.64"))
+    }
+
+    val invalidAmount = editor(EditorTab.TOTAL).let { it.copy(editor = it.editor.typed("171.0.2").copy(isAmountInvalid = true)) }
 
     /** A note long enough to fill the expanded strip at 200 % font. */
     val longNote = "Team lunch after the quarterly planning meeting. Paid with the shared card; the receipt is needed " +

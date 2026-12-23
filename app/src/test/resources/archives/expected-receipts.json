@@ -8,6 +8,12 @@
       "updated_at": "2026-11-28T13:05:40.002Z",
       "deleted_at": null,
       "note": "Hardware store\nwarranty 2 years · Café \"Ünïcode\" 🧾\t\\",
+      "manual_merchant": "Café \"Ünïcode\"",
+      "manual_date": "2026-11-19",
+      "manual_total": "-1200.50",
+      "manual_sign": "$",
+      "manual_currency": null,
+      "assumed_currency": "USD",
       "pages": [
         {
           "id": "a71e44d2-0c35-4f5b-8e0e-6d1f2b9c3e10",
@@ -31,6 +37,12 @@
       "updated_at": "2026-10-01T09:00:00.001Z",
       "deleted_at": "2026-11-25T08:00:00.000Z",
       "note": null,
+      "manual_merchant": null,
+      "manual_date": null,
+      "manual_total": null,
+      "manual_sign": null,
+      "manual_currency": null,
+      "assumed_currency": null,
       "pages": []
     }
   ]

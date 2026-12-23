@@ -1,7 +1,7 @@
 package com.receiptvault.app.ui.home
 
-import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,10 +36,15 @@ import androidx.compose.ui.unit.DpRect
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
+import com.receiptvault.app.data.ReadingState
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppBarTestTags
 import com.receiptvault.app.ui.components.AppSnackbarTestTags
 import com.receiptvault.app.ui.components.DialogTestTags
+import com.receiptvault.app.ui.components.text
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -61,7 +66,7 @@ class HomeScreenTest {
 
     private fun string(id: Int) = composeRule.activity.getString(id)
 
-    private fun items(receipts: List<ReceiptRow>?) = receipts?.let { receiptListItems(it, ZoneId.systemDefault()) }
+    private fun items(receipts: List<ReceiptRow>?, lastAdded: List<String> = emptyList()) = receipts?.let { receiptListItems(it, lastAdded, ZoneId.systemDefault()) }
 
     private val calls = mutableListOf<String>()
 
@@ -72,6 +77,7 @@ class HomeScreenTest {
         backupEnabled: Boolean = true,
         blockingProblem: HomeBlockingProblem? = null,
         snackbarHostState: SnackbarHostState = SnackbarHostState(),
+        readingNotice: ReadingState? = null,
     ) {
         composeRule.setContent {
             ReceiptVaultTheme {
@@ -91,22 +97,20 @@ class HomeScreenTest {
                     blockingProblem = blockingProblem,
                     onBlockingProblemOk = { calls += "ok" },
                     snackbarHostState = snackbarHostState,
+                    readingNotice = readingNotice,
+                    onUpdatePlayServicesClick = { calls += "update" },
                 )
             }
         }
     }
 
     private fun row(id: Long, millis: Long, pages: Int = 1, note: String? = null, isNew: Boolean = false) =
-        ReceiptRow(id = id, uuid = "uuid-$id", capturedAtMillis = millis, pageCount = pages, thumbnail = null, note = note, isNew = isNew)
+        ReceiptRow(id = id, uuid = "uuid-$id", addedAtMillis = millis, pageCount = pages, thumbnail = null, note = note, isNew = isNew)
 
-    private fun fullDate(millis: Long) = DateUtils.formatDateTime(
-        composeRule.activity,
-        millis,
-        DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or
-            DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
-    )
-
-    private fun time(millis: Long) = DateUtils.formatDateTime(composeRule.activity, millis, DateUtils.FORMAT_SHOW_TIME)
+    private companion object {
+        /** 27 November 2026, 12:05 in Robolectric's time zone (UTC). */
+        const val NOON = 1_795_781_100_000L
+    }
 
     // --- The list, its rows and the empty state ---
 
@@ -133,33 +137,114 @@ class HomeScreenTest {
     }
 
     @Test
-    fun rows_showTimeAndPageCount_andTheirLabelSaysTheFullDate() {
-        val newer = 1_795_771_500_000L
-        val older = 1_795_600_000_000L
-        setHome(receipts = listOf(row(2, newer), row(1, older, pages = 3)))
+    fun rows_showTheValues_theDay_andThePagesOfSeveral_andTheirLabelSaysThemAll() {
+        val bought = LocalDate.of(2026, 11, 28)
+        setHome(
+            receipts = listOf(
+                row(3, NOON, pages = 3, note = "Paint").copy(values = ShownValues("City Hardware", "$42.85", bought)),
+                row(2, NOON).copy(values = ShownValues(null, "$6.00", bought, isTotalUnsure = true, isDateUnsure = true)),
+                row(1, NOON).copy(values = ShownValues("Hill Street Books")),
+            ),
+        )
 
-        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).assertCountEquals(2)
-        composeRule.onNodeWithText(time(newer)).assertIsDisplayed()
-        composeRule.onNodeWithText(time(older)).assertIsDisplayed()
-        composeRule.onNodeWithText("1 page").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).assertCountEquals(3)
+        composeRule.onNodeWithText("City Hardware").assertIsDisplayed()
+        composeRule.onNodeWithText("$42.85").assertIsDisplayed()
         composeRule.onNodeWithText("3 pages").assertIsDisplayed()
-        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[0]
-            .assertContentDescriptionEquals("Receipt, ${fullDate(newer)}, 1 page")
-            .assertHasClickAction()
-        composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[1]
-            .assertContentDescriptionEquals("Receipt, ${fullDate(older)}, 3 pages")
+        composeRule.onAllNodesWithText("1 page").assertCountEquals(0)
+        composeRule.onNodeWithText("No merchant").assertIsDisplayed()
+        composeRule.onNodeWithText("$6.00?").assertIsDisplayed()
+        composeRule.onNodeWithText("No total").assertIsDisplayed()
+        composeRule.onNodeWithText("Added Fri, Nov 27").assertIsDisplayed()
+        val rows = composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)
+        rows[0].assertContentDescriptionEquals("City Hardware, $42.85, Sat, Nov 28, 2026, 3 pages, note: Paint").assertHasClickAction()
+        // TalkBack reads the first; the second is the total's own.
+        rows[1].assertContentDescriptionEquals("No merchant, $6.00, not sure, Sat, Nov 28, 2026, not sure, 1 page", "$6.00, not sure")
+        rows[2].assertContentDescriptionEquals("Hill Street Books, No total, no date, Added Fri, Nov 27, 1 page")
         composeRule.onAllNodesWithTag(HomeTestTags.EMPTY).assertCountEquals(0)
     }
 
     @Test
-    fun aRowWithoutPages_saysZeroPages() {
-        setHome(receipts = listOf(row(1, 1_795_771_500_000L, pages = 0)))
-        composeRule.onNodeWithText("0 pages").assertIsDisplayed()
+    fun aRowWithoutValues_saysWhy() {
+        ReadStatus.entries.forEach { status ->
+            val shown = mapOf(
+                ReadStatus.READING to "Reading…",
+                ReadStatus.WAITING to string(R.string.reading_waiting),
+                ReadStatus.NEEDS_PLAY_SERVICES to string(R.string.reading_needs_play_services),
+                ReadStatus.UNREADABLE to string(R.string.reading_failed),
+            ).getValue(status)
+            assertTrue(status.name, string(status.text) == shown)
+        }
+        setHome(receipts = listOf(row(1, NOON).copy(status = ReadStatus.UNREADABLE)))
+        composeRule.onNodeWithText(string(R.string.reading_failed)).assertIsDisplayed()
+        composeRule.onAllNodesWithText("No merchant").assertCountEquals(0)
+        composeRule.onNodeWithTag(HomeTestTags.RECEIPT_ROW)
+            .assertContentDescriptionEquals("${string(R.string.reading_failed)}, no date, Added Fri, Nov 27, 1 page")
+    }
+
+    // --- The notice while nothing can be read ---
+
+    @Test
+    fun withoutInternet_theNoticeHasNoButton() {
+        setHome(receipts = listOf(row(1, NOON).copy(status = ReadStatus.WAITING)), readingNotice = ReadingState.NEEDS_INTERNET)
+        composeRule.onNodeWithTag(HomeTestTags.READING_NOTICE).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.reading_internet_title)).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(HomeTestTags.READING_UPDATE).assertCountEquals(0)
+    }
+
+    @Test
+    fun withOldPlayServices_theNoticeOffersTheUpdate() {
+        setHome(receipts = listOf(row(1, NOON).copy(status = ReadStatus.WAITING)), readingNotice = ReadingState.PLAY_SERVICES_OUTDATED)
+        composeRule.onNodeWithText(string(R.string.reading_update_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag(HomeTestTags.READING_UPDATE).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("update"), calls)
+    }
+
+    // --- Receipts moving while the list is open ---
+
+    @Test
+    fun whenReceiptsMove_theListDoesNotFollowTheTopmostVisibleOne() {
+        val days = (1..28).map { LocalDate.of(2026, 10, it) }
+        fun rowOn(day: LocalDate, date: LocalDate?) =
+            row(day.dayOfMonth.toLong(), NOON).copy(values = ShownValues("Shop ${day.dayOfMonth}", "$1.00", date))
+        var rows by mutableStateOf(days.map { rowOn(it, it) })
+        val listState = LazyListState(firstVisibleItemIndex = 10)
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                HomeScreen(
+                    items = items(rows),
+                    isSaving = false,
+                    showScanHint = false,
+                    onScanClick = {}, onImportClick = {}, onScanHintConfirm = {}, onScanHintDismiss = {},
+                    listState = listState,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        fun visible() = listState.layoutInfo.visibleItemsInfo.map { it.key as String }.filter { it.startsWith("receipt-") }
+        val before = visible()
+        val top = before.first().removePrefix("receipt-").toInt()
+
+        // The rules find another date for the topmost visible receipt: it goes to the end of the list, alone.
+        composeRule.runOnUiThread {
+            rows = days.map { rowOn(it, if (it.dayOfMonth == top) LocalDate.of(2026, 9, 1) else it) }
+        }
+        composeRule.waitForIdle()
+        assertEquals(10, listState.firstVisibleItemIndex)
+        assertEquals("The rows below it took its place", before.drop(1), visible().take(before.size - 1))
+
+        // Up here, a receipt read meanwhile that goes to the very top does not take the list along either.
+        composeRule.runOnUiThread { listState.requestScrollToItem(0) }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { rows = days.map { rowOn(it, if (it.dayOfMonth == 14) LocalDate.of(2026, 12, 24) else it) } }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Shop 14").assertIsDisplayed()
     }
 
     @Test
     fun theDayStub_theThumbnail_andTheMonthHeader_areHiddenFromTalkBack() {
-        setHome(receipts = listOf(row(2, 1_795_771_500_000L), row(1, 1_795_771_000_000L)))
+        setHome(receipts = listOf(row(2, NOON), row(1, NOON)))
         val noText = SemanticsMatcher.keyNotDefined(SemanticsProperties.Text)
         val noDescription = SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription)
         composeRule.onAllNodesWithTag(HomeTestTags.DAY_STUB, useUnmergedTree = true).assertCountEquals(2)
@@ -180,12 +265,11 @@ class HomeScreenTest {
 
     @Test
     fun theNote_isShownOnlyForRowsThatHaveOne_andIsInTheLabel() {
-        val millis = 1_795_771_500_000L
-        setHome(receipts = listOf(row(2, millis, note = "Lunch"), row(1, 1_795_600_000_000L, pages = 3)))
+        setHome(receipts = listOf(row(2, NOON, note = "Lunch").copy(values = ShownValues("Cafe")), row(1, 1_795_600_000_000L, pages = 3)))
         composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_NOTE, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithText("Lunch").assertIsDisplayed()
         composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[0]
-            .assertContentDescriptionEquals("Receipt, ${fullDate(millis)}, 1 page, note: Lunch")
+            .assertContentDescriptionEquals("Cafe, No total, no date, Added Fri, Nov 27, 1 page, note: Lunch")
     }
 
     @Test
@@ -197,9 +281,9 @@ class HomeScreenTest {
 
     @Test
     fun tappingARow_opensThatReceipt() {
-        setHome(receipts = listOf(row(7, 1_795_771_500_000L), row(3, 1_795_600_000_000L, pages = 2)))
+        setHome(receipts = listOf(row(7, NOON, note = "Seven"), row(3, 1_795_600_000_000L, pages = 2)))
         composeRule.onNodeWithText("2 pages").performClick()
-        composeRule.onNodeWithText("1 page").performClick()
+        composeRule.onNodeWithText("Seven").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("open:3", "open:7"), calls)
     }
@@ -208,14 +292,13 @@ class HomeScreenTest {
 
     @Test
     fun aMarkedRow_showsNew_andItsLabelEndsWithNew_anUnmarkedOneDoesNot() {
-        val millis = 1_795_771_500_000L
-        setHome(receipts = listOf(row(2, millis, note = "Kettle", isNew = true), row(1, 1_795_600_000_000L)))
+        setHome(receipts = listOf(row(2, NOON, note = "Kettle", isNew = true), row(1, 1_795_600_000_000L)))
         composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_NEW, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_NEW, useUnmergedTree = true)
             .assertTextEquals(string(R.string.home_new_mark))
             .assertIsDisplayed()
         composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[0]
-            .assertContentDescriptionEquals("Receipt, ${fullDate(millis)}, 1 page, note: Kettle, new")
+            .assertContentDescriptionEquals("No merchant, No total, no date, Added Fri, Nov 27, 1 page, note: Kettle, new")
         val unmarked = composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW)[1].fetchSemanticsNode()
         val label = unmarked.config[SemanticsProperties.ContentDescription].single()
         assertTrue(label, !label.endsWith(", new"))

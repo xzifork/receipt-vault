@@ -3,6 +3,7 @@ package com.receiptvault.app.data.archive
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.ReceiptValues
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,6 +34,7 @@ class ArchiveReadmeTest {
             updatedAtMillis = 1_795_000_000_000,
             deletedAtMillis = 1_795_000_000_000,
             note = "note",
+            values = ReceiptValues(),
             pages = listOf(ArchivePage("a71e44d2-0c35-4f5b-8e0e-6d1f2b9c3e10", "jpg", 1, "ab".repeat(32))),
         )
         val manifest = ArchiveManifest.of(listOf(receipt), TimeCodec.ParsedTime(1_795_000_000_000, 60), "1.0", 1)
@@ -47,7 +49,7 @@ class ArchiveReadmeTest {
     fun namesEveryKeyTheWriterEmits() {
         val keys = keysTheWriterEmits()
         assertEquals(
-            (ArchiveFormat.MANIFEST_KEYS + ArchiveFormat.KEY_RECEIPTS + ArchiveFormat.RECEIPT_KEYS + ArchiveFormat.PAGE_KEYS).toSet(),
+            (ArchiveFormat.MANIFEST_KEYS + ArchiveFormat.KEY_RECEIPTS + ArchiveFormat.receiptKeys(ArchiveFormat.CURRENT_VERSION) + ArchiveFormat.PAGE_KEYS).toSet(),
             keys,
         )
         val missing = keys.filterNot { readme.contains("\"$it\"") }

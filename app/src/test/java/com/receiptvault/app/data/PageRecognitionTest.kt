@@ -111,7 +111,7 @@ class PageRecognitionTest {
         isArchiveJobActive = archiveJob::get,
         ensureModel = {
             modelChecks.incrementAndGet()
-            modelPresent.get()
+            if (modelPresent.get()) ReadingState.READING else ReadingState.NEEDS_INTERNET
         },
         recognize = { bitmap, rotation ->
             recognized += bitmap.width

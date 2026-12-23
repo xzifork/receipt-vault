@@ -16,6 +16,7 @@ import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.noisyJpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
 import com.receiptvault.app.testutil.scannerOutputFile
+import com.receiptvault.app.testutil.updateNote
 import java.io.File
 import java.io.FileInputStream
 import java.io.FilterOutputStream

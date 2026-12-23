@@ -28,8 +28,41 @@
     <string name="home_menu_trash">Trash</string>
     <!-- The tag on a receipt that came with the latest save or was just restored from the trash. -->
     <string name="home_new_mark">New</string>
-    <!-- What TalkBack reads for a list row: %1$s the date and time ("Sat, Nov 28, 2026, 6:42 PM"), %2$s the pages. -->
-    <string name="home_row_description">Receipt, %1$s, %2$s</string>
+    <!-- What a receipt shows of its values. "?" follows a date or total that may be wrong; TalkBack reads it as value_not_sure. -->
+    <string name="value_no_merchant">No merchant</string>
+    <string name="value_no_total">No total</string>
+    <string name="value_no_date">No date</string>
+    <string name="value_not_sure">%1$s, not sure</string>
+    <!-- What TalkBack reads for the "–" of a receipt without a date. -->
+    <string name="value_no_date_description">no date</string>
+    <!-- Shown when a receipt has no values, or one is missing: it is being read, will be, or could not be. -->
+    <string name="reading_now">Reading…</string>
+    <string name="reading_waiting">Not read yet</string>
+    <string name="reading_needs_play_services">Needs Google Play services</string>
+    <string name="reading_failed">Couldn\'t be read</string>
+    <!-- %1$s: the page numbers ("2", or "2, 3"); quantity: how many pages. -->
+    <plurals name="reading_failed_pages">
+        <item quantity="one">Page %1$s couldn\'t be read</item>
+        <item quantity="other">Pages %1$s couldn\'t be read</item>
+    </plurals>
+    <!-- Why the receipts are not read yet: a card above the list, and one line on the receipt. -->
+    <string name="reading_internet_title">Reading receipts needs internet once</string>
+    <string name="reading_internet_message">Google Play services downloads text recognition.</string>
+    <string name="reading_update_title">Update Google Play services</string>
+    <string name="reading_update_message">Receipts can be read after that.</string>
+    <string name="reading_update">Update</string>
+    <string name="reading_internet_line">Reading receipts needs internet once.</string>
+    <string name="reading_update_line">Update Google Play services to have it read.</string>
+    <string name="reading_stopped_line">Close the app from Recents, then open it again.</string>
+    <string name="reading_no_play_services_line">Without them, install the no-google-play version over this one. Don\'t uninstall the app. That deletes all receipts.</string>
+    <string name="reading_open_download_page">Open download page</string>
+    <string name="reading_again">Read again</string>
+    <!-- The day a receipt was added, for one without a date: "Added Tue, Nov 17". -->
+    <string name="added_on">Added %1$s</string>
+    <!-- The header above the receipts of the latest save. -->
+    <string name="home_last_added">Last added</string>
+    <!-- What TalkBack reads for a list row: %1$s the values ("CITY HARDWARE, $42.85, Sat, Nov 28, 2026"), %2$s the pages. -->
+    <string name="home_row_description">%1$s, %2$s</string>
     <!-- The row's label followed by its note. -->
     <string name="home_row_description_note">%1$s, note: %2$s</string>
     <!-- The row's label for a receipt marked "New". -->
@@ -100,11 +133,14 @@
     <string name="detail_scanned">Scanned</string>
     <!-- An imported photo's own capture time. -->
     <string name="detail_photo_taken">Photo taken</string>
-    <!-- When a photo was imported into the app. -->
-    <string name="detail_imported">Imported</string>
+    <!-- When a photo was added to the app. -->
+    <string name="detail_added">Added</string>
     <string name="detail_page_unavailable">This page can\'t be shown.</string>
+    <string name="detail_edit">Edit</string>
+    <!-- The one link beside the date: a total or date that may be wrong, or no note yet. -->
+    <string name="detail_check_total">Check total</string>
+    <string name="detail_check_date">Check date</string>
     <string name="detail_add_note">Add note</string>
-    <string name="detail_edit_note">Edit note</string>
     <!-- TalkBack's names for tapping the info strip: expand it, or collapse it again. -->
     <string name="detail_show_details">Show details</string>
     <string name="detail_show_less">Show less</string>
@@ -155,18 +191,34 @@
          known. %1$s: how much more space the pages need, for example "12 MB". -->
     <string name="gallery_save_no_space_free">Free %1$s, then try again.</string>
 
-    <!-- Note editor (full screen) -->
-    <string name="note_dialog_title">Note</string>
-    <string name="note_dialog_save">Save</string>
-    <!-- The Save button's label while the note is being saved. -->
-    <string name="note_saving">Saving…</string>
-    <!-- TalkBack's name for the editor's close (✕) button. -->
-    <string name="note_dialog_cancel">Cancel</string>
-    <string name="note_save_failed">Couldn\'t save the note.</string>
+    <!-- The editor: one field with a tab for each value -->
+    <string name="edit_title">Edit</string>
+    <string name="edit_merchant">Merchant</string>
+    <string name="edit_total">Total</string>
+    <string name="edit_date">Date</string>
+    <string name="edit_note">Note</string>
+    <string name="edit_save">Save</string>
+    <!-- The Save button's label while the values are being saved. -->
+    <string name="edit_saving">Saving…</string>
+    <!-- What TalkBack adds to the name of a tab whose value was changed. -->
+    <string name="edit_changed">%1$s, changed</string>
+    <!-- TalkBack's names for the editor's ✕ and the ✕ inside its field. -->
+    <string name="edit_close">Cancel</string>
+    <string name="edit_clear">Clear</string>
+    <!-- TalkBack's name for the button with the currency before the amount: "Currency, $". -->
+    <string name="edit_currency">Currency, %1$s</string>
+    <string name="edit_invalid_amount">Enter an amount like 1234.50.</string>
+    <string name="edit_save_failed">Couldn\'t save. Try again.</string>
+    <!-- The currency menu and the full list. -->
+    <string name="currency_title">Currency</string>
+    <string name="currency_on_receipt">On the receipt</string>
+    <string name="currency_more">More…</string>
+    <string name="currency_search">Name, code or sign</string>
+    <string name="currency_not_found">No currency found</string>
 
-    <!-- Asked when the note editor is left with changed text -->
+    <!-- Asked when the editor is left with changed values -->
     <string name="discard_dialog_title">Discard changes?</string>
-    <string name="discard_dialog_message">Your edits to this note will be lost.</string>
+    <string name="discard_dialog_message">Your edits will be lost.</string>
     <string name="discard_dialog_keep">Keep editing</string>
     <string name="discard_dialog_confirm">Discard</string>
 
@@ -206,11 +258,9 @@
         <item quantity="other">%d days left</item>
     </plurals>
     <string name="trash_deleted_soon">Deleting soon</string>
-    <!-- A trash row's second line: %1$s the time, %2$s the pages ("7:10 PM, 1 page"). -->
-    <string name="trash_row_time_pages">%1$s, %2$s</string>
     <string name="trash_restore">Restore</string>
-    <!-- What TalkBack reads for a trash row's Restore button: %1$s is the receipt's date, as the row shows it. -->
-    <string name="trash_restore_description">Restore receipt from %1$s</string>
+    <!-- What TalkBack reads for a trash row's Restore button: %1$s is the receipt's shop name or, without one, its date. -->
+    <string name="trash_restore_description">Restore %1$s</string>
     <!-- TalkBack's state of a row's Restore button while that restore runs (it shows a spinner). -->
     <string name="trash_restoring">Restoring…</string>
     <string name="trash_empty_title">The trash is empty</string>

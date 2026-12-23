@@ -1,10 +1,12 @@
 package com.receiptvault.app.testutil
 
 import android.content.Context
+import android.net.Uri
 import androidx.room.Room
 import com.receiptvault.app.data.PageRecognition
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
+import com.receiptvault.app.data.ReceiptEdit
 import com.receiptvault.app.data.ReceiptEntity
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
@@ -19,7 +21,6 @@ import com.receiptvault.app.data.archive.ExportResult
 import com.receiptvault.app.data.archive.RestorePreview
 import com.receiptvault.app.data.archive.RestoreProgress
 import com.receiptvault.app.data.archive.RestoreSummary
-import android.net.Uri
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.first
@@ -131,6 +132,9 @@ class ArchiveTestVault(
 
     /** Sets the note at the clock's time (so `updated_at` is that time). */
     fun note(uuid: String, text: String) = runBlocking { check(repository.updateNote(row(uuid).id, text) == 1) }
+
+    /** The editor's Save at the clock's time. */
+    fun edit(uuid: String, edit: ReceiptEdit) = runBlocking { check(repository.saveEdit(row(uuid).id, edit) == 1) }
 
     fun row(uuid: String): ReceiptEntity = checkNotNull(database.findReceiptByUuid(uuid)) { "No receipt $uuid" }
 

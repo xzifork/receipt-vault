@@ -2,6 +2,7 @@ package com.receiptvault.app.data.archive
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.FileTrees
+import com.receiptvault.app.data.ReceiptValues
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -55,6 +56,7 @@ class ArchiveZip64Test {
                 updatedAtMillis = 1_795_000_000_000L + r,
                 deletedAtMillis = null,
                 note = null,
+                values = ReceiptValues(),
                 pages = (0 until pagesPerReceipt).map { p ->
                     val bytes = pageBytes(r, p)
                     ArchivePage(uuid(), "jpg", bytes.size.toLong(), sha256(bytes))

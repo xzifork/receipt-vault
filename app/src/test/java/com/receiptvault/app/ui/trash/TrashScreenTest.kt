@@ -1,6 +1,5 @@
 package com.receiptvault.app.ui.trash
 
-import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,8 +29,11 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppButtonTestTags
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -51,9 +53,24 @@ class TrashScreenTest {
     private val calls = mutableListOf<String>()
 
     private val rows = listOf(
-        TrashRow(3, 1_795_771_500_000, 1, null, "Lunch\nwith the team", 1_795_900_000_000, 30, "uuid-3"),
-        TrashRow(2, 1_795_000_000_000, 3, null, null, 1_795_800_000_000, 1, "uuid-2"),
-        TrashRow(1, 1_794_000_000_000, 2, null, null, 1_793_000_000_000, 0, "uuid-1"),
+        row(3, ShownValues("Corner Cafe", "$12.40", LocalDate.of(2026, 11, 28)), daysLeft = 30, note = "Lunch\nwith the team"),
+        row(2, ShownValues("Hill Street Books", "$29.50", isTotalUnsure = true), daysLeft = 1),
+        row(1, ShownValues(), daysLeft = 0, status = ReadStatus.UNREADABLE),
+    )
+
+    /** Added on 27 November 2026 (UTC, Robolectric's time zone). */
+    private fun row(id: Long, values: ShownValues, daysLeft: Int, note: String? = null, status: ReadStatus? = null) = TrashRow(
+        id = id,
+        addedAtMillis = 1_795_781_100_000,
+        values = values,
+        status = status,
+        isRead = true,
+        pageCount = 1,
+        thumbnail = null,
+        note = note,
+        deletedAtMillis = 1_795_900_000_000,
+        daysLeft = daysLeft,
+        uuid = "uuid-$id",
     )
 
     private fun setTrash(
@@ -80,50 +97,45 @@ class TrashScreenTest {
         }
     }
 
-    /** The row's date line: the full date with year, as the row shows it (and Restore's label names it). */
-    private fun date(millis: Long) = DateUtils.formatDateTime(
-        composeRule.activity,
-        millis,
-        DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or
-            DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
-    )
-
-    private fun time(millis: Long) = DateUtils.formatDateTime(composeRule.activity, millis, DateUtils.FORMAT_SHOW_TIME)
-
     /** The distance from the first row's top to its Restore button's top. */
     private fun restoreOffsetInFirstRow() =
         composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().getUnclippedBoundsInRoot().top -
             composeRule.onAllNodesWithTag(TrashTestTags.ROW).onFirst().getUnclippedBoundsInRoot().top
 
     @Test
-    fun restore_sitsBesideTheThumbnail_atNormalFontSize() {
+    fun restore_sitsUnderTheTotal_atNormalFontSize() {
         setTrash()
-        // Inside the row's 8 dp top padding plus the 106 dp thumbnail.
-        assertTrue(restoreOffsetInFirstRow() < 114.dp)
+        // Inside the row's 6 dp top padding plus the 64 dp thumbnail.
+        assertTrue(restoreOffsetInFirstRow() < 70.dp)
     }
 
     @Test
     @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f)
-    fun restore_goesBelowTheThumbnail_whenItDoesNotFitBesideIt_andStillRestores() {
+    fun restore_goesBelowTheValues_withALargeFont_andStillRestores() {
         setTrash()
-        assertTrue(restoreOffsetInFirstRow() >= 114.dp)
+        assertTrue(restoreOffsetInFirstRow() >= 70.dp)
         composeRule.onAllNodesWithTag(TrashTestTags.RESTORE).onFirst().performClick()
         assertEquals(listOf("restore:3"), calls)
     }
 
     @Test
-    fun rows_showTheDateTimePagesNoteAndDaysLeft_andTheHeaderShowsTheCountAndTheExplanation() {
+    fun rows_showTheValuesNoteAndDaysLeft_andTheHeaderShowsTheCountAndTheExplanation() {
         setTrash()
 
         composeRule.onNodeWithText(string(R.string.trash_title)).assertIsDisplayed()
         composeRule.onNodeWithTag(TrashTestTags.COUNT, useUnmergedTree = true)
             .assertTextEquals("3 receipts. Each is deleted permanently 30 days after it was moved here.")
-        composeRule.onNodeWithText(date(1_795_771_500_000)).assertIsDisplayed()
-        composeRule.onNodeWithText("${time(1_795_771_500_000)}, 1 page").assertIsDisplayed()
+        composeRule.onNodeWithText("Corner Cafe").assertIsDisplayed()
+        composeRule.onNodeWithText("$12.40").assertIsDisplayed()
+        composeRule.onNodeWithText("Sat, Nov 28, 2026").assertIsDisplayed()
         composeRule.onNodeWithTag(TrashTestTags.ROW_NOTE, useUnmergedTree = true).assertTextEquals("Lunch with the team")
         val daysLeft = composeRule.onAllNodesWithTag(TrashTestTags.ROW_DAYS_LEFT, useUnmergedTree = true)
         daysLeft[0].assertContentDescriptionEquals("30 days left").assertIsDisplayed()
-        composeRule.onNodeWithText("${time(1_795_000_000_000)}, 3 pages").assertExists()
+        composeRule.onNodeWithText("$29.50?").assertExists()
+        composeRule.onNodeWithText(string(R.string.value_no_date)).assertExists()
+        // The one without a date, and the one that could not be read.
+        composeRule.onAllNodesWithText("Added Fri, Nov 27, 2026").assertCountEquals(2)
+        composeRule.onNodeWithText(string(R.string.reading_failed)).assertExists()
         daysLeft[1].assertContentDescriptionEquals("1 day left")
         composeRule.onAllNodesWithTag(TrashTestTags.ROW_DELETING_SOON, useUnmergedTree = true).assertCountEquals(1)
         composeRule.onNodeWithTag(TrashTestTags.LIST).performScrollToNode(hasText(string(R.string.trash_deleted_soon)))
@@ -165,8 +177,10 @@ class TrashScreenTest {
     @Test
     fun eachRestoreButton_namesItsReceiptForAccessibility() {
         setTrash()
-        composeRule.onAllNodesWithTag(TrashTestTags.RESTORE)[1]
-            .assertContentDescriptionEquals("Restore receipt from ${date(1_795_000_000_000)}")
+        val buttons = composeRule.onAllNodesWithTag(TrashTestTags.RESTORE)
+        buttons[0].assertContentDescriptionEquals("Restore Corner Cafe")
+        buttons[1].assertContentDescriptionEquals("Restore Hill Street Books")
+        buttons[2].assertContentDescriptionEquals("Restore Added Fri, Nov 27, 2026")
     }
 
     @Test

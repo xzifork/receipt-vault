@@ -21,6 +21,8 @@ class SchemaIdentityHashTest {
         2 to "8ec59d8e5c6611697066f4a368c67cc9",
         // Version 3: the pages' ocr_status, ocr_text and ocr_attempts (MIGRATION_2_3).
         3 to "46f68c363349f4b920255a05f98bafb0",
+        // Version 4: the shop name, date and total of each receipt, found and typed (MIGRATION_3_4).
+        4 to "75810d719630d89246fa3596f35b556e",
     )
 
     // Unit tests run with the module directory (app/) as the working directory.

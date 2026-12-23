@@ -1,6 +1,6 @@
 {
   "format": "receipt-vault-archive",
-  "format_version": 1,
+  "format_version": 2,
   "exported_at": "2026-12-02T14:03:12.345+01:00",
   "app_version_name": "0.1.0-run61-1a2b3c4",
   "app_version_code": 61,

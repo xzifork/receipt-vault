@@ -13,6 +13,7 @@ import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
 import com.receiptvault.app.testutil.scannerOutputFile
+import com.receiptvault.app.testutil.updateNote
 import java.io.File
 import java.time.Duration
 import java.time.Instant

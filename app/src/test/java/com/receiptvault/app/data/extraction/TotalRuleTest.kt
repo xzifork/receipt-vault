@@ -1,0 +1,167 @@
+package com.receiptvault.app.data.extraction
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** [TotalRule] on invented receipts. */
+class TotalRuleTest {
+
+    /** The total, with "?" when it is marked, or null without one. */
+    private fun total(vararg pages: String, isComplete: Boolean = true): String? {
+        val reading = readPaper(*pages, isComplete = isComplete)
+        return reading.total?.let { if (reading.isTotalUnsure) "$it?" else it }
+    }
+
+    @Test
+    fun subtotalPlusTax_confirmsTheTotal() = assertEquals(
+        "42.85",
+        total(
+            """
+            CITY HARDWARE
+            Wall paint 24.90
+            Roller set 9.95
+            Masking tape 4.50
+            SUBTOTAL 39.35
+            TAX 3.50
+            TOTAL $42.85
+            """,
+        ),
+    )
+
+    @Test
+    fun cashAndChange_theCashHandedOverIsNotTheTotal() {
+        assertEquals("7.20", total("HARBOUR BAKERY\nTOTAL 7.20\nCASH 20.00\nCHANGE 12.80"))
+        // Also when no total word stands beside it.
+        assertEquals("7.20", total("HARBOUR BAKERY\nBread 4.00\nRolls 3.20\n7.20\nCASH 20.00\nCHANGE 12.80"))
+    }
+
+    @Test
+    fun aTaxTable_doesNotTakeTheTotalsPlace() = assertEquals(
+        "106.00",
+        total(
+            """
+            MILL GARAGE
+            Service 100.00
+            Total Excl. GST 100.00
+            GST 6.00
+            Total Incl. GST 106.00
+            GST Summary Amount Tax
+            SR 6% 100.00 6.00
+            """,
+        ),
+    )
+
+    @Test
+    fun aTip_isPartOfTheTotal_whenTheSumWasPaid() {
+        assertEquals("60.00", total("PIER CAFE\nSUBTOTAL 46.30\nTAX 3.70\nTOTAL 50.00\nTIP 10.00\nVISA 60.00"))
+        // A second total after the tip row.
+        assertEquals("60.00", total("PIER CAFE\nSUBTOTAL 46.30\nTAX 3.70\nTOTAL 50.00\nTIP 10.00\nTOTAL 60.00"))
+        // Suggested tips are no tip.
+        assertEquals("50.00", total("PIER CAFE\nSUBTOTAL 46.30\nTAX 3.70\nTOTAL 50.00\nTip 18% 9.00\nTip 20% 10.00"))
+    }
+
+    @Test
+    fun otherRowsWithTheWordTotal_areNoTotal() {
+        for (row in listOf("TOTAL SAVED 88.00", "TOTAL COUPONS 88.00", "Sub.Total 88.00", "SUBT0TAL 88.00", "TOTAL TAX 88.00", "TOTAL DISCOUNT 88.00")) {
+            assertEquals(row, "12.00", total("FRESH MARKET\nMilk 12.00\n$row\nTOTAL 12.00")?.removeSuffix("?"))
+        }
+        // Part of a shop's name.
+        val wine = readPaper("TOTAL WINE & MORE 14.99\nRed wine 14.99\nWhite wine 9.99\nTOTAL 24.98")
+        assertEquals("24.98", wine.total)
+    }
+
+    @Test
+    fun aLargerCardPayment_marksTheTotal() {
+        assertEquals("30.00?", total("BIGMART\nTOTAL 30.00\nVISA 42.50"))
+        assertEquals("30.00", total("BIGMART\nTOTAL 30.00\nVISA 30.00"))
+    }
+
+    @Test
+    fun twoTotals_areMarked_untilOneIsConfirmed() {
+        assertEquals("182.64?", total("BIGMART\nTOTAL 171.02\nDELIVERY 11.62\nAMOUNT DUE 182.64"))
+        val reading = readPaper("BIGMART\nTOTAL 171.02\nDELIVERY 11.62\nAMOUNT DUE 182.64")
+        assertEquals(listOf("182.64", "171.02", "11.62"), reading.totals.map { it.value })
+        assertEquals("171.02", total("BIGMART\nSUBTOTAL 160.00\nTAX 11.02\nTOTAL 171.02\nBALANCE DUE 0.00"))
+    }
+
+    @Test
+    fun amountsAreReadAsPrinted() {
+        assertEquals("12.50", total("FOURNIL\nPain 12,50\nTOTAL 12,50 €")?.removeSuffix("?"))
+        assertEquals("1234.50", total("MOBEL\nTOTAL 1.234,50")?.removeSuffix("?"))
+        assertEquals("1234.50", total("FURNITURE\nTOTAL $1,234.50")?.removeSuffix("?"))
+        assertEquals("1200", total("NOODLES\nTOTAL ¥1200")?.removeSuffix("?"))
+        assertEquals("1234", total("NOODLES\nTOTAL 1,234")?.removeSuffix("?"))
+        assertEquals("12.50", total("KIOSK\nTOTAL 12.5")?.removeSuffix("?"))
+        // It can mean either.
+        assertNull(total("NOODLES\nTOTAL 1.234"))
+    }
+
+    @Test
+    fun aRefund_keepsItsMinus() {
+        for (printed in listOf("-42.85", "$-42.85", "-$42.85", "− 42.85".replace(" ", ""), "42.85-")) {
+            assertEquals(printed, "-42.85", total("CITY HARDWARE\nRETURN\nTOTAL $printed")?.removeSuffix("?"))
+        }
+        // A dash before the amount is none.
+        assertEquals("42.85", total("CITY HARDWARE\nTOTAL - 42.85")?.removeSuffix("?"))
+        assertEquals("42.85", total("CITY HARDWARE\nTOTAL-42.85")?.removeSuffix("?"))
+    }
+
+    @Test
+    fun theOnlyAmount_isSureWithATotalWord_andMarkedWithout() {
+        assertEquals("6.00", total("AIRPORT PARKING\nTOTAL 6.00"))
+        assertEquals("6.00?", total("AIRPORT PARKING\nLevel 2 6.00"))
+        assertNull(total("AIRPORT PARKING\nNo amount here"))
+        // What is still due is no total paid.
+        assertNull(total("CLINIC\nDUE 20.00"))
+    }
+
+    @Test
+    fun labelAndAmount_onSeparateRows() {
+        assertEquals("18.40", total("FRESH MARKET\nApples 10.40\nCheese 8.00\nTOTAL\n$18.40\nVISA 18.40"))
+        assertEquals("18.40", total("FRESH MARKET\nApples 10.40\nCheese 8.00\n$18.40\nTOTAL\nVISA 18.40"))
+        assertEquals("1840", total("NOODLES\nTOTAL\n¥1840")?.removeSuffix("?"))
+    }
+
+    @Test
+    fun severalPages_areReadAsOnePaper_andAMissingOneMarksTheTotal() {
+        val items = "CITY HARDWARE\nWall paint 24.90\nRoller set 9.95"
+        val end = "SUBTOTAL 34.85\nTAX 2.00\nTOTAL 36.85"
+        assertEquals("36.85", total(items, end))
+        assertEquals("36.85?", total(items, end, isComplete = false))
+        assertEquals(6, readPaper(items, end).totals.first().row.plus(1))
+    }
+
+    @Test
+    fun theItemsSum_confirms_andAnUnconfirmedTotalIsMarked() {
+        assertEquals("15.00", total("KIOSK\nPens 5.00\nPaper 10.00\nTOTAL 15.00"))
+        assertEquals("16.00?", total("KIOSK\nPens 5.00\nPaper 10.00\nTOTAL 16.00"))
+        // The same amount twice confirms it.
+        assertEquals("16.00", total("KIOSK\nPens 5.00\nPaper 10.00\nTOTAL 16.00\nSigned for 16.00"))
+        // Rounded to five cents: the rounded amount was paid.
+        assertEquals("15.05", total("KIOSK\nPens 5.02\nPaper 10.01\nTotal 15.03\nRounding 0.02\nRounded total 15.05\nCASH 20.05\nCHANGE 5.00"))
+    }
+
+    @Test
+    fun numbersThatAreNoAmounts_areNotOffered() {
+        val reading = readPaper("KIOSK\n11.28.2026 14:26:03\nTel 555.0188.20\n6.25%\nVAT 12.50%\nPens 5.00\nTOTAL 5.00")
+        assertEquals(listOf("5.00"), reading.totals.map { it.value })
+        assertTrue(readPaper("").totals.isEmpty())
+        assertFalse(readPaper("").isTotalUnsure)
+    }
+
+    @Test
+    fun theSign_isTheOnePrintedBesideTheTotal_elseTheMostCommonOne() {
+        fun sign(paper: String) = readPaper(paper).sign
+        assertEquals("$", sign("KIOSK\nTOTAL $5.00"))
+        assertEquals("€", sign("KIOSK\nTOTAL 5,00 €"))
+        assertEquals("CA$", sign("KIOSK\nTOTAL CA$5.00"))
+        assertEquals("RM", sign("KIOSK\nPens RM5.00\nTOTAL 5.00"))
+        assertEquals("$", sign("KIOSK\nExchange €4.60\nTOTAL $5.00"))
+        assertNull(sign("KIOSK\nTOTAL 5.00"))
+        // Letters of a word are no sign.
+        assertNull(sign("KIOSK\nFARM 5.00\nTOTAL 5.00"))
+    }
+}

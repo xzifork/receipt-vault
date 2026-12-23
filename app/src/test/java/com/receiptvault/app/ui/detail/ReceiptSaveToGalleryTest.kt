@@ -283,8 +283,9 @@ class ReceiptSaveToGalleryTest {
     @Test
     fun noReadablePage_saysNoImagesToSave_withoutAQuestion() {
         val receipt = save(pages = 2)
-        receipt.pageFiles.forEach { assertTrue(it.delete()) }
         show(viewModel(receipt.id))
+        // They disappear while the receipt is open; without any from the start there is no "To gallery".
+        receipt.pageFiles.forEach { assertTrue(it.delete()) }
 
         tapToGallery()
         waitForText(string(R.string.gallery_save_no_images))
@@ -395,11 +396,11 @@ class ReceiptSaveToGalleryTest {
             viewModel.onSaveToGalleryClick()
             viewModel.onMoveToTrashClick()
             viewModel.onShareClick()
-            viewModel.onEditNoteClick()
+            viewModel.onEditClick()
         }
         assertNull(viewModel.saveQuestion)
         assertEquals(false, viewModel.isMoveToTrashDialogOpen)
-        assertEquals(false, viewModel.isNoteDialogOpen)
+        assertNull(viewModel.editor)
         assertNull(viewModel.pendingShare)
         assertEquals(false, viewModel.isShareCheckRunning)
 
@@ -556,7 +557,7 @@ class ReceiptSaveToGalleryTest {
         show(viewModel(empty))
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).assertIsDisplayed()
         assertEquals(0, saved.size)
     }
 }

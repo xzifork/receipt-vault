@@ -80,8 +80,8 @@ class DatabaseBackupStartTest {
 
     private val recordingMigration = object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
-            copyCompleteWhenMigrating = File(backupsRoot, "0001-v1-to-v3/$name").isFile &&
-                !File(backupsRoot, "0001-v1-to-v3.partial").exists()
+            copyCompleteWhenMigrating = File(backupsRoot, "0001-v1-to-v4/$name").isFile &&
+                !File(backupsRoot, "0001-v1-to-v4.partial").exists()
             ReceiptDatabase.MIGRATION_1_2.migrate(db)
         }
     }
@@ -122,7 +122,7 @@ class DatabaseBackupStartTest {
 
     /** A new app start on [name]: a container (not yet opened) with test migrations and safety-copy seams. */
     private fun container(
-        migrations: Array<Migration> = arrayOf(recordingMigration, ReceiptDatabase.MIGRATION_2_3),
+        migrations: Array<Migration> = arrayOf(recordingMigration, ReceiptDatabase.MIGRATION_2_3, ReceiptDatabase.MIGRATION_3_4),
         copyFile: (File, File) -> Unit = DatabaseBackup::copyFileAndSync,
         usableSpace: (File) -> Long = { it.usableSpace },
         wrapDao: (ReceiptDao) -> ReceiptDao = { it },
@@ -180,8 +180,8 @@ class DatabaseBackupStartTest {
         assertEquals(DatabaseStatus.READY, app.start())
 
         assertEquals("The complete copy must exist before the migration runs", true, copyCompleteWhenMigrating)
-        assertEquals(listOf("0001-v1-to-v3"), entries())
-        val copy = File(backupsRoot, "0001-v1-to-v3/$name")
+        assertEquals(listOf("0001-v1-to-v4"), entries())
+        val copy = File(backupsRoot, "0001-v1-to-v4/$name")
         assertArrayEquals("The copy holds the files as they were before the start", before.main, copy.readBytes())
         assertEquals(1, readOnlyUserVersion(copy))
         assertEquals(5L, receiptCount(copy))
@@ -197,7 +197,7 @@ class DatabaseBackupStartTest {
         val app = container()
         assertEquals(DatabaseStatus.READY, app.start())
 
-        val copyDir = File(backupsRoot, "0001-v1-to-v3")
+        val copyDir = File(backupsRoot, "0001-v1-to-v4")
         assertArrayEquals(before.wal, File(copyDir, "$name-wal").readBytes())
         assertEquals(6L, receiptCount(File(copyDir, name)))
         val list = runBlocking { app.receiptRepository.observeReceiptList().first() }
@@ -212,7 +212,7 @@ class DatabaseBackupStartTest {
 
         assertEquals(DatabaseStatus.READY, container().start())
 
-        assertEquals(listOf("0001-v1-to-v3"), entries())
+        assertEquals(listOf("0001-v1-to-v4"), entries())
     }
 
     @Test
@@ -225,7 +225,7 @@ class DatabaseBackupStartTest {
     @Test
     fun aNewerFile_getsNoCopy_showsTheDatabaseError_andStaysByteIdentical() {
         installV1Fixture(context, name)
-        withRawDatabase(databaseFile) { it.version = 3 }
+        withRawDatabase(databaseFile) { it.version = ReceiptDatabase.VERSION + 1 }
         val before = databaseFileState(databaseFile)
 
         assertEquals(DatabaseStatus.FAILED, container().start())
@@ -242,7 +242,7 @@ class DatabaseBackupStartTest {
 
         assertEquals(DatabaseStatus.FAILED, container().start())
 
-        assertEquals(listOf("0001-unknown-to-v3"), entries())
+        assertEquals(listOf("0001-unknown-to-v4"), entries())
         assertTrue(databaseFile.isFile)
         assertDatabaseUnchanged(before, databaseFile)
     }
@@ -252,7 +252,7 @@ class DatabaseBackupStartTest {
     @Test
     fun aMigrationFailingOnFourStarts_keepsTheNewestThreeCopiesOfItsLabel_andNeverTouchesAnotherLabel() {
         installV1Fixture(context, name)
-        val other = File(backupsRoot, "0001-unknown-to-v3").apply { mkdirs() }
+        val other = File(backupsRoot, "0001-unknown-to-v4").apply { mkdirs() }
         File(other, name).writeBytes(byteArrayOf(7, 7))
 
         repeat(4) { start ->
@@ -266,20 +266,20 @@ class DatabaseBackupStartTest {
                     )
                 }
             }
-            val app = container(migrations = arrayOf(failingMigration, ReceiptDatabase.MIGRATION_2_3))
+            val app = container(migrations = arrayOf(failingMigration, ReceiptDatabase.MIGRATION_2_3, ReceiptDatabase.MIGRATION_3_4))
             assertEquals(DatabaseStatus.FAILED, app.start())
             app.stop()
         }
 
         // 0002 (5 receipts) was pruned; the newest three of the label remain, the other label is untouched.
-        assertEquals(listOf("0001-unknown-to-v3", "0003-v1-to-v3", "0004-v1-to-v3", "0005-v1-to-v3"), entries())
+        assertEquals(listOf("0001-unknown-to-v4", "0003-v1-to-v4", "0004-v1-to-v4", "0005-v1-to-v4"), entries())
         assertArrayEquals(byteArrayOf(7, 7), File(other, name).readBytes())
         assertEquals(
             listOf(6L, 7L, 8L),
-            listOf("0003", "0004", "0005").map { receiptCount(File(backupsRoot, "$it-v1-to-v3/$name")) },
+            listOf("0003", "0004", "0005").map { receiptCount(File(backupsRoot, "$it-v1-to-v4/$name")) },
         )
         listOf("0003", "0004", "0005").forEach {
-            assertEquals(1, readOnlyUserVersion(File(backupsRoot, "$it-v1-to-v3/$name")))
+            assertEquals(1, readOnlyUserVersion(File(backupsRoot, "$it-v1-to-v4/$name")))
         }
         assertEquals(1, readOnlyUserVersion(databaseFile))
         assertEquals(8L, receiptCount(databaseFile))
@@ -290,13 +290,13 @@ class DatabaseBackupStartTest {
         installV1Fixture(context, name)
 
         repeat(3) {
-            val app = container(migrations = arrayOf(failingMigration, ReceiptDatabase.MIGRATION_2_3))
+            val app = container(migrations = arrayOf(failingMigration, ReceiptDatabase.MIGRATION_2_3, ReceiptDatabase.MIGRATION_3_4))
             assertEquals(DatabaseStatus.FAILED, app.start())
             app.stop()
         }
 
         // The later starts find the files identical: the -shm and empty -wal that read-only opens create are ignored.
-        assertEquals(listOf("0001-v1-to-v3"), entries())
+        assertEquals(listOf("0001-v1-to-v4"), entries())
     }
 
     // --- Whoever opens first: a save while the status is still OPENING ---
@@ -315,8 +315,8 @@ class DatabaseBackupStartTest {
         }
 
         assertEquals(true, copyCompleteWhenMigrating)
-        assertEquals(listOf("0001-v1-to-v3"), entries())
-        assertEquals(5L, receiptCount(File(backupsRoot, "0001-v1-to-v3/$name")))
+        assertEquals(listOf("0001-v1-to-v4"), entries())
+        assertEquals(5L, receiptCount(File(backupsRoot, "0001-v1-to-v4/$name")))
         assertEquals(DatabaseStatus.READY, app.start())
         assertTrue(runBlocking { app.receiptRepository.observeReceiptList().first() }.any { it.uuid == uuid })
     }
@@ -418,7 +418,7 @@ class DatabaseBackupStartTest {
         val next = container()
         assertEquals(DatabaseStatus.READY, next.start())
         assertEquals(true, copyCompleteWhenMigrating)
-        assertEquals(listOf("0001-v1-to-v3"), entries())
+        assertEquals(listOf("0001-v1-to-v4"), entries())
         assertEquals(5, runBlocking { next.receiptRepository.observeReceiptList().first() }.size)
     }
 

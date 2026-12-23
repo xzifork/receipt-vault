@@ -9,6 +9,7 @@ import com.receiptvault.app.data.AppPreferences
 import com.receiptvault.app.data.DatabaseBackup
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.OcrStatus
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
@@ -88,7 +89,7 @@ class RecognitionStartTest {
             recognize()
             emptyList()
         },
-        ensureRecognizerModel = { true },
+        ensureRecognizerModel = { ReadingState.READING },
         enqueueRecognition = enqueue,
     ).also { containers += it }
 

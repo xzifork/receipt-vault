@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -13,7 +14,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.espresso.Espresso
@@ -22,6 +22,7 @@ import com.receiptvault.app.data.DatabaseBackup
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.installV1Fixture
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
@@ -29,8 +30,8 @@ import com.receiptvault.app.testutil.pngBytes
 import com.receiptvault.app.testutil.readOnlyUserVersion
 import com.receiptvault.app.testutil.registerContentUri
 import com.receiptvault.app.testutil.scannerOutputFile
-import com.receiptvault.app.ui.error.DatabaseErrorTestTags
 import com.receiptvault.app.ui.components.DialogTestTags
+import com.receiptvault.app.ui.error.DatabaseErrorTestTags
 import com.receiptvault.app.ui.home.HomeTestTags
 import com.receiptvault.app.ui.home.HomeViewModel
 import java.io.File
@@ -150,7 +151,7 @@ class MainActivityTest {
         composeRule.onNodeWithText("2 pages").assertIsDisplayed()
         composeRule.onAllNodesWithTag(HomeTestTags.IMPORT_CHOICE).assertCountEquals(0)
         val row = runBlocking { container.receiptRepository.observeReceiptList().first() }.single()
-        assertEquals(ReceiptSource.IMPORT, row.source)
+        assertEquals(ReceiptSource.IMPORT, container.database.findReceiptByUuid(row.uuid)!!.source)
         val pages = container.database.pagesOfReceipt(row.id)
         assertArrayEquals(firstBytes, container.receiptFiles.pageFile(row.uuid, pages[0].fileName).readBytes())
         assertArrayEquals(secondBytes, container.receiptFiles.pageFile(row.uuid, pages[1].fileName).readBytes())

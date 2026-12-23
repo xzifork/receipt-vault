@@ -1,7 +1,6 @@
 package com.receiptvault.app.ui
 
 import android.os.SystemClock
-import android.text.format.DateUtils
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
@@ -28,6 +27,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppSnackbarTestTags
 import com.receiptvault.app.ui.home.HomeScreen
 import com.receiptvault.app.ui.home.HomeTestTags
@@ -67,8 +67,22 @@ class OverlayTapTest {
 
     // --- Messages ---
 
-    private val trashRows = (1L..8L).map { id ->
-        TrashRow(id, 1_795_000_000_000 - id * 86_400_000, 1, null, null, 1_795_800_000_000 - id, 20, "uuid-$id")
+    private fun trashRow(id: Long) = TrashRow(
+        id = id,
+        addedAtMillis = 1_795_000_000_000,
+        values = ShownValues("Shop $id", "$1.00"),
+        status = null,
+        isRead = true,
+        pageCount = 1,
+        thumbnail = null,
+        note = null,
+        deletedAtMillis = 1_795_800_000_000 - id,
+        daysLeft = 20,
+        uuid = "uuid-$id",
+    )
+
+    private val trashRows = (1L..12L).map { id ->
+        trashRow(id)
     }
 
     private fun showTrashWithMessage(message: String, withDismissAction: Boolean) {
@@ -254,7 +268,7 @@ class OverlayTapTest {
     @Test
     fun aDragOnTheTrashList_goesOnWhenARowDisappearsUnderIt() {
         var rows by mutableStateOf((1L..20L).map { id ->
-            TrashRow(id, 1_795_000_000_000 - id * 86_400_000, 1, null, null, 1_795_800_000_000 - id, 20, "uuid-$id")
+            trashRow(id)
         })
         composeRule.setContent {
             ReceiptVaultTheme {
@@ -269,15 +283,9 @@ class OverlayTapTest {
             }
         }
         composeRule.waitForIdle()
-        // Where the fifth row is (found by its Restore, which names the receipt's date), whether on screen or not.
-        val fifthRowsDate = DateUtils.formatDateTime(
-            composeRule.activity,
-            rows[4].capturedAtMillis,
-            DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or
-                DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
-        )
+        // Where the fifth row is (found by its Restore, which names the shop), whether on screen or not.
         fun fifthRowTop() =
-            composeRule.onNode(hasContentDescription(fifthRowsDate, substring = true)).fetchSemanticsNode().positionInRoot.y
+            composeRule.onNode(hasContentDescription("Restore Shop 5")).fetchSemanticsNode().positionInRoot.y
         val before = fifthRowTop()
         val step = Offset(0f, -60f)
         composeRule.mainClock.autoAdvance = false
@@ -296,7 +304,7 @@ class OverlayTapTest {
         composeRule.waitForIdle()
         // The list followed the whole drag (7 × 60 px, less the touch slop, then its fling), not only its part before
         // the change: the fifth row has moved far up, or out of the list's view.
-        val after = composeRule.onAllNodes(hasContentDescription(fifthRowsDate, substring = true)).fetchSemanticsNodes()
+        val after = composeRule.onAllNodes(hasContentDescription("Restore Shop 5")).fetchSemanticsNodes()
             .singleOrNull()?.positionInRoot?.y
         assertTrue("Scrolled by ${after?.let { before - it }} px", after == null || before - after > 300f)
         assertEquals(emptyList<String>(), calls)

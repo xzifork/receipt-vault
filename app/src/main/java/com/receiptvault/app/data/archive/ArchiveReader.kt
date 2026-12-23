@@ -173,7 +173,7 @@ class ArchiveReader(private val limits: Limits = Limits()) {
             }
             if (entry.name != ArchiveFormat.RECEIPTS_ENTRY) throw damaged("Expected receipts.json, found ${entry.name}")
             val capped = CappedInputStream(zip, limits.receiptsMaxBytes)
-            val receipts = ArchiveJson.readReceipts(capped)
+            val receipts = ArchiveJson.readReceipts(capped, manifest.formatVersion)
             // Read to the end of the entry (the reader already did; this proves it), so its CRC-32 was checked.
             if (capped.read(buffer) >= 0) throw damaged("Content after receipts.json's JSON value")
 

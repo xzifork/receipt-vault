@@ -11,18 +11,40 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** What a page that is not read yet is waiting for; the screens show it. */
+enum class ReadingState {
+    /** It is being read, or next in the queue. */
+    READING,
+
+    /** The text recognition model is not on the phone; Google Play services downloads it with internet. */
+    NEEDS_INTERNET,
+
+    /** Google Play services are too old to provide the model. */
+    PLAY_SERVICES_OUTDATED,
+
+    /** Standard build on a phone without Google Play services. */
+    PLAY_SERVICES_MISSING,
+
+    /** The run ended without reading it; the next run tries again. */
+    STOPPED,
+}
+
 /**
  * Reads the text of every `'pending'` page, one page after another, newest receipt first, and stores it rebuilt into
- * rows ([LineReconstruction]). Run by [RecognitionWorker]; a failure here never affects a save (docs/CONSTRAINTS.md,
- * rule 18).
+ * rows ([LineReconstruction]). After each page, and at the end of every run (also one that had no page to read or
+ * stopped early), the rules find the shop name, date and total of every receipt whose pages are all read ([extract]).
+ * Run by [RecognitionWorker]; a failure here never affects a save (docs/CONSTRAINTS.md, rule 18).
  *
- * It writes only the OCR columns of a page that still exists, by page id: never an image, a receipt row or a note, and
- * no files (images are decoded in memory).
+ * It writes only the OCR columns of a page that still exists, by page id, and with them its receipt's
+ * `extraction_version`: never an image or a value of the user's, and no files (images are decoded in memory).
  *
  * - Background start (docs/CONSTRAINTS.md, rule 6): unless the database is READY in this process (opened there by the
  *   app's screen), it returns at once without touching the database. It checks again before every write and stops when
@@ -60,10 +82,10 @@ class PageRecognition(
     /** True while an export or import runs (or shows its result). */
     private val isArchiveJobActive: () -> Boolean,
     /**
-     * Whether the recognizer's model is on the phone. The standard build also requests its download from Google Play
-     * services when it is missing, and starts a new run once it arrives.
+     * [ReadingState.READING] when the recognizer's model is on the phone, else what is missing. The standard build also
+     * requests its download from Google Play services when it is missing, and starts a new run once it arrives.
      */
-    private val ensureModel: suspend () -> Boolean,
+    private val ensureModel: suspend () -> ReadingState,
     /**
      * The words of one decoded page, its corners in the upright image (turned by the rotation). Throws
      * [RecognitionModelMissingException] when the model is missing, [RecognitionTimeoutException] when it takes too long.
@@ -76,6 +98,8 @@ class PageRecognition(
     private val awaitRecognizerIdle: suspend () -> Unit = {},
     /** Whether this process must read no pages; clears the stored flag, so it is asked only once per process. */
     private val takeSkipFlag: () -> Boolean = { false },
+    /** Runs the rules on every receipt that needs it ([ReceiptExtraction.extractAll]). */
+    private val extract: suspend (write: suspend (suspend () -> Unit) -> Unit) -> Unit = {},
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** A page is decoded at most this large; smaller only in tests. */
     private val maxPixels: Long = MAX_PIXELS,
@@ -95,16 +119,46 @@ class PageRecognition(
 
     private val skipThisProcess: Boolean by lazy { takeSkipFlag() }
 
-    /** Reads every pending page; returns when none is left, or when it must stop (see the class description). */
+    private val _state = MutableStateFlow(ReadingState.READING)
+
+    /**
+     * What the pages that are not read yet are waiting for. A run sets it once it knows, so it does not flicker while the
+     * next run starts.
+     */
+    val state: StateFlow<ReadingState> = _state.asStateFlow()
+
+    /**
+     * Reads every pending page and runs the rules on every receipt that needs it; returns when nothing is left, or when it
+     * must stop (see the class description).
+     */
     suspend fun readPendingPages(): Unit = withContext(ioDispatcher) {
         if (!isDatabaseReady()) {
             Log.i(TAG, "The database is not open in this process; nothing is read")
             return@withContext
         }
-        try {
-            oneRun.withLock { readUntilDone() }
-        } catch (e: StopRun) {
-            Log.i(TAG, "Text recognition stopped: ${e.message}")
+        oneRun.withLock {
+            var failure: Exception? = null
+            // Each part runs also when an earlier one stopped early or failed.
+            listOf(::readUntilDone, suspend { extract(::write) }, ::noteIfStopped).forEach { part ->
+                try {
+                    part()
+                } catch (e: StopRun) {
+                    Log.i(TAG, "Text recognition stopped: ${e.message}")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (failure == null) failure = e else Log.w(TAG, "Another part of the run failed too", e)
+                }
+            }
+            failure?.let { throw it }
+        }
+    }
+
+    /** At the end of a run: pages that are still pending wait for the next one, unless an export or import paused it. */
+    private suspend fun noteIfStopped() {
+        checkReady()
+        if (_state.value == ReadingState.READING && !isArchiveJobActive() && dao.countPendingPages() > 0) {
+            _state.value = ReadingState.STOPPED
         }
     }
 
@@ -122,8 +176,11 @@ class PageRecognition(
         // Only once READY: a process Android started in the background must not use the flag up.
         checkReady()
         if (skipThisProcess) throw StopRun("a recognition did not finish in the previous process; none is started in this one")
-        if (dao.nextPageToRead(emptyList()) == null) return
-        if (!ensureModel()) throw StopRun("the text recognition model is not on the phone yet")
+        if (dao.nextPageToRead(emptyList()) == null) {
+            _state.value = ReadingState.READING
+            return
+        }
+        checkModel()
         // Pages that failed in this run and stay pending for a later one.
         val skipped = mutableListOf<Long>()
         // The last page whose error may have been the recognizer's rather than its own.
@@ -171,7 +228,7 @@ class PageRecognition(
                 Outcome.Failed -> write { dao.finishOcr(page.id, OcrStatus.FAILED, null) }
                 Outcome.ModelMissing -> {
                     giveBackAttempt(page)
-                    ensureModel()
+                    checkModel()
                     throw StopRun("the text recognition model is missing")
                 }
                 Outcome.DecodeError -> {
@@ -194,8 +251,15 @@ class PageRecognition(
                     }
                 }
             }
+            extract(::write)
         }
         unconfirmed?.let { failedOnItsOwn(it) }
+    }
+
+    /** Stops the run when the model is not on the phone, and says what is missing. */
+    private suspend fun checkModel() {
+        _state.value = ensureModel()
+        if (_state.value != ReadingState.READING) throw StopRun("the text recognition model is not on the phone yet")
     }
 
     /** [page]'s error was its own: once it has used every attempt it is `'failed'`; before that it stays pending. */

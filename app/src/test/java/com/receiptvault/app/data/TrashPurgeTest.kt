@@ -396,7 +396,7 @@ class TrashPurgeTest {
             databaseName,
             clock,
             buildDatabase = { c, n, hooks ->
-                ReceiptDatabase.build(c, n, hooks, migrations = arrayOf(faulty, ReceiptDatabase.MIGRATION_2_3))
+                ReceiptDatabase.build(c, n, hooks, migrations = arrayOf(faulty, ReceiptDatabase.MIGRATION_2_3, ReceiptDatabase.MIGRATION_3_4))
             },
         ).also { containers += it }
         upgrading.openDatabase()!!.join()

@@ -1,21 +1,17 @@
 package com.receiptvault.app.ui.trash
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -52,8 +48,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.receiptvault.app.R
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppBar
 import com.receiptvault.app.ui.components.AppButton
 import com.receiptvault.app.ui.components.AppButtonSize
@@ -63,6 +60,14 @@ import com.receiptvault.app.ui.components.AppSnackbarHost
 import com.receiptvault.app.ui.components.ConfirmDialog
 import com.receiptvault.app.ui.components.ConfirmStyle
 import com.receiptvault.app.ui.components.ReceiptImage
+import com.receiptvault.app.ui.components.RowHeadline
+import com.receiptvault.app.ui.components.isLargeFont
+import com.receiptvault.app.ui.components.markedValue
+import com.receiptvault.app.ui.components.spokenValue
+import com.receiptvault.app.ui.dayAdded
+import com.receiptvault.app.ui.fullDay
+import com.receiptvault.app.ui.home.RowLineSpacing
+import com.receiptvault.app.ui.home.RowThumbnailSize
 import com.receiptvault.app.ui.home.asOneLine
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 
@@ -87,9 +92,9 @@ object TrashTestTags {
 /**
  * The trash: "N receipts. Each is deleted permanently 30 days after it was moved here.", then one row per receipt, most
  * recently moved to the trash first, with the days left on the left (red at 3 or fewer; a red warning and "Deleting
- * soon" once the 30 days are over), the full date with year, the time and page count, one note line and a tonal
- * Restore. "Empty trash" (red text in the app bar) asks first and is hidden while the trash is empty. Tapping a row
- * opens the receipt. Stateless; all events go to the caller.
+ * soon" once the 30 days are over), its shop name, total and date, its note and a tonal Restore. "Empty trash" (red
+ * text in the app bar) asks first and is hidden while the trash is empty. Tapping a row opens the receipt. Stateless;
+ * all events go to the caller.
  *
  * @param rows the rows, or null while loading (nothing is shown then).
  * @param restoringIds rows whose restore is running (their Restore button is disabled and shows a spinner).
@@ -227,6 +232,10 @@ private fun TrashList(
     }
 }
 
+/**
+ * One receipt: the days left, the 48 × 64 dp thumbnail, then the shop name and the total ([RowHeadline]), the receipt's
+ * date or, without one, the day it was added, the note, and Restore (below them with a large font).
+ */
 @Composable
 private fun TrashListRow(
     row: TrashRow,
@@ -238,25 +247,15 @@ private fun TrashListRow(
     val colors = ReceiptVaultTheme.colors
     val type = ReceiptVaultTheme.type
     val context = LocalContext.current
-    // The receipt's capture date and time (not when it was moved here), in the phone's own formats and time zone.
-    val date = DateUtils.formatDateTime(
-        context,
-        row.capturedAtMillis,
-        DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or
-            DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
-    )
-    val time = DateUtils.formatDateTime(context, row.capturedAtMillis, DateUtils.FORMAT_SHOW_TIME)
-    val pages = pluralStringResource(R.plurals.receipt_page_count, row.pageCount, row.pageCount)
+    val date = row.values.date?.let { fullDay(context, it) }
+    val added = stringResource(R.string.added_on, fullDay(context, dayAdded(row.addedAtMillis)))
     val urgency = trashUrgency(row.daysLeft)
     // Every row's button says "Restore", so TalkBack also hears which receipt it restores.
-    val restoreDescription = stringResource(R.string.trash_restore_description, date)
-    val restoreLabel = stringResource(R.string.trash_restore)
+    val restoreDescription = stringResource(R.string.trash_restore_description, row.values.merchant ?: date ?: added)
     val restoringState = stringResource(R.string.trash_restoring)
-    val stubWidth = rememberStubWidth()
-    val textMeasurer = rememberTextMeasurer()
     val restoreButton = @Composable {
         AppButton(
-            text = restoreLabel,
+            text = stringResource(R.string.trash_restore),
             onClick = onRestore,
             style = AppButtonStyle.Tonal,
             size = AppButtonSize.Small,
@@ -272,79 +271,76 @@ private fun TrashListRow(
                 },
         )
     }
-    BoxWithConstraints(
+    Column(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag(TrashTestTags.ROW)
-            .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        // The text column's width beside the stub and the thumbnail. At a very large font on a narrow phone
-        // "Restore" (12 dp sides, 18 dp icon, 8 dp gap and the label) does not fit there without breaking inside the
-        // word; the button then goes below the row, at its end, where it has the whole width.
-        val textColumnWidth = maxWidth - stubWidth - 8.dp - ThumbnailWidth - 12.dp
-        val restoreWidth = with(LocalDensity.current) {
-            12.dp + 18.dp + 8.dp + textMeasurer.measure(restoreLabel, type.button, maxLines = 1).size.width.toDp() + 12.dp
-        }
-        val restoreBeside = restoreWidth <= textColumnWidth
-        Column(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth()) {
-                DaysLeftStub(row.daysLeft, urgency, stubWidth)
-                Spacer(Modifier.width(8.dp))
-                ReceiptImage(
-                    file = row.thumbnail,
-                    modifier = Modifier
-                        .size(width = ThumbnailWidth, height = 106.dp)
-                        .clearAndSetSemantics {},
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = date,
-                        style = type.rowTime.copy(fontSize = 14.sp),
-                        color = colors.ink,
-                    )
-                    Text(
-                        text = stringResource(R.string.trash_row_time_pages, time, pages),
-                        style = type.meta,
-                        color = colors.fadedInk,
-                    )
-                    val note = row.note?.asOneLine()?.takeIf { it.isNotEmpty() }
-                    if (note != null) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = note,
-                            style = type.meta,
-                            color = colors.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag(TrashTestTags.ROW_NOTE),
-                        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DaysLeftStub(row.daysLeft, urgency, rememberStubWidth())
+            ReceiptImage(
+                file = row.thumbnail,
+                modifier = Modifier
+                    .size(RowThumbnailSize)
+                    .clearAndSetSemantics {},
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(top = 2.dp),
+            ) {
+                RowHeadline(row.values, row.status)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(top = RowLineSpacing),
+                        verticalArrangement = Arrangement.spacedBy(RowLineSpacing),
+                    ) {
+                        if (date != null) {
+                            val spoken = spokenValue(date, row.values.isDateUnsure)
+                            Text(
+                                text = markedValue(date, row.values.isDateUnsure),
+                                style = type.meta,
+                                color = colors.fadedInk,
+                                modifier = Modifier.semantics { contentDescription = spoken },
+                            )
+                        } else {
+                            if (row.status == null && row.isRead) {
+                                Text(stringResource(R.string.value_no_date), style = type.meta, color = colors.fadedInk)
+                            }
+                            Text(text = added, style = type.meta, color = colors.fadedInk)
+                        }
+                        val note = row.note?.asOneLine()?.takeIf { it.isNotEmpty() }
+                        if (note != null) {
+                            Text(
+                                text = note,
+                                style = type.meta,
+                                color = colors.ink,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag(TrashTestTags.ROW_NOTE),
+                            )
+                        }
+                        if (urgency == TrashUrgency.DELETING_SOON) {
+                            Text(
+                                text = stringResource(R.string.trash_deleted_soon),
+                                style = type.meta.copy(fontWeight = FontWeight.Medium),
+                                color = colors.red,
+                                modifier = Modifier.testTag(TrashTestTags.ROW_DELETING_SOON),
+                            )
+                        }
                     }
-                    if (urgency == TrashUrgency.DELETING_SOON) {
-                        Text(
-                            text = stringResource(R.string.trash_deleted_soon),
-                            style = type.meta.copy(fontWeight = FontWeight.Medium),
-                            color = colors.red,
-                            modifier = Modifier.testTag(TrashTestTags.ROW_DELETING_SOON),
-                        )
-                    }
-                    if (restoreBeside) {
-                        Spacer(Modifier.height(6.dp))
-                        restoreButton()
-                    }
+                    if (!isLargeFont()) restoreButton()
                 }
             }
-            if (!restoreBeside) {
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.align(Alignment.End)) { restoreButton() }
-            }
         }
+        // Below the row, where the word is never broken on a narrow phone.
+        if (isLargeFont()) Box(Modifier.align(Alignment.End)) { restoreButton() }
     }
 }
-
-/** The trash row's thumbnail width (it keeps it at every font size). */
-private val ThumbnailWidth = 80.dp
 
 /**
  * The days-left stub's width: every row's stub is as wide as the widest label ("days left"), at least 48 dp, so the
@@ -374,7 +370,7 @@ private fun DaysLeftStub(daysLeft: Int, urgency: TrashUrgency, stubWidth: Dp) {
     Column(
         Modifier
             .width(stubWidth)
-            .padding(top = 2.dp)
+            .padding(top = 3.dp)
             .testTag(TrashTestTags.ROW_DAYS_LEFT)
             .then(
                 if (urgency == TrashUrgency.DELETING_SOON) {
@@ -440,8 +436,8 @@ private fun TrashScreenPreview() {
     ReceiptVaultTheme {
         TrashScreen(
             rows = listOf(
-                TrashRow(2, 1_795_000_000_000, 1, null, "Lunch", 1_795_100_000_000, 30, "b"),
-                TrashRow(1, 1_794_900_000_000, 3, null, null, 1_793_000_000_000, 0, "a"),
+                TrashRow(2, 1_795_000_000_000, ShownValues("Shop", "$7.20"), null, true, 1, null, "Lunch", 1_795_100_000_000, 30, "b"),
+                TrashRow(1, 1_794_900_000_000, ShownValues(), ReadStatus.UNREADABLE, true, 3, null, null, 1_793_000_000_000, 0, "a"),
             ),
             restoringIds = emptySet(),
             isEmptying = false,

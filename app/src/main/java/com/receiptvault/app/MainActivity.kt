@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.ui.AppContent
 import com.receiptvault.app.ui.backup.BackupUi
 import com.receiptvault.app.ui.backup.BackupViewModel
@@ -82,6 +83,17 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /**
+     * The app comes back to the screen: a text recognition run starts, so "Not read yet" ends once internet, an update of
+     * Google Play services or a restart has helped. At the first start the run waits for the database
+     * ([AppContainer.openDatabase]).
+     */
+    override fun onStart() {
+        super.onStart()
+        val container = (application as ReceiptVaultApp).container
+        if (container.databaseStatus.value == DatabaseStatus.READY) container.requestRecognition()
     }
 
     /**

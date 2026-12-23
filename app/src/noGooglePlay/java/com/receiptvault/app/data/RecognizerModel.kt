@@ -9,8 +9,8 @@ import com.google.android.gms.common.api.OptionalModuleApi
  */
 class RecognizerModel {
 
-    /** Always true: the model is part of the app. */
-    suspend fun ensureAvailable(): Boolean = true
+    /** Always ready to read: the model is part of the app. */
+    suspend fun ensureAvailable(): ReadingState = ReadingState.READING
 
     companion object {
         /** The same signature as the standard build's; nothing of it is used. */

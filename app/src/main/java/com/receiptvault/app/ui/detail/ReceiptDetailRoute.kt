@@ -21,6 +21,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.receiptvault.app.R
 import com.receiptvault.app.ui.components.LocalScreenInert
+import com.receiptvault.app.ui.dayAdded
+import com.receiptvault.app.ui.openDownloadPage
+import com.receiptvault.app.ui.openPlayServicesUpdate
+import java.time.LocalDate
 
 /**
  * Connects [ReceiptDetailViewModel] to the stateless [ReceiptDetailScreen], in either mode.
@@ -30,6 +34,8 @@ import com.receiptvault.app.ui.components.LocalScreenInert
  * reports ([DetailContent.Closed]), never while loading or after a query failure. Before closing it calls
  * [onMovedToTrash] (opened from the list, the receipt is now in the trash) or [onRestored] (opened from the trash, the
  * receipt is now out of it; with the receipt's uuid, for the "New" mark) once, so the screen below shows the message.
+ *
+ * [onDateCorrected] is called after a Save that changed the receipt's date, so the list shows it at its new place.
  *
  * [infoStripExpanded] is whether the info strip is expanded; the caller keeps it (one remembered flag for every
  * receipt opened from the list, and a separate one, starting collapsed, for a receipt opened from the trash).
@@ -46,6 +52,7 @@ fun ReceiptDetailRoute(
     onClose: () -> Unit,
     onMovedToTrash: () -> Unit = {},
     onRestored: (uuid: String?) -> Unit = {},
+    onDateCorrected: (uuid: String, date: LocalDate?) -> Unit = { _, _ -> },
     infoStripExpanded: Boolean = false,
     onInfoStripExpandedChange: (Boolean) -> Unit = {},
     onBack: () -> Unit = onClose,
@@ -64,6 +71,14 @@ fun ReceiptDetailRoute(
             CloseReason.GONE -> Unit
         }
         currentOnClose()
+    }
+
+    val currentOnDateCorrected by rememberUpdatedState(onDateCorrected)
+    val correctedDate = viewModel.correctedDate
+    LaunchedEffect(correctedDate) {
+        if (correctedDate == null) return@LaunchedEffect
+        viewModel.receiptUuid?.let { currentOnDateCorrected(it, correctedDate.date) }
+        viewModel.onDateCorrectionReported()
     }
 
     val loaded = content as? DetailContent.Loaded
@@ -117,15 +132,15 @@ fun ReceiptDetailRoute(
             viewModel.onSaveMessageShown()
         }
     }
+    val context = LocalContext.current
     val pendingShare = viewModel.pendingShare
     // Not from a screen that no longer takes input (sliding away after Back while the files were checked): the share
     // sheet would open over the list. Its view model is cleared once it is gone.
     if (pendingShare != null && !LocalScreenInert.current) {
-        val context = LocalContext.current
         val chooserTitle = stringResource(R.string.share_chooser_title)
         val start = startActivity ?: { intent: Intent -> context.startActivity(intent) }
         LaunchedEffect(pendingShare) {
-            // The screen may have moved on since the files were checked (a write, the note editor): then nothing starts.
+            // The screen may have moved on since the files were checked (a write, the editor): then nothing starts.
             if (!viewModel.onShareSheetStarting(pendingShare)) return@LaunchedEffect
             val outcome = try {
                 start(ShareRequest.chooserIntent(context, pendingShare, chooserTitle))
@@ -148,17 +163,18 @@ fun ReceiptDetailRoute(
         isWriting = viewModel.isWriting,
         showMoveToTrashDialog = viewModel.isMoveToTrashDialogOpen,
         showDeletePermanentlyDialog = viewModel.isDeletePermanentlyDialogOpen,
-        // Shown only once the receipt has loaded, so after process death the editor reopens with its draft (and its
-        // "Discard changes?" question) then.
-        noteEditor = if (viewModel.isNoteDialogOpen) {
-            NoteEditorState(
-                text = viewModel.noteDraft,
-                isSaving = viewModel.isNoteSaving,
-                showError = viewModel.noteSaveFailed,
+        // Shown only once the receipt has loaded, so after process death the editor reopens with everything typed (and
+        // its "Discard changes?" question) then.
+        editor = viewModel.editor?.let {
+            EditorUi(
+                editor = it,
+                isSaving = viewModel.isEditSaving,
+                showSaveError = viewModel.editSaveFailed,
                 showDiscardQuestion = viewModel.isDiscardDialogOpen,
+                showCurrencyList = viewModel.isCurrencyListOpen,
+                addedOn = dayAdded(loaded.receipt.addedAtMillis),
+                today = viewModel.today,
             )
-        } else {
-            null
         },
         onBack = onBack,
         onMoveToTrashClick = viewModel::onMoveToTrashClick,
@@ -168,10 +184,23 @@ fun ReceiptDetailRoute(
         onDeletePermanentlyClick = viewModel::onDeletePermanentlyClick,
         onDeletePermanentlyConfirm = viewModel::onDeletePermanentlyConfirm,
         onDeletePermanentlyDismiss = viewModel::onDeletePermanentlyDismiss,
-        onEditNoteClick = viewModel::onEditNoteClick,
-        onNoteTextChange = viewModel::onNoteDraftChange,
-        onNoteSave = viewModel::onNoteSave,
-        onNoteCancel = viewModel::onNoteCancel,
+        onEditClick = viewModel::onEditClick,
+        editorActions = remember(viewModel) {
+            EditorActions(
+                onTabClick = viewModel::onEditorTabClick,
+                onTextChange = viewModel::onEditorTextChange,
+                onSuggestionClick = viewModel::onSuggestionClick,
+                onKey = viewModel::onEditorKey,
+                onSave = viewModel::onEditSave,
+                onCancel = viewModel::onEditCancel,
+                onCurrencyPicked = viewModel::onCurrencyPicked,
+                onCurrencyListOpen = viewModel::onCurrencyListOpen,
+                onCurrencyListDismiss = viewModel::onCurrencyListDismiss,
+            )
+        },
+        onReadAgainClick = viewModel::onReadAgainClick,
+        onUpdatePlayServicesClick = { openPlayServicesUpdate(context) },
+        onOpenDownloadPageClick = { openDownloadPage(context) },
         onDiscardKeepEditing = viewModel::onDiscardKeepEditing,
         onDiscardConfirm = viewModel::onDiscardConfirm,
         onShareClick = viewModel::onShareClick,

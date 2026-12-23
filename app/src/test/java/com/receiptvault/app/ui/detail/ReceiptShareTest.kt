@@ -22,9 +22,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
+import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptEntity
-import com.receiptvault.app.data.GallerySaveResult
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
@@ -270,8 +270,9 @@ class ReceiptShareTest {
     @Test
     fun noReadablePage_saysNoImagesToShare_andStartsNothing() {
         val saved = save(pages = 2)
-        saved.pageFiles.forEach { assertTrue(it.delete()) }
         show(viewModel(saved.id))
+        // They disappear while the receipt is open; without any from the start there is no Share.
+        saved.pageFiles.forEach { assertTrue(it.delete()) }
 
         tapShare()
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.share_no_images)), timeoutMillis = 10_000)
@@ -281,7 +282,7 @@ class ReceiptShareTest {
     // --- A check that finishes after the screen moved on opens nothing ---
 
     @Test
-    fun aCheckThatFinishesAfterTheNoteEditorOpened_opensNothing_andShareWorksAgainLater() {
+    fun aCheckThatFinishesAfterTheEditorOpened_opensNothing_andShareWorksAgainLater() {
         val saved = save(pages = 2)
         val release = CountDownLatch(1)
         val entered = CountDownLatch(1)
@@ -290,20 +291,20 @@ class ReceiptShareTest {
 
         tapShare()
         assertTrue(entered.await(10, TimeUnit.SECONDS))
-        composeRule.runOnUiThread { viewModel.onEditNoteClick() }
+        composeRule.runOnUiThread { viewModel.onEditClick() }
         release.countDown()
         composeRule.waitUntil(10_000) {
             composeRule.waitForIdle()
             !viewModel.isShareCheckRunning
         }
 
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDITOR).assertIsDisplayed()
         assertEquals(0, started.size)
         assertNull(viewModel.pendingShare)
         assertNull(viewModel.shareMessage)
 
         // The editor closes; Share works again (the "share starting" flag was reset).
-        composeRule.runOnUiThread { viewModel.onNoteCancel() }
+        composeRule.runOnUiThread { viewModel.onEditCancel() }
         composeRule.mainClock.advanceTimeBy(1_000)
         tapShare()
         waitForStarted(1)
@@ -349,13 +350,13 @@ class ReceiptShareTest {
             shadowOf(Looper.getMainLooper()).idle()
             viewModel.pendingShare != null
         }
-        viewModel.onEditNoteClick()
+        viewModel.onEditClick()
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
 
         assertEquals(0, started.size)
         assertNull(viewModel.pendingShare)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDITOR).assertIsDisplayed()
     }
 
     @Test
@@ -377,7 +378,7 @@ class ReceiptShareTest {
         show(viewModel)
 
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertIsDisplayed()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).assertIsDisplayed()
         // Asked anyway (not from the screen), it says there is nothing to share.
         composeRule.runOnUiThread { viewModel.onShareClick() }
         composeRule.waitUntil(10_000) {

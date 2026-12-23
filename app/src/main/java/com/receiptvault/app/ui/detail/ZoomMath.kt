@@ -15,7 +15,7 @@ data class Zoom(val scale: Float, val offset: Offset) {
     val isZoomed: Boolean get() = scale > ZoomMath.MIN_SCALE
 
     companion object {
-        /** 1×, centered: the page fitted to the screen. */
+        /** 1×, centered. */
         val NONE = Zoom(ZoomMath.MIN_SCALE, Offset.Zero)
     }
 }
@@ -23,12 +23,15 @@ data class Zoom(val scale: Float, val offset: Offset) {
 /**
  * The clamping and double-tap math of the page zoom, as pure functions (tested with plain JUnit).
  *
- * Coordinates are in pixels relative to the container's top-left corner. "Content" is the page image as fitted
- * into the container at 1× (ContentScale.Fit).
+ * Coordinates are in pixels relative to the container's top-left corner. "Content" is the page image as shown at 1×
+ * ([pageSize]).
  */
 object ZoomMath {
     const val MIN_SCALE = 1f
     const val MAX_SCALE = 5f
+
+    /** The least part of the container's width a page shown whole must fill. */
+    const val MIN_FITTED_WIDTH = 0.75f
 
     /** A double tap at 1× zooms to this scale at the tapped point. */
     const val DOUBLE_TAP_SCALE = 2.5f
@@ -45,6 +48,23 @@ object ZoomMath {
         val factor = min(container.width / intrinsic.width, container.height / intrinsic.height)
         return Size(intrinsic.width * factor, intrinsic.height * factor)
     }
+
+    /**
+     * The size a page is shown at 1×: whole ([fittedSize]), unless it would then be narrower than [MIN_FITTED_WIDTH] of
+     * the container: such a page is too long to be read that way, so it has the container's full width and scrolls.
+     */
+    fun pageSize(intrinsic: Size, container: Size): Size {
+        val fitted = fittedSize(intrinsic, container)
+        if (fitted.width <= 0f || fitted.width >= container.width * MIN_FITTED_WIDTH) return fitted
+        return Size(container.width, fitted.height * container.width / fitted.width)
+    }
+
+    /**
+     * The vertical offset at 1× that shows the part of the page at [fraction] of its height (0 its top, 1 its end) in the
+     * middle of the container, as far as the page reaches.
+     */
+    fun offsetShowing(fraction: Float, content: Size, container: Size): Offset =
+        clampOffset(Offset(0f, content.height * (0.5f - fraction)), MIN_SCALE, content, container)
 
     /**
      * The largest offset on each axis at [scale], so the page cannot be dragged off-screen: an axis on which the

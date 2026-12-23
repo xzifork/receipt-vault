@@ -10,8 +10,10 @@ import com.receiptvault.app.data.GallerySaver
 import com.receiptvault.app.data.LineReconstruction
 import com.receiptvault.app.data.MlKitTextReader
 import com.receiptvault.app.data.PageRecognition
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
+import com.receiptvault.app.data.ReceiptExtraction
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.RecognitionWorker
@@ -22,6 +24,7 @@ import com.receiptvault.app.data.archive.ArchiveFormat
 import com.receiptvault.app.data.archive.ArchiveJobState
 import com.receiptvault.app.data.archive.ArchiveJobs
 import com.receiptvault.app.data.archive.ArchiveRestorer
+import com.receiptvault.app.data.extraction.Region
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -66,8 +69,8 @@ class AppContainer(
     gallerySaver: GallerySaver? = null,
     /** Text recognition of one decoded page; replaceable only so tests can use a fake recognizer. */
     recognize: (suspend (Bitmap, Int) -> List<LineReconstruction.Word>)? = null,
-    /** Whether the recognizer's model is on the phone; replaceable only so tests can fake it. */
-    ensureRecognizerModel: (suspend () -> Boolean)? = null,
+    /** What the recognizer's model is waiting for, if anything; replaceable only so tests can fake it. */
+    ensureRecognizerModel: (suspend () -> ReadingState)? = null,
     /** Starts a text recognition run ([RecognitionWorker.enqueue]); replaceable only so tests can watch or fail it. */
     enqueueRecognition: ((Context) -> Unit)? = null,
 ) {
@@ -190,6 +193,7 @@ class AppContainer(
         recognize = recognize ?: textReader::read,
         awaitRecognizerIdle = textReader::awaitIdle,
         takeSkipFlag = { preferences.recognitionStuck.also { if (it) preferences.recognitionStuck = false } },
+        extract = ReceiptExtraction(dao, region = { Region.current() })::extractAll,
     )
 
     /**
@@ -217,7 +221,8 @@ class AppContainer(
      * ([ReceiptRepository.purgeExpiredTrash]). In a start whose open required a safety copy, neither runs: the copies
      * hold no image files, so a migration that went wrong must be seen before any file goes. Both run at the next start
      * (the next process whose screen opens). Text recognition ([pageRecognition]) is requested in every start once
-     * READY, and again whenever an export or import ends; it writes only the pages' OCR columns.
+     * READY, again whenever an export or import ends, and whenever the app comes back to the screen; it writes only the
+     * pages' OCR columns and what the rules found.
      *
      * @return the start-up work (open, finishing interrupted deletes, purge), or null when it was already started;
      *   calling this again does nothing.
@@ -240,8 +245,8 @@ class AppContainer(
                 return@launch
             }
             // Text recognition reads the pages left from earlier starts now, and again whenever an export or import
-            // ends (it pauses while one runs). It writes only the OCR columns, so it also runs in a start that needed a
-            // safety copy.
+            // ends (it pauses while one runs). It writes only the OCR columns and what the rules found, so it also runs in
+            // a start that needed a safety copy.
             appScope.launch {
                 archiveJobs.state.collect { state -> if (state == ArchiveJobState.Idle) requestRecognition() }
             }

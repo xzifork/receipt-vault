@@ -79,7 +79,7 @@ class BackupSurfaceScreenshotTest {
                 ReceiptVaultTheme {
                     Box {
                         HomeScreen(
-                            items = receiptListItems(ScreenshotSamples.homeRows, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
+                            items = receiptListItems(ScreenshotSamples.homeRows, ScreenshotSamples.lastAdded, ZoneId.of(HomeScreenScreenshotTest.SAMPLE_ZONE)),
                             isSaving = false,
                             showScanHint = false,
                             onScanClick = {},

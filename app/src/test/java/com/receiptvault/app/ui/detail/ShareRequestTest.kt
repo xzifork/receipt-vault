@@ -11,9 +11,7 @@ import com.receiptvault.app.testutil.clearFileProviderRootCache
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pngBytes
 import com.receiptvault.app.testutil.webpBytes
-import com.receiptvault.app.ui.home.HomeListItem
-import com.receiptvault.app.ui.home.ReceiptRow
-import com.receiptvault.app.ui.home.receiptListItems
+import com.receiptvault.app.ui.dayAdded
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -117,13 +115,11 @@ class ShareRequestTest {
         fun nameIn(zone: ZoneId) =
             (ShareRequest.plan(ShareRequest.checkPages(listOf(page)), lateEvening, zone) as SharePlan.Ready)
                 .pages.single().displayName
-        fun listDayIn(zone: ZoneId) = receiptListItems(listOf(ReceiptRow(1, "u", lateEvening, 1, page)), zone)
-            .filterIsInstance<HomeListItem.Receipt>().single().dayOfMonth
 
         assertEquals("receipt-2026-11-03-2330.jpg", nameIn(losAngeles))
-        assertEquals(3, listDayIn(losAngeles))
+        assertEquals(3, dayAdded(lateEvening, losAngeles).dayOfMonth)
         assertEquals("receipt-2026-11-04-1630.jpg", nameIn(tokyo))
-        assertEquals(4, listDayIn(tokyo))
+        assertEquals(4, dayAdded(lateEvening, tokyo).dayOfMonth)
     }
 
     @Test

@@ -1,13 +1,14 @@
 package com.receiptvault.app.data
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * One receipt (schema version 1; version 2 added [updatedAt] and [deletedAt]).
+ * One receipt (schema version 1; version 2 added [updatedAt] and [deletedAt], version 4 [values]).
  *
  * Once a schema version is installed on the owner's phone its shape is frozen: any change to these classes
  * needs a new database version, a Migration and a migration test (docs/CONSTRAINTS.md, rule 8).
@@ -49,7 +50,7 @@ data class ReceiptEntity(
     val note: String? = null,
     /**
      * Epoch milliseconds (UTC) of the last change the user made to the receipt's own content: [addedAt] when it is
-     * saved, then the time of every note save (and of every manual correction, once those exist). Moving to the trash
+     * saved, then the time of every Save in the editor. Reading the pages, finding values, moving to the trash
      * and restoring do not change it. Rows from schema version 1 were backfilled with [addedAt]. No Kotlin default, so
      * every caller sets it; the column default exists only because SQLite's `ADD COLUMN … NOT NULL` needs one, and
      * keeps a fresh table and a migrated one identical.
@@ -63,6 +64,9 @@ data class ReceiptEntity(
      */
     @ColumnInfo(name = "deleted_at")
     val deletedAt: Long? = null,
+    /** The shop name, date and total: found on the paper, and typed or checked by the user. */
+    @Embedded
+    val values: ReceiptValues = ReceiptValues(),
 )
 
 /** One page (one scanner page or one imported image) of a receipt; schema version 3 added the OCR columns. */

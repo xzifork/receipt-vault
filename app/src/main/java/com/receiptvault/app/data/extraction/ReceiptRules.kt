@@ -1,0 +1,117 @@
+package com.receiptvault.app.data.extraction
+
+import com.receiptvault.app.data.StoredValues
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.time.LocalDate
+import java.util.Currency
+import java.util.Locale
+
+/**
+ * One value a rule read from the paper.
+ *
+ * @param value its stored form ([StoredValues]).
+ * @param row the row it stands on: an index into the paper's rows ([ReceiptRules.rows]).
+ */
+data class Candidate(val value: String, val row: Int)
+
+/**
+ * What the rules read from a receipt's text. Every list starts with the likeliest value; the ones after it are offered
+ * in the editor.
+ */
+class Reading(
+    val merchants: List<Candidate>,
+    val dates: List<Candidate>,
+    val isDateUnsure: Boolean,
+    val totals: List<Candidate>,
+    val isTotalUnsure: Boolean,
+    /** The currency sign printed beside the total, else beside the paper's other amounts; null when there is none. */
+    val sign: String?,
+    /** Whether the first of [totals] is the total; false when the paper only has amounts that are not called one. */
+    private val isTotalFound: Boolean,
+) {
+    val merchant: String? get() = merchants.firstOrNull()?.value
+    val date: String? get() = dates.firstOrNull()?.value
+    val total: String? get() = totals.firstOrNull()?.value?.takeIf { isTotalFound }
+}
+
+/**
+ * What the rules take from the phone's region.
+ *
+ * @param isDayFirst whether 03/04 is the third of April there.
+ * @param currency the region's currency code, or null when it has none (or one with three decimals).
+ * @param currencySign how that currency is written there ("$").
+ */
+data class Region(val isDayFirst: Boolean, val currency: String?, val currencySign: String?) {
+
+    /** Whether [sign] on a receipt is another currency than this region's. */
+    fun isForeign(sign: String): Boolean {
+        if (currency == null || sign == currencySign || sign == currency) return false
+        // "US$" is the region's own dollar in the US.
+        val letters = sign.filter { it.isLetter() }
+        return !(letters.isNotEmpty() && letters != sign && currency.startsWith(letters) && sign.removePrefix(letters) == currencySign)
+    }
+
+    companion object {
+        /** The phone's region now. */
+        fun current(): Region = of(Locale.getDefault(Locale.Category.FORMAT))
+
+        fun of(locale: Locale): Region {
+            val pattern = (DateFormat.getDateInstance(DateFormat.SHORT, locale) as? SimpleDateFormat)?.toPattern().orEmpty()
+            val currency = try {
+                Currency.getInstance(locale)
+            } catch (e: IllegalArgumentException) {
+                null // A locale without a country.
+            }?.takeIf { it.defaultFractionDigits in 0..2 && StoredValues.isCurrency(it.currencyCode) }
+            return Region(
+                isDayFirst = pattern.indexOf('d') < pattern.indexOf('M'),
+                currency = currency?.currencyCode,
+                currencySign = currency?.getSymbol(locale),
+            )
+        }
+    }
+}
+
+/**
+ * The rules that find a receipt's shop name, date and total in its recognized text. Pure functions; every value they
+ * return is in its stored form.
+ */
+object ReceiptRules {
+
+    /**
+     * The version of the rules. Raise it with every change that can change a result: every receipt is then read again
+     * from its stored text, and the user's own values stay.
+     */
+    const val VERSION = 1
+
+    /** The rows of a receipt's pages, top to bottom ([com.receiptvault.app.data.LineReconstruction] made them). */
+    fun rows(pageTexts: List<String>): List<String> = pageTexts.flatMap { text ->
+        text.split('\n').map { row -> DASHES.replace(row.replace('\t', ' '), "-").trim().take(MAX_ROW_LENGTH) }
+    }
+
+    /**
+     * @param rows the paper's rows ([rows]).
+     * @param isComplete whether every page was read; otherwise the total is unsure, as it may be on the missing page.
+     * @param capturedOn the day of the scan or photo.
+     */
+    fun read(rows: List<String>, isComplete: Boolean, capturedOn: LocalDate, region: Region): Reading {
+        val totals = TotalRule.find(rows)
+        val signs = rows.flatMap(Amounts::signs)
+        val dates = DateRule.find(rows, capturedOn, region.isDayFirst, foreignCurrency = signs.any(region::isForeign))
+        val total = totals.amounts.firstOrNull()
+        return Reading(
+            merchants = MerchantRule.find(rows).map { Candidate(StoredValues.merchant(it.value), it.row) },
+            dates = dates.dates,
+            isDateUnsure = dates.unsure,
+            totals = totals.amounts,
+            isTotalFound = totals.isFound,
+            isTotalUnsure = totals.unsure || !isComplete,
+            sign = total?.let { Amounts.signBeside(rows[it.row], it.value) }
+                ?: signs.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+        )
+    }
+
+    /** Longer than any printed row; keeps the rules fast on a page that is no receipt. */
+    private const val MAX_ROW_LENGTH = 200
+    private val DASHES = Regex("[‐‑‒–—−]")
+}

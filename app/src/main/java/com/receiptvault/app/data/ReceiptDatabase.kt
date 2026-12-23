@@ -54,7 +54,7 @@ abstract class ReceiptDatabase : RoomDatabase() {
         const val FILE_NAME = "receipt_vault.db"
 
         /** The current schema version; also the version the pre-open check compares with. */
-        const val VERSION = 3
+        const val VERSION = 4
 
         /**
          * Version 1 → 2: `updated_at`, backfilled from `added_at`, and the nullable `deleted_at` (the trash). Only ADD
@@ -83,10 +83,35 @@ abstract class ReceiptDatabase : RoomDatabase() {
         }
 
         /**
+         * Version 3 → 4: the shop name, date and total, found and typed ([ReceiptValues]). Only ADD COLUMN
+         * (docs/CONSTRAINTS.md, rule 8): every existing receipt has none of them and the rules' version 0, so the rules
+         * run on it once after the update. No existing column is touched.
+         */
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "extracted_merchant TEXT",
+                    "extracted_date TEXT",
+                    "extracted_total TEXT",
+                    "extracted_sign TEXT",
+                    "extracted_date_unsure INTEGER NOT NULL DEFAULT 0",
+                    "extracted_total_unsure INTEGER NOT NULL DEFAULT 0",
+                    "extraction_version INTEGER NOT NULL DEFAULT 0",
+                    "manual_merchant TEXT",
+                    "manual_date TEXT",
+                    "manual_total TEXT",
+                    "manual_sign TEXT",
+                    "manual_currency TEXT",
+                    "assumed_currency TEXT",
+                ).forEach { db.execSQL("ALTER TABLE receipts ADD COLUMN $it") }
+            }
+        }
+
+        /**
          * Every migration, in order. Each one ships with a MigrationTestHelper test; the database files are copied
          * to filesDir/db-backups/ before Room runs them (docs/CONSTRAINTS.md, rule 9).
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         /**
          * Builds the database object; nothing is opened until first use. The first open in this process (whoever

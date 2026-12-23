@@ -4,12 +4,10 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,12 +22,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,26 +34,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.receiptvault.app.R
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppBar
 import com.receiptvault.app.ui.components.AppButton
 import com.receiptvault.app.ui.components.AppButtonSize
@@ -70,10 +59,10 @@ import com.receiptvault.app.ui.components.ConfirmDialog
 import com.receiptvault.app.ui.components.ConfirmStyle
 import com.receiptvault.app.ui.components.ProgressDialog
 import com.receiptvault.app.ui.components.ReceiptImage
-import com.receiptvault.app.ui.components.tapGuard
 import com.receiptvault.app.ui.error.roundUpToWholeMegabytes
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
+import java.time.LocalDate
 
 object ReceiptDetailTestTags {
     const val SCREEN = "detail_screen"
@@ -87,16 +76,33 @@ object ReceiptDetailTestTags {
     const val PAGE_UNAVAILABLE = "detail_page_unavailable"
     const val INFO_STRIP = "detail_info_strip"
     const val NOTE = "detail_note"
-    const val EDIT_NOTE = "detail_edit_note"
+    const val DATE = "detail_date"
 
-    /** The full-screen note editor. */
-    const val NOTE_DIALOG = "detail_note_dialog"
-    const val NOTE_FIELD = "detail_note_field"
-    const val NOTE_SAVE = "detail_note_save"
+    /** The one link beside the date: "Check total", "Check date" or "Add note". */
+    const val LINK = "detail_link"
+    const val EDIT = "detail_edit"
 
-    /** The editor's ✕. */
-    const val NOTE_CANCEL = "detail_note_cancel"
-    const val NOTE_ERROR = "detail_note_error"
+    /** The line under why a value is missing, and its button ("Read again", "Update", "Open download page"). */
+    const val STATUS_LINE = "detail_status_line"
+    const val STATUS_BUTTON = "detail_status_button"
+
+    /** The editor below the receipt. */
+    const val EDITOR = "detail_editor"
+    const val EDIT_FIELD = "detail_edit_field"
+    const val EDIT_CLEAR = "detail_edit_clear"
+    const val EDIT_SAVE = "detail_edit_save"
+    const val EDIT_CANCEL = "detail_edit_cancel"
+    const val EDIT_ERROR = "detail_edit_error"
+    const val SUGGESTION = "detail_edit_suggestion"
+    const val CALENDAR = "detail_edit_calendar"
+    const val CURRENCY = "detail_edit_currency"
+    const val CURRENCY_MENU = "detail_currency_menu"
+    const val CURRENCY_MORE = "detail_currency_more"
+    const val CURRENCY_LIST = "detail_currency_list"
+    const val CURRENCY_SEARCH = "detail_currency_search"
+    const val CURRENCY_ROW = "detail_currency_row"
+    fun editorTab(tab: EditorTab) = "detail_edit_tab_${tab.name}"
+
     const val DISCARD_DIALOG = "detail_discard_dialog"
     const val DISCARD_CONFIRM = "detail_discard_confirm"
     const val DISCARD_KEEP = "detail_discard_keep"
@@ -134,29 +140,17 @@ object ReceiptDetailTestTags {
     const val SAVE_NO_SPACE_OK = "gallery_save_no_space_ok"
 }
 
-/** The note editor's state, or no editor at all (null). */
-@Immutable
-data class NoteEditorState(
-    val text: String,
-    /** A write is running: ✕, Save and Back are disabled, Save says "Saving…" and the text cannot change. */
-    val isSaving: Boolean,
-    /** The last write failed: "Couldn't save the note." is shown, with [text] still in the field. */
-    val showError: Boolean,
-    /** "Discard changes?" is asking. */
-    val showDiscardQuestion: Boolean = false,
-)
-
 /**
  * The receipt screen: an app bar with Back only and the labelled "Move to trash" (or, in the trash, "Delete
  * permanently" in red); the viewer, where the page lies on the desk colour with the edges of its neighbours peeking in
  * at the sides and an "n / N" pill for several pages (swipe between pages at 1×, pinch or double-tap to zoom,
- * [ZoomablePage]); and the [InfoStrip] below it. The note editor is a full-screen layer over the screen. Stateless; all
- * events go to the caller.
+ * [ZoomablePage]); and the [InfoStrip] below it. While the editor is open ([EditorDock]), it takes the panel's place and
+ * the app bar goes, so the receipt stays in view above it. Stateless; all events go to the caller.
  *
  * Two modes:
- * - [trash] null (opened from the list): the note can be edited, the receipt's images can be shared (Share) or saved as
- *   copies to the gallery ("To gallery"), and "Move to trash" asks before it moves the receipt to the trash.
- * - [trash] set (opened from the trash): the strip shows the red banner and Restore; the note is read only; "Delete
+ * - [trash] null (opened from the list): its values and note can be edited, the receipt's images can be shared (Share) or
+ *   saved as copies to the gallery ("To gallery"), and "Move to trash" asks before it moves the receipt to the trash.
+ * - [trash] set (opened from the trash): the strip shows the red banner and Restore; nothing can be edited; "Delete
  *   permanently" asks first.
  *
  * @param isWriting a move, restore or permanent delete is running: their buttons are disabled.
@@ -174,16 +168,17 @@ fun ReceiptDetailScreen(
     receipt: ReceiptDetail,
     isWriting: Boolean,
     showMoveToTrashDialog: Boolean,
-    noteEditor: NoteEditorState?,
+    editor: EditorUi?,
     onBack: () -> Unit,
     onMoveToTrashClick: () -> Unit,
     onMoveToTrashConfirm: () -> Unit,
     onMoveToTrashDismiss: () -> Unit,
-    onEditNoteClick: () -> Unit,
-    onNoteTextChange: (String) -> Unit,
-    onNoteSave: () -> Unit,
-    onNoteCancel: () -> Unit,
+    onEditClick: (EditorTab?) -> Unit,
+    editorActions: EditorActions,
     modifier: Modifier = Modifier,
+    onReadAgainClick: () -> Unit = {},
+    onUpdatePlayServicesClick: () -> Unit = {},
+    onOpenDownloadPageClick: () -> Unit = {},
     onDiscardKeepEditing: () -> Unit = {},
     onDiscardConfirm: () -> Unit = {},
     infoExpanded: Boolean = false,
@@ -208,7 +203,7 @@ fun ReceiptDetailScreen(
     onSaveNoSpaceOk: () -> Unit = {},
 ) {
     val colors = ReceiptVaultTheme.colors
-    val editor = noteEditor?.takeIf { trash == null }
+    val editorUi = editor?.takeIf { trash == null }
     BoxWithConstraints(
         modifier
             .fillMaxSize()
@@ -216,13 +211,19 @@ fun ReceiptDetailScreen(
             .testTag(ReceiptDetailTestTags.SCREEN),
     ) {
         val stripMaxHeight = maxHeight * 0.6f
+        val screenHeight = maxHeight
+        val showCurrencyList = editorUi?.showCurrencyList == true
+        if (editorUi != null) {
+            BackHandler { if (!editorUi.isSaving) editorActions.onCancel() }
+        }
         Column(
             Modifier
                 .fillMaxSize()
-                // Under the editor the screen is neither touched (the editor takes every touch) nor read by TalkBack.
-                .then(if (editor != null) Modifier.clearAndSetSemantics {} else Modifier),
+                // Under the list of currencies the screen is neither touched (the list takes every touch) nor read by
+                // TalkBack.
+                .then(if (showCurrencyList) Modifier.clearAndSetSemantics {} else Modifier),
         ) {
-            AppBar(
+            if (editorUi == null) AppBar(
                 title = null,
                 navigationIcon = {
                     AppIconButton(
@@ -259,29 +260,44 @@ fun ReceiptDetailScreen(
                 receipt = receipt,
                 initialPage = initialPage,
                 snackbarHostState = snackbarHostState,
+                showing = editorUi?.let { remember(it.editor.tab) { it.editor.position } },
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .then(
+                        if (editorUi == null) {
+                            Modifier
+                        } else {
+                            // Without the app bar, the receipt starts below the status bar.
+                            Modifier
+                                .background(colors.desk)
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                        },
+                    ),
             )
-            InfoStrip(
+            if (editorUi != null) {
+                EditorDock(editorUi, editorActions, maxHeight = screenHeight)
+            } else InfoStrip(
                 receipt = receipt,
                 trash = trash,
                 expanded = infoExpanded,
                 onExpandedChange = onInfoExpandedChange,
                 isWriting = isWriting,
-                onEditNoteClick = onEditNoteClick,
+                onEditClick = onEditClick,
+                onReadAgainClick = onReadAgainClick,
+                onUpdatePlayServicesClick = onUpdatePlayServicesClick,
+                onOpenDownloadPageClick = onOpenDownloadPageClick,
                 onShareClick = onShareClick,
                 onSaveToGalleryClick = onSaveToGalleryClick,
                 onRestoreClick = onRestoreClick,
                 maxHeight = stripMaxHeight,
             )
         }
-        if (editor != null) {
-            NoteEditor(
-                state = editor,
-                onTextChange = onNoteTextChange,
-                onSave = onNoteSave,
-                onCancel = onNoteCancel,
+        if (editorUi != null && showCurrencyList) {
+            CurrencyListScreen(
+                editor = editorUi.editor,
+                onPicked = editorActions.onCurrencyPicked,
+                onDismiss = editorActions.onCurrencyListDismiss,
             )
         }
     }
@@ -329,7 +345,7 @@ fun ReceiptDetailScreen(
             okTag = ReceiptDetailTestTags.SHARE_UNAVAILABLE_OK,
         )
     }
-    if (saveQuestion != null && trash == null && editor == null) {
+    if (saveQuestion != null && trash == null && editorUi == null) {
         // A changed question (the files were checked again) is a new dialog, so it ignores taps for a moment again.
         key(saveQuestion) {
             SaveQuestionDialog(
@@ -351,7 +367,7 @@ fun ReceiptDetailScreen(
     if (saveNoSpace != null && trash == null) {
         GallerySaveNoSpaceDialog(bytesToFree = saveNoSpace.bytesToFree, onOk = onSaveNoSpaceOk)
     }
-    if (editor != null && editor.showDiscardQuestion) {
+    if (editorUi != null && editorUi.showDiscardQuestion) {
         ConfirmDialog(
             title = stringResource(R.string.discard_dialog_title),
             message = stringResource(R.string.discard_dialog_message),
@@ -426,12 +442,15 @@ private fun GallerySaveNoSpaceDialog(bytesToFree: Long?, onOk: () -> Unit) {
 /**
  * The pages on the desk. Each page is inset from the sides, so the gutters can show that a neighbour exists (its paper
  * edge peeks in) and a zoomed page stays clipped to its own bounds; page swipes work only at 1×.
+ *
+ * @param showing the page and the part of it to show whenever it changes (the editor's value), or null.
  */
 @Composable
 private fun Viewer(
     receipt: ReceiptDetail,
     initialPage: Int,
     snackbarHostState: SnackbarHostState,
+    showing: PaperPosition?,
     modifier: Modifier = Modifier,
 ) {
     val colors = ReceiptVaultTheme.colors
@@ -439,6 +458,9 @@ private fun Viewer(
     val pagerState = rememberPagerState(initialPage = initialPage) { pageCount }
     var currentPageZoomed by remember { mutableStateOf(false) }
     val several = pageCount > 1
+    LaunchedEffect(showing) {
+        if (showing != null && showing.page < pageCount) pagerState.scrollToPage(showing.page)
+    }
     Box(
         modifier
             .background(colors.desk)
@@ -472,6 +494,7 @@ private fun Viewer(
                 isCurrent = index == pagerState.settledPage,
                 onZoomedChange = { zoomed -> currentPageZoomed = zoomed },
                 modifier = Modifier.fillMaxSize(),
+                showing = showing?.takeIf { it.page == index },
             )
         }
         if (several) {
@@ -532,115 +555,6 @@ private fun PagePill(current: Int, count: Int, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * The full-screen note editor (✕, "Note", Save): a layer over the receipt screen inside its navigation entry, with its
- * own Back. ✕ and Back call [onCancel] (which asks "Discard changes?" when the text changed). While saving, ✕, Save
- * and Back are disabled (Back is still taken, so it never leaves the screen), Save says "Saving…" and the text cannot
- * change. A failed save keeps the text and shows "Couldn't save the note." under it.
- *
- * What you see is what you tap: the editor ignores taps for a moment after it opens.
- */
-@Composable
-private fun NoteEditor(
-    state: NoteEditorState,
-    onTextChange: (String) -> Unit,
-    onSave: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    val colors = ReceiptVaultTheme.colors
-    val type = ReceiptVaultTheme.type
-    val title = stringResource(R.string.note_dialog_title)
-    BackHandler { if (!state.isSaving) onCancel() }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            // Takes every touch, so nothing beneath reacts.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            .tapGuard()
-            .semantics { paneTitle = title }
-            .testTag(ReceiptDetailTestTags.NOTE_DIALOG),
-    ) {
-        AppBar(
-            title = title,
-            navigationIcon = {
-                AppIconButton(
-                    icon = R.drawable.ic_close,
-                    contentDescription = stringResource(R.string.note_dialog_cancel),
-                    onClick = onCancel,
-                    enabled = !state.isSaving,
-                    modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE_CANCEL),
-                )
-            },
-            actions = {
-                AppButton(
-                    text = stringResource(if (state.isSaving) R.string.note_saving else R.string.note_dialog_save),
-                    onClick = onSave,
-                    style = AppButtonStyle.Accent,
-                    size = AppButtonSize.Small,
-                    enabled = !state.isSaving,
-                    modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE_SAVE),
-                )
-            },
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                // Above the keyboard and the navigation bar.
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val focusRequester = remember { FocusRequester() }
-            val inspection = LocalInspectionMode.current
-            // "Edit note" opens the keyboard at once (not in screenshots, where a blinking cursor is not wanted).
-            LaunchedEffect(Unit) { if (!inspection) focusRequester.requestFocus() }
-            val fieldShape = RoundedCornerShape(10.dp)
-            // The value-based overload on purpose: the draft lives in the view model's saved state (it survives
-            // process death) and the view model decides which changes it takes. The TextFieldState overload would hold
-            // a second copy of the text in the composition that could drift from the draft.
-            @Suppress("DEPRECATION")
-            BasicTextField(
-                value = state.text,
-                onValueChange = onTextChange,
-                readOnly = state.isSaving,
-                textStyle = type.body.copy(color = colors.ink),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .clip(fieldShape)
-                    .background(colors.surface)
-                    .border(2.dp, colors.accent, fieldShape)
-                    .padding(12.dp)
-                    .testTag(ReceiptDetailTestTags.NOTE_FIELD),
-            )
-            if (state.showError) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_alert),
-                        contentDescription = null,
-                        tint = colors.red,
-                        modifier = Modifier
-                            .padding(top = 1.dp)
-                            .size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.note_save_failed),
-                        style = type.body.copy(fontWeight = FontWeight.Medium),
-                        color = colors.red,
-                        modifier = Modifier
-                            .testTag(ReceiptDetailTestTags.NOTE_ERROR)
-                            .semantics { liveRegion = LiveRegionMode.Assertive },
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun ReceiptDetailScreenPreview() {
@@ -653,21 +567,21 @@ private fun ReceiptDetailScreenPreview() {
                 capturedAtMillis = 1_794_000_000_000,
                 addedAtMillis = 1_795_000_000_000,
                 timeLines = receiptTimeLines("import", 1_794_000_000_000, 1_795_000_000_000),
+                values = ShownValues("City Hardware", "$42.85", LocalDate.of(2026, 11, 28)),
+                status = null,
                 note = "Lunch with the team",
                 pages = listOf(DetailPage("0", null), DetailPage("1", null)),
                 storedPageCount = 2,
             ),
             isWriting = false,
             showMoveToTrashDialog = false,
-            noteEditor = null,
+            editor = null,
             onBack = {},
             onMoveToTrashClick = {},
             onMoveToTrashConfirm = {},
             onMoveToTrashDismiss = {},
-            onEditNoteClick = {},
-            onNoteTextChange = {},
-            onNoteSave = {},
-            onNoteCancel = {},
+            onEditClick = {},
+            editorActions = EditorActions(),
         )
     }
 }
