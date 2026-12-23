@@ -21,6 +21,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.ReceiptValues
+import com.receiptvault.app.testutil.ScreenshotSamples
 import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.ui.ReadStatus
@@ -55,6 +56,10 @@ class ReceiptDetailScreenshotTest {
     private companion object {
         /** The height of a paper 900 wide that does not fit on the screen. */
         const val LONG_PAPER = 2600
+
+        /** The narrow phone of the 200 % set. */
+        const val NARROW_PHONE = "en-rUS-w320dp-h640dp-xxhdpi"
+        const val NARROW_PHONE_DARK = "en-rUS-w320dp-h640dp-night-xxhdpi"
     }
 
     @get:Rule
@@ -176,6 +181,20 @@ class ReceiptDetailScreenshotTest {
         capture("detail_single_page_dark")
     }
 
+    /** The scroll bar of a long page stands clear of the next page's edge. */
+    @Test
+    fun detail_long_page_of_two_light() {
+        detail(DetailSamples.scanTwoPages, imageHeight = LONG_PAPER)
+        capture("detail_long_page_of_two_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_long_page_of_two_dark() {
+        detail(DetailSamples.scanTwoPages, imageHeight = LONG_PAPER)
+        capture("detail_long_page_of_two_dark")
+    }
+
     /** Page 2 of 3 cannot be shown; the others still can. */
     @Test
     fun detail_page_unavailable_light() {
@@ -233,18 +252,20 @@ class ReceiptDetailScreenshotTest {
         capture("detail_check_date_dark")
     }
 
-    @Test
-    fun detail_reading_light() {
+    /** The ring turns forever, so the clock is paused. */
+    private fun reading(name: String) {
+        composeRule.mainClock.autoAdvance = false
         detail(DetailSamples.unread(DetailStatus(ReadStatus.READING)))
-        capture("detail_reading_light")
+        composeRule.mainClock.advanceTimeBy(1_000)
+        capture(name)
     }
 
     @Test
+    fun detail_reading_light() = reading("detail_reading_light")
+
+    @Test
     @Config(qualifiers = "+night")
-    fun detail_reading_dark() {
-        detail(DetailSamples.unread(DetailStatus(ReadStatus.READING)))
-        capture("detail_reading_dark")
-    }
+    fun detail_reading_dark() = reading("detail_reading_dark")
 
     @Test
     fun detail_waiting_for_internet_light() {
@@ -365,6 +386,36 @@ class ReceiptDetailScreenshotTest {
     fun detail_edit_date_dark() {
         detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.DATE), imageHeight = LONG_PAPER)
         capture("detail_edit_date_dark")
+    }
+
+    /** On a narrow phone the calendar is smaller, with all seven days. */
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun detail_edit_date_narrow_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.DATE), imageHeight = LONG_PAPER)
+        capture("detail_edit_date_narrow_light")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE_DARK)
+    fun detail_edit_date_narrow_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.DATE), imageHeight = LONG_PAPER)
+        capture("detail_edit_date_narrow_dark")
+    }
+
+    /** On its side the calendar scrolls, and the receipt stays in view. */
+    @Test
+    @Config(qualifiers = "+land")
+    fun detail_edit_date_landscape_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.DATE), imageHeight = LONG_PAPER)
+        capture("detail_edit_date_landscape_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+land-night")
+    fun detail_edit_date_landscape_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.DATE), imageHeight = LONG_PAPER)
+        capture("detail_edit_date_landscape_dark")
     }
 
     @Test
@@ -593,6 +644,20 @@ class ReceiptDetailScreenshotTest {
         capture("detail_trashed_deleting_soon_dark")
     }
 
+    /** Nothing can be read again or updated for a receipt in the trash. */
+    @Test
+    fun detail_trashed_waiting_light() {
+        detail(DetailSamples.trashedWaiting, trash = DetailSamples.inTrash)
+        capture("detail_trashed_waiting_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun detail_trashed_waiting_dark() {
+        detail(DetailSamples.trashedWaiting, trash = DetailSamples.inTrash)
+        capture("detail_trashed_waiting_dark")
+    }
+
     @Test
     fun detail_delete_permanently_dialog_light() {
         detail(DetailSamples.trashed, trash = DetailSamples.inTrash, showDeletePermanentlyDialog = true)
@@ -624,19 +689,22 @@ internal object DetailSamples {
         note: String? = null,
         pages: List<DetailPage>,
         storedPageCount: Int = pages.size,
-    ) = ReceiptDetail(
-        id = id,
-        uuid = "uuid-$id",
-        source = source,
-        capturedAtMillis = capturedAt,
-        addedAtMillis = addedAt,
-        timeLines = receiptTimeLines(source, capturedAt, addedAt),
-        values = values,
-        status = status,
-        note = note,
-        pages = pages,
-        storedPageCount = storedPageCount,
-    )
+    ): ReceiptDetail {
+        ScreenshotSamples.requireDateBefore(capturedAt, values)
+        return ReceiptDetail(
+            id = id,
+            uuid = "uuid-$id",
+            source = source,
+            capturedAtMillis = capturedAt,
+            addedAtMillis = addedAt,
+            timeLines = receiptTimeLines(source, capturedAt, addedAt),
+            values = values,
+            status = status,
+            note = note,
+            pages = pages,
+            storedPageCount = storedPageCount,
+        )
+    }
 
     private fun files(count: Int) = (0 until count).map { DetailPage("$it", File("page-$it.jpg")) }
 
@@ -649,6 +717,7 @@ internal object DetailSamples {
         source = ReceiptSource.IMPORT,
         capturedAt = millis("2026-11-21T22:02:00Z"),
         addedAt = millis("2026-11-22T18:15:00Z"),
+        values = ShownValues("CITY HARDWARE", "$42.85", LocalDate.of(2026, 11, 21)),
         note = "Paint and brushes for the hallway. Two tins left over, return unopened within 28 days.\n" +
             "Colour code on the lid: 0502-Y. The shop also mixes the same colour again if the tins run out, as long " +
             "as the receipt is kept. Ask for the trade discount next time.",
@@ -662,6 +731,7 @@ internal object DetailSamples {
     val pageUnavailable = receipt(
         id = 4,
         capturedAt = millis("2026-11-26T20:05:00Z"),
+        values = ShownValues("CITY HARDWARE", "$42.85", LocalDate.of(2026, 11, 26)),
         note = "Drill, 2-year warranty. Keep the box",
         pages = listOf(DetailPage("0", File("page-0.jpg")), DetailPage("1", null), DetailPage("2", File("page-2.jpg"))),
     )
@@ -670,7 +740,22 @@ internal object DetailSamples {
     val noPages = receipt(id = 5, values = ShownValues(), status = DetailStatus(ReadStatus.UNREADABLE), pages = listOf(DetailPage("no-pages", null)), storedPageCount = 0)
 
     /** In the trash: two pages and a note. */
-    val trashed = receipt(id = 6, capturedAt = millis("2026-11-02T16:44:00Z"), note = "Duplicate scan", pages = files(2))
+    val trashed = receipt(
+        id = 6,
+        capturedAt = millis("2026-11-02T16:44:00Z"),
+        values = ShownValues("CITY HARDWARE", "$42.85", LocalDate.of(2026, 11, 2)),
+        note = "Duplicate scan",
+        pages = files(2),
+    )
+
+    /** In the trash, and no page of it could be read yet. */
+    val trashedWaiting = receipt(
+        id = 11,
+        capturedAt = millis("2026-11-02T16:44:00Z"),
+        values = ShownValues(),
+        status = DetailStatus(ReadStatus.WAITING, ReadingState.PLAY_SERVICES_OUTDATED),
+        pages = files(1),
+    )
 
     /** Moved to the trash on 10 Nov 2026 at 21:30 (Los Angeles time), 12 days left. */
     val inTrash = TrashedReceiptInfo(movedAtMillis = millis("2026-11-11T05:30:00Z"), daysLeft = 12)
@@ -716,7 +801,7 @@ internal object DetailSamples {
             suggestions = Suggestions(
                 merchants = listOf(Suggestion("BIGMART", PaperPosition(0, 0.05f)), Suggestion("Everything for the home and the garden", PaperPosition(0, 0.08f))),
                 totals = listOf("171.02", "182.64", "11.62").map { Suggestion(it, PaperPosition(0, 0.75f)) },
-                dates = listOf(Suggestion("2026-10-09", PaperPosition(0, 0.2f)), Suggestion("2026-09-10", PaperPosition(0, 0.2f))),
+                dates = listOf("2026-10-09", "2026-09-10").map { Suggestion(it, PaperPosition(0, 0.6f)) },
             ),
             tab = tab,
         ),

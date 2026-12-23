@@ -29,9 +29,30 @@ class MerchantRuleTest {
             "Tax invoice", "INVOICE", "Duplicate", "Sales receipt", "Customer copy", "Order 12", "Table 4", "Thank you", "Date 11/28/2026",
             "120 Station Road", "12 Harbour Street", "Springfield, XY 12345", "Unit 5 Mill Ave", "(555) 555-0188", "555-555-0188",
             "www.example.com", "example.com", "Tell us how we did", "Take our survey", "Buy one get one", "Coupon inside",
-            "Items sold 4", "PURCHASE", "14:26", "***", "12",
+            "Items sold 4", "PURCHASE", "14:26", "***", "12", "Station Road", "Mill Ave 5", "Total due", "Guest check", "Guests: 2",
+            "Customer: 42", "Customer service", "Member 1234", "Terminal 12", "Tel. 555", "Time: 14:26", "Ticket no 5", "Take out",
+            "Welcome", "Pick up order", "Delivery time 18", "Save 5 today", "Server Anna", "Host: Ben", "Covers 2", "Enjoy your meal",
         )
         for (row in rows) assertEquals(row, "City Hardware", name("$row\nCity Hardware\nPaint 5.00"))
+    }
+
+    @Test
+    fun ordinaryNames_withWordsOfAReceipt_areTaken() {
+        val names = listOf(
+            // "Tel", "Ph" and "Phone" inside or among other words.
+            "Harbour Hotel", "St Joseph Pharmacy", "Hotel Bristol", "Motel 6", "Intel Store", "The Phone House", "Telford Tools",
+            // Words that also stand on receipts.
+            "TOTAL WINE & MORE", "Total Tools", "Times Square Deli", "Time Out Market", "Harbour Guesthouse", "Terminal 5 Cafe",
+            "Customer Care Shop", "The Copy Shop", "Chef's Table", "Table Talk", "Welcome Inn", "Save Mart", "Get Fresh Deli",
+            "Remember Me Flowers", "Delivery Kitchen", "Takeshi Ramen", "Visage Salon", "Date Palm Grocery",
+            "Coverstone Books", "Hostel Central", "Orderly Kitchen", "Celebrate Party Store", "Enjoy Coffee", "Ticket Hut", "Thankful Bakery",
+            // Words that also stand in addresses.
+            "High Street Bakery", "Main Street Cafe", "5th Avenue Deli", "Harbour Road Garage", "Mount St Clare Books",
+        )
+        for (name in names) assertEquals(name, name, name("$name\nTools, paint\nTea 5.00"))
+        // A phone number is still dropped after a name.
+        assertEquals("Harbour Hotel", name("Harbour Hotel Tel: 555 0188\nTea 5.00"))
+        assertEquals("Harbour Hotel", name("Harbour Hotel Telephone\nTea 5.00"))
     }
 
     @Test

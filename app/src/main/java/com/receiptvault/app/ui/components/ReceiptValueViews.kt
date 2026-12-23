@@ -128,14 +128,11 @@ fun RowHeadline(values: ShownValues, status: ReadStatus?, isNew: Boolean = false
                 if (isNew) NewTag()
             }
         }
-        else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MerchantText(values, style, Modifier.weight(1f, fill = false))
-                if (isNew) NewTag()
+        // The total and the tag stand on the first line of a longer name.
+        else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MerchantText(values, style, Modifier.weight(1f, fill = false).alignByBaseline())
+                if (isNew) NewTag(Modifier.alignByBaseline())
             }
             TotalText(values, style)
         }
@@ -144,7 +141,7 @@ fun RowHeadline(values: ShownValues, status: ReadStatus?, isNew: Boolean = false
 
 /** The tag on a receipt of the latest arrival. */
 @Composable
-private fun NewTag() {
+private fun NewTag(modifier: Modifier = Modifier) {
     val colors = ReceiptVaultTheme.colors
     Text(
         text = stringResource(R.string.home_new_mark),
@@ -152,7 +149,7 @@ private fun NewTag() {
         color = colors.onAccent,
         maxLines = 1,
         softWrap = false,
-        modifier = Modifier
+        modifier = modifier
             .background(colors.accent, ReceiptVaultShapes.tag)
             .padding(horizontal = 6.dp, vertical = 1.dp)
             .testTag(ReceiptValueTestTags.NEW),
@@ -175,23 +172,22 @@ fun ReadStatusLine(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (iconSize > 20.dp) 9.dp else 7.dp),
     ) {
-        Icon(
-            painter = painterResource(
-                when (status) {
-                    ReadStatus.READING -> R.drawable.ic_reading
-                    ReadStatus.WAITING -> R.drawable.ic_clock
-                    ReadStatus.NEEDS_PLAY_SERVICES -> R.drawable.ic_phone
-                    ReadStatus.UNREADABLE -> R.drawable.ic_unread
-                },
-            ),
-            contentDescription = null,
-            tint = when {
-                status == ReadStatus.READING -> colors.accent
-                waiting -> colors.fadedInk
-                else -> colors.ink
-            },
-            modifier = Modifier.size(iconSize),
-        )
+        val icon = when (status) {
+            ReadStatus.READING -> null
+            ReadStatus.WAITING -> R.drawable.ic_clock
+            ReadStatus.NEEDS_PLAY_SERVICES -> R.drawable.ic_phone
+            ReadStatus.UNREADABLE -> R.drawable.ic_unread
+        }
+        if (icon == null) {
+            BusyRing(iconSize)
+        } else {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = if (waiting) colors.fadedInk else colors.ink,
+                modifier = Modifier.size(iconSize),
+            )
+        }
         Text(
             text = text,
             style = style.copy(fontWeight = FontWeight.Medium),

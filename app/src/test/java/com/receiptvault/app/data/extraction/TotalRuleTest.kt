@@ -119,6 +119,29 @@ class TotalRuleTest {
     }
 
     @Test
+    fun wholeNumbersOnOtherRows_keepAWholeTotalFromBeingTheOnlyAmount() {
+        assertEquals("1200?", total("NOODLES\nNOODLES 800\nTEA 500\nTOTAL 1200"))
+        assertEquals("1200?", total("NOODLES\n¥800 noodles, large\nTOTAL ¥1200"))
+        assertEquals("1200?", total("NOODLES\nTOTAL 1,200\nCASH 2,000"))
+        // The same number, or numbers that stand where no amount does.
+        assertEquals("1200", total("AIRPORT PARKING\nLevel 2 north\nTel 555 0188\nTOTAL 1200\nVISA 1200"))
+    }
+
+    @Test
+    fun change_isItsOwnWordBelowTheTotalOrPayment() {
+        assertEquals("53.99", total("MILL GARAGE\nOIL CHANGE 49.99\nSUBTOTAL 49.99\nTAX 4.00\nTOTAL 53.99\nVISA 53.99"))
+        assertEquals("53.99", total("MILL GARAGE\nCashier 12\nOIL CHANGE 49.99\nSUBTOTAL 49.99\nTAX 4.00\nTOTAL 53.99\nVISA 53.99"))
+        assertEquals("12.00", total("BUREAU\nTOTAL 12.00\nVISA 12.00\nEXCHANGED 5.00")?.removeSuffix("?"))
+        assertEquals("7.20", total("HARBOUR BAKERY\nTOTAL 7.20\nCASH 20.00\nCHANGEDUE 12.80"))
+    }
+
+    @Test
+    fun net_isItsOwnWord() {
+        assertEquals("NET", "80.00", total("CITY HARDWARE\nLamp 20.00\nShelf 60.00\nNET 80.00"))
+        assertEquals("90.00?", total("CITY HARDWARE\nCABINET 80.00\nLamp 10.00\n90.00"))
+    }
+
+    @Test
     fun labelAndAmount_onSeparateRows() {
         assertEquals("18.40", total("FRESH MARKET\nApples 10.40\nCheese 8.00\nTOTAL\n$18.40\nVISA 18.40"))
         assertEquals("18.40", total("FRESH MARKET\nApples 10.40\nCheese 8.00\n$18.40\nTOTAL\nVISA 18.40"))

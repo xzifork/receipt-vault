@@ -9,22 +9,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -34,13 +38,16 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.topCenter
 import androidx.compose.ui.text.input.ImeAction
@@ -72,6 +79,7 @@ import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppBarTestTags
 import com.receiptvault.app.ui.components.AppButtonTestTags
 import com.receiptvault.app.ui.components.DialogTestTags
+import com.receiptvault.app.ui.components.ReadStatusLine
 import com.receiptvault.app.ui.components.ReceiptValueTestTags
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.io.File
@@ -448,6 +456,41 @@ class ReceiptDetailScreenTest {
         composeRule.onNodeWithTag(ReceiptValueTestTags.STATUS).assertIsDisplayed()
         composeRule.onNodeWithTag(ReceiptValueTestTags.MERCHANT).assertTextEquals("City Hardware")
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DATE).assertTextEquals("Sat, Nov 28, 2026")
+    }
+
+    @Test
+    fun theStatus_offersNothing_inTheTrash() {
+        val statuses = listOf(
+            DetailStatus(ReadStatus.WAITING, ReadingState.PLAY_SERVICES_OUTDATED),
+            DetailStatus(ReadStatus.NEEDS_PLAY_SERVICES, ReadingState.PLAY_SERVICES_MISSING),
+            DetailStatus(ReadStatus.UNREADABLE, canReadAgain = true),
+        )
+        var status by mutableStateOf(statuses.first())
+        composeRule.setContent {
+            ReceiptVaultTheme {
+                ReceiptDetailScreen(
+                    receipt = receipt(values = ShownValues(), status = status), isWriting = false, showMoveToTrashDialog = false,
+                    editor = null, onBack = {}, onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {},
+                    onEditClick = {}, editorActions = EditorActions(), trash = TrashedReceiptInfo(movedAtMillis = 0, daysLeft = 3),
+                )
+            }
+        }
+        for (next in statuses) {
+            status = next
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(ReceiptValueTestTags.STATUS).assertIsDisplayed()
+            composeRule.onAllNodesWithTag(ReceiptDetailTestTags.STATUS_BUTTON).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun whileReading_theBusyRingTurns() {
+        var status by mutableStateOf(ReadStatus.READING)
+        composeRule.setContent { ReceiptVaultTheme { ReadStatusLine(status, ReceiptVaultTheme.type.body, 18.dp) } }
+        composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY).assertCountEquals(1)
+        status = ReadStatus.WAITING
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(AppButtonTestTags.BUSY).assertCountEquals(0)
     }
 
     @Test
@@ -1087,6 +1130,130 @@ class ReceiptDetailScreenTest {
         assertFalse(ui().showCurrencyList)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDITOR).assertIsDisplayed()
         assertEquals(emptyList<String>(), calls)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun underTheFullListOfCurrencies_keysDoNotChangeTheTotal_andTheFieldHasTheFocusAgainAfterIt() {
+        val ui = setEditor(editorUi())
+        field.assertIsFocused()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.CURRENCY_MORE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().performKeyInput {
+            pressKey(Key.Five)
+            pressKey(Key.Enter)
+        }
+        composeRule.waitForIdle()
+        assertEquals("42.85", ui().editor.total.text)
+        assertEquals(emptyList<String>(), calls)
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertFalse(ui().showCurrencyList)
+        field.assertIsFocused()
+    }
+
+    /** The field is created anew: after a rotation, or on coming back to the tab. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theTotal_isSelectedOnlyWhileNothingWasTyped() {
+        val ui = setEditor(editorUi { it.typed("17") })
+        composeRule.onRoot().performKeyInput { pressKey(Key.Five) }
+        composeRule.waitForIdle()
+        assertEquals("175", ui().editor.total.text)
+        tab(EditorTab.NOTE).performClick()
+        tab(EditorTab.TOTAL).performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().performKeyInput { pressKey(Key.Five) }
+        composeRule.waitForIdle()
+        assertEquals("1755", ui().editor.total.text)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theFoundTotal_isReplacedByTyping() {
+        val ui = setEditor(editorUi())
+        composeRule.onRoot().performKeyInput { pressKey(Key.Five) }
+        composeRule.waitForIdle()
+        assertEquals("5", ui().editor.total.text)
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun theCalendar_showsAllSevenDays_onANarrowPhone() {
+        setEditor(editorUi(EditorTab.DATE))
+        for (day in listOf("Sunday, November 22, 2026", "Saturday, November 28, 2026")) {
+            // In pixels (1 px is 1 dp here): the smaller calendar has its own dp.
+            val node = composeRule.onNode(hasText(day, substring = true)).fetchSemanticsNode()
+            val right = node.positionInRoot.x + node.size.width
+            assertTrue("$day: ${node.positionInRoot.x} to $right", node.positionInRoot.x >= 0f && right <= 320f)
+        }
+    }
+
+    /** At least a third of the screen, on every tab. */
+    private fun assertTheReceiptStaysInView() {
+        setEditor(editorUi())
+        for (tab in EditorTab.entries) {
+            tab(tab).performClick()
+            composeRule.waitForIdle()
+            val viewer = bounds(ReceiptDetailTestTags.PAGER)
+            assertTrue("$tab: $viewer", viewer.bottom - viewer.top >= bounds(ReceiptDetailTestTags.SCREEN).bottom / 3 - 1.dp)
+            assertEquals(viewer.bottom.value, bounds(ReceiptDetailTestTags.EDITOR).top.value, 1f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w891dp-h411dp-land")
+    fun theReceipt_staysInViewAboveTheEditor_inLandscape() = assertTheReceiptStaysInView()
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h640dp")
+    fun theReceipt_staysInViewAboveTheEditor_onASmallPhone() = assertTheReceiptStaysInView()
+
+    @OptIn(ExperimentalCoilApi::class)
+    @Test
+    fun theReceipt_isShownWhereTheValueWasRead_onItsPage() {
+        val image = fakeReceiptBitmap(width = 900, height = 5000).asImage()
+        val places = mapOf(
+            EditorTab.MERCHANT to PaperPosition(0, 0.3f),
+            EditorTab.TOTAL to PaperPosition(1, 0.8f),
+            EditorTab.DATE to PaperPosition(1, 0.6f),
+        )
+        val start = editorUi(EditorTab.MERCHANT) {
+            it.copy(
+                merchant = it.merchant.copy(suggestions = listOf(Suggestion("City Hardware", places[EditorTab.MERCHANT]))),
+                total = it.total.copy(suggestions = listOf(Suggestion("42.85", places[EditorTab.TOTAL]))),
+                date = it.date.copy(suggestions = listOf(Suggestion("2026-11-28", places[EditorTab.DATE]))),
+            )
+        }
+        var ui by mutableStateOf(start)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalInspectionMode provides true,
+                LocalAsyncImagePreviewHandler provides AsyncImagePreviewHandler { image },
+            ) {
+                ReceiptVaultTheme {
+                    ReceiptDetailScreen(
+                        receipt = receipt(pages = 2), isWriting = false, showMoveToTrashDialog = false, editor = ui, onBack = {},
+                        onMoveToTrashClick = {}, onMoveToTrashConfirm = {}, onMoveToTrashDismiss = {}, onEditClick = {},
+                        editorActions = EditorActions(),
+                    )
+                }
+            }
+        }
+        // Each tab twice: the first, and one that was left scrolled elsewhere.
+        for (tab in places.keys + EditorTab.NOTE + places.keys.reversed()) {
+            ui = ui.copy(editor = ui.editor.copy(tab = tab))
+            composeRule.waitForIdle()
+            val place = places[tab] ?: continue
+            val page = composeRule.onNode(hasContentDescription("Page ${place.page + 1} of 2") and hasTestTag(ReceiptDetailTestTags.PAGE_LABEL).not(), useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            val viewer = bounds(ReceiptDetailTestTags.PAGER)
+            val row = page.top + (page.bottom - page.top) * place.fraction
+            assertTrue("$tab at $row in $viewer (page $page)", row > viewer.top && row < viewer.bottom)
+        }
     }
 
     @Test

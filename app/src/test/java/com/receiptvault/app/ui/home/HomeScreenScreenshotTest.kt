@@ -74,6 +74,8 @@ class HomeScreenScreenshotTest {
     @OptIn(ExperimentalCoilApi::class)
     private fun setScreen(content: @Composable () -> Unit) {
         val receiptImage = fakeReceiptBitmap().asImage()
+        // The ring of "Reading…" turns forever, and only while the clock is paused.
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalInspectionMode provides true,
@@ -82,7 +84,7 @@ class HomeScreenScreenshotTest {
                 ReceiptVaultTheme(content = content)
             }
         }
-        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(1_000)
     }
 
     private fun capture(name: String) = captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }

@@ -157,7 +157,7 @@ abstract class ReceiptDao {
         total = edit.total?.amount,
         setSign = edit.total != null,
         sign = (edit.total?.currency as? ShownCurrency.Printed)?.sign,
-        setCurrency = edit.total != null || edit.currency != null,
+        setCurrency = edit.total?.let { it.amount.isNotEmpty() || it.currency != null } ?: (edit.currency != null),
         currency = ((if (edit.total != null) edit.total.currency else edit.currency) as? ShownCurrency.Code)?.code,
         setNote = edit.note != null,
         note = edit.note?.ifEmpty { null },

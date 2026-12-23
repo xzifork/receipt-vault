@@ -276,7 +276,7 @@ fun ReceiptDetailScreen(
                     ),
             )
             if (editorUi != null) {
-                EditorDock(editorUi, editorActions, maxHeight = screenHeight)
+                EditorDock(editorUi, editorActions, screenHeight)
             } else InfoStrip(
                 receipt = receipt,
                 trash = trash,
@@ -567,7 +567,7 @@ private fun ReceiptDetailScreenPreview() {
                 capturedAtMillis = 1_794_000_000_000,
                 addedAtMillis = 1_795_000_000_000,
                 timeLines = receiptTimeLines("import", 1_794_000_000_000, 1_795_000_000_000),
-                values = ShownValues("City Hardware", "$42.85", LocalDate.of(2026, 11, 28)),
+                values = ShownValues("City Hardware", "$42.85", LocalDate.of(2026, 11, 6)),
                 status = null,
                 note = "Lunch with the team",
                 pages = listOf(DetailPage("0", null), DetailPage("1", null)),

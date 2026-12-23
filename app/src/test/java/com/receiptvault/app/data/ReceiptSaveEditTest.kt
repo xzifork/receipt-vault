@@ -52,7 +52,10 @@ class ReceiptSaveEditTest {
         save(ReceiptEdit(total = EditedTotal("40", ShownCurrency.Code("CAD"))), values { it.copy(manualTotal = "40", manualSign = null, manualCurrency = "CAD") })
         save(ReceiptEdit(note = " New\nnote ")) { it.copy(note = "New\nnote") }
         save(ReceiptEdit(merchant = "", date = ""), values { it.copy(manualMerchant = "", manualDate = "") })
-        save(ReceiptEdit(total = EditedTotal("", null)), values { it.copy(manualTotal = "", manualSign = null, manualCurrency = null) })
+        // Emptied: a currency picked before stays, for the next total.
+        save(ReceiptEdit(total = EditedTotal("", null)), values { it.copy(manualTotal = "") })
+        save(ReceiptEdit(total = EditedTotal("5", ShownCurrency.Printed("$"))), values { it.copy(manualTotal = "5", manualSign = "$", manualCurrency = null) })
+        save(ReceiptEdit(total = EditedTotal("", null)), values { it.copy(manualTotal = "", manualSign = null) })
         save(ReceiptEdit(currency = ShownCurrency.Code("EUR")), values { it.copy(manualCurrency = "EUR") })
         // Back to the sign on the receipt: no currency of the user's.
         save(ReceiptEdit(currency = ShownCurrency.Printed("$")), values { it.copy(manualCurrency = null) })

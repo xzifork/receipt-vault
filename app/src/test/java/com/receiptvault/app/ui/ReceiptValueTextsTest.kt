@@ -71,8 +71,10 @@ class ReceiptValueTextsTest {
         assertEquals(ShownCurrency.Code("CAD"), assumed.currency)
         assertEquals(ShownCurrency.Printed("$"), assumed.copy(extractedSign = "$").currency)
         assertEquals(ShownCurrency.Printed("€"), found.copy(manualTotal = "40", manualSign = "€").currency)
-        // A stored total without a sign has none, whatever is found later.
-        assertNull(found.copy(manualTotal = "40").currency)
+        // A total typed before the receipt was read has neither: the sign found since, else the assumed currency.
+        assertEquals(ShownCurrency.Printed("$"), found.copy(manualTotal = "40").currency)
+        assertEquals(ShownCurrency.Code("CAD"), assumed.copy(manualTotal = "40").currency)
+        assertNull(ReceiptValues(manualTotal = "40").currency)
         assertEquals(ShownCurrency.Code("JPY"), found.copy(manualTotal = "40", manualCurrency = "JPY").currency)
         // Picked without an amount.
         assertEquals(ShownCurrency.Code("JPY"), found.copy(manualCurrency = "JPY").currency)

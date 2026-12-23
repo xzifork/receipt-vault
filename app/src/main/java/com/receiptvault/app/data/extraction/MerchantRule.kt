@@ -114,30 +114,44 @@ internal object MerchantRule {
     private val AMOUNT = Regex("[0-9]+[.,]\\s?[0-9]{2}(?![0-9])")
     private val LONG_NUMBER_AT_END = Regex("(?<=[A-Za-z.'])\\s+[0-9]{4,}$")
     private val NUMBER_AT_END = pattern("\\s*[-,]?\\s*(?:store\\s*)?#\\s*[0-9].*$")
-    private val PHONE_AT_END = pattern("\\s*(?:phone|tel|ph)\\b.*$")
+    private val PHONE_AT_END = pattern("\\s*\\b(?:tele)?(?:phone|tel|ph)\\b[^A-Za-z]*$")
     private val PHONE = Regex("\\b[0-9]{3}[^0-9]{0,3}[0-9]{3}[^0-9][0-9]{4}")
 
-    /** The whole line is a word every receipt can have. */
+    /** The whole line is a word every receipt can have, or a label with its number, name or nothing after it. */
     private val RECEIPT_WORD = pattern(
-        "^(?:sales|customer|merchant|guest)?\\s*(?:receipt|copy|check|invoice|reprint|duplicate.*|order.*|table.*|server.*|" +
-            "date.*|time.*|tel.*|phone.*|cashier.*|store|welcome|thank.*|give us.*|see back.*|dine.?in|to.?go|take.?out|bill|" +
-            "facture|ticket.*|host.*|www\\..*)[^A-Za-z0-9_]*[0-9]*$",
+        "^\\W*(?:sales|customer|merchant|guest)?\\s*(?:copy|check|store|welcome|dine.?in|to.?go|" +
+            "take.?(?:out|away)|bill|facture|shopping|purchase|terminal|customer|guests?|members?|covers?|delivery|pick.?up|" +
+            "drive.?thru|client|enjoy)[^A-Za-z0-9_]*[0-9]*\\W*$|" +
+            "^\\W*(?:order|check|table|ticket|date|time|tel|telephone|phone|customer|guests?|members?|covers?|client|" +
+            "delivery|pick.?up|take.?(?:out|away)|dine.?in)\\b(?:\\W*$|\\s*[:#0-9]|" +
+            "\\W*(?:no|nr|num|number|id|type|name|time|date|taker|count|order|address|since)\\b)|" +
+            // "Terminal 5 Cafe" is a name.
+            "^\\W*terminal\\b\\W*(?:[:#]|(?:id|no|num|number)\\b)",
     )
 
     /** Texts that stand on a receipt but in no name. */
     private val NO_NAME = pattern(
-        "^[^A-Za-z0-9_]*purchase[^A-Za-z0-9_]*$|items sold|give ?us|place your|your order|^your |w/cheese|be safe|^client|" +
-            "seller:|invoice|receipt|duplicate|\\bcopy\\b|reprint|re-print|total|credit card|debit|^order|transaction|terminal|" +
-            "cashier|operated by|welcome|thank you|^shopping$|^sav(?:e|ing)|^more (?:sav|do)|blogspot|www|\\.com|drive.?thru|" +
-            "covers|guest|\\btable\\b|\\bserver\\b|gift cert|give the gift|^visa|^hms|store #|\\bchk\\b|^tb[l1]|enjoy|coupon|" +
-            "buy one|^get |tell us|survey|feedback|celebrate|^since|since [0-9]{4}|approved|customer|member|expires|" +
-            "how are we|^take|^pick.?up|^delivery",
+        "items sold|give ?us\\b|place your|your order|^your |w/cheese|be safe|seller:|invoice|receipt|^\\W*duplicate\\b|" +
+            "\\bcopy\\W*$|(?:customer|merchant|guest|store) copy|reprint|re-print|sub.?total|" +
+            "\\btotal\\b\\W*(?:$|[0-9]|(?:due|amount|items?|tax|gst|vat|sav\\w*|disc\\w*|paid|qty|number|sales?|to pay|for)\\b)|" +
+            "credit card|\\bdebit\\b|^order\\b|transaction|\\bcashier\\b|\\bserver\\b|^\\W*host\\b|operated by|" +
+            "\\bwelcome\\W*$|welcomes? you|welcome (?:back|to)\\b|thank you|^\\W*thanks?\\b|see back|" +
+            "^sav(?:e|ings?) (?:[0-9$%]|up|money|time|big|more|today|now|your|this|with|on your)|^savings?\\W*$|^more (?:sav|doing)|" +
+            "blogspot|www|\\.com|gift cert|give the gift|^visa\\b|^hms(?: ?host\\b|\\W*$)|store #|\\bchk\\b|^tb[l1]\\b|" +
+            "enjoy (?:your|our|the|a)\\b|\\bcoupons?\\b|buy one|^get (?:a|an|your|free|[0-9$]|the|more|up|rewards)\\b|tell us|survey|" +
+            "feedback|celebrate (?:with|your|our)|^since\\b|since [0-9]{4}|\\bapproved\\b|(?:dear|valued) customer|" +
+            "customer (?:service|satisfaction|care\\W*$)|expires|how are we|^take (?:our|a|the|[0-9])\\b",
     )
 
     /** "Springfield, XY 12345"; looked for before a long number at the end is dropped. */
     private val POSTCODE = pattern("\\b[A-Z]{2}\\s+[0-9]{5}")
+
+    private const val STREET = "(?:street|st|ave|avenue|road|rd|blvd|hwy|highway|suite|drive|dr)"
+
+    /** A street word alone is in many names ("High Street Bakery"): it needs a number beside it or stands at the end. */
     private val ADDRESS = pattern(
-        "^[0-9]{3,}\\s+[A-Z0-9_]+|^[0-9]+\\s+[0-9]|(?<!^)\\b(?:street|st|ave|avenue|road|rd|blvd|hwy|highway|suite|drive|dr)\\b|" +
+        "^[0-9]{3,}\\s+[A-Z0-9_]+|^[0-9]+\\s+[0-9]|" +
+            "(?<!^)\\b$STREET\\W*$|\\b[0-9]+\\b.*(?<!^)\\b$STREET\\b|(?<!^)\\b$STREET\\b.*\\b[0-9]+\\b|" +
             "\\(?[0-9]{3}\\)?[ .-][0-9]{3}[ .-][0-9]{4}|[0-9]{1,2}[/-][0-9]{1,2}[/-][0-9]{2}|" +
             "[0-9]{1,2}:[0-9]{2}",
     )

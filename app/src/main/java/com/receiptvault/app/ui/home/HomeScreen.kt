@@ -554,11 +554,12 @@ private fun DayStubColumn(stub: DayStub) {
     ) {
         val label = when (stub) {
             is DayStub.Day -> {
-                Box {
+                Row {
                     Text(
                         text = number(stub.date.dayOfMonth),
                         style = if (stub.isUnsure) type.dayStub.copy(fontWeight = FontWeight.Normal) else type.dayStub,
                         color = colors.ink,
+                        modifier = Modifier.alignByBaseline(),
                     )
                     if (stub.isUnsure) {
                         Text(
@@ -566,7 +567,7 @@ private fun DayStubColumn(stub: DayStub) {
                             style = markStyle,
                             color = colors.fadedInk,
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
+                                .alignByBaseline()
                                 // Beside the number, so the number stays centred over the weekday.
                                 .layout { measurable, _ ->
                                     val mark = measurable.measure(Constraints())

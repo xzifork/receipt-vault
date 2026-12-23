@@ -148,7 +148,7 @@ internal fun InfoStrip(
                 .verticalScroll(textScroll),
         ) {
             receipt.status?.let { status ->
-                StatusBlock(status, onReadAgainClick, onUpdatePlayServicesClick, onOpenDownloadPageClick)
+                StatusBlock(status, trash != null, onReadAgainClick, onUpdatePlayServicesClick, onOpenDownloadPageClick)
             }
             val values = receipt.values
             val showsValues = !values.isEmpty || receipt.status == null
@@ -332,10 +332,11 @@ private fun DateLine(text: String, isUnsure: Boolean, link: EditorTab?, onLinkCl
     }
 }
 
-/** Why a value is missing or marked, one line on what helps, and the button for it. */
+/** Why a value is missing or marked, one line on what helps, and the button for it (none in the trash). */
 @Composable
 private fun StatusBlock(
     status: DetailStatus,
+    isInTrash: Boolean,
     onReadAgainClick: () -> Unit,
     onUpdatePlayServicesClick: () -> Unit,
     onOpenDownloadPageClick: () -> Unit,
@@ -344,6 +345,7 @@ private fun StatusBlock(
     val isWaiting = status.status == ReadStatus.WAITING
     val isOutdated = isWaiting && status.reading == ReadingState.PLAY_SERVICES_OUTDATED
     val button: (@Composable () -> Unit)? = when {
+        isInTrash -> null
         status.canReadAgain -> { -> StatusButton(R.string.reading_again, onReadAgainClick) }
         isOutdated -> { -> StatusButton(R.string.reading_update, onUpdatePlayServicesClick) }
         else -> null
@@ -389,7 +391,7 @@ private fun StatusBlock(
             modifier = Modifier.testTag(ReceiptDetailTestTags.STATUS_LINE),
         )
     }
-    if (status.status == ReadStatus.NEEDS_PLAY_SERVICES) {
+    if (status.status == ReadStatus.NEEDS_PLAY_SERVICES && !isInTrash) {
         StatusButton(R.string.reading_open_download_page, onOpenDownloadPageClick, Modifier.padding(top = 8.dp, bottom = 6.dp))
     }
 }

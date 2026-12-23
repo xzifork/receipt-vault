@@ -30,7 +30,7 @@ data class ReceiptValues(
     @ColumnInfo(name = "manual_merchant") val manualMerchant: String? = null,
     @ColumnInfo(name = "manual_date") val manualDate: String? = null,
     @ColumnInfo(name = "manual_total") val manualTotal: String? = null,
-    /** The printed sign [manualTotal] was stored with; NULL when [manualCurrency] applies or no sign is known. */
+    /** The printed sign [manualTotal] was stored with; NULL when [manualCurrency] applies or no sign was known. */
     @ColumnInfo(name = "manual_sign") val manualSign: String? = null,
     /** The currency the user picked, or the assumed one [manualTotal] was stored with. */
     @ColumnInfo(name = "manual_currency") val manualCurrency: String? = null,
@@ -55,11 +55,14 @@ data class ReceiptValues(
     /** A found total that may be wrong and that the user has not dealt with. */
     val isTotalUnsure: Boolean get() = manualTotal == null && extractedTotalUnsure && total != null
 
-    /** The currency [total] is shown in: a code to show in the phone's short form, or the printed sign. */
+    /**
+     * The currency [total] is shown in: a code to show in the phone's short form, or the printed sign. A total typed before
+     * any was known takes the one found or assumed since.
+     */
     val currency: ShownCurrency?
         get() = when {
             manualCurrency != null -> ShownCurrency.Code(manualCurrency)
-            manualTotal?.isNotEmpty() == true -> manualSign?.let(ShownCurrency::Printed)
+            manualTotal?.isNotEmpty() == true && manualSign != null -> ShownCurrency.Printed(manualSign)
             extractedSign != null -> ShownCurrency.Printed(extractedSign)
             else -> assumedCurrency?.let(ShownCurrency::Code)
         }
@@ -98,5 +101,8 @@ data class ReceiptEdit(
     val isEmpty: Boolean get() = this == ReceiptEdit()
 }
 
-/** A total ([amount] empty when the user emptied it) and the currency it was shown in. */
+/**
+ * A total ([amount] empty when the user emptied it) and the currency it was shown in. An emptied one's [currency] is only
+ * the one picked with it; null leaves a currency picked before.
+ */
 data class EditedTotal(val amount: String, val currency: ShownCurrency?)

@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +67,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -85,6 +90,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.receiptvault.app.R
@@ -97,6 +103,7 @@ import com.receiptvault.app.ui.components.AppIconButton
 import com.receiptvault.app.ui.components.UNSURE_MARK
 import com.receiptvault.app.ui.components.spokenValue
 import com.receiptvault.app.ui.components.tapGuard
+import com.receiptvault.app.ui.editableAmount
 import com.receiptvault.app.ui.fullDay
 import com.receiptvault.app.ui.shownAmount
 import com.receiptvault.app.ui.shownSign
@@ -141,13 +148,17 @@ data class EditorUi(
  * that may be wrong and a dot for a changed one) and Save; one field; up to three likely values as buttons; for the date a
  * calendar instead of the keyboard. With a large font the tabs have their own row.
  *
- * What you see is what you tap: it ignores taps for a moment after it opens.
+ * It takes at most two thirds of the height that the status bar and the keyboard leave, so the receipt stays in view, and
+ * scrolls below its tabs. What you see is what you tap: it ignores taps for a moment after it opens.
  */
 @Composable
-internal fun EditorDock(ui: EditorUi, actions: EditorActions, maxHeight: Dp, modifier: Modifier = Modifier) {
+internal fun EditorDock(ui: EditorUi, actions: EditorActions, screenHeight: Dp, modifier: Modifier = Modifier) {
     val colors = ReceiptVaultTheme.colors
     val editor = ui.editor
     val title = stringResource(R.string.edit_title)
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val bottom = insets.calculateBottomPadding()
+    val maxHeight = bottom + (screenHeight - insets.calculateTopPadding() - bottom) * MAX_PART
     Column(
         modifier
             .fillMaxWidth()
@@ -221,6 +232,9 @@ internal fun EditorDock(ui: EditorUi, actions: EditorActions, maxHeight: Dp, mod
     }
 }
 
+/** The part of the free height the editor may take. */
+private const val MAX_PART = 2f / 3
+
 /** ✕, the tabs and Save on one row, or the tabs on their own row below when they do not fit between them. */
 @Composable
 private fun DockHeader(close: @Composable () -> Unit, tabs: @Composable () -> Unit, save: @Composable () -> Unit) {
@@ -283,7 +297,8 @@ private fun DockTab(tab: EditorTab, editor: ReceiptEditor, onTabClick: () -> Uni
                     true
                 }
             }
-            .padding(start = 9.dp),
+            .padding(start = 9.dp)
+            .wrapContentHeight(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -304,9 +319,10 @@ private fun DockTab(tab: EditorTab, editor: ReceiptEditor, onTabClick: () -> Uni
                         )
                     }
                 }
-                .heightIn(min = 20.dp),
+                .heightIn(min = 20.dp)
+                .alignByBaseline(),
         )
-        Box(Modifier.defaultMinSize(minWidth = 9.dp)) {
+        Box(Modifier.defaultMinSize(minWidth = 9.dp).then(if (isMarked) Modifier.alignByBaseline() else Modifier)) {
             if (isMarked) Text(UNSURE_MARK, style = type.button, color = colors.fadedInk, maxLines = 1, softWrap = false)
             if (isChanged) {
                 Box(
@@ -398,16 +414,18 @@ private fun RowScope.TextPart(ui: EditorUi, actions: EditorActions) {
     val tab = editor.tab
     val text = editor.value(tab).text
     val isNote = tab == EditorTab.NOTE
-    // The total opens selected, so typing replaces it.
+    // The total opens selected, so typing replaces it, but never what was typed: this runs again after a rotation, too.
     var typed by remember(tab) {
-        mutableStateOf(TextFieldValue(text, if (tab == EditorTab.TOTAL) TextRange(0, text.length) else TextRange(text.length)))
+        val isUntouched = tab == EditorTab.TOTAL && text == editableAmount(editor.total.original)
+        mutableStateOf(TextFieldValue(text, if (isUntouched) TextRange(0, text.length) else TextRange(text.length)))
     }
     // The view model holds the text; a button or ✕ changes it there.
     val shown = if (typed.text == text) typed else TextFieldValue(text, TextRange(text.length))
     val focusRequester = remember { FocusRequester() }
     val inspection = LocalInspectionMode.current
-    // Not in screenshots, where a blinking cursor is not wanted.
-    LaunchedEffect(Unit) { if (!inspection) focusRequester.requestFocus() }
+    // Under the full list of currencies the field takes no keys; it has the focus again when that closes. Not in
+    // screenshots, where a blinking cursor is not wanted.
+    LaunchedEffect(ui.showCurrencyList) { if (!inspection && !ui.showCurrencyList) focusRequester.requestFocus() }
     val label = stringResource(tab.label)
     // The value-based overload on purpose: the text lives in the view model's saved state, which decides which changes it
     // takes; a TextFieldState would be a second copy that could drift from it.
@@ -438,6 +456,7 @@ private fun RowScope.TextPart(ui: EditorUi, actions: EditorActions) {
             .weight(1f)
             .padding(start = 12.dp, top = if (isNote) 10.dp else 0.dp, bottom = if (isNote) 10.dp else 0.dp)
             .focusRequester(focusRequester)
+            .focusProperties { canFocus = !ui.showCurrencyList }
             .semantics { contentDescription = label }
             .testTag(ReceiptDetailTestTags.EDIT_FIELD),
     )
@@ -562,24 +581,35 @@ private fun Calendar(date: LocalDate?, addedOn: LocalDate, today: LocalDate, onP
         }
     }
     // The picker draws its month and the arrow beside it in the content colour, which is black by default.
-    CompositionLocalProvider(LocalContentColor provides ReceiptVaultTheme.colors.ink) {
-        DatePicker(
-            state = state,
-            title = null,
-            headline = null,
-            showModeToggle = false,
-            colors = DatePickerDefaults.colors(
-                containerColor = ReceiptVaultTheme.colors.surface,
-                navigationContentColor = ReceiptVaultTheme.colors.ink,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(ReceiptDetailTestTags.CALENDAR),
-        )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The picker is never narrower than this: on a narrower screen it is drawn smaller, so no weekday is cut off.
+        val density = LocalDensity.current
+        val scale = (maxWidth / PICKER_WIDTH).coerceAtMost(1f)
+        CompositionLocalProvider(
+            LocalContentColor provides ReceiptVaultTheme.colors.ink,
+            LocalDensity provides Density(density.density * scale, density.fontScale),
+        ) {
+            DatePicker(
+                state = state,
+                title = null,
+                headline = null,
+                showModeToggle = false,
+                colors = DatePickerDefaults.colors(
+                    containerColor = ReceiptVaultTheme.colors.surface,
+                    navigationContentColor = ReceiptVaultTheme.colors.ink,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ReceiptDetailTestTags.CALENDAR),
+            )
+        }
     }
 }
 
 private val LocalDate.utcMillis: Long get() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+/** The least width of Material's date picker. */
+private val PICKER_WIDTH = 360.dp
 
 /** The first year the calendar offers. */
 private const val FIRST_YEAR = 1970

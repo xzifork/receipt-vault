@@ -34,6 +34,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.DpRect
 import androidx.test.espresso.Espresso
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.data.ReadingState
@@ -42,6 +43,7 @@ import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppBarTestTags
 import com.receiptvault.app.ui.components.AppSnackbarTestTags
 import com.receiptvault.app.ui.components.DialogTestTags
+import com.receiptvault.app.ui.components.ReceiptValueTestTags
 import com.receiptvault.app.ui.components.text
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.time.LocalDate
@@ -113,6 +115,19 @@ class HomeScreenTest {
     }
 
     // --- The list, its rows and the empty state ---
+
+    @Test
+    fun theTotal_standsOnTheFirstLineOfALongName() {
+        val name = "Harbour Bakery with a very long name that needs two rows"
+        setHome(listOf(row(1, NOON, isNew = true).copy(values = ShownValues(name, "$7.20", null))))
+        fun bounds(tag: String) = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val merchant = bounds(ReceiptValueTestTags.MERCHANT)
+        val total = bounds(ReceiptValueTestTags.TOTAL)
+        assertTrue("$merchant $total", merchant.bottom - merchant.top > (total.bottom - total.top) * 1.5f)
+        assertEquals(merchant.top.value, total.top.value, 1f)
+        val new = bounds(ReceiptValueTestTags.NEW)
+        assertTrue("$new $total", new.bottom <= total.bottom + 2.dp)
+    }
 
     @Test
     fun emptyState_showsTheTitle_theEmptyTextWithItsHint_andTheCaptureBar() {

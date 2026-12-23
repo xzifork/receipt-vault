@@ -29,53 +29,60 @@ internal object DateRule {
     private class PrintedDate(
         val row: Int,
         val date: LocalDate,
-        /** The other reading of 03/04, when that is a day up to the scan as well. */
+        /** Another reading of the same digits (03/04, 26-12-05), when that is a day up to the scan as well. */
         val other: LocalDate?,
-        /** The region's reading lies after the day of the scan, so [date] is the other one. */
-        val isSwapped: Boolean,
+        /** [date] is not read in the region's order, as that gives a day after the scan or an unlikely one. */
+        val isReordered: Boolean,
         val isLater: Boolean,
         val isBesideTimeOrLabel: Boolean,
         val isBeforeAmount: Boolean,
     ) {
         fun isContradicted(capturedOn: LocalDate, foreignCurrency: Boolean): Boolean {
-            if (isSwapped) return true
+            if (isReordered) return true
             if (other == null || other == date) return false
-            return foreignCurrency ||
-                ChronoUnit.DAYS.between(other, capturedOn) <= RECENT_DAYS && ChronoUnit.DAYS.between(date, capturedOn) > OLD_DAYS
+            return foreignCurrency || isLikelier(other, date, capturedOn)
         }
     }
+
+    /** Whether [other] lies only days before the scan and [date] months. */
+    private fun isLikelier(other: LocalDate, date: LocalDate, capturedOn: LocalDate): Boolean =
+        ChronoUnit.DAYS.between(other, capturedOn) <= RECENT_DAYS && ChronoUnit.DAYS.between(date, capturedOn) > OLD_DAYS
 
     private fun datesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean): List<PrintedDate> {
         val row = JUL.replace(OCT.replace(printed, "OCT"), "JUL")
         val used = mutableListOf<IntRange>()
         val dates = mutableListOf<PrintedDate>()
-        fun add(match: MatchResult, reading: LocalDate?, other: LocalDate?) {
+        fun add(match: MatchResult, reading: LocalDate?, other: LocalDate?, yearFirst: LocalDate?) {
             val fits = reading?.takeIf { it in FIRST_DAY..capturedOn }
             val otherFits = other?.takeIf { it in FIRST_DAY..capturedOn }
-            val date = fits ?: otherFits ?: return
+            val inOrder = fits ?: otherFits
+            val reordered = yearFirst?.takeIf { it <= capturedOn && isLikelier(it, inOrder ?: FIRST_DAY, capturedOn) }
+            val date = reordered ?: inOrder ?: return
             used += match.range
             dates += PrintedDate(
                 row = index,
                 date = date,
-                other = otherFits.takeIf { fits != null },
-                isSwapped = fits == null && reading != null,
+                other = if (reordered != null) inOrder else otherFits.takeIf { fits != null },
+                isReordered = reordered != null || fits == null && reading != null,
                 isLater = LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH)),
                 isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
             )
         }
-        fun each(pattern: Regex, reading: (List<String>) -> Pair<LocalDate?, LocalDate?>) = pattern.findAll(row).forEach { match ->
+        fun each(pattern: Regex, reading: (List<String>) -> List<LocalDate?>) = pattern.findAll(row).forEach { match ->
             if (used.any { it.first <= match.range.last && match.range.first <= it.last }) return@forEach
-            val (first, other) = reading(match.groupValues)
-            add(match, first, other)
+            val readings = reading(match.groupValues)
+            add(match, readings[0], readings.getOrNull(1), readings.getOrNull(2))
         }
-        MONTH_FIRST.forEach { pattern -> each(pattern) { (_, month, day, year) -> dateOf(year, monthOf(month), day) to null } }
-        each(DAY_FIRST) { (_, day, month, year) -> dateOf(year, monthOf(month), day) to null }
-        each(YEAR_FIRST) { (_, year, _, month, day) -> dateOf(year, month.toInt(), day) to null }
+        MONTH_FIRST.forEach { pattern -> each(pattern) { (_, month, day, year) -> listOf(dateOf(year, monthOf(month), day)) } }
+        each(DAY_FIRST) { (_, day, month, year) -> listOf(dateOf(year, monthOf(month), day)) }
+        each(YEAR_FIRST) { (_, year, _, month, day) -> listOf(dateOf(year, month.toInt(), day)) }
         each(NUMBERS) { (_, a, _, b, year) ->
             val monthDay = dateOf(year, a.toInt(), b)
             val dayMonth = dateOf(year, b.toInt(), a)
-            if (dayFirst) dayMonth to monthDay else monthDay to dayMonth
+            // 26-12-05, the year first.
+            val yearFirst = if (a.length == 2 && year.length == 2) dateOf(a, b.toInt(), year) else null
+            if (dayFirst) listOf(dayMonth, monthDay, yearFirst) else listOf(monthDay, dayMonth, yearFirst)
         }
         return dates
     }

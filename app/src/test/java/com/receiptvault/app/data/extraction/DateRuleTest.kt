@@ -52,6 +52,22 @@ class DateRuleTest {
     }
 
     @Test
+    fun theYearFirst_isTaken_whenOnlyThatIsRecent() {
+        for (printed in listOf("26-12-05", "26/12/05", "26.12.05")) for (region in listOf(US, dayFirst)) {
+            assertEquals(printed, "2026-12-05?", date(printed, region, LocalDate.of(2026, 12, 5)))
+        }
+        assertEquals("2026-10-25?", date("26/10/25", capturedOn = LocalDate.of(2026, 10, 28)))
+        // Both readings are offered.
+        val reading = readPaper("26-12-05", capturedOn = LocalDate.of(2026, 12, 5))
+        assertEquals(listOf("2026-12-05", "2005-12-26"), reading.dates.map { it.value })
+        // The other readings lie after the scan.
+        assertEquals("2026-11-28?", date("26-11-28"))
+        // Months before the scan the year is not looked for in front, nor when the date read as usual is recent.
+        assertEquals("2025-10-26", date("26/10/25", capturedOn = LocalDate.of(2026, 12, 28)))
+        assertEquals("2026-11-26", date("26/11/26"))
+    }
+
+    @Test
     fun datesAfterTheScan_areNone() {
         assertNull(date("11/29/2026"))
         assertEquals("2026-11-28", date("11/28/2026"))
@@ -98,6 +114,22 @@ class DateRuleTest {
         assertEquals("2026-11-20", date("Paper of 11/19/2026 3.50\n11/20/2026"))
         // The only one is taken all the same.
         assertEquals("2026-11-25", date("Return by 11/25/2026"))
+    }
+
+    @Test
+    fun theSignsShopsPrintAtHome_areNotForeign() {
+        fun region(tag: String) = Region.of(Locale.forLanguageTag(tag))
+        // Also when the phone's language is English and it shows another sign.
+        val home = mapOf(
+            "en-IN" to "Rs", "hi-IN" to "Rs", "en-MX" to "$", "es-MX" to "$", "en-CN" to "¥", "zh-CN" to "¥", "ja-JP" to "¥",
+            "en-DK" to "kr", "da-DK" to "kr", "en-PL" to "zł", "zh-TW" to "NT$", "en-CA" to "CA$", "en-JM" to "J$",
+        )
+        for ((tag, sign) in home) assertFalse("$sign in $tag", region(tag).isForeign(sign))
+        assertFalse(region("en-CA").isForeign("C$"))
+        assertTrue(region("en-IN").isForeign("$"))
+        assertTrue(region("en-MX").isForeign("US$"))
+        assertTrue(region("en-US").isForeign("Rs"))
+        assertTrue(region("zh-CN").isForeign("$"))
     }
 
     @Test

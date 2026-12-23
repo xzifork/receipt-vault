@@ -23,23 +23,32 @@ internal object TotalRule {
         val exact = Paper(rows, rows.map(Amounts::withDecimals))
         if (exact.hasLabelledTotal) return exact.result()
         // No amount with two decimals stands beside a total word: "¥1200", "1,234" and "12.5" count there as well.
+        // Whole numbers on other rows are not taken as amounts, but the total is then not the only one.
         val whole = Paper(
             rows,
             rows.mapIndexed { i, row ->
                 val belowTotal = i > 0 && isTotal(rows[i - 1]) && !WORD.containsMatchIn(row) && Amounts.any(rows[i - 1]).isEmpty()
                 if (isTotal(row) || belowTotal) Amounts.any(row) else Amounts.withDecimals(row)
             },
+            otherNumbers = rows.flatMap(Amounts::wholeAtEnd),
         )
         return if (whole.hasLabelledTotal) whole.result() else exact.result()
     }
 
-    private class Paper(val rows: List<String>, val amounts: List<List<Amount>>) {
+    /** @param otherNumbers numbers that are no amounts of the paper, but could be. */
+    private class Paper(val rows: List<String>, val amounts: List<List<Amount>>, val otherNumbers: List<Long> = emptyList()) {
         private val cents = amounts.map { row -> row.map { it.cents } }
         private val scores = mutableMapOf<Long, Double>()
         private val count = mutableMapOf<Long, Int>()
 
         /** The rows that name a payment. */
         private val paymentRows = rowsWith { PAID.containsMatchIn(it) && !CHANGE.containsMatchIn(it) }
+
+        /** The rows of the change given back: below the first total or payment, so not "OIL CHANGE" among the items. */
+        private val changeRows = run {
+            val first = rows.indices.firstOrNull { (isTotal(rows[it]) || it in paymentRows) && near(it).isNotEmpty() } ?: rows.size
+            rowsWith { CHANGE.containsMatchIn(it) }.filter { it > first }
+        }
         private val tips = lastAmounts { TIP.containsMatchIn(it) && !TOTAL.containsMatchIn(it) && '%' !in it }.filter { it != 0L }
 
         /** The row an amount got its points on. */
@@ -74,7 +83,7 @@ internal object TotalRule {
 
         private fun score() {
             val paid = paymentRows.flatMap(::near)
-            val change = rowsWith { CHANGE.containsMatchIn(it) }.mapNotNull { near(it).lastOrNull() }
+            val change = changeRows.mapNotNull { near(it).lastOrNull() }
             rows.forEachIndexed { i, row ->
                 cents[i].toSet().filter { it != 0L || TOTAL.containsMatchIn(row) }.forEach { value ->
                     count[value] = (count[value] ?: 0) + 1
@@ -153,14 +162,14 @@ internal object TotalRule {
 
         private fun evidence(total: Long): Set<Evidence> = buildSet {
             val payments = paymentRows.flatMap { cents[it] }
-            val change = lastAmounts { CHANGE.containsMatchIn(it) }
+            val change = changeRows.mapNotNull { cents[it].lastOrNull() }
             val all = cents.flatten()
             if (rows.indices.any { total in cents[it] && isTotal(rows[it]) }) add(Evidence.WORD)
             if (total in payments) {
                 add(Evidence.PAID)
                 if (tips.any { total - it in all }) add(Evidence.TIP)
             }
-            if (all.filter { it != 0L }.toSet().size == 1) add(Evidence.ONLY)
+            if ((all + otherNumbers).filter { it != 0L }.toSet().size == 1) add(Evidence.ONLY)
             if (payments.any { p -> change.any { it != 0L && p - it == total } }) add(Evidence.CASH_MINUS_CHANGE)
             val subtotals = lastAmounts { SUBTOTAL.containsMatchIn(it) }.filter { it != 0L }
             val taxes = lastAmounts { TAX_OR_TIP.containsMatchIn(it) && !SUBTOTAL.containsMatchIn(it) }.filter { it != 0L }
@@ -211,7 +220,7 @@ internal object TotalRule {
     // OCR often reads O as 0.
     private val TOTAL = words(
         "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|AMT DUE|AMOUNT PAYABLE|" +
-            "NETT?\\b|BALANCE DUE|PAYABLE|TO ?PAY",
+            "\\bNETT?\\b|BALANCE DUE|PAYABLE|TO ?PAY",
     )
     private val NOT_TOTAL = words(
         "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|(?:GST|VAT|TAX) *INCLUDED|" +
@@ -223,7 +232,7 @@ internal object TotalRule {
     private val DUE = words("\\bDUE\\b")
     private val PAID = words("CASH|VISA|MASTER|CARD|TENDER|PAID|DEBIT|CREDIT|AMEX")
     private val PAYMENT = words("CASH|PAYMENT|VISA|MASTER|CARD|PAID|DEBIT|CREDIT|AMEX|CHARGED|TEND")
-    private val CHANGE = words("CHANGE")
+    private val CHANGE = words("(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])")
     private val TAX = words("GST|TAX|VAT")
     private val TAX_INCLUDED = words("INC?L|EXC?L|SUB")
     private val TAX_OR_TIP = words("GST|TAX|VAT|TIP|GRAT|SERV")

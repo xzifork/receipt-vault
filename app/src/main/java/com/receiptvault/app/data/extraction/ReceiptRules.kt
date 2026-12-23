@@ -46,13 +46,29 @@ data class Region(val isDayFirst: Boolean, val currency: String?, val currencySi
 
     /** Whether [sign] on a receipt is another currency than this region's. */
     fun isForeign(sign: String): Boolean {
-        if (currency == null || sign == currencySign || sign == currency) return false
+        if (currency == null) return false
+        fun isOwn(sign: String) = sign == currencySign || currency in LOCAL_SIGNS[sign].orEmpty()
         // "US$" is the region's own dollar in the US.
-        val letters = sign.filter { it.isLetter() }
-        return !(letters.isNotEmpty() && letters != sign && currency.startsWith(letters) && sign.removePrefix(letters) == currencySign)
+        val letters = sign.takeWhile { it.isLetter() }
+        return !(sign == currency || isOwn(sign) || currency.startsWith(letters) && isOwn(sign.removePrefix(letters)))
     }
 
     companion object {
+        /** Signs as shops print them, and the currencies each is the usual sign of at home; the phone may show others ("MX$"). */
+        private val LOCAL_SIGNS: Map<String, Set<String>> = mapOf(
+            "$" to setOf("USD", "CAD", "AUD", "NZD", "MXN", "HKD", "TWD", "SGD", "ARS", "CLP", "COP", "UYU"),
+            "NT$" to setOf("TWD"),
+            "¥" to setOf("JPY", "CNY"),
+            "\uFFE5" to setOf("JPY", "CNY"),
+            "Rs" to setOf("INR", "PKR", "LKR", "NPR", "MUR"),
+            "kr" to setOf("SEK", "NOK", "DKK", "ISK"),
+            "RM" to setOf("MYR"),
+            "Rp" to setOf("IDR"),
+            "zł" to setOf("PLN"),
+            "Kč" to setOf("CZK"),
+            "Ft" to setOf("HUF"),
+        )
+
         /** The phone's region now. */
         fun current(): Region = of(Locale.getDefault(Locale.Category.FORMAT))
 

@@ -7,6 +7,7 @@ import com.receiptvault.app.ui.trash.TrashRow
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Sample rows for the list's and the trash's screenshots, shared by the light/dark tests and the 200 % set. Times are
@@ -23,6 +24,12 @@ object ScreenshotSamples {
         isTotalUnsure: Boolean = false,
         isDateUnsure: Boolean = false,
     ) = ShownValues(merchant, total, date?.let(LocalDate::parse), isTotalUnsure, isDateUnsure)
+
+    /** Stops a sample whose receipt date is later than its photo or the day it was added: such a receipt does not exist. */
+    fun requireDateBefore(millis: Long, values: ShownValues) {
+        val day = Instant.ofEpochMilli(millis).atZone(ZoneId.of("America/Los_Angeles")).toLocalDate()
+        require(values.date == null || values.date <= day) { "$values is later than $day" }
+    }
 
     private fun row(
         id: Long,
@@ -43,7 +50,7 @@ object ScreenshotSamples {
         isRead = status != ReadStatus.READING && status != ReadStatus.WAITING,
         note = note,
         isNew = isNew,
-    )
+    ).also { requireDateBefore(it.addedAtMillis, values) }
 
     /** The receipts of the latest save, shown under "Last added". */
     val lastAdded = listOf("uuid-9", "uuid-8")
@@ -67,7 +74,7 @@ object ScreenshotSamples {
     /** Every mark a row can carry: "?" on the total, on the date and on both, and each value missing. */
     val markedRows = listOf(
         row(20, "2026-11-28T18:00:00Z", values("FRESH MARKET", "$23.92", "2026-11-28")),
-        row(19, "2026-11-28T17:00:00Z", values("Unit 7, Station Yard", "$42.85", "2026-11-28"), note = "Hallway paint, keep for warranty", pages = 2),
+        row(19, "2026-11-28T17:00:00Z", values("Unit 7, Station Yard, beside the old ferry landing", "$42.85", "2026-11-28"), note = "Hallway paint, keep for warranty", pages = 2),
         row(18, "2026-11-28T16:00:00Z", values("MILL GARAGE", "$48.00", "2026-11-28", isTotalUnsure = true)),
         row(17, "2026-11-21T18:00:00Z", values(null, "$6.00", "2026-11-21", isTotalUnsure = true), note = "Airport parking"),
         row(16, "2026-11-17T18:00:00Z", values("HILL STREET BOOKS", "$29.50", null)),
@@ -110,7 +117,10 @@ object ScreenshotSamples {
         deletedAtMillis = millis("2026-11-27T09:00:00Z") - (27 - daysLeft) * 86_400_000L,
         daysLeft = daysLeft,
         uuid = "uuid-t$id",
-    )
+    ).also {
+        requireDateBefore(it.addedAtMillis, values)
+        requireDateBefore(it.deletedAtMillis, values)
+    }
 
     /** 27 to 2 days left, and one whose 30 days are over ("Deleting soon"); every kind of value. */
     val trashRows = listOf(

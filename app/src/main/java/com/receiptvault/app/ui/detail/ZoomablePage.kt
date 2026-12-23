@@ -249,14 +249,14 @@ internal fun ZoomablePage(
     }
 }
 
-/** The scroll bar of a long page at 1×, in the gutter right of the page. */
+/** The scroll bar of a long page at 1×, in the gutter right of the page, between it and the next page's edge. */
 private fun DrawScope.drawScrollBar(state: ZoomState, color: Color) {
     if (!state.isLong || state.zoom.isZoomed) return
     val height = (size.height * state.visiblePart).coerceAtLeast(24.dp.toPx())
     drawRoundRect(
         color = color,
         alpha = 0.7f,
-        topLeft = Offset(size.width + 8.dp.toPx(), (size.height - height) * state.scrolled),
+        topLeft = Offset(size.width + 2.dp.toPx(), (size.height - height) * state.scrolled),
         size = Size(4.dp.toPx(), height),
         cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
     )
