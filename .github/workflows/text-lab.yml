@@ -6,7 +6,7 @@ on:
     branches: [chore/text-lab]
 
 concurrency:
-  group: text-lab
+  group: text-lab-${{ github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -38,7 +38,7 @@ jobs:
           "$S" "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" "emulator" "system-images;android-30;aosp_atd;x86_64" > /dev/null
       - name: Photos and build
         run: |
-          pip install -q pyarrow
+          pip install -q pyarrow pillow; sudo apt-get install -y -q poppler-utils > /dev/null
           (python3 lab/fetch.py ${{ matrix.shard }} 12 "$RUNNER_TEMP/photos" > fetch.log 2>&1; echo "fetched" >> fetch.log) &
           ./gradlew assembleNoGooglePlayDebug -q
           wait; cat fetch.log

@@ -10,18 +10,21 @@ def of(p): return {f for f in ids if f.startswith(p)}
 H = 'https://huggingface.co/datasets/'
 def wild():
     w = of('image_files/')
+    if not w: return
     curl('https://download.openmmlab.com/mmocr/data/wildreceipt.tar', 'w.tar')
     t = tarfile.open('w.tar')
     for m in t:
         f = m.name.split('wildreceipt/')[-1]
         if f in w: open(f'{out}/{name(f)}', 'wb').write(t.extractfile(m).read())
 def ee():
+    if not of('ee/'): return
     curl('https://expressexpense.com/large-receipt-image-dataset-SRD.zip', 'e.zip')
     z = zipfile.ZipFile('e.zip'); w = {f.split('/')[-1]: f for f in of('ee/')}
     for m in z.namelist():
         b = m.split('/')[-1]
         if b in w and 'MACOSX' not in m: open(f'{out}/{name(w[b])}', 'wb').write(z.read(m))
 def dj():
+    if not of('dj/'): return
     import pyarrow.parquet as pq
     curl(H + 'docjay131/receipts-ocr-dataset/resolve/main/data/train-00000-of-00001.parquet', 'd.parquet')
     t = pq.read_table('d.parquet'); w = of('dj/')
@@ -59,7 +62,15 @@ def urls():
     if not os.path.exists(p): return
     for l in [x for x in open(p).read().split('\n') if x][i::n]:
         f, u = l.split('\t')
-        try: subprocess.run(['curl', '-sSL', '--retry', '2', '-m', '60', '-A', 'Mozilla/5.0', '-o', f'{out}/{f}', u], check=True)
+        try:
+            subprocess.run(['curl', '-fsSL', '--retry', '3', '-m', '90', '-o', 'x', u], check=True)
+            if u.lower().endswith('.pdf'):
+                subprocess.run(['pdftoppm', '-jpeg', '-r', '200', '-l', '1', '-singlefile', '-scale-to', '3000', 'x', 'y'], check=True)
+                os.replace('y.jpg', f'{out}/{f}')
+            elif u.lower().endswith(('.tif', '.tiff')):
+                from PIL import Image
+                Image.open('x').convert('RGB').save(f'{out}/{f}', quality=92)
+            else: os.replace('x', f'{out}/{f}')
         except Exception as e: print(f, e)
 with cf.ThreadPoolExecutor(5) as p:
     for g, r in [(g, p.submit(g)) for g in (wild, ee, dj, rb, urls)]:
