@@ -77,7 +77,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 ## Reusing a corrected shop name (not decided)
 
-- After the user corrects a shop name, use it for later receipts of the same shop. Open question: how to avoid giving it to another shop, for example when the name found was a general first line such as "Welcome".
+- The owner's version: names the user typed are added to the app's list of known shop names and matched just as strictly. The owner left it out of step ⑥. In a test with 642 names on 872 public receipt photos, only general words ("Restaurant", "Sales receipt") matched wrongly.
 
 ## Default currency symbol (not decided)
 
