@@ -20,7 +20,7 @@ internal object TotalRule {
      */
     class Result(val amounts: List<Candidate>, val isFound: Boolean, val unsure: Boolean)
 
-    /** @param repaired the rows that were not printed as they are here ([Misreadings.repaired]). */
+    /** @param repaired the rows whose amounts were put right ([Misreadings.withAmounts]). */
     fun find(rows: List<String>, repaired: Set<Int>): Result {
         val exact = Paper(rows, repaired, rows.map(Amounts::withDecimals))
         if (exact.hasLabelledTotal) return exact.result()
@@ -158,14 +158,14 @@ internal object TotalRule {
         }
 
         /**
-         * Whether [total] was found only on rows that were put right, and neither the subtotal plus tax, the cash minus change
-         * nor a payment that was read as it is confirms it.
+         * Whether [total] was found only where the number was put right, and neither the subtotal plus tax, the cash minus
+         * change, the items' sum nor a payment that was read as it is confirms it.
          */
         private fun isOnlyRepaired(total: Long): Boolean {
-            fun isAsRead(row: Int) = total in near(row) && row !in repaired && amountRow[row] !in repaired
+            fun isAsRead(row: Int) = total in near(row) && amountRow[row] !in repaired
             val named = totalRows.filter { total in near(it) }.ifEmpty { rows.indices }
             return named.none(::isAsRead) && paymentRows.none(::isAsRead) &&
-                evidence(total).none { it == Evidence.SUBTOTAL_PLUS_TAX || it == Evidence.CASH_MINUS_CHANGE }
+                evidence(total).none { it in STRONG_EVIDENCE && it != Evidence.PAID }
         }
 
         /** Whether [total] can be a proven amount plus a tip, or is what several payments minus the change add up to. */

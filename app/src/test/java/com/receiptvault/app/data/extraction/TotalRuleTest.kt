@@ -403,7 +403,7 @@ class TotalRuleTest {
     @Test
     fun misreadLabels_stillNameTheirAmounts() {
         for (label in listOf("T0TAL", "TOTAI", "TOTA1", "TOTL", "TOTTAL", "BAIANCE", "AM0UNT DUE")) {
-            assertEquals(label, "12.00?", total("PIER CAFE\nSoup 4.50\nPie 7.50\n$label 12.00"))
+            assertEquals(label, "12.00", total("PIER CAFE\nSoup 4.50\nPie 7.50\n$label 12.00"))
         }
         assertEquals("7.20", total("HARBOUR BAKERY\nBread 7.20\nTOTAI 7.20\nCASH 20.00\nCHAMGE 12.80"))
         assertEquals("12.60", total("PIER CAFE\nSoup 12.00\nSUBTOIAL 12.00\nTAX 0.60\nTOTAL 12.60"))
@@ -422,7 +422,7 @@ class TotalRuleTest {
 
     @Test
     fun misreadAmounts() {
-        assertEquals("15.00?", total("KIOSK\nPens 5.O0\nPaper 1O.00\nLamp 10.00\nTOTAL 15.OO"))
+        assertEquals("15.00", total("KIOSK\nPens 5.O0\nPaper 1O.00\nLamp 10.00\nTOTAL 15.OO"))
         assertEquals("0.50?", total("KIOSK\nPens 0.50\nTOTAL \$O.50"))
         assertEquals("1234.56?", total("KIOSK\nTOTAL 1.234.56"))
         assertEquals("1234.56?", total("KIOSK\nTOTAL 1,234,56"))
@@ -534,14 +534,16 @@ class TotalRuleTest {
     }
 
     @Test
-    fun aTotalFoundOnlyByPuttingItsRowRight_isMarked_unlessThePaperConfirmsIt() {
-        for (row in listOf("TOTAL 3 12", "TOTAL 3.1O", "TOTAI 3.12", "TOTAI\n3.12")) {
+    fun aTotalWhoseNumberWasPutRight_isMarked_unlessThePaperConfirmsIt() {
+        for (row in listOf("TOTAL 3 12", "TOTAL 3.1O", "TOTAI 3 12", "TOTAL\n3.1O")) {
             assertEquals(row, true, readPaper("KIOSK\n$row").isTotalUnsure)
         }
-        // Being printed on another row as well and the items' sum do not confirm it.
+        // A label that was put right does not change the number.
+        for (row in listOf("TOTAI 3.12", "TOTAI\n3.12")) assertEquals(row, "3.12", total("KIOSK\n$row"))
+        // Being printed on another row as well does not confirm it.
         assertEquals("12.50?", total("KIOSK\nPens 12.50\nTOTAL 12 50"))
-        assertEquals("12.50?", total("KIOSK\nPens 4.50\nPaper 8.00\nTOTAL 12 50"))
-        // Subtotal plus tax, cash minus change, and a payment read as it is do; one that was put right does not.
+        // The items' sum, subtotal plus tax, cash minus change, and a payment read as it is do; one that was put right does not.
+        assertEquals("12.50", total("KIOSK\nPens 4.50\nPaper 8.00\nTOTAL 12 50"))
         assertEquals("12.50", total("KIOSK\nSUBTOTAL 11.50\nTAX 1.00\nTOTAL 12 50"))
         assertEquals("12.50", total("KIOSK\nTOTAL 12 50\nCASH 20.00\nCHANGE 7.50"))
         assertEquals("12.50", total("KIOSK\nTOTAL 12 50\nVISA 12.50"))

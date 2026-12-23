@@ -111,8 +111,9 @@ object ReceiptRules {
      * @param capturedOn the day of the scan or photo.
      */
     fun read(rows: List<String>, isComplete: Boolean, capturedOn: LocalDate, region: Region): Reading {
-        val repaired = rows.map(Misreadings::repaired)
-        val totals = TotalRule.find(repaired, rows.indices.filter { repaired[it] != rows[it] }.toSet())
+        val labelled = rows.map(Misreadings::withLabels)
+        val repaired = labelled.map(Misreadings::withAmounts)
+        val totals = TotalRule.find(repaired, rows.indices.filter { repaired[it] != labelled[it] }.toSet())
         val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(repaired[it.row], it.value) }
         val signs = repaired.flatMap(Amounts::signs)
         val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign)

@@ -3,13 +3,15 @@ package com.receiptvault.app.data.extraction
 /** Puts right what text recognition often misreads in the words and amounts around a total. */
 internal object Misreadings {
 
+    /** [row] with misread label words ("T0TAI") put right, unless it has one as it was read. */
+    fun withLabels(row: String): String = if (LABEL.containsMatchIn(row)) row else WORD.replace(row) { labelWord(it.value) }
+
     /**
-     * [row] with misread label words ("T0TAI") and amounts ("5.O0", "1.234.56", "TOTAL 1, 234.56", "TOTAL 12 50") put right;
-     * a row that has a label word as it was read keeps its words, and one that has an amount its spaces, but in the thousands.
+     * [row], its labels put right, with misread amounts ("5.O0", "1.234.56", "TOTAL 1, 234.56", "TOTAL 12 50") put right as
+     * well; one that has an amount keeps its spaces, but in the thousands.
      */
-    fun repaired(row: String): String {
-        var text = if (LABEL.containsMatchIn(row)) row else WORD.replace(row) { labelWord(it.value) }
-        text = LETTER_O.replace(text, "0")
+    fun withAmounts(row: String): String {
+        var text = LETTER_O.replace(row, "0")
         text = TWO_MARKS.replace(text, "$1,$3.$4")
         text = SPACED_THOUSANDS.replace(text, "$1")
         return if (Amounts.withDecimals(text).isEmpty()) SPACED.replace(text, "$1.$2") else text
