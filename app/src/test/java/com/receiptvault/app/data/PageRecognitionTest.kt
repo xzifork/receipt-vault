@@ -170,6 +170,7 @@ class PageRecognitionTest {
         assertEquals("status of page $width", status, page.ocrStatus)
         assertEquals("text of page $width", text, page.ocrText)
         assertEquals("attempts of page $width", attempts, page.ocrAttempts)
+        if (status != OcrStatus.PENDING) assertEquals("version of page $width", PageRecognition.READING_VERSION, page.ocrVersion)
     }
 
     // --- Reading ---
@@ -189,14 +190,14 @@ class PageRecognitionTest {
         run()
 
         assertEquals("Newest receipt first, its pages in order", listOf(44, 43, 41, 42), recognized)
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
-        assertPage(42, OcrStatus.DONE, "W42", attempts = 1)
-        assertPage(43, OcrStatus.DONE, "W43", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
+        assertPage(42, OcrStatus.DONE, "W42", attempts = 0)
+        assertPage(43, OcrStatus.DONE, "W43", attempts = 0)
         assertPage(
             44,
             OcrStatus.DONE,
             LineReconstruction.rebuild(listOf(word("Milk"), word("2.50", left = 30f)), 44, 60),
-            attempts = 1,
+            attempts = 0,
         )
         // Receipt rows, page order and image files are untouched.
         assertEquals(receiptsBefore, vault.database.allReceipts())
@@ -216,7 +217,7 @@ class PageRecognitionTest {
 
         run()
 
-        assertPage(41, OcrStatus.DONE, "", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "", attempts = 0)
     }
 
     @Test
@@ -232,7 +233,7 @@ class PageRecognitionTest {
         assertTrue(recognized.isEmpty())
         assertEquals(OcrStatus.FAILED, now(first).ocrStatus)
         assertNull(now(first).ocrText)
-        assertEquals(1, now(first).ocrAttempts)
+        assertEquals(0, now(first).ocrAttempts)
         // The header may be unreadable only for now: the page is read again, up to its third attempt.
         assertEquals(OcrStatus.PENDING, now(second).ocrStatus)
         assertEquals(1, now(second).ocrAttempts)
@@ -241,7 +242,7 @@ class PageRecognitionTest {
         run()
         assertEquals(OcrStatus.FAILED, now(second).ocrStatus)
         assertNull(now(second).ocrText)
-        assertEquals(3, now(second).ocrAttempts)
+        assertEquals(0, now(second).ocrAttempts)
         assertTrue(recognized.isEmpty())
         // Nothing is written to the files: the broken one stays as it was, the missing one stays missing.
         assertFalse(vault.files.pageFile(uuid, first.fileName).exists())
@@ -263,7 +264,7 @@ class PageRecognitionTest {
         assertEquals(listOf(42, 41), recognized)
         assertEquals(1, vault.database.allReceipts().size)
         assertEquals(1, vault.database.allPages().size)
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
     }
 
     @Test
@@ -278,7 +279,7 @@ class PageRecognitionTest {
         run()
 
         assertEquals(listOf(41, 42), recognized)
-        assertPage(42, OcrStatus.DONE, "W42", attempts = 1)
+        assertPage(42, OcrStatus.DONE, "W42", attempts = 0)
     }
 
     // --- Crash marker ---
@@ -309,8 +310,8 @@ class PageRecognitionTest {
         run()
 
         assertEquals(listOf(41), recognized)
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 3)
-        assertPage(42, OcrStatus.FAILED, null, attempts = 3)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
+        assertPage(42, OcrStatus.FAILED, null, attempts = 0)
     }
 
     // --- Model ---
@@ -341,7 +342,7 @@ class PageRecognitionTest {
 
         // The two broken pages come first and fail one after the other; the run goes on to the older receipt.
         assertEquals(listOf(41), recognized)
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
         brokenPages.forEach {
             assertEquals(OcrStatus.PENDING, now(it).ocrStatus)
             assertEquals(1, now(it).ocrAttempts)
@@ -351,7 +352,7 @@ class PageRecognitionTest {
         brokenPages.forEach {
             assertEquals(OcrStatus.FAILED, now(it).ocrStatus)
             assertNull(now(it).ocrText)
-            assertEquals(3, now(it).ocrAttempts)
+            assertEquals(0, now(it).ocrAttempts)
         }
         assertEquals(listOf(41), recognized)
     }
@@ -479,13 +480,13 @@ class PageRecognitionTest {
         assertEquals(1, vault.docs.outputOpens)
         assertEquals("No recognition runs when the export writes", 0, recognizingAtOpen.get())
         assertEquals(listOf(42), recognized)
-        assertPage(42, OcrStatus.DONE, "W42", attempts = 1)
+        assertPage(42, OcrStatus.DONE, "W42", attempts = 0)
         assertPage(41, OcrStatus.PENDING, null, attempts = 0)
 
         archiveJob.set(false)
         run()
         assertEquals(listOf(42, 41), recognized)
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
     }
 
     @Test
@@ -615,13 +616,13 @@ class PageRecognitionTest {
         // Two neighbouring pages failing in a row is not the recognizer's fault: the run goes on.
         assertEquals(listOf(42, 43, 41), recognized)
         assertTrue(lockFreeWhileRebuilding.all { it })
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
         assertPage(42, OcrStatus.PENDING, null, attempts = 1)
         assertPage(43, OcrStatus.PENDING, null, attempts = 1)
         run(recognition)
         run(recognition)
-        assertPage(42, OcrStatus.FAILED, null, attempts = 3)
-        assertPage(43, OcrStatus.FAILED, null, attempts = 3)
+        assertPage(42, OcrStatus.FAILED, null, attempts = 0)
+        assertPage(43, OcrStatus.FAILED, null, attempts = 0)
     }
 
     @Test
@@ -635,15 +636,15 @@ class PageRecognitionTest {
 
         run()
 
-        // The next page was read, so the error was page 42's own; it keeps its attempt.
-        assertEquals(listOf(43, 42, 41), recognized)
+        // The next page was read, so the error was page 42's own; it keeps its attempt. It was read enlarged and as it is.
+        assertEquals(listOf(43, 42, 42, 41), recognized)
         assertPage(42, OcrStatus.PENDING, null, attempts = 1)
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
 
         run()
         assertPage(42, OcrStatus.PENDING, null, attempts = 2)
         run()
-        assertPage(42, OcrStatus.FAILED, null, attempts = 3)
+        assertPage(42, OcrStatus.FAILED, null, attempts = 0)
         recognized.clear()
         run()
         assertTrue(recognized.isEmpty())
@@ -661,7 +662,7 @@ class PageRecognitionTest {
 
         repeat(5) { run() }
 
-        assertEquals(List(5) { listOf(43, 42) }.flatten(), recognized)
+        assertEquals(List(5) { listOf(43, 43, 42, 42) }.flatten(), recognized)
         assertPage(43, OcrStatus.PENDING, null, attempts = 0)
         assertPage(42, OcrStatus.PENDING, null, attempts = 0)
         assertPage(41, OcrStatus.PENDING, null, attempts = 0)
@@ -723,11 +724,11 @@ class PageRecognitionTest {
         run(startApp(42))
         assertPage(42, OcrStatus.PENDING, null, attempts = 2)
         run(startApp(42))
-        assertPage(42, OcrStatus.FAILED, null, attempts = 3)
+        assertPage(42, OcrStatus.FAILED, null, attempts = 0)
         assertPage(41, OcrStatus.PENDING, null, attempts = 0)
         val last = startApp(42)
         run(last)
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
         assertTrue(exportWith(last) is ExportResult.Saved)
     }
 
@@ -760,7 +761,7 @@ class PageRecognitionTest {
 
         for (attempts in 1..3) {
             run(recognition)
-            assertPage(42, if (attempts < 3) OcrStatus.PENDING else OcrStatus.FAILED, null, attempts)
+            if (attempts < 3) assertPage(42, OcrStatus.PENDING, null, attempts) else assertPage(42, OcrStatus.FAILED, null, attempts = 0)
             assertPage(41, OcrStatus.PENDING, null, attempts = 0)
             if (attempts < 3) slow.setResult("late")
         }
@@ -772,7 +773,7 @@ class PageRecognitionTest {
             slow.setResult("late")
             withTimeout(30_000) { reader.await() }
         }
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
     }
 
     @Test
@@ -809,7 +810,7 @@ class PageRecognitionTest {
         run()
 
         assertEquals(listOf(90), rotations)
-        assertPage(41, OcrStatus.DONE, LineReconstruction.rebuild(words, 120, 82), attempts = 1)
+        assertPage(41, OcrStatus.DONE, LineReconstruction.rebuild(words, 120, 82), attempts = 0)
     }
 
     @Test
@@ -873,7 +874,25 @@ class PageRecognitionTest {
         run()
 
         assertEquals(listOf(82, 41), sizes.map { it.first })
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
+    }
+
+    @Test
+    fun enlargedPagesTheRecognizerFailsOn_areReadAsTheyAre_inTheSameAttempt() {
+        listOf(41, 42, 43).forEach { width ->
+            vault.scan(jpegBytes(width = width))
+            later(1)
+            behaviour[width] = {
+                // Its own error for too little memory.
+                if (sizes.last().first > 43) throw IllegalStateException("enlarged")
+                listOf(word("W$width"))
+            }
+        }
+
+        run()
+
+        assertEquals(listOf(86, 43, 84, 42, 82, 41), sizes.map { it.first })
+        for (width in 41..43) assertPage(width, OcrStatus.DONE, "W$width", attempts = 0)
     }
 
     @Test
@@ -885,6 +904,169 @@ class PageRecognitionTest {
         run()
 
         assertEquals(listOf(41), sizes.map { it.first })
-        assertPage(41, OcrStatus.DONE, "W41", attempts = 3)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
+    }
+
+    // --- Pages an older version of the reading read ---
+
+    /** The page as the version before this one left it, with "Old <width>". */
+    private fun readByAnOlderVersion(vararg widths: Int) = widths.forEach { width ->
+        vault.database.openHelper.writableDatabase.execSQL(
+            "UPDATE receipt_pages SET ocr_status = 'done', ocr_text = ?, ocr_attempts = 0, ocr_version = ? WHERE id = ?",
+            arrayOf<Any>("Old $width", PageRecognition.READING_VERSION - 1, page(width).id),
+        )
+    }
+
+    /** The page still has its old text and waits to be read again. */
+    private fun assertStillOld(width: Int, attempts: Int) {
+        val page = page(width)
+        assertEquals(listOf(OcrStatus.DONE, "Old $width"), listOf(page.ocrStatus, page.ocrText))
+        assertEquals(listOf(attempts, PageRecognition.READING_VERSION - 1), listOf(page.ocrAttempts, page.ocrVersion))
+    }
+
+    @Test
+    fun pagesOfAnOlderVersion_areReadAgainOnce_afterThoseNeverRead_andKeepTheirTextMeanwhile() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42), jpegBytes(width = 43))
+        later(2)
+        vault.moveToTrash(vault.scan(jpegBytes(width = 44)))
+        readByAnOlderVersion(42, 43, 44)
+        behaviour[42] = {
+            // Its attempt counts, and nothing looks unread.
+            assertStillOld(42, attempts = 1)
+            assertEquals(0, vault.database.receiptDao().countPendingPages())
+            listOf(word("W42"))
+        }
+
+        run()
+
+        assertEquals("Never read first, then the newest receipt, its pages in order", listOf(41, 44, 42, 43), recognized)
+        for (width in 41..44) assertPage(width, OcrStatus.DONE, "W$width", attempts = 0)
+        recognized.clear()
+        run()
+        assertTrue(recognized.isEmpty())
+    }
+
+    @Test
+    fun aPageOfAnOlderVersion_keepsItsText_whenItsImageIsMissingOrShowsNoText() {
+        val uuid = vault.scan(jpegBytes(width = 41), jpegBytes(width = 42))
+        readByAnOlderVersion(41, 42)
+        val missing = page(41)
+        vault.files.pageFile(uuid, missing.fileName).delete()
+        behaviour[42] = { emptyList() }
+
+        run()
+
+        val after = vault.database.allPages().single { it.id == missing.id }
+        assertEquals(missing.copy(ocrVersion = PageRecognition.READING_VERSION), after)
+        assertPage(42, OcrStatus.DONE, "Old 42", attempts = 0)
+        recognized.clear()
+        run()
+        assertTrue(recognized.isEmpty())
+    }
+
+    @Test
+    fun aPageOfAnOlderVersion_keepsItsText_afterItsLastAttempt_whateverFails() {
+        vault.scan(jpegBytes(width = 41), jpegBytes(width = 42))
+        val broken = vault.scan(jpegBytes(width = 43))
+        readByAnOlderVersion(41, 42, 43)
+        val undecodable = page(43)
+        vault.files.pageFile(broken, undecodable.fileName).writeBytes(byteArrayOf(1, 2, 3))
+        fun now() = vault.database.allPages().single { it.id == undecodable.id }
+        behaviour[41] = { throw IllegalStateException("cannot be read") }
+        behaviour[42] = { listOf(word("too large")) }
+        val recognition = recognition(rebuildRows = { _, _, _ -> throw OutOfMemoryError("cannot rebuild") })
+
+        repeat(2) { run(recognition) }
+
+        assertStillOld(41, attempts = 2)
+        assertStillOld(42, attempts = 2)
+        assertEquals(undecodable.copy(ocrAttempts = 2), now())
+        run(recognition)
+        assertPage(41, OcrStatus.DONE, "Old 41", attempts = 0)
+        assertPage(42, OcrStatus.DONE, "Old 42", attempts = 0)
+        assertEquals(undecodable.copy(ocrVersion = PageRecognition.READING_VERSION), now())
+        recognized.clear()
+        run()
+        assertTrue(recognized.isEmpty())
+    }
+
+    @Test
+    fun aPageOfAnOlderVersion_thatEndsTheAppOrNeverFinishes_keepsItsText_afterThreeAttempts() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42))
+        readByAnOlderVersion(41, 42)
+        // The app died three times while reading page 42 again.
+        setAttempts(42, 3)
+        behaviour[41] = { throw RecognitionTimeoutException() }
+
+        run()
+
+        assertEquals(listOf(41), recognized)
+        assertPage(42, OcrStatus.DONE, "Old 42", attempts = 0)
+        assertStillOld(41, attempts = 1)
+        repeat(2) { run() }
+        assertPage(41, OcrStatus.DONE, "Old 41", attempts = 0)
+        recognized.clear()
+        run()
+        assertTrue(recognized.isEmpty())
+    }
+
+    @Test
+    fun pagesOfAnOlderVersion_waitWithTheirText_whileNothingCanBeRead() {
+        vault.scan(jpegBytes(width = 41), jpegBytes(width = 42))
+        readByAnOlderVersion(41, 42)
+        fun assertUntouched() = listOf(41, 42).forEach { assertStillOld(it, attempts = 0) }
+
+        modelPresent.set(false)
+        run()
+        assertUntouched()
+        modelPresent.set(true)
+
+        archiveJob.set(true)
+        val recognition = recognition()
+        run(recognition)
+        assertUntouched()
+        // No receipt waits to be read for the first time, so nothing says that the reading stopped.
+        assertEquals(ReadingState.READING, recognition.state.value)
+        archiveJob.set(false)
+
+        ready.set(false)
+        run()
+        assertUntouched()
+        ready.set(true)
+        assertTrue(recognized.isEmpty())
+
+        // The recognizer fails on both.
+        listOf(41, 42).forEach { behaviour[it] = { throw IllegalStateException("recognizer broken") } }
+        run()
+        assertUntouched()
+    }
+
+    @Test
+    fun aReceiptOfAnOlderVersion_stoppedHalfway_goesOnWithTheNextPage() = runBlocking {
+        vault.scan(jpegBytes(width = 41), jpegBytes(width = 42), jpegBytes(width = 43))
+        readByAnOlderVersion(41, 42, 43)
+        val reading = CompletableDeferred<Unit>()
+        behaviour[42] = {
+            reading.complete(Unit)
+            awaitCancellation()
+        }
+        val recognition = recognition()
+        val job = async(Dispatchers.Default) { recognition.readPendingPages() }
+        withTimeout(30_000) { reading.await() }
+        job.cancelAndJoin()
+
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
+        assertStillOld(42, attempts = 0)
+        assertStillOld(43, attempts = 0)
+
+        recognized.clear()
+        behaviour.clear()
+        withTimeout(30_000) { recognition().readPendingPages() }
+        assertEquals(listOf(42, 43), recognized)
+        for (width in 41..43) assertPage(width, OcrStatus.DONE, "W$width", attempts = 0)
     }
 }

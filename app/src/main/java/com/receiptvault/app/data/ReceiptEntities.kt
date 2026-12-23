@@ -69,7 +69,10 @@ data class ReceiptEntity(
     val values: ReceiptValues = ReceiptValues(),
 )
 
-/** One page (one scanner page or one imported image) of a receipt; schema version 3 added the OCR columns. */
+/**
+ * One page (one scanner page or one imported image) of a receipt; schema version 3 added the OCR columns, version 5
+ * [ocrVersion].
+ */
 @Entity(
     tableName = "receipt_pages",
     foreignKeys = [
@@ -111,11 +114,18 @@ data class ReceiptPageEntity(
     @ColumnInfo(name = "ocr_text")
     val ocrText: String? = null,
     /**
-     * How often reading this page started. Raised and committed before the page is decoded, so a page that crashes the
-     * app is given up after [PageRecognition.MAX_ATTEMPTS] instead of crashing every launch.
+     * How often reading this page started since its last result. Raised and committed before the page is decoded, so a
+     * page that crashes the app is given up after [PageRecognition.MAX_ATTEMPTS] instead of crashing every launch.
      */
     @ColumnInfo(name = "ocr_attempts", defaultValue = "0")
     val ocrAttempts: Int = 0,
+    /**
+     * The [PageRecognition.READING_VERSION] that read this page last, written together with its result; 0 before the
+     * first, and for every page read before schema version 5. A page that is [OcrStatus.DONE] in an older version is read
+     * again and keeps its text until then. Independent of the version of the rules ([ReceiptValues.extractionVersion]).
+     */
+    @ColumnInfo(name = "ocr_version", defaultValue = "0")
+    val ocrVersion: Int = 0,
 )
 
 /**
@@ -125,7 +135,7 @@ object OcrStatus {
     /** Not read yet, or to be read again after an interrupted attempt. */
     const val PENDING = "pending"
 
-    /** Read; `ocr_text` holds the text (empty when there was none). */
+    /** Read; `ocr_text` holds the text (empty when there was none). It stays so while the page is read again. */
     const val DONE = "done"
 
     /** Could not be read: a missing or broken image, or every attempt failed. */

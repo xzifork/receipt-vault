@@ -241,7 +241,8 @@ class MerchantRuleTest {
     fun namesThatOnlyResembleThem_areTaken() {
         for (row in listOf(
             "Restaurant Nora", "Restaurant Update", "Account Books", "Cookies Please", "Clean Laundry", "Sale & Pepe", "Paid Parking", "Numbers",
-            "Anna Hill, MD", "Harbour Trading, CO.", "Tea, Pie", "Pier Cafe, North", "Marina 12", "The Invoice", "Pageant 9",
+            "Anna Hill, MD", "Harbour Trading, CO.", "Tea, Pie", "Pier Cafe, North", "TEA, OR COFFEE", "Marina 12", "The Invoice", "Pageant 9",
+            "Page Lane Books", "Restaurant: Pier Cafe", "Rental Depot No 5", "Credit Carpets", "Voucher Corner",
         )) {
             assertEquals(row, if (row == "The Invoice") "Tea" else row, name("$row\nTea\n5.00"))
         }
@@ -257,6 +258,20 @@ class MerchantRuleTest {
         }
         assertEquals("Anna's Repair", name("Anna's Repair Invoice 12\nTea 5.00"))
         for (row in listOf("Tax invoice 12", "Repair invoice 12", "Customer Invoice", "Pier Tax Invoice")) {
+            assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
+        }
+        assertEquals("Pier Cafe", name("Pier Cafe Tax Invoice 12\nTea 5.00"))
+    }
+
+    @Test
+    fun whatIsLeftBeforeADatePhoneOrInvoice_isNoName_whenItIsOnlyALabel() {
+        for (row in listOf(
+            "Sat Oct 17, 2026 2:20 PM", "Saturday, October 17 2026", "Thu, Oct 15, 2026", "Printed Oct 17, 2026", "Printed on: Oct 17, 2026", "Opened Oct 17, 2026",
+            "Fax: 555-010-4477", "Call 555-010-4477", "Call us at 555-010-4477", "Tel/Fax 555-010-4477", "Toll free 555-010-4477", "Phone orders 555-010-4477",
+            "Bookings 555-010-4477", "Enquiries: (555) 010-4477",
+            "VAT INVOICE", "GST Invoice 12", "Pro forma invoice", "Retail Invoice", "Simplified Invoice", "Simplified VAT invoice 12", "Hotel invoice",
+            "Abbreviated tax invoice",
+        )) {
             assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
         }
     }

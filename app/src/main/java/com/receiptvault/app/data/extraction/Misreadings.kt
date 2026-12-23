@@ -3,11 +3,14 @@ package com.receiptvault.app.data.extraction
 /** Puts right what text recognition often misreads in the words and amounts around a total. */
 internal object Misreadings {
 
-    /** [row] with misread label words ("T0TAI") and amounts ("5.O0", "1.234.56", "TOTAL 12 50") put right. */
+    /**
+     * [row] with misread label words ("T0TAI") and amounts ("5.O0", "1.234.56", "TOTAL 12 50") put right; a row that has a
+     * label word as it was read keeps its words, and one that has an amount its spaces.
+     */
     fun repaired(row: String): String {
-        var text = WORD.replace(row) { labelWord(it.value) }
+        var text = if (LABEL.containsMatchIn(row)) row else WORD.replace(row) { labelWord(it.value) }
         text = LETTER_O.replace(text, "0")
-        text = TWO_MARKS.replace(text, "$1,$2.$3")
+        text = TWO_MARKS.replace(text, "$1,$3.$4")
         return if (Amounts.withDecimals(text).isEmpty()) SPACED.replace(text, "$1.$2") else text
     }
 
@@ -44,20 +47,27 @@ internal object Misreadings {
         "MOUNT", "PAYMENTS", "RENDERED", "TONAL", "TOTALS", "VALANCE",
     )
 
-    private val WORD = pattern("(?<![a-z0-9])[a-z][a-z0158!|]{3,10}(?![a-z0-9])")
+    /** A label word as it is printed, also with an amount glued on ("TOTAL8.50"). */
+    private val LABEL = pattern("(?<![a-z])(?:${LABEL_WORDS.joinToString("|")})(?![a-z])")
+
+    /** Not a word with the start of an amount glued on. */
+    private val WORD = pattern("(?<![a-z0-9])[a-z][a-z0158!|]{3,10}(?![a-z0-9]|[.,][0-9])")
 
     /** The letter O in the decimals ("5.O0", "5.OO") or beside a currency sign ("$O.50"). */
     private val LETTER_O = pattern("(?<=[0-9][.,][0-9o]?)o(?![a-np-z])|(?<=\\$ ?)o(?=[.,][0-9])")
 
     /** The same mark for the thousands and the decimals. */
-    private val TWO_MARKS = Regex("(?<![0-9.,])([0-9]{1,3})[.,] ?([0-9]{3})[.,]([0-9]{2})(?![0-9.,])")
+    private val TWO_MARKS = Regex("(?<![0-9.,])([0-9]{1,2})([.,])([0-9]{3})\\2([0-9]{2})(?![0-9.,])")
+
+    private const val SUM = "(?:SUB)?TOTAL|AMOUNT|A[MN]T|BALANCE|TAX"
 
     /**
-     * A space or dash for the point at the end of a label's row: right after the label, or after a currency sign ("$" is
-     * also read as an S). Not "TAX ID 12-34", "EXP 12-27" or a card's digits.
+     * A space or dash for the point at the end of a label's row: right after a word for the total, its parts or the tax, or
+     * after a currency sign ("$" is also read as an S). Not "VISA 12-27", "TAX ID 12-34" or a card's digits.
      */
     private val SPACED = pattern(
-        "(\\b(?:(?:SUB)?TOTAL|AMOUNT|A[MN]T|BALANCE|TAX|VISA|MASTERCARD|CREDIT|DEBIT|CARD|CASH|CHANGE|TENDERED|PAID|DUE)\\b" +
-            "(?:[^a-z0-9]{0,3}[0-9]{1,3}|.{0,40}(?:\\p{Sc}|\\bS) ?[0-9]{1,4}))[ -]([0-9]{2})$",
+        "(\\b(?:$SUM)\\b(?:[^a-z0-9]{0,3}[0-9]{1,3}|.{0,40}\\bS ?[0-9]{1,4})|" +
+            "\\b(?:$SUM|VISA|MASTERCARD|CREDIT|DEBIT|CARD|CASH|CHANGE|TENDERED|PAID|DUE)\\b" +
+            ".{0,40}\\p{Sc} ?[0-9]{1,4})[ -]([0-9]{2})$",
     )
 }

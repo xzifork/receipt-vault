@@ -207,6 +207,46 @@ class LineReconstructionTest {
     }
 
     @Test
+    fun ofTwoColumnsOfAmounts_theOneThatLinesUpBest_joins() {
+        val rows = listOf("Harbour Rides" to "", "Fare" to "18.40", "Booking fee" to "2.10", "Tip" to "3.00", "Total" to "23.50")
+        val left = 20.0 + 24 * charWidth
+        val top = cy - 6 * pitch
+        val texts = layout(rows.map { it.first to "" }, x0 = left)
+        val expected = listOf("Fare\t18.40", "Booking fee\t2.10", "Tip\t3.00", "Total\t23.50")
+        for (offset in listOf(0.2, 0.3, 0.4)) {
+            // Another receipt to the left, nearer than this one's larger amounts, and a part of a row lower.
+            val other = layout(
+                listOf("Soap" to "9.10", "Towels" to "9.20", "Paint" to "9.30", "Lamp" to "9.40", "Tape" to "9.50"),
+                x0 = 20.0, y0 = top + offset * pitch, widthChars = 20,
+            )
+            for (height in listOf(1.0, 1.4)) {
+                val amounts = layout(rows.map { "" to it.second }, x0 = left, y0 = top + 0.05 * h, rowPitch = pitch, height = height * h)
+                val withAmounts = rebuild(texts + amounts + other).lines().filter { '.' in it }
+                // The other's words can join (the same print, nearly in line), its amounts not.
+                assertEquals(
+                    "$offset of a row lower, amounts of $height", expected,
+                    withAmounts.map { line -> expected.find(line::endsWith) ?: line },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun amountsOfAMuchLargerPrint_orAtAnotherAngle_areAnotherPapers() {
+        val rows = listOf("Harbour Rides", "Fare", "Booking fee", "Tip", "Total")
+        val texts = layout(rows.map { it to "" })
+        val amounts = listOf("", "18.40 18.40", "2.10 2.10", "3.00 3.00", "23.50 23.50")
+        fun rebuild(amounts: List<Placed>, transform: Transform) = LineReconstruction.rebuild(
+            words(texts, identity()) + words(amounts, transform), imageWidth, imageHeight,
+        )
+        val top = cy - 6 * pitch
+        val twice = layout(amounts.map { "" to it }, y0 = top - 0.5 * h, rowPitch = pitch, height = 2.0 * h)
+        assertEquals(rows.joinToString("\n"), rebuild(twice, identity()))
+        val sameSize = layout(amounts.map { "" to it }, x0 = cx - 4 * charWidth)
+        assertEquals(rows.joinToString("\n"), rebuild(sameSize, rotation(8.0, cx = cx + 22 * charWidth, cy = top + 2.5 * pitch)))
+    }
+
+    @Test
     fun anEmptyPage_givesNoText() {
         assertEquals("", LineReconstruction.rebuild(emptyList(), imageWidth, imageHeight))
         assertEquals("", LineReconstruction.rebuild(listOf(LineReconstruction.Word("  ", FloatArray(8))), imageWidth, imageHeight))

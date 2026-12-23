@@ -56,7 +56,7 @@ internal object DateRule {
     private fun isYearsOlder(date: LocalDate, than: LocalDate): Boolean = date < than.minusYears(YEARS)
 
     private fun datesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean, foreignCurrency: Boolean): List<PrintedDate> {
-        val row = readable(printed)
+        val row = readable(printed, capturedOn)
         val used = mutableListOf<IntRange>()
         val dates = mutableListOf<PrintedDate>()
         fun add(match: MatchResult, readings: List<LocalDate?>) {
@@ -109,7 +109,7 @@ internal object DateRule {
      * Only for a paper without another date of the purchase, and always unsure.
      */
     private fun misreadDatesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean): List<PrintedDate> {
-        val row = readable(printed)
+        val row = readable(printed, capturedOn)
         return NUMBERS.findAll(row).mapNotNull { match ->
             val (_, a, _, b, year) = match.groupValues
             if (dateOf(year, a.toInt(), b) != null || dateOf(year, b.toInt(), a) != null) return@mapNotNull null
@@ -139,8 +139,12 @@ internal object DateRule {
         LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH))
 
     /** [row] with misread months ("0ct", "Ju1") and years split by a space put right. */
-    private fun readable(row: String): String =
-        SPLIT_YEAR.replace(JUL.replace(OCT.replace(row, "OCT"), "JUL")) { year -> year.value.filter { it != ' ' } }
+    private fun readable(row: String, capturedOn: LocalDate): String =
+        SPLIT_YEAR.replace(JUL.replace(OCT.replace(row, "OCT"), "JUL")) { match ->
+            val year = match.value.filter { it != ' ' }
+            // "10/17/20 26" can also be a day in 2020 and another number: only a year of now is one.
+            if (match.value.startsWith("20 ") && year.toInt() !in capturedOn.year - 1..capturedOn.year) match.value else year
+        }
 
     private fun dateOf(year: String, month: Int, day: String): LocalDate? = try {
         LocalDate.of(year.toInt().let { if (it < 100) 2000 + it else it }, month, day.toInt())
@@ -189,14 +193,12 @@ internal object DateRule {
     private val OCT = pattern("(?<![A-Z])[0D]CT(?![A-Z])")
     private val JUL = pattern("(?<![A-Z])JU[1I](?![A-Z0-9])")
 
-    /** "10/17/202 6", "10/17/2 026" or "10/17/20 26"; not the time in "10/17/20 16:40", "10/17/20 16-40" or "10/17/20 16 40". */
-    private val SPLIT_YEAR = pattern(
-        "(?<=[/.-] ?)(?:(?:20[0-9] [0-9]|2 0[0-9]{2})(?![0-9:/.])|20 [0-9]{2}(?= [0-9]{1,2}:[0-9]|(?! ?[0-9:/.H-])))",
-    )
+    /** "10/17/202 6", "10/17/2 026", or "10/17/20 26" with only a time behind it: "20" is a year of its own as well. */
+    private val SPLIT_YEAR = Regex("(?<=[/.-] ?)(?:(?:20[0-9] [0-9]|2 0[0-9]{2})(?![0-9:/.])|20 [0-9]{2}(?=\\s*$| [0-9]{1,2}:[0-9]))")
     private val EIGHT_OR_NINE = Regex("[89]")
 
     private val LATER = pattern(
-        "ARRIV|CHECK.?IN|PICK.?UP|DELIVER|EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|\\bBY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
+        "ARRIV|CHECK.?IN(?![A-Z])|PICK.?UP|DELIVER|EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|\\bBY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
     )
 
     /** The minutes can be misread ("16:A2"). */

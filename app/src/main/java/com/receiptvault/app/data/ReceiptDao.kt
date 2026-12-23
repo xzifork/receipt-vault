@@ -184,35 +184,36 @@ abstract class ReceiptDao {
     abstract suspend fun deleteIfTrashedAt(id: Long, deletedAt: Long): Int
 
     /**
-     * The next page text recognition reads: a `'pending'` page, of the newest receipt first (by capture time, as the
-     * list; trash included), then in page order; null when none is left. [skipped] are left out (pages this run already
-     * tried).
+     * The next page text recognition reads ([TO_READ]): the `'pending'` ones first, then those an older version read; of
+     * the newest receipt first (by capture time, trash included), then in page order. Null when none is left. [skipped]
+     * are left out (pages this run already tried).
      */
     @Query(
         """
         SELECT p.id, r.uuid AS receipt_uuid, p.file_name, p.ocr_attempts
         FROM receipt_pages p JOIN receipts r ON r.id = p.receipt_id
-        WHERE p.ocr_status = 'pending' AND p.id NOT IN (:skipped)
-        ORDER BY r.captured_at DESC, r.id DESC, p.page_index
+        WHERE $TO_READ AND p.id NOT IN (:skipped)
+        ORDER BY p.ocr_status = 'pending' DESC, r.captured_at DESC, r.id DESC, p.page_index
         LIMIT 1
         """,
     )
     abstract suspend fun nextPageToRead(skipped: List<Long>): PageToRead?
 
     /**
-     * Raises a `'pending'` page's attempt count by [delta] (+1 before it is decoded, -1 to give back an attempt that
-     * was not the page's fault); never below 0. Only the OCR columns of that page; returns the number of updated rows.
+     * Raises the attempt count of a page to read ([TO_READ]) by [delta] (+1 before it is decoded, -1 to give back an
+     * attempt that was not the page's fault); never below 0. Only the OCR columns of that page; returns the number of updated rows.
      */
     @Query(
         "UPDATE receipt_pages SET ocr_attempts = MAX(ocr_attempts + :delta, 0) " +
-            "WHERE id = :pageId AND ocr_status = 'pending'",
+            "WHERE id = :pageId AND $TO_READ",
     )
     abstract suspend fun addOcrAttempts(pageId: Long, delta: Int): Int
 
     /**
-     * Records a `'pending'` page's result: [status] with [text] (null for [OcrStatus.FAILED]), and in the same
-     * transaction sets its receipt's `extraction_version` to 0, so the rules run on the receipt again. Returns 0 when the
-     * page no longer exists.
+     * Records the result of a page to read ([TO_READ]): [status] with [text] (null for [OcrStatus.FAILED]) and the reading
+     * version, and in the same transaction sets its receipt's `extraction_version` to 0, so the rules run on the receipt
+     * again. A page that was read before stays `'done'`, and keeps its text when the new reading failed or found none.
+     * Returns 0 when the page no longer exists.
      */
     @Transaction
     open suspend fun finishOcr(pageId: Long, status: String, text: String?): Int {
@@ -221,7 +222,16 @@ abstract class ReceiptDao {
         return updated
     }
 
-    @Query("UPDATE receipt_pages SET ocr_status = :status, ocr_text = :text WHERE id = :pageId AND ocr_status = 'pending'")
+    @Query(
+        """
+        UPDATE receipt_pages SET
+            ocr_status = CASE WHEN ocr_status = 'done' THEN 'done' ELSE :status END,
+            ocr_text = COALESCE(NULLIF(:text, ''), ocr_text, :text),
+            ocr_attempts = 0,
+            ocr_version = ${PageRecognition.READING_VERSION}
+        WHERE id = :pageId AND $TO_READ
+        """,
+    )
     protected abstract suspend fun updateOcrResult(pageId: Long, status: String, text: String?): Int
 
     @Query(
@@ -241,7 +251,7 @@ abstract class ReceiptDao {
     )
     abstract suspend fun readAgain(pageId: Long): Int
 
-    /** How many pages are not read yet (trash included). */
+    /** How many pages are not read yet (trash included); not those that are read again. */
     @Query("SELECT COUNT(*) FROM receipt_pages WHERE ocr_status = 'pending'")
     abstract suspend fun countPendingPages(): Int
 
@@ -302,6 +312,10 @@ abstract class ReceiptDao {
     protected abstract suspend fun insertPages(pages: List<ReceiptPageEntity>)
 
     private companion object {
+        /** A page text recognition has to read: not read yet, or only by an older version of the reading. */
+        const val TO_READ = "(ocr_status = 'pending' " +
+            "OR (ocr_status = 'done' AND ocr_version < ${PageRecognition.READING_VERSION}))"
+
         const val LIST_COLUMNS = "SELECT r.*, " +
             "(SELECT p.file_name FROM receipt_pages p WHERE p.receipt_id = r.id " +
             "ORDER BY p.page_index LIMIT 1) AS thumbnail_file_name, " +

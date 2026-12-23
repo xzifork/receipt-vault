@@ -230,11 +230,18 @@ class DateRuleTest {
 
     @Test
     fun aYearSplitByASpace_isOneYear() {
-        for (row in listOf("10/17/202 6", "10/17/20 26", "10/17/2 026", "10-17-20 26 VISA", "10/17/202 6 16:40", "10/17/20 26 16:40", "Date: 10/17/ 2026")) {
+        for (row in listOf("10/17/202 6", "10/17/20 26", "10/17/2 026", "10-17-20 26", "10/17/202 6 16:40", "10/17/20 26 16:40", "Date: 10/17/ 2026")) {
             assertEquals(row, "2026-10-17", date(row))
         }
         // The time or an amount after a year of two digits is no part of it.
         for (row in listOf("10/17/20 16:40", "10/17/20 16.40", "10/17/20 1640", "10/17/20 16-40", "10/17/20 16 40", "10/17/20 16h40")) assertEquals(row, "2020-10-17", date(row))
+        // Nor is any other number, and what stands alone behind it is a year only when it is one of now.
+        for (row in listOf(
+            "10/17/20 12 PM", "10/17/20 11am", "10/17/20 12,50", "10/17/20 26,50", "10/17/20 26 items", "10/17/20 45 items", "10/17/20 26 Pier Lane",
+            "10-17-20 26 VISA", "10/17/20 12", "10/17/20 45", "10/17/20 12 14:20",
+        )) {
+            assertEquals(row, "2020-10-17", date(row))
+        }
     }
 
     @Test
@@ -256,6 +263,10 @@ class DateRuleTest {
         assertEquals("2013-12-21", date("21 Dec\"13"))
         for (label in listOf("Arrival", "Check-in", "Pick-up", "Pickup date", "Delivery", "Delivered on")) {
             assertEquals(label, "2026-10-17", date("$label 10/20/2026 15:00\n10/17/2026"))
+        }
+        // "CHECK IN" is no part of another word.
+        for (label in listOf("CHECKING", "Checking account", "CHECK INV")) {
+            assertEquals(label, "2026-10-17", date("$label 10/17/2026\nPosted 10/11/2026")?.removeSuffix("?"))
         }
     }
 }

@@ -45,6 +45,11 @@ enum class ReadingState {
  * stopped early), the rules find the shop name, date and total of every receipt whose pages are all read ([extract]).
  * Run by [RecognitionWorker]; a failure here never affects a save (docs/CONSTRAINTS.md, rule 18).
  *
+ * A page whose text an older version of the reading made ([READING_VERSION]) is read again, after the pages that were never
+ * read, and everything below holds for it too, except that it stays `'done'` with its text until the new one is stored:
+ * wherever a page becomes `'failed'`, this one keeps its text and is not read again by this version. It keeps it as well
+ * when the new reading finds no text at all.
+ *
  * It writes only the OCR columns of a page that still exists, by page id, and with them its receipt's
  * `extraction_version`: never an image or a value of the user's, and no files (images are decoded in memory).
  *
@@ -64,7 +69,8 @@ enum class ReadingState {
  *   cannot be rebuilt, is the page's own error: it keeps its attempt and is left for a later run, and is `'failed'`
  *   once it has used every attempt. It never stops the run, so broken pages cannot keep the pages after them from being
  *   read.
- * - An image that is too large for the memory once enlarged is read as it is, and so is every page on its last attempt.
+ * - An image that is too large for the memory once enlarged, or on which the recognizer fails then, is read as it is in the
+ *   same attempt, and so is every page on its last attempt.
  * - A recognizer error may be the page's or the recognizer's. The page keeps its attempt and is left for a later run;
  *   when the next recognized page fails too, the recognizer is at fault: both get their attempt back and the run stops.
  *   When the recognizer reads the next page, or no page is left after it, the error counts as the page's own, so a
@@ -157,7 +163,7 @@ class PageRecognition(
         }
     }
 
-    /** At the end of a run: pages that are still pending wait for the next one, unless an export or import paused it. */
+    /** At the end of a run: pages that were never read wait for the next one, unless an export or import paused it. */
     private suspend fun noteIfStopped() {
         checkReady()
         if (_state.value == ReadingState.READING && !isArchiveJobActive() && dao.countPendingPages() > 0) {
@@ -265,7 +271,7 @@ class PageRecognition(
         if (_state.value != ReadingState.READING) throw StopRun("the text recognition model is not on the phone yet")
     }
 
-    /** [page]'s error was its own: once it has used every attempt it is `'failed'`; before that it stays pending. */
+    /** [page]'s error was its own: once it has used every attempt it is given up; before that it is left for a later run. */
     private suspend fun failedOnItsOwn(page: PageToRead) {
         if (page.ocrAttempts + 1 >= MAX_ATTEMPTS) write { dao.finishOcr(page.id, OcrStatus.FAILED, null) }
     }
@@ -299,7 +305,8 @@ class PageRecognition(
         // The last attempt reads the image as it is: enlarging it may be what ended the app in the ones before.
         if (page.ocrAttempts < MAX_ATTEMPTS - 1) {
             try {
-                return read(page, enlarge = true)
+                // An error can be the recognizer's own word for too little memory.
+                read(page, enlarge = true).let { if (it != Outcome.RecognizerError) return it }
             } catch (e: OutOfMemoryError) {
                 Log.w(TAG, "Not enough memory to enlarge page ${page.id}; it is read as it is", e)
             }
@@ -374,6 +381,13 @@ class PageRecognition(
 
     companion object {
         private const val TAG = "PageRecognition"
+
+        /**
+         * The version of the reading: how an image is prepared, the recognizer and how its words become rows. Raise it with
+         * every change that can change a page's text: every page is then read again from its image. A change of the rules
+         * raises only [com.receiptvault.app.data.extraction.ReceiptRules.VERSION].
+         */
+        const val READING_VERSION = 1
 
         /** Reading a page starts at most this often; then it is `'failed'`. */
         const val MAX_ATTEMPTS = 3
