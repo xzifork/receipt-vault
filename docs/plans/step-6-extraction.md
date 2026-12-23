@@ -2,81 +2,87 @@ Draft — not approved
 
 # Step ⑥ — Merchant / date / total extraction + manual correction
 
-Points marked **(open)** are questions for the owner; the text follows the recommended answer. Points marked **(default)** hold unless the owner objects. Numbers in brackets are the drawings in `docs/plans/step-6-extraction/`, light and dark **(open)**.
+Numbers in brackets are the drawings in `docs/plans/step-6-extraction/`, light and dark.
 
 ## What changes for the owner
 
-- **Found values**: once a receipt's pages are read, the app finds merchant, date and total by rules, on the phone. A value they are not sure of stays empty. The merchant keeps the capitals of the paper.
-- **Corrections**: each value can be corrected, typed in or emptied, also when reading failed. A correction is never overwritten, and an emptied value counts as typed.
-- **Currency**: every total shows its sign in front: the one read from the receipt, else that of the phone's region **(default)**. A receipt keeps the region's sign it first got, also when the phone's region changes later **(default)**. A sign the user picks is a correction.
-- **A date like 03/04** **(default)** is read as whichever date is closer to the day of the scan or photo and not after it. If neither fits, the date stays empty.
-- **List (1, 14)**: rows of 76 dp, so eight whole receipts instead of five; merchant and total on one line, no time **(default)**, "2 pages" under the total. The day column shows only a date found or typed: it is empty until the receipt was read, then "– No date", and the row says "Added Tue, Nov 17".
-- **Order** **(open)**: by the receipt's date, newest first; a receipt without a date stands at the day it was added.
-  - "Last added" on top holds the latest save, in its saved order and not repeated below, until the next save or until the app is opened on a later day. A receipt restored from the trash goes to its own place with its "New" tag.
-  - After a date is corrected, the list shows the receipt at its new place; in "Last added" it stays where it is.
-  - During the one-time reading after the update, receipts move to their dates as they are read. When the topmost visible one moves, the list does not follow it.
-- **Receipt (2, 3, 13, 17, 22)**: a low panel below the image, the note on one line; a tap on the panel shows the whole note and the times. "Edit" opens the first missing value, else Total; "Add note" opens the note. A page too long for the screen opens at full width and scrolls.
-- **Editor (4–7, 9, 15, 16, 18–20)**: the receipt stays in view above one field at a time, with the tabs Merchant, Total, Date and Note. It replaces the note editor.
-  - **Buttons**: up to three likely values, the found one included. The one in the field is marked; the buttons never move. An ambiguous date gives both readings.
-  - **Image**: opens near the row the value was read from; otherwise on the first page, at its end for the total and at its top for the rest.
-  - **Total**: opens with the amount selected, so typing replaces it. The sign's menu (18) also holds the receipt's and the region's own sign. "Refund" and the minus key are the same switch.
-  - **Date**: a calendar in the keyboard's place. It opens at the month the receipt was added when there is no date; days after today cannot be picked.
-  - **Keyboard key**: next while a later value is missing, else Save; a new line in the note. ⊗ empties the field.
-  - **Messages**: "Enter an amount like 1234.50." under the red field, on whose tab Save lands; "Couldn't save. Try again." keeps everything typed; "Discard changes?" / "Your edits will be lost."
-- **Trash (11, 21, 23)**: the same rows; values are read only, without "Edit", "Add note" or "Read again".
-- **200 % font size (14–16, 22, 23)**: the total stands under the merchant and is never cut.
-- **States (8, 10, 12, 12b)**: the list shows one only while merchant, date and total are all empty, the receipt while one of them is neither found nor typed.
+- **Found values**: once a receipt's pages are read, the app finds shop name, date and total by rules, on the phone.
+  - **Total**: the amount paid, a printed tip included; English words only, never "DUE" alone. It is marked "?" when nothing else on the paper confirms it (the payment, subtotal plus tax, cash minus change, the sum of the items, or being the only amount).
+  - **Date**: 03/04 is read in the order of the phone's region. It is marked "?" only when something contradicts that order: the paper shows a foreign currency, the date would lie after the day of the scan or photo (then the other reading is filled in), or the other reading lies only days before that day and this one months. If no reading fits, the date stays empty.
+  - **Shop name**: a well-known chain from a built-in list ("Tests"), else the first line that can be a name, in the capitals of the paper. Never marked, as nothing on the paper can confirm it.
+- **Checking (30, 32, 48)**: a "?" value is shown in lighter type in the list, on the receipt and in the trash. "Check total" or "Check date" opens the editor on it. Saving with that tab opened removes the mark for good, also without a change.
+- **Corrections**: each value can be corrected, typed in or emptied, also when reading failed; an emptied value counts as typed. New rules never change a corrected or checked value.
+- **Currency (18, 25)**: shown as printed ("$" stays "$"). Without a printed sign it is the currency of the phone's region, which the receipt then keeps. The user can pick another; only a picked or assumed one is shown in Android's short form ("CA$24.00", "ALL 146.50"). The full list comes from Android, without currencies no longer in use.
+- **List (1, 14, 48)**: rows of 76 dp; name and total on one line, no time. Ordered by the receipt's date; a receipt without a date stands at the day it was added and says so. The day stands once for receipts of the same day; "–" means no date is known, with "No date" once the receipt was read.
+- **"Last added" (1)** on top holds the latest save in its saved order, not repeated below, with its own dates. It ends at the next save, or when the app is removed from Recents, force-stopped or the phone restarts. A receipt restored from the trash goes to its own place with its "New" tag.
+- The list shows a receipt at its new place after its date was corrected (in "Last added" it stays). When receipts move because they were read, the list does not follow the topmost visible one.
+- **Receipt (2, 12d, 13, 32)**: a low panel below the image; a tap on it shows the whole note and the times. "Edit" opens the first missing value, else the first marked one, else Total. A page too long for the screen opens at full width and scrolls.
+- **Editor (4, 5, 7, 15, 20)** replaces the note editor. The receipt stays in view above one field with the tabs Merchant, Total, Date and Note, and scrolls, zooms and swipes as on the receipt screen.
+  - One Save stores all tabs.
+  - Up to three buttons with likely values, the found one included; they never move. A date with two readings gives both.
+  - The image opens near the row the value was read from; otherwise on the first page, at its end for the total and at its top for the rest.
+  - The total opens selected, so typing replaces it; a printed minus is kept and one can be typed (`KeyboardType.DecimalSigned`; the field is checked only on Save, because Samsung's keyboard sends "." before "−"). The date is picked in a calendar, never after today; without a date it opens at the month the receipt was added.
+  - The keyboard key goes to the next missing or marked value, else saves; in a note it makes a new line.
+  - "Enter an amount like 1234.50." and "Couldn't save. Try again." stand in red under the field; nothing typed is lost. Leaving asks "Discard changes?" / "Your edits will be lost."
+- **Trash (11)**: values and marks are shown, nothing can be edited.
+- **200 % font size (14, 15, 30, 48)**: the total stands under the name; neither it nor a "?" is ever cut.
+- **States**: the list shows one only while name, date and total are all empty; the receipt while one of them is neither found nor typed.
 
   | Case | Shown | Receipt adds |
   |---|---|---|
   | Being read, or next in the queue | "Reading…" | |
-  | Text recognition not on the phone | "Not read yet" | "Reading receipts needs internet once." |
-  | Google Play services too old | "Not read yet" | "Update Google Play services." |
+  | Text recognition not on the phone (10) | "Not read yet" | "Reading receipts needs internet once." |
+  | Google Play services too old (12f) | "Not read yet" | "Update Google Play services to have it read." and "Update" |
   | Reading stopped | "Not read yet" | "Close and reopen the app to have it read." |
-  | No Google Play services, standard build **(open)** | "Needs Google Play services" | the other version, the warning not to uninstall, "Open download page" (12) |
-  | Read, but no value found (faded paper) | "Couldn't be read" | |
-  | Reading failed | "Couldn't be read", or "Page 2 couldn't be read" (receipt only) | "Read again"; after another failure hidden until the app restarts |
-  | Image missing or broken | "No image"; in the list in the merchant's place, because the smaller thumbnail has no room for it | |
+  | Standard build without Google Play services (12c) | "Needs Google Play services" | the other version, "Open download page" |
+  | Read, but nothing found; image missing or broken (43) | "Couldn't be read" | |
+  | Reading failed | "Couldn't be read", or "Page 2 couldn't be read" (12d) | "Read again"; after another failure hidden until the app restarts |
 
-  - A strip on the list appears only when text recognition is missing (10) or Google Play services are too old (12b, "Update").
-  - So that these texts hold, a reading run also starts whenever the app comes back to the screen, not only at its start.
+  - Without its image, a receipt has no "To gallery" and "Share" and says "This page can't be shown." as today.
+  - So that these texts hold, a reading run also starts whenever the app comes back to the screen.
 
 ## Data safety
 
-- **Schema 4, migration 3 → 4** **(open)**; schema 3 stays frozen (changing it would force an uninstall of the debug app on the owner's phone). Only `ADD COLUMN`s on `receipts`: `extracted_` and `manual_` `merchant`, `date`, `total` and `currency`, `assumed_currency` (all `TEXT`, NULL), and `extraction_version INTEGER NOT NULL DEFAULT 0`. In a `manual_` column NULL means "not corrected" and an empty text "emptied by the user".
-- **Stored forms**: a date is `2026-11-28`. A total is a whole number or has exactly two decimals (`1200`, `-42.85`), at most 999999999.99, without thousands separators. "1,234" can mean two amounts, so it counts as one that cannot be read, in the rules and in the editor. A currency is the sign itself (`$`, `CHF`), at most 8 characters, no digits or spaces.
-- **Amount and sign are one value**: a correction of either stores both, so a later rule can never put another sign on a typed amount.
-- **`assumed_currency`** gets the sign of the phone's region when the rules first run on a receipt and find no sign; it is written only while NULL.
-- **Extraction and corrections never write the same column.** Extraction writes only `extracted_*`, `assumed_currency` and `extraction_version`, never `updated_at`. A correction writes, in one statement with `updated_at` and only outside the trash, the values that differ from what the editor showed when it opened, so an untouched value is never stored, also when reading finishes meanwhile.
-- **No receipt is left unextracted**: storing a page's result sets its receipt's `extraction_version` to 0 in the same transaction. Extraction takes every receipt without pending pages whose version is older than the app's rules, after each page result and at the end of every run, also when the run had no page to read or stopped early. When the rules fail on a receipt, the version is stored all the same, so it is tried again only when the rules change or a page is read again.
+- **Schema 4, migration 3 → 4**; schema 3 stays frozen, so the debug app on the phone updates without an uninstall. Only `ADD COLUMN`s on `receipts`, all `TEXT` NULL unless noted:
+  - found: `extracted_merchant`, `extracted_date`, `extracted_total`, `extracted_sign`; `extracted_date_unsure`, `extracted_total_unsure` and `extraction_version` (`INTEGER NOT NULL DEFAULT 0`);
+  - the user's: `manual_merchant`, `manual_date`, `manual_total` (NULL: not corrected, empty: emptied), `manual_sign`, `manual_currency`;
+  - `assumed_currency`.
+- **Stored forms**: a date is `2026-11-28`. A total is a whole number or has exactly two decimals (`1200`, `-42.85`), at most 999999999.99. "1,234" can mean two amounts, so it counts as one that cannot be read, in the rules and in the editor. A sign is stored as printed, at most 8 characters without digits or spaces; a currency as its three-letter code.
+- **A checked value becomes the user's value**: Save writes the values that were changed, and the marked ones whose tab was opened, as they were shown. So the check survives new rules, an export and an import without a column of its own. An untouched value is never stored, also when reading finishes meanwhile.
+- **A total is stored with the currency it was shown in**: `manual_currency` if picked or assumed, else `manual_sign`. No rule can later put another sign on it.
+- `assumed_currency` is written only while NULL, when the rules first run on a receipt and find no sign.
+- **Extraction never writes a `manual_` column or `updated_at`**, and Save writes only the user's values, the note and `updated_at`, in one statement and only outside the trash.
+- **No receipt is left unextracted**: storing a page's result sets its receipt's `extraction_version` to 0 in the same transaction. Extraction takes every receipt without pending pages whose version is older than the app's rules, after each page result and at the end of every run, also when the run had no page to read or stopped early. When the rules fail on a receipt, the version is stored all the same.
 - Extraction runs in the recognition worker and writes only while the database is READY (rules 6 and 10); its failure affects nothing else (rule 18).
-- **"Read again"** sets a failed page to `'pending'` with one attempt left, so a page that crashes the app does so at most once per tap. The rules then run on all pages again: found values may change, corrections never. A page whose file is missing, or whose header is read but whose image cannot be decoded, gets the new `ocr_status` value `'unreadable'` (no schema change) and is not offered again. Other failures are retried as today.
-- **Export** **(open)**: what cannot be made again from the images is exported: the corrections and `assumed_currency`; found values and page text are not. This is `format_version` 2. Version 1 files are still imported. The released 0.1.0 refuses a version 2 file ("It was made by a newer version…") and changes nothing.
-  - Saving and importing check the same stored forms, so a correction can never block an export or a file. "No day after today" is a rule of the editor only.
+- **"Read again"** sets a failed page to `'pending'` with one attempt left, so a page that crashes the app does so at most once per tap. Found values may change, the user's never. A page whose file is missing, or whose header is read but whose image cannot be decoded, gets the new `ocr_status` value `'unreadable'` (no schema change) and is not offered again.
+- **Export**: `format_version` 2 adds what cannot be made again from the images: the `manual_` values and `assumed_currency`. Found values are not exported. Version 1 files are still imported. The released 0.1.0 refuses a version 2 file ("It was made by a newer version…") and changes nothing.
+  - Saving and importing check the same stored forms, so a correction can never block an export or a file. "Never after today" is a rule of the editor only.
   - Import stays add-only (rule 12): a receipt already on the phone takes nothing from the file.
-- "Last added" is UI state, kept beside the "New" marks in the list's saved state (the receipts in order, and the day of the save), never in the database or an export. Removing the app from Recents ends it too, as it does the marks.
-- Docs: the README in the export file and `README.md` are updated; the schema 3 line in `docs/DECISIONS.md` is rewritten, and the entries this step settles leave `docs/IDEAS.md` (re-reading any receipt and the default currency symbol stay there).
+- "Last added" is UI state kept like the "New" marks, never in the database or an export.
+- The owner's receipts and everything they show stay out of the repository; all fixtures are invented.
+- Docs: the README in the export file and `README.md` are updated; the schema 3 line in `docs/DECISIONS.md` is rewritten, and the entries this step settles leave `docs/IDEAS.md`.
 
 ## Tests
 
-- **Real samples** **(open)**: the first commit, before any schema change, adds "Copy text" to the debug app's ⋮ menu (code in `src/debug`).
-  - It copies words and whole-number positions of the 10 newest read receipts, trash excluded; the owner pastes them into the chat. Positions are not stored, so it reads the pages again, through a new entry point in `PageRecognition` with the same lock, timeout and export/import check. It writes nothing, and only a tap starts it.
-  - The repository is public: before anything is committed, every merchant, address, name, number, item, date and amount is replaced by an invented one of the same shape and position. The samples go to `app/src/test/resources/receipts/` with their expected values; all must pass after every change of the rules or of the line reconstruction.
-- **Measured in the PR**, on these samples and the English receipts of the public SROIE data set (nothing of it is committed): right / wrong / empty for merchant, date and total; how often the right total is the first button and among the three; right / wrong / none for the sign.
-- Rules (JUnit), for the values and the buttons (both come from the stored `ocr_text`): total against subtotal, tax, cash and change; tax tables; refunds; decimal comma, "1,234", no decimals; signs, codes such as "EUR", none; several pages; a merchant below a logo or an address; date formats, 03/04, impossible and future dates; nothing found.
+- Rules (JUnit):
+  - Total: subtotal, tax, cash and change, tax tables; a tip row with an amount and the sum on a payment row; "Total saved" is none; decimal comma, no decimals, minus; label and amount on separate rows; several pages; sure and unsure for each kind of evidence.
+  - Date: both region orders, each contradiction, month names, other dashes, a time glued on, a later return date and long digit rows are no date.
+  - Name: "Welcome to", "The" and "#1234" dropped; slogans and branch numbers as the first line; every chain of the list, and near misses (a street, an item, another shop's web address).
+- **The list of chains.** A name counts only when it stands alone on a row (after dropping the same words) above the first row with an amount; in names of six letters or more, one letter may be missing. On 872 public receipt photos this named 76, none wrongly. Left out are ordinary words and first names, brands also sold in other shops, delivery services, cards and fuel partners; such a shop gets its name from the first line.
+  - 7-Eleven, Aldi, Applebee's, AutoZone, BevMo, BJ's Wholesale Club, Burger King, Chick-fil-A, Chipotle Mexican Grill, Costco, CVS Pharmacy, Dick's Sporting Goods, Dollar General, Domino's Pizza, Five Guys, Food 4 Less, GameStop, H Mart, Harbor Freight Tools, Hobby Lobby, Home Depot, IHOP, IKEA, In-N-Out Burger, Jack in the Box, JCPenney, Jersey Mike's, Kohl's, Little Caesars, LongHorn Steakhouse, Lowe's Home Centers, McDonald's, Meijer, Menards, Micro Center, Neiman Marcus, Nordstrom, Nordstrom Rack, O'Reilly Auto Parts, Outback Steakhouse, Panda Express, Panera Bread, Petco, PetSmart, Pizza Hut, Publix, Raising Cane's, Rite Aid, Ross Dress for Less, Sam's Club, Shake Shack, Smart & Final, Texas Roadhouse, Total Wine & More, Tractor Supply, Trader Joe's, Uniqlo, Waffle House, Walgreens, Walmart, Wegmans, Whole Foods Market, WinCo Foods, Wingstop. Also as printed: "Costco Wholesale", "Walmart Supercenter", "In-N-Out", "McDonald's Restaurant".
+  - By what only that chain prints, anywhere on the paper: homedepot.com or "How doers get more done" (also over two rows), costco.com, yoshinoyaamerica.com (Yoshinoya).
+- **Measured in the PR** on public receipt photos (nothing of them is committed): right / wrong / empty per value, right total among the buttons, and how many unmarked totals are right. The prototype had 90 % of the totals right on 332 unseen photos; 70 % were unmarked, and 97 % of those right. The app's rules must not be clearly worse.
 - Migrations 3 → 4, 2 → 4 and 1 → 4: every row and value kept, `deleted_at` NULL included; `SchemaIdentityHashTest` (4); `ArchiveColumnCoverageTest`.
-- Extraction: never changes a correction; interrupted; rules that fail; "Read again" meanwhile; runs without a pending page, without the model and after the recognizer failed; new rules reach old receipts; the phone's region changes; database not READY → no write.
-- "Read again" after a missing file, an undecodable image, an unreadable header, too little memory, attempts used up, and a second failure.
-- Editor: reading finishes while it is open; untouched, changed and emptied values; only the sign changed; invalid amounts; buttons, refund and keyboard key; typed text survives rotation and a killed process.
-- Export and import: corrections and signs survive the round trip, emptied values, a date after today and another region included; version 1 fixture and a new version 2 fixture; version 3 refused; an invalid correction in a file is refused before anything is added.
-- List: order and months with and without a date; "Last added" after opening, correcting, restoring, the next save and the next day; the topmost visible receipt moves; a time-zone change.
-- Every case of the table, and a run when the app comes back to the screen.
-- Screenshots, light and dark: every drawn screen and state.
+- Extraction: never changes the user's values; interrupted; rules that fail; runs without a pending page, without the model and after the recognizer failed; new rules; another region; database not READY → no write.
+- "Read again" during an extraction, after each kind of failure, and after a second one.
+- Editor: reading finishes while it is open; changed, emptied, checked and untouched values; each way to pick a currency; invalid amounts; a minus; typed text survives rotation and a killed process.
+- Export and import: the user's values, checks and currencies survive the round trip, a date after today and another region included; version 1 fixture and a new version 2 fixture; version 3 refused; an invalid value in a file is refused before anything is added.
+- List: order and days; "Last added" after opening, correcting, restoring, a killed process and the next save; the topmost visible receipt moves; a time-zone change.
+- Every case of the table.
+- Screenshots, light and dark: every screen this step changes, and the rows of drawing 48 at normal and at 200 % font size, where the "?" beside the day has only a few dp.
 
 ## Manual test on device
 
-In the debug app "Receipt Vault Debug" (standard build):
-
-1. Install this PR's build over the previous one and open it: the list and the trash still hold the receipts, and an image opens.
-2. Scan three paper receipts from different shops: each shows merchant, date and total with its sign. Correct a wrong or empty value, and report which value it was and what the paper says.
-3. While correcting, the receipt stays readable above the keyboard and the calendar.
+1. Install this PR's build of "Receipt Vault Debug" over the previous one and open it: the list and the trash still hold the receipts, and an image opens.
+2. In the released app: ⋮, Export. In the debug app: ⋮, Import that file. When all receipts are read, compare name, date and total with the paper, and report each wrong one and whether it had a "?".
+3. Correct one total: the receipt stays readable above the keyboard. Type a minus in front and save it. (Some Samsung keyboards have "." and "−" on one key: press it twice.)

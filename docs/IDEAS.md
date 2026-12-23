@@ -75,6 +75,10 @@ Option 3 needs network access, which would require lifting the no-network rule (
 - Capture time (`captured_at`) and transaction date (`transaction_date`) as separate fields, the list sorted by transaction date.
 - When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery. The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
 
+## Reusing a corrected shop name (not decided)
+
+- After the user corrects a shop name, use it for later receipts of the same shop. Open question: how to avoid giving it to another shop, for example when the name found was a general first line such as "Welcome".
+
 ## Default currency symbol (not decided)
 
 - The user can set a default currency symbol, for receipts on which the currency cannot be seen.
