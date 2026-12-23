@@ -76,7 +76,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 ## Diagnostics button (not decided)
 
-- When the user finds a receipt with a wrong value, a button sends that receipt's data to the developer, like the usual diagnostics button.
+- When the user finds a receipt with a wrong value, a button sends that receipt's data to the developer over the internet, like the usual diagnostics button. This would require lifting the no-network rule (`docs/CONSTRAINTS.md`) at that time.
 
 ## Re-running OCR (not decided)
 
