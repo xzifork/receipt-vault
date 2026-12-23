@@ -1,5 +1,7 @@
 package com.receiptvault.app.data.extraction
 
+import java.text.Normalizer
+
 /**
  * Finds the shop's name: a chain of a short list, else the first line that can be a name, as it is printed.
  *
@@ -85,12 +87,18 @@ internal object MerchantRule {
             val name = withoutSigns(cut)
             // One word before a phone number or "invoice" says whose number or what kind of invoice it is ("Bookings").
             val isLabel = cut != line && ONLY_LABEL.matches(name) || cut != named && ' ' !in name
-            val canBeName = !isLabel && LETTER.findAll(name).count() >= 3 &&
+            val canBeName = !isLabel && !isReceiptHeading(name) && LETTER.findAll(name).count() >= 3 &&
                 listOf(PHONE, RECEIPT_WORD, NO_NAME, ADDRESS).none { it.containsMatchIn(name) } &&
                 !POSTCODE.containsMatchIn(row) && !CITY.containsMatchIn(row) &&
                 Amounts.withDecimals(name).isEmpty()
             if (canBeName) Candidate(name, i) else null
         }
+
+    /** Whether [name] is "Receipt", "Invoice" or "Welcome" with at most one letter misread, not counting accents read into it. */
+    private fun isReceiptHeading(name: String): Boolean {
+        val word = letters(ACCENTS.replace(Normalizer.normalize(name, Normalizer.Form.NFD), ""))
+        return HEADINGS.any { Misreadings.differences(word, it) <= 1 }
+    }
 
     private fun aboveAmounts(rows: List<String>): Int = rows.indexOfFirst { AMOUNT.containsMatchIn(it) }.let { if (it < 0) rows.size else it }
 
@@ -210,14 +218,18 @@ internal object MerchantRule {
     private const val STRAY_SIGNS = "|\\/_~^<>=*•·- "
     private val PHONE = Regex("\\b[0-9]{3}[^0-9]{0,3}[0-9]{3}[^0-9][0-9]{4}")
 
+    private val HEADINGS = listOf("RECEIPT", "INVOICE", "WELCOME")
+    private val ACCENTS = Regex("\\p{M}")
+
     /** The whole line is a word every receipt can have, or a label with its number, name or nothing after it. */
     private val RECEIPT_WORD = pattern(
         "^\\W*(?:sales|customer|merchant|guest)?\\s*(?:copy|check|store|welcome|dine.?in|to.?go|" +
             "take.?(?:out|away)|bill|facture|shopping|purchase|terminal|customer|guests?|members?|covers?|delivery|pick.?up|" +
-            "drive.?thru|client|enjoy)[^A-Za-z0-9_]*[0-9]*\\W*$|" +
+            "drive.?thru|client|enjoy|account|folio|points|our store)[^A-Za-z0-9_]*[0-9]*\\W*$|" +
             "^\\W*(?:order|check|table|ticket|date|time|tel|telephone|phone|customer|guests?|members?|covers?|client|" +
-            "delivery|pick.?up|take.?(?:out|away)|dine.?in)\\b(?:\\W*$|\\s*[:#0-9]|" +
+            "delivery|pick.?up|take.?(?:out|away)|dine.?in|eat.?in|room)\\b(?:\\W*$|\\s*t?[:#0-9]|" +
             "\\W*(?:no|nr|num|number|id|type|name|time|date|taker|count|order|address|since)\\b)|" +
+            "^\\W*(?:room|date|guest)\\W*(?:description|reference|charges?|rate|rent|tax|payment|folio|issued|taken|promised|shipped)\\b|" +
             // "Terminal 5 Cafe" is a name.
             "^\\W*terminal\\b\\W*(?:[:#]|(?:id|no|num|number)\\b)",
     )
@@ -228,6 +240,11 @@ internal object MerchantRule {
             // These can stand in a name as well ("Restaurant: Pier Cafe").
             "^\\W*(?:restaurant|rental)(?: agreement)?\\b\\W*(?:number|no\\b|date)?\\W*(?:[0-9]|$)|" +
             "^\\W*(?:sales?|paid|seat(?:ing?)?|clean)\\W*$|(?:trip|ride|order|return|pick.?up) (?:details|information)|" +
+            "^[0-9]+ (?:pieces|items)\\W*$|\\b(?:gst|hst|vat|abn) ?(?:#|(?:no|number)\\b)|\\bpay by\\b|\\bqty\\b|" +
+            "\\b(?:fare|price|cost|charges?|payment|tax|gst|hst|vat) breakdown\\W*$|\\b(?:account|bill) (?:summary|date)\\b|" +
+            // Not "Fashion Statement".
+            "^\\W*(?:(?:electronic|billing|account|bank|card|monthly|guest|customer) )?statement\\W*$|" +
+            "^\\W*delivered\\W*(?:$|(?:to|on|by|at|from)\\b)|" +
             "\\border (?:number|no)\\b|number is|\\bnumber\\W*$|\\bpage (?:[0-9]|l\\b)|[0-9] messages?\\b|" +
             "\\bvouchers?\\W*(?:$|[0-9]|(?:no|number|code)\\b)|boarding pass|" +
             "\\bplease [a-z]|\\bmust be\\b|we are proud|take order|my purchase|thanks for|free trip|up to \\$|^\\W*this (?:card|ticket)|" +

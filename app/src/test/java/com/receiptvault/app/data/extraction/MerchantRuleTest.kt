@@ -32,6 +32,12 @@ class MerchantRuleTest {
             "Items sold 4", "PURCHASE", "14:26", "***", "12", "Station Road", "Mill Ave 5", "Total due", "Guest check", "Guests: 2",
             "Customer: 42", "Customer service", "Member 1234", "Terminal 12", "Tel. 555", "Time: 14:26", "Ticket no 5", "Take out",
             "Welcome", "Pick up order", "Delivery time 18", "Save 5 today", "Server Anna", "Host: Ben", "Covers 2", "Enjoy your meal",
+            "2 Pieces", "3 items", "Guest Folio", "Folio 68", "GUEST ACCOUNT", "Account", "GST# 12345", "GST No: 12-34", "ABN no 12 345", "VAT number",
+            "Our store", "Pay by mail", "Eat in. Pay by: cash", "Fare breakdown", "Your tax breakdown", "Account summary", "Bill date", "Quick bill summary May",
+            "Item Qty Price", "QTY", "Delivered", "Delivered to", "Delivered by Ben", "Date issued", "Date description charges", "Statement",
+            "Electronic statement", "Points", "Points 40", "Eat in", "Eat in order", "Eat in T24", "Room", "Room 244", "Room: 16 A", "Room no", "Room rate",
+            // One letter off, also with accents or a space read into them.
+            "RECEPT", "Rece ipt", "INV0ICE", "INVOLCE", "VELCOME", "RÉÇEIPT", "REÇElPT",
         )
         for (row in rows) assertEquals(row, "City Hardware", name("$row\nCity Hardware\nPaint 5.00"))
     }
@@ -46,6 +52,9 @@ class MerchantRuleTest {
             "Customer Care Shop", "The Copy Shop", "Chef's Table", "Table Talk", "Welcome Inn", "Save Mart", "Get Fresh Deli",
             "Remember Me Flowers", "Delivery Kitchen", "Takeshi Ramen", "Visage Salon", "Date Palm Grocery",
             "Coverstone Books", "Hostel Central", "Orderly Kitchen", "Celebrate Party Store", "Enjoy Coffee", "Ticket Hut", "Thankful Bakery",
+            "Room & Board", "Room Service Cafe", "Date Night Cafe", "Eat Inn", "Eat in Style", "Points of Light Books", "Breakdown Cafe", "The Breakdown",
+            "Fashion Statement", "Statement Shoes", "Delivered Fresh Foods", "Our Store Cafe", "Bill's Dates", "Guest House Folio", "Accountant Books",
+            "Pieces of Harbour", "99 Pieces Puzzles", "Client Tax Service", "Reception Bar", "Recipe House", "Novatel",
             // Words that also stand in addresses.
             "High Street Bakery", "Main Street Cafe", "5th Avenue Deli", "Harbour Road Garage", "Mount St Clare Books",
         )
