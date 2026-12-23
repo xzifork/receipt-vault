@@ -60,7 +60,9 @@ internal object Amounts {
 
     /** What may follow an amount at the end of its row: a tax letter, ".-". */
     private const val MAX_AFTER_AMOUNT = 3
-    private const val SYMBOL = "(?:(?<![A-Za-z])(?:US|CA|AU|NZ|HK|NT|MX|C|A|S|R))?\\p{Sc}"
+
+    /** Not the cent sign: it says nothing about the receipt's currency. */
+    private const val SYMBOL = "(?:(?<![A-Za-z])(?:US|CA|AU|NZ|HK|NT|MX|C|A|S|R))?(?![¢\uFFE0])\\p{Sc}"
     private const val LETTERS = "USD|EUR|GBP|CAD|AUD|NZD|JPY|CNY|KRW|INR|MYR|SGD|HKD|TWD|THB|IDR|PHP|VND|CHF|SEK|NOK|DKK|ISK|" +
         "PLN|CZK|HUF|RON|MXN|BRL|ARS|CLP|ZAR|AED|ILS|RM|Rs|Rp|kr|zł|Kč|Ft"
     private const val SIGN = "$SYMBOL|(?<![A-Za-z])(?:$LETTERS)"

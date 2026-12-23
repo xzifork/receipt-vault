@@ -146,7 +146,10 @@ sealed interface HomeMessage {
 /** The text of [message] as the snackbar shows it. */
 fun HomeMessage.text(resources: Resources): String = when (this) {
     is HomeMessage.Fixed -> resources.getString(text)
-    is HomeMessage.ImportedSome -> resources.getQuantityString(R.plurals.import_partial, total, imported, total)
+    is HomeMessage.ImportedSome -> {
+        val text = if (imported == 0) R.plurals.import_none_added else R.plurals.import_partial
+        resources.getQuantityString(text, total, imported, total)
+    }
 }
 
 /**

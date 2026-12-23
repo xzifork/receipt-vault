@@ -205,6 +205,7 @@ class NavigationTest {
         listWithOneReceipt(pages = 1)
         openTheReceipt()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(EditorTab.NOTE)).performClick()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).performTextInput("Typed before rotation")
 
@@ -230,6 +231,7 @@ class NavigationTest {
         listWithOneReceipt(pages = 1)
         openTheReceipt()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(EditorTab.NOTE)).performClick()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).performTextInput("Typed")
 

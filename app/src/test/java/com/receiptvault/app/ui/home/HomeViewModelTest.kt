@@ -584,6 +584,14 @@ class HomeViewModelTest {
             "2 of 5 photos added. The rest couldn't be opened or aren't JPEG, PNG, WebP or HEIC.",
             message.text(context.resources),
         )
+        assertEquals(
+            "0 of 2 photos added. They couldn't be opened or aren't JPEG, PNG, WebP or HEIC.",
+            HomeMessage.ImportedSome(imported = 0, total = 2).text(context.resources),
+        )
+        assertEquals(
+            "0 of 1 photo added. It couldn't be opened or isn't JPEG, PNG, WebP or HEIC.",
+            HomeMessage.ImportedSome(imported = 0, total = 1).text(context.resources),
+        )
         assertEquals(context.getString(R.string.import_failed), HomeMessage.ImportFailed.text(context.resources))
     }
 

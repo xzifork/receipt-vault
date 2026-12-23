@@ -45,6 +45,7 @@ class DateRuleTest {
         assertEquals("2026-11-03?", date("TOTAL ¥1200\n11/03/2026"))
         assertEquals("2026-11-03?", date("TOTAL Rp 45000\n11/03/2026"))
         assertEquals("2026-11-03?", date("NOODLES ¥800\nTOTAL 800\n11/03/2026"))
+        assertEquals("2026-11-03", date("Candy 99¢\nPens 0.50¢\nTOTAL 5.00\n11/03/2026"))
         assertEquals("2026-11-03", date("Cable 6 Ft\nRM 204\nTOTAL 1200\n11/03/2026"))
         // The other reading is days old, this one months.
         assertEquals("2026-06-11?", date("06/11/2026", capturedOn = LocalDate.of(2026, 11, 8)))
@@ -70,11 +71,33 @@ class DateRuleTest {
 
     @Test
     fun theYearFirst_isTaken_weeksLater_whenTheOtherReadingIsYearsOlder() {
-        for (region in listOf(US, dayFirst)) {
+        for (region in listOf(US, Region.of(Locale.CANADA), Region.of(Locale.JAPAN))) {
             val reading = readPaper("26-12-05", region = region, capturedOn = LocalDate.of(2026, 12, 23))
             assertEquals(listOf("2026-12-05", "2005-12-26"), reading.dates.map { it.value })
             assertTrue(reading.isDateUnsure)
         }
+    }
+
+    @Test
+    fun aDayInTheRegionsOwnOrder_staysFilledIn_markedBesideAYearFirstOfThisYear() {
+        val reading = readPaper("26/03/22", region = dayFirst, capturedOn = LocalDate.of(2026, 12, 23))
+        assertEquals(listOf("2022-03-26", "2026-03-22"), reading.dates.map { it.value })
+        assertTrue(reading.isDateUnsure)
+    }
+
+    @Test
+    fun aFutureDate_isNoYearFirstOne_ofLongAgo() {
+        val scan = LocalDate.of(2026, 12, 23)
+        for (region in listOf(US, dayFirst)) {
+            assertNull(date("Return by 01/09/27", region, scan))
+            assertNull(date("NEXT VISIT 24/09/27 10:30", region, scan))
+        }
+        assertEquals("2026-12-20", date("12/20/26\nNEXT VISIT 01/09/27 10:30", capturedOn = scan))
+        assertEquals(listOf("2026-12-20"), readPaper("12/20/26\nReturn by 01/09/27", capturedOn = scan).dates.map { it.value })
+        // One that can be of this year comes after the paper's other dates.
+        assertEquals("2026-12-20", date("20/12/26\nNEXT VISIT 26/01/27 10:30", dayFirst, scan))
+        // … and is taken when it is the only one.
+        assertEquals("2025-11-28?", date("25/11/28", dayFirst, scan))
     }
 
     @Test

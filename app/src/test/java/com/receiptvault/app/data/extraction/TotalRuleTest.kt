@@ -79,6 +79,15 @@ class TotalRuleTest {
             assertEquals(label, "106.00", total("MILL GARAGE\nTOTAL 100.00\nTAX 6.00\n$label 106.00")?.removeSuffix("?"))
             assertEquals(label, "106.00", total("MILL GARAGE\nSUBTOTAL 100.00\nTAX 6.00\n$label 106.00"))
         }
+        // With less than another total it is the tax.
+        for (tax in listOf("TAX", "GST", "VAT")) for (label in listOf("TOTAL INCL $tax", "TOTAL INCL $tax OF", "TOTAL INC. $tax", "TOTAL $tax INCL")) {
+            assertEquals(label, "106.00", total("MILL GARAGE\nTOTAL 106.00\n$label 6.00\nVISA 106.00"))
+            assertEquals(label, "106.00", total("MILL GARAGE\n$label\n6.00\nTOTAL\n106.00\nVISA 106.00")?.removeSuffix("?"))
+        }
+        assertEquals("106.00", total("MILL GARAGE\nTOTAL INCL GST 106.00\nTOTAL INCL GST OF 6.00\nVISA 106.00"))
+        // With more than a tax it is the total after a discount.
+        assertEquals("106.00?", total("MILL GARAGE\nTOTAL 120.00\nDISCOUNT 14.00\nTOTAL INCL GST 106.00\nVISA 106.00"))
+        assertEquals("20.00?", total("MILL GARAGE\nTOTAL 60.00\nVOUCHER 40.00\nTOTAL INCL GST 20.00\nVISA 20.00"))
         // The tax itself, and the amount without it, are no total.
         for (label in listOf("TOTAL TAX", "TOTAL BEFORE TAX", "TAX TOTAL")) {
             assertEquals(label, "100.00", total("MILL GARAGE\nTOTAL 100.00\n$label 6.00\nVISA 100.00"))
@@ -145,8 +154,12 @@ class TotalRuleTest {
         assertEquals("53.99", total("MILL GARAGE\nCashier 12\nOIL CHANGE 49.99\nSUBTOTAL 49.99\nTAX 4.00\nTOTAL 53.99\nVISA 53.99"))
         assertEquals("12.00", total("BUREAU\nTOTAL 12.00\nVISA 12.00\nEXCHANGED 5.00")?.removeSuffix("?"))
         assertEquals("7.20", total("HARBOUR BAKERY\nTOTAL 7.20\nCASH 20.00\nCHANGEDUE 12.80"))
-        // At the start of its row it also counts above the total: the cash handed over is not the total.
+        // Alone on its row it also counts above the total: the cash handed over is not the total.
         assertEquals("7.20", total("HARBOUR BAKERY\nBread 7.20\nChange: 12.80\nTOTAL CASH 20.00")?.removeSuffix("?"))
+        assertEquals("7.20", total("HARBOUR BAKERY\nBread 7.20\nCHANGE DUE $12.80\nTOTAL CASH 20.00")?.removeSuffix("?"))
+        // Items.
+        assertEquals("53.99", total("MILL GARAGE\nCHANGE OIL 49.99\nSUBTOTAL 49.99\nTAX 4.00\nTOTAL 53.99\nVISA 53.99"))
+        assertEquals("15.00", total("BIGMART\nCHANGE MAT 12.00\nMILK 3.00\nTOTAL 15.00\nVISA 15.00"))
     }
 
     @Test
@@ -198,6 +211,8 @@ class TotalRuleTest {
         assertEquals("RM", sign("KIOSK\nPens RM5.00\nTOTAL 5.00"))
         assertEquals("$", sign("KIOSK\nExchange €4.60\nTOTAL $5.00"))
         assertEquals("¥", sign("KIOSK\nNOODLES ¥800\nTEA ¥400\nTOTAL 1200"))
+        assertEquals("$", sign("KIOSK\n99¢\n50¢\nTOTAL $5.00"))
+        assertNull(sign("KIOSK\n99¢\nPens 0.50¢\nTOTAL 5.00"))
         assertNull(sign("KIOSK\nCable 6 Ft\nRM 204\nTOTAL 1200"))
         assertNull(sign("KIOSK\nTOTAL 5.00"))
         // Letters of a word are no sign.

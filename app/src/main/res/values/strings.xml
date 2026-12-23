@@ -119,6 +119,11 @@
         <item quantity="one">%1$d of %2$d photo added. The rest couldn\'t be opened or aren\'t JPEG, PNG, WebP or HEIC.</item>
         <item quantity="other">%1$d of %2$d photos added. The rest couldn\'t be opened or aren\'t JPEG, PNG, WebP or HEIC.</item>
     </plurals>
+    <!-- The same when none was added (quantity: the total). -->
+    <plurals name="import_none_added">
+        <item quantity="one">%1$d of %2$d photo added. It couldn\'t be opened or isn\'t JPEG, PNG, WebP or HEIC.</item>
+        <item quantity="other">%1$d of %2$d photos added. They couldn\'t be opened or aren\'t JPEG, PNG, WebP or HEIC.</item>
+    </plurals>
     <string name="import_picker_unavailable_title">No photo picker</string>
     <string name="import_picker_unavailable_message">No app on this phone can pick photos.</string>
 

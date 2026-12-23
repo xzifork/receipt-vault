@@ -1445,6 +1445,7 @@ class ReceiptDetailScreenTest {
     @Test
     fun withAChange_xAndSystemBackAsk_discardChanges_andDiscardLeavesTheStoredNote() = withRealViewModel("Old note") { _, storedNote ->
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(EditorTab.NOTE)).performClick()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).assert(hasText("Old note"))
 
@@ -1456,6 +1457,7 @@ class ReceiptDetailScreenTest {
 
         // Changed: ✕ asks; Keep editing keeps the text.
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(EditorTab.NOTE)).performClick()
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).performTextReplacement("Old note, edited")
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_CANCEL).performClick()

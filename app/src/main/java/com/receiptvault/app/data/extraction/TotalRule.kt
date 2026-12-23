@@ -44,10 +44,23 @@ internal object TotalRule {
         /** The rows that name a payment. */
         private val paymentRows = rowsWith { PAID.containsMatchIn(it) && !CHANGE.containsMatchIn(it) }
 
-        /** The rows of the change given back: below the first total or payment, or named so first; not "OIL CHANGE" among the items. */
+        /**
+         * The rows that name a total. "TOTAL INCL TAX 6.00" is the tax itself beside a total of more than four times that;
+         * with more it can be the total after a discount.
+         */
+        private val totalRows: Set<Int> = run {
+            val named = rowsWith(::isTotal)
+            val most = named.flatMap(::near).maxOrNull() ?: 0
+            fun isTax(row: Int) = INCLUDED.containsMatchIn(rows[row]) && TAX.containsMatchIn(rows[row]) &&
+                near(row).let { it.isNotEmpty() && it.max() * 4 < most }
+            named.filterNot(::isTax).toSet()
+        }
+
+        /** The rows of the change given back: below the first total or payment, or with nothing else on them; not "OIL CHANGE". */
         private val changeRows = run {
-            val first = rows.indices.firstOrNull { (isTotal(rows[it]) || it in paymentRows) && near(it).isNotEmpty() } ?: rows.size
-            rowsWith { CHANGE.containsMatchIn(it) }.filter { it > first || CHANGE_FIRST.containsMatchIn(rows[it]) }
+            val first = rows.indices.firstOrNull { (it in totalRows || it in paymentRows) && near(it).isNotEmpty() } ?: rows.size
+            rowsWith { CHANGE.containsMatchIn(it) }
+                .filter { it > first || cents[it].isNotEmpty() && ONLY_CHANGE.matches(Amounts.withoutAmounts(rows[it])) }
         }
         private val tips = lastAmounts { TIP.containsMatchIn(it) && !TOTAL.containsMatchIn(it) && '%' !in it }.filter { it != 0L }
 
@@ -124,7 +137,7 @@ internal object TotalRule {
             scores.keys.toList().filter { scores.getValue(it) >= LABELLED }.forEach { value ->
                 tips.map { value + it }.filter { it in scores }.forEach { withTip ->
                     val confirmed = withTip in paid ||
-                        rows.indices.any { i -> cents[i].toSet() == setOf(withTip) && isTotal(rows[i]) }
+                        totalRows.any { cents[it].toSet() == setOf(withTip) }
                     if (confirmed) scores[withTip] = maxOf(scores.getValue(withTip), scores.getValue(value) + 3)
                 }
             }
@@ -136,9 +149,9 @@ internal object TotalRule {
             val above = rows.getOrNull(i - 1)
             val severalAmounts = cents[i].toSet().size > 1
             return when {
-                isTotal(row) -> labelled(row, if (severalAmounts) 1.0 else 4.0)
-                above != null && cents[i - 1].isEmpty() && isTotal(above) -> labelled(above, if (severalAmounts) 1.0 else 3.0)
-                i + 1 < rows.size && cents[i + 1].isEmpty() && isTotal(rows[i + 1]) -> 2.5
+                i in totalRows -> labelled(row, if (severalAmounts) 1.0 else 4.0)
+                above != null && cents[i - 1].isEmpty() && i - 1 in totalRows -> labelled(above, if (severalAmounts) 1.0 else 3.0)
+                i + 1 < rows.size && cents[i + 1].isEmpty() && i + 1 in totalRows -> 2.5
                 TOTAL.containsMatchIn(row) -> 0.5
                 else -> 0.0
             }
@@ -164,7 +177,7 @@ internal object TotalRule {
             val payments = paymentRows.flatMap { cents[it] }
             val change = changeRows.mapNotNull { cents[it].lastOrNull() }
             val all = cents.flatten()
-            if (rows.indices.any { total in cents[it] && isTotal(rows[it]) }) add(Evidence.WORD)
+            if (totalRows.any { total in cents[it] }) add(Evidence.WORD)
             if (total in payments) {
                 add(Evidence.PAID)
                 if (tips.any { total - it in all }) add(Evidence.TIP)
@@ -232,10 +245,10 @@ internal object TotalRule {
     private val DUE = words("\\bDUE\\b")
     private val PAID = words("CASH|VISA|MASTER|CARD|TENDER|PAID|DEBIT|CREDIT|AMEX")
     private val PAYMENT = words("CASH|PAYMENT|VISA|MASTER|CARD|PAID|DEBIT|CREDIT|AMEX|CHARGED|TEND")
-    private const val CHANGE_WORD = "(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])"
-    private val CHANGE = words(CHANGE_WORD)
-    private val CHANGE_FIRST = words("^\\W*$CHANGE_WORD")
+    private val CHANGE = words("(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])")
+    private val ONLY_CHANGE = words("\\W*CHANGE ?(?:DUE)?\\W*")
     private val TAX = words("GST|TAX|VAT")
+    private val INCLUDED = words("\\bINC(?:L|\\b)")
     private val TAX_INCLUDED = words("INC?L|EXC?L|SUB")
     private val TAX_OR_TIP = words("GST|TAX|VAT|TIP|GRAT|SERV")
     private val SUBTOTAL = words("SUB")

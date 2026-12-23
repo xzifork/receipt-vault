@@ -51,12 +51,15 @@ internal object DateRule {
         val used = mutableListOf<IntRange>()
         val dates = mutableListOf<PrintedDate>()
         fun add(match: MatchResult, readings: List<LocalDate?>) {
-            val (inOrder, otherOrder, yearFirst) = List(3) { i -> readings.getOrNull(i)?.takeIf { it in FIRST_DAY..capturedOn } }
+            val (inOrder, otherOrder, anyYearFirst) = List(3) { i -> readings.getOrNull(i)?.takeIf { it in FIRST_DAY..capturedOn } }
+            // Beside a day after the scan ("Return by 01/09/27") only a year of now is one.
+            val isAfterScan = readings.take(2).any { it != null && it > capturedOn }
+            val yearFirst = anyYearFirst?.takeIf { !isAfterScan || it.year >= capturedOn.year - 1 }
             val yearLast = inOrder ?: otherOrder
             val lastYear = capturedOn.minusYears(1)
             val isYearFirst = yearFirst != null && (
-                yearLast == null || yearFirst > lastYear &&
-                    (isYearsOlder(yearLast, yearFirst) || isLikelier(yearFirst, yearLast, capturedOn))
+                yearLast == null || isLikelier(yearFirst, yearLast, capturedOn) ||
+                    inOrder == null && yearFirst > lastYear && isYearsOlder(yearLast, yearFirst)
                 )
             val mayBeYearFirst = yearFirst != null && yearLast != null && yearFirst > yearLast &&
                 (yearFirst > lastYear || inOrder == null && isYearsOlder(yearLast, yearFirst))
@@ -70,7 +73,7 @@ internal object DateRule {
                 isUnsure = readings[0] != null && inOrder == null || mayBeYearFirst ||
                     inOrder != null && otherOrder != null && otherOrder != inOrder &&
                     (foreignCurrency || isLikelier(otherOrder, inOrder, capturedOn)),
-                isLater = LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH)),
+                isLater = isYearFirst && isAfterScan || LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH)),
                 isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
             )
