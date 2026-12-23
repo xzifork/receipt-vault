@@ -479,4 +479,57 @@ class TotalRuleTest {
         assertEquals("20.00?", total("KIOSK\nTOTAL PAYMENT 20.00\nCHANGE 4.00\nSigned for 20.00"))
         assertEquals("20.00", total("KIOSK\nTOTAL PAYMENT 20.00\nSigned for 20.00"))
     }
+
+    @Test
+    fun rowsReadCorrectly_areNotRepaired() {
+        // An amount glued to its label keeps its digits.
+        for ((row, amount) in listOf("TOTAL8.50" to "8.50", "TOTAL1.00" to "1.00", "TOTAL0.50" to "0.50", "AMOUNT1.00" to "1.00", "T0TAL8.50" to "8.50")) {
+            assertEquals(row, amount, readPaper("KIOSK\n$row").total)
+        }
+        assertEquals("8.50", total("KIOSK\nTOTAL 8.50\nCASH 10.00\nCHANGE1.50"))
+        // Two numbers with a space or another mark between them are not one.
+        assertEquals("150.00", readPaper("KIOSK\n1. 150.00\n2. 20.00").total)
+        assertEquals("123.45", readPaper("KIOSK\nOct 17, 123.45").total)
+        assertEquals("123.45", readPaper("KIOSK\n17,123.45 123.45\nTOTAL 123.45").total)
+        // Without a currency sign, only a total's or tax's number is an amount.
+        for (row in listOf("VISA 12-27", "CARD 12 34", "DEBIT CARD 12 34", "DUE 10-17", "CASH 12 34", "Visa S 1234 50", "SKU 123.456.78")) {
+            assertEquals(row, null, total("KIOSK\nPens\n$row"))
+        }
+        assertEquals("3.25", total("KIOSK\nPens 3.25\nTOTAL 3.25\nAMOUNT DUE 10-17"))
+        assertEquals("12.50?", total("KIOSK\nVISA \$12 50"))
+    }
+
+    @Test
+    fun anotherDueAmount_isNoTotal() {
+        for (row in listOf("OVERDUE AMOUNT", "PAST-DUE AMOUNT", "PASTDUE AMOUNT", "NEXT DUE AMOUNT", "MINIMUM DUE AMOUNT")) {
+            assertEquals(row, "30.00", total("CITY GARAGE\nBrakes 20.00\nOil 10.00\nTOTAL 30.00\n$row 90.00"))
+        }
+    }
+
+    @Test
+    fun eft_isAPayment() {
+        assertEquals("30.00?", total("CITY GARAGE\nBrakes 30.00\nTOTAL EFT 30.00\nBALANCE DUE 0.00"))
+        assertEquals("30.00", total("CITY GARAGE\nBrakes 20.00\nOil 10.00\nEFTPOS 30.00\nBALANCE DUE 0.00"))
+        assertEquals("30.00", total("CITY GARAGE\nTOTAL 30.00\nEFT 30.00\nBALANCE DUE 0.00"))
+    }
+
+    @Test
+    fun aRowThatRepeatsTheFirstBalance_isItsPayment() {
+        assertEquals("23.45", total("PIER CAFE\nBALANCE 23.45\nDISCOVER 23.45\nBALANCE 156.20"))
+        assertEquals("23.45", total("PIER CAFE\nBALANCE\n23.45\nDISCOVER\n23.45\nBALANCE\n156.20"))
+    }
+
+    @Test
+    fun aTotalPaidInParts_orWithATip_staysBeforeAProvenPart() {
+        assertEquals("40.00?", total("PIER CAFE\nTOTAL 40.00\nVISA 20.00\nCASH 50.00\nCHANGE 30.00"))
+        assertEquals("40.00?", total("PIER CAFE\nTOTAL 40.00\nVISA 25.00\nMASTERCARD 20.00\nCHANGE 5.00"))
+        assertEquals("26.60?", total("PIER CAFE\nSUBTOTAL 20.00\nTAX 1.60\nVISA 21.60\nTIP\nTOTAL 26.60"))
+    }
+
+    @Test
+    fun aTotalIncludingTwoTaxes_isTheTotal() {
+        for (row in listOf("TOTAL INCL GST/HST", "TOTAL INCL. GST & PST", "TOTAL INCLUDING GST AND PST", "TOTAL INCL HST")) {
+            assertEquals(row, "11.30", readPaper("PIER CAFE\nSoup 10.00\nCake 14.00\n$row 11.30").total)
+        }
+    }
 }

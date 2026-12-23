@@ -69,7 +69,8 @@ enum class ReadingState {
  *   cannot be rebuilt, is the page's own error: it keeps its attempt and is left for a later run, and is `'failed'`
  *   once it has used every attempt. It never stops the run, so broken pages cannot keep the pages after them from being
  *   read.
- * - An image that is too large for the memory once enlarged is read as it is, and so is every page on its last attempt.
+ * - An image that is too large for the memory once enlarged, or on which the recognizer fails then, is read as it is in the
+ *   same attempt, and so is every page on its last attempt.
  * - A recognizer error may be the page's or the recognizer's. The page keeps its attempt and is left for a later run;
  *   when the next recognized page fails too, the recognizer is at fault: both get their attempt back and the run stops.
  *   When the recognizer reads the next page, or no page is left after it, the error counts as the page's own, so a
@@ -304,7 +305,8 @@ class PageRecognition(
         // The last attempt reads the image as it is: enlarging it may be what ended the app in the ones before.
         if (page.ocrAttempts < MAX_ATTEMPTS - 1) {
             try {
-                return read(page, enlarge = true)
+                // An error can be the recognizer's own word for too little memory.
+                read(page, enlarge = true).let { if (it != Outcome.RecognizerError) return it }
             } catch (e: OutOfMemoryError) {
                 Log.w(TAG, "Not enough memory to enlarge page ${page.id}; it is read as it is", e)
             }

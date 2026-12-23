@@ -636,8 +636,8 @@ class PageRecognitionTest {
 
         run()
 
-        // The next page was read, so the error was page 42's own; it keeps its attempt.
-        assertEquals(listOf(43, 42, 41), recognized)
+        // The next page was read, so the error was page 42's own; it keeps its attempt. It was read enlarged and as it is.
+        assertEquals(listOf(43, 42, 42, 41), recognized)
         assertPage(42, OcrStatus.PENDING, null, attempts = 1)
         assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
 
@@ -662,7 +662,7 @@ class PageRecognitionTest {
 
         repeat(5) { run() }
 
-        assertEquals(List(5) { listOf(43, 42) }.flatten(), recognized)
+        assertEquals(List(5) { listOf(43, 43, 42, 42) }.flatten(), recognized)
         assertPage(43, OcrStatus.PENDING, null, attempts = 0)
         assertPage(42, OcrStatus.PENDING, null, attempts = 0)
         assertPage(41, OcrStatus.PENDING, null, attempts = 0)
@@ -875,6 +875,24 @@ class PageRecognitionTest {
 
         assertEquals(listOf(82, 41), sizes.map { it.first })
         assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
+    }
+
+    @Test
+    fun enlargedPagesTheRecognizerFailsOn_areReadAsTheyAre_inTheSameAttempt() {
+        listOf(41, 42, 43).forEach { width ->
+            vault.scan(jpegBytes(width = width))
+            later(1)
+            behaviour[width] = {
+                // Its own error for too little memory.
+                if (sizes.last().first > 43) throw IllegalStateException("enlarged")
+                listOf(word("W$width"))
+            }
+        }
+
+        run()
+
+        assertEquals(listOf(86, 43, 84, 42, 82, 41), sizes.map { it.first })
+        for (width in 41..43) assertPage(width, OcrStatus.DONE, "W$width", attempts = 0)
     }
 
     @Test

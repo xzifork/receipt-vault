@@ -28,8 +28,9 @@ import kotlin.math.tan
  *    the receipt's angle, and its groups continue the receipt's rows exactly (a column of amounts does; text on
  *    another paper beside the receipt rarely does); otherwise it is dropped. Text on another paper of the same print,
  *    at the same angle and with rows that line up with the receipt's cannot be told apart and is kept. A column that is
- *    mostly amounts, beside a receipt that has fewer of them, may differ in size and angle and needs to line up less
- *    exactly, because the total is among them (receipts sent by e-mail often print it larger).
+ *    mostly amounts, beside a receipt that has fewer of them, may differ more in size and angle and needs to line up less
+ *    exactly, because the total is among them (receipts sent by e-mail often print it larger); of several such columns
+ *    only the one that lines up best.
  *
  * Pure Kotlin, no Android classes, so it is tested with plain JUnit.
  */
@@ -72,12 +73,12 @@ object LineReconstruction {
             attach(group, rows, slopes, unit, ROW_TOLERANCE) ?: rows.add(Row(group))
         }
         addToRows(main)
+        val amounts = amountsColumn(columns.filter { it !== main }, main, rows, slopes, unit)
         columns.filter { it !== main }
             .sortedBy { column -> distance(column, receipt) }
             .forEach { column ->
-                val amounts = column.count(::isAmount)
-                val isAmounts = amounts * 2 > column.size && amounts > receipt.count(::isAmount)
-                if (!isAmounts && !sameKindOfText(column, slopes, unit)) return@forEach
+                val isAmounts = column === amounts
+                if (!isAmounts && !sameKindOfText(column, slopes, unit, SAME_SIZE, SAME_SLOPE)) return@forEach
                 val tolerance = if (isAmounts) ROW_TOLERANCE else ALIGNED_TOLERANCE
                 val share = if (isAmounts) ALIGNED_AMOUNTS_SHARE else ALIGNED_SHARE
                 val trial = SlopeField(receipt + column, unit)
@@ -112,11 +113,40 @@ object LineReconstruction {
 
     private fun isAmount(group: Group): Boolean = AMOUNT.containsMatchIn(group.text)
 
+    /**
+     * The column that holds the amounts of a receipt with none, or few, in its [main] column: mostly amounts, of a size and
+     * angle that can still be the receipt's, and of several such columns the one that continues its [rows] best (the others
+     * are those of a receipt lying beside it).
+     */
+    private fun amountsColumn(
+        others: List<List<Group>>,
+        main: List<Group>,
+        rows: List<Row>,
+        slopes: SlopeField,
+        unit: Double,
+    ): List<Group>? = others
+        .filter { column ->
+            val amounts = column.count(::isAmount)
+            amounts * 2 > column.size && amounts > main.count(::isAmount) &&
+                sameKindOfText(column, slopes, unit, AMOUNTS_SIZE, AMOUNTS_SLOPE)
+        }
+        .minByOrNull { column ->
+            val trial = SlopeField(main + column, unit)
+            // How far each group is from its row, in word heights; one far from any row counts as one.
+            column.map { group ->
+                nearestRow(group, rows, trial, unit)?.let { min(it.second / max(unit, group.height), 1.0) } ?: 1.0
+            }.average()
+        }
+
     /** A column whose median word height relative to the receipt's is outside this range is printed in another size. */
     private val SAME_SIZE = 0.8..1.25
 
     /** A column whose long groups run at more than this slope (about 3°) to the receipt's rows lies on another paper. */
     private const val SAME_SLOPE = 0.05
+
+    /** The same two for the receipt's column of amounts. */
+    private val AMOUNTS_SIZE = 0.6..1.8
+    private const val AMOUNTS_SLOPE = 0.1
 
     private fun wordHeight(groups: List<Group>): Double = median(groups.flatMap { group -> group.words.map { it.height } })
 
@@ -124,10 +154,16 @@ object LineReconstruction {
      * False for text that cannot be the receipt's: printed in another size, or running at another angle than the
      * receipt's rows at the same height (another paper lying beside it).
      */
-    private fun sameKindOfText(column: List<Group>, slopes: SlopeField, unit: Double): Boolean {
-        if (wordHeight(column) / unit !in SAME_SIZE) return false
+    private fun sameKindOfText(
+        column: List<Group>,
+        slopes: SlopeField,
+        unit: Double,
+        sizes: ClosedRange<Double>,
+        maxSlope: Double,
+    ): Boolean {
+        if (wordHeight(column) / unit !in sizes) return false
         val long = column.filter { it.isLong(unit) }
-        return long.isEmpty() || median(long.map { abs(it.slope - slopes.at(it.centerY)) }) <= SAME_SLOPE
+        return long.isEmpty() || median(long.map { abs(it.slope - slopes.at(it.centerY)) }) <= maxSlope
     }
 
     /** Words at most this many word heights apart (about three spaces) on one level form a group. */
@@ -371,20 +407,20 @@ object LineReconstruction {
         tolerance: Double,
         dryRun: Boolean = false,
     ): Row? {
-        val limit = tolerance * max(unit, group.height)
-        val row = rows
-            .mapNotNull { row ->
-                val x = when {
-                    group.left >= row.right - 0.5 * unit -> group.left
-                    group.right <= row.left + 0.5 * unit -> group.right
-                    else -> return@mapNotNull null
-                }
-                row to abs(group.yAt(x) - row.yAt(x, slopes))
-            }
-            .filter { it.second <= limit }
-            .minByOrNull { it.second }
-            ?.first
+        val row = nearestRow(group, rows, slopes, unit)?.takeIf { it.second <= tolerance * max(unit, group.height) }?.first
         if (row != null && !dryRun) row.groups += group
         return row
     }
+
+    /** The row [group] lies beside whose continued level is nearest its own, and how far that is. */
+    private fun nearestRow(group: Group, rows: List<Row>, slopes: SlopeField, unit: Double): Pair<Row, Double>? = rows
+        .mapNotNull { row ->
+            val x = when {
+                group.left >= row.right - 0.5 * unit -> group.left
+                group.right <= row.left + 0.5 * unit -> group.right
+                else -> return@mapNotNull null
+            }
+            row to abs(group.yAt(x) - row.yAt(x, slopes))
+        }
+        .minByOrNull { it.second }
 }

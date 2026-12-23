@@ -87,7 +87,7 @@ internal object TotalRule {
          * The rows that name a total. "TOTAL INCL TAX 6.00" is the tax itself beside a total of more than four times that;
          * with more it can be the total after a discount. "Balance 30.00" beside a larger total, or below any other total or a
          * larger payment, is what is left, unless it is that total plus the tip or tax. Of two balances without a
-         * payment between them, both can be the total.
+         * payment between them, both can be the total; a row that repeats the first one is its payment, also by another name.
          */
         private val totalRows: Set<Int> = run {
             val named = rowsWith(::isTotal)
@@ -95,12 +95,13 @@ internal object TotalRule {
             fun isTax(row: Int) = INCLUDED.containsMatchIn(rows[row]) && TAX.containsMatchIn(rows[row]) &&
                 near(row).let { it.isNotEmpty() && it.max() * 4 < most }
             val totals = named.filterNot { isTax(it) || isSavings(it) }
+            fun isRepeated(row: Int, other: Int) = amountRow[row] != amountRow[other] && near(row).any { it != 0L && it in near(other) }
             fun isLeft(row: Int): Boolean {
                 val left = near(row).maxOrNull() ?: return false
                 val isBelowPayment = paymentRows.any { other -> other < row && near(other).any { it > left } }
                 return isBelowPayment || totals.any { other ->
                     val isTotalWord = !isBalance(rows[other])
-                    val isBelow = other < row && (isTotalWord || paymentRows.any { it in other..row })
+                    val isBelow = other < row && (isTotalWord || (other..row).any { it in paymentRows || it !in totals && isRepeated(it, other) })
                     near(other).any { (it != 0L && isBelow || it > left && isTotalWord) && left - it !in tips + taxes }
                 }
             }
@@ -131,7 +132,9 @@ internal object TotalRule {
             val total = ranked.firstOrNull() ?: return Result(emptyList(), isFound = false, unsure = false)
             // An amount that was paid and is the subtotal plus tax or the cash minus change comes before a total without proof.
             val proven = if (evidence(total).any { it in STRONG_EVIDENCE }) null else ranked.drop(1).filter(::isProven).maxOrNull()
-            if (proven != null) return Result((listOf(proven) + (ranked - proven)).map(::candidate), isFound = true, unsure = true)
+            if (proven != null && (total < proven || !isPaidInParts(total))) {
+                return Result((listOf(proven) + (ranked - proven)).map(::candidate), isFound = true, unsure = true)
+            }
             val rivals = ranked.drop(1).filter { scores.getValue(it) >= LABELLED }
             // Without any total word the largest amount is still filled in, marked; but not one labelled "DUE" alone.
             val isGuess = scores.getValue(total) <= 0.0
@@ -145,6 +148,13 @@ internal object TotalRule {
         private fun candidate(value: Long): Candidate {
             val row = bestRow.getValue(value)
             return Candidate(amounts[row].first { it.cents == value }.text, row)
+        }
+
+        /** Whether [total] can be a proven amount plus a tip, or is what several payments minus the change add up to. */
+        private fun isPaidInParts(total: Long): Boolean {
+            val paid = paymentRows.sumOf { near(it).lastOrNull() ?: 0 }
+            val change = changeRows.maxOfOrNull { near(it).lastOrNull() ?: 0 } ?: 0
+            return scores.getValue(total) >= LABELLED && (rows.any(TIP::containsMatchIn) || paid - change == total)
         }
 
         /** Whether at least two of a payment, the subtotal plus tax and the cash minus change give [value]. */
@@ -317,7 +327,7 @@ internal object TotalRule {
 
     // OCR often reads O as 0.
     private val TOTAL = words(
-        "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|(?<!PAST )DUE AMOUNT|A[MN]T DUE|AMOUNT PAYABLE|" +
+        "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|^[^A-Z0-9]*DUE AMOUNT|A[MN]T DUE|AMOUNT PAYABLE|" +
             "\\bNETT?\\b|BALANCE DUE|PAYABLE|TO ?PAY",
     )
 
@@ -334,14 +344,14 @@ internal object TotalRule {
     private val NOT_TOTAL = words(
         "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|PREVIOUS|REMAINING|" +
             "(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|" +
-            "(?<!INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
+            "(?<!(?:INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:(?:TAX|VAT|[GHPQ]ST)[^A-Z0-9]{1,3}(?:AND )?)?)(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
             "TOTAL *(?:EFT|GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b",
     )
     private val STRONG = words("GRAND|ROUNDED|AFTER|INC?L")
     private val FINAL = words("DUE|PAYABLE|TO PAY")
     private val DUE = words("\\bDUE\\b")
-    private val PAID = words("CASH|VISA|MASTER|CARD|TENDER|PAID|DEBIT|CREDIT|AMEX|\\bEBT\\b|\\bSNAP\\b")
-    private val PAYMENT = words("CASH|PAYMENT|VISA|MASTER|CARD|PAID|DEBIT|CREDIT|AMEX|CHARGED|TEND")
+    private val PAID = words("CASH|VISA|MASTER|CARD|TENDER|PAID|DEBIT|CREDIT|AMEX|\\b(?:EBT|SNAP|EFT(?:POS)?)\\b")
+    private val PAYMENT = words("CASH|PAYMENT|VISA|MASTER|CARD|PAID|DEBIT|CREDIT|AMEX|CHARGED|TEND|\\bEFT(?:POS)?\\b")
     private val CHANGE = words("(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])")
     private val ONLY_CHANGE = words("\\W*CHANGE ?(?:DUE)?\\W*")
 
