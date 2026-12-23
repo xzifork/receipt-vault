@@ -8,6 +8,7 @@ printf 'disk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME"/t.avd/config.ini ||
 timeout 300 "$A" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; sleep 15' || { tail -40 emulator.log; exit 1; }
 "$A" root; sleep 3; "$A" wait-for-device
 for i in 1 2 3 4 5; do "$A" install -r -g app/build/outputs/apk/noGooglePlay/debug/app-noGooglePlay-debug.apk && break; sleep 10; done
+"$A" shell pm path $PK > /dev/null || exit 1
 "$A" push "$1" /data/local/tmp/ocr > /dev/null
 "$A" shell "mkdir -p $D; cp /data/local/tmp/ocr/* $D/; rm -rf /data/local/tmp/ocr; chmod 666 $D/*; chmod 777 $D"
 go() { "$A" shell am start -n $PK/com.receiptvault.app.OcrActivity; }

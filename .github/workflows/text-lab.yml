@@ -39,6 +39,9 @@ jobs:
           mkdir -p app/src/noGooglePlayDebug/java/com/receiptvault/app
           cp lab/android/AndroidManifest.xml app/src/noGooglePlayDebug/
           cp lab/android/OcrActivity.kt app/src/noGooglePlayDebug/java/com/receiptvault/app/
+          # The emulator is not an ARM phone.
+          sed -i 's/abiFilters += "arm64-v8a"/abiFilters += "x86_64"/' app/build.gradle.kts
+          grep -q x86_64 app/build.gradle.kts
           ./gradlew assembleNoGooglePlayDebug -q
           wait; cat fetch.log
       - name: Read
