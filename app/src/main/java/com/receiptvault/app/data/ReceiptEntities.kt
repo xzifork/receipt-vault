@@ -71,7 +71,7 @@ data class ReceiptEntity(
 
 /**
  * One page (one scanner page or one imported image) of a receipt; schema version 3 added the OCR columns, version 5
- * [ocrVersion].
+ * [ocrVersion] and [ocrConfidences].
  */
 @Entity(
     tableName = "receipt_pages",
@@ -121,11 +121,18 @@ data class ReceiptPageEntity(
     val ocrAttempts: Int = 0,
     /**
      * The [PageRecognition.READING_VERSION] that read this page last, written together with its result; 0 before the
-     * first, and for every page read before schema version 5. A page that is [OcrStatus.DONE] in an older version is read
-     * again and keeps its text until then. Independent of the version of the rules ([ReceiptValues.extractionVersion]).
+     * first, and for every page read before schema version 5. A page that is [OcrStatus.DONE] or
+     * [OcrStatus.FAILED] in an older version is read again, and stays so with its text until then. Independent of the version
+     * of the rules ([ReceiptValues.extractionVersion]).
      */
     @ColumnInfo(name = "ocr_version", defaultValue = "0")
     val ocrVersion: Int = 0,
+    /**
+     * How sure the recognizer is of each line of [ocrText] ([LineReconstruction.PageRows.confidences]), written together
+     * with it. NULL when that is not known.
+     */
+    @ColumnInfo(name = "ocr_confidences")
+    val ocrConfidences: String? = null,
 )
 
 /**
@@ -135,10 +142,10 @@ object OcrStatus {
     /** Not read yet, or to be read again after an interrupted attempt. */
     const val PENDING = "pending"
 
-    /** Read; `ocr_text` holds the text (empty when there was none). It stays so while the page is read again. */
+    /** Read; `ocr_text` holds the text (empty when there was none). It stays so while a newer version reads it again. */
     const val DONE = "done"
 
-    /** Could not be read: a missing or broken image, or every attempt failed. */
+    /** Could not be read: a missing or broken image, or every attempt failed. It stays so while a newer version tries again. */
     const val FAILED = "failed"
 }
 

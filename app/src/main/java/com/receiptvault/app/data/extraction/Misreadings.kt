@@ -3,14 +3,17 @@ package com.receiptvault.app.data.extraction
 /** Puts right what text recognition often misreads in the words and amounts around a total. */
 internal object Misreadings {
 
+    /** [row] with misread label words ("T0TAI") put right, unless it has one as it was read. */
+    fun withLabels(row: String): String = if (LABEL.containsMatchIn(row)) row else WORD.replace(row) { labelWord(it.value) }
+
     /**
-     * [row] with misread label words ("T0TAI") and amounts ("5.O0", "1.234.56", "TOTAL 12 50") put right; a row that has a
-     * label word as it was read keeps its words, and one that has an amount its spaces.
+     * [row], its labels put right, with misread amounts ("5.O0", "1.234.56", "TOTAL 1, 234.56", "TOTAL 12 50") put right as
+     * well; one that has an amount keeps its spaces, but in the thousands.
      */
-    fun repaired(row: String): String {
-        var text = if (LABEL.containsMatchIn(row)) row else WORD.replace(row) { labelWord(it.value) }
-        text = LETTER_O.replace(text, "0")
+    fun withAmounts(row: String): String {
+        var text = LETTER_O.replace(row, "0")
         text = TWO_MARKS.replace(text, "$1,$3.$4")
+        text = SPACED_THOUSANDS.replace(text, "$1")
         return if (Amounts.withDecimals(text).isEmpty()) SPACED.replace(text, "$1.$2") else text
     }
 
@@ -59,7 +62,14 @@ internal object Misreadings {
     /** The same mark for the thousands and the decimals. */
     private val TWO_MARKS = Regex("(?<![0-9.,])([0-9]{1,2})([.,])([0-9]{3})\\2([0-9]{2})(?![0-9.,])")
 
-    private const val SUM = "(?:SUB)?TOTAL|AMOUNT|A[MN]T|BALANCE|TAX"
+    private const val TOTAL = "(?:SUB)?TOTAL|AMOUNT|A[MN]T|BALANCE"
+    private const val SUM = "$TOTAL|TAX"
+
+    /** A space behind the mark for the thousands, right after a word for the total: elsewhere it can be two numbers ("1. 150.00"). */
+    private val SPACED_THOUSANDS = pattern(
+        "(\\b(?:$TOTAL)\\b(?: DUE\\b)?[^a-z0-9]{0,4}[0-9]{1,3}" +
+            "(?:,(?= [0-9]{3}\\.[0-9]{2}(?![0-9.,]))|\\.(?= [0-9]{3},[0-9]{2}(?![0-9.,])))) ",
+    )
 
     /**
      * A space or dash for the point at the end of a label's row: right after a word for the total, its parts or the tax, or

@@ -28,7 +28,13 @@ internal object DateRule {
             // 12/05/26 can also be a day in 2012: offered after the other dates on the paper.
             .sortedBy { (date) -> isYearsOlder(date, found.date) }
             .map { (date, row) -> Candidate(date.toString(), row) }
-        return Result(candidates.distinctBy { it.value }, found.isUnsure || dates.any { !it.isLater && isMisread(it.date, found.date) })
+        val isOnlyRepaired = dates.none { it.date == found.date && !it.isRepaired }
+        val isOneOfAStay = rows.any(STAY::containsMatchIn) && dates.any { it.row != found.row && it.date != found.date }
+        return Result(
+            candidates.distinctBy { it.value },
+            found.isUnsure || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||
+                dates.any { !it.isLater && isMisread(it.date, found.date) },
+        )
     }
 
     /** Whether two dates are the same but for a digit missing in the day or month: "10/17/26" and "1/17/26". */
@@ -44,10 +50,18 @@ internal object DateRule {
         /** The other readings of the same digits (03/04, 26-12-05) that are days up to the scan as well. */
         val others: List<LocalDate>,
         val isUnsure: Boolean,
-        val isLater: Boolean,
+        /** Whether it was not printed as it was read here ([readable], [withZeros]). */
+        val isRepaired: Boolean,
+        /** Whether its label is one for a later day than the purchase ("Expires"). */
+        val hasLaterLabel: Boolean,
+        /** Whether it is a year-first reading of digits that can also be a day after the scan ("01/09/27"). */
+        val isAfterScan: Boolean,
         val isBesideTimeOrLabel: Boolean,
         val isBeforeAmount: Boolean,
-    )
+    ) {
+        /** Whether it comes after the paper's other dates. */
+        val isLater: Boolean get() = hasLaterLabel || isAfterScan
+    }
 
     /** Whether [other] lies only days before the scan and [date] months. */
     private fun isLikelier(other: LocalDate, date: LocalDate, capturedOn: LocalDate): Boolean =
@@ -82,7 +96,9 @@ internal object DateRule {
                 isUnsure = readings[0] != null && inOrder == null || mayBeYearFirst ||
                     inOrder != null && otherOrder != null && otherOrder != inOrder &&
                     (foreignCurrency || isLikelier(otherOrder, inOrder, capturedOn)),
-                isLater = isYearFirst && isAfterScan || isLater(row, match),
+                isRepaired = match.value !in printed,
+                hasLaterLabel = hasLaterLabel(row, match),
+                isAfterScan = isYearFirst && isAfterScan,
                 isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
             )
@@ -106,7 +122,7 @@ internal object DateRule {
 
     /**
      * The dates on a row that are no day of any month as they are printed: a 0 is often read as 8 or 9 ("88/14/2026").
-     * Only for a paper without another date of the purchase, and always unsure.
+     * Only for a paper without another date of the purchase, and as every date that is put right unsure.
      */
     private fun misreadDatesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean): List<PrintedDate> {
         val row = readable(printed, capturedOn)
@@ -120,8 +136,10 @@ internal object DateRule {
                 row = index,
                 date = date,
                 others = emptyList(),
-                isUnsure = true,
-                isLater = isLater(row, match),
+                isUnsure = false,
+                isRepaired = true,
+                hasLaterLabel = hasLaterLabel(row, match),
+                isAfterScan = false,
                 isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
             )
@@ -135,7 +153,7 @@ internal object DateRule {
         setOf(number.replaceFirst(EIGHT_OR_NINE, "0"), number.dropLast(1) + number.takeLast(1).replace(EIGHT_OR_NINE, "0"))
     }
 
-    private fun isLater(row: String, match: MatchResult): Boolean =
+    private fun hasLaterLabel(row: String, match: MatchResult): Boolean =
         LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH))
 
     /** [row] with misread months ("0ct", "Ju1") and years split by a space put right. */
@@ -199,6 +217,13 @@ internal object DateRule {
 
     private val LATER = pattern(
         "ARRIV|CHECK.?IN(?![A-Z])|PICK.?UP|DELIVER|EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|\\bBY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
+    )
+
+    /** Words of a stay or rental; not "DEPARTMENT", "SELF CHECK OUT", "PICK-UP IN STORE", "Tea Room" or "Late Night". */
+    private val STAY = pattern(
+        "\\b(?:ARRIV|DEPART(?!MENT)|RETURN DATE|FOLIO|NIGHTS\\b|" +
+            "(?:(?<!SELF[ -]?)CHECK.?(?:IN|OUT)|PICK.?UP)\\W*(?:DATE|TIME|LOCATION|RETURN|[0-9]{1,2}[/:.-]|$)|" +
+            "ROOM\\W*(?:[0-9]|NO\\b|NUMBER|NAME|RATE|TYPE|CHARGE|TAX))|[0-9] NIGHT\\b",
     )
 
     /** The minutes can be misread ("16:A2"). */

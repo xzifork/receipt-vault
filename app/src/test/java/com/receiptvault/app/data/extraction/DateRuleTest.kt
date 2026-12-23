@@ -139,8 +139,8 @@ class DateRuleTest {
     fun monthNames() {
         assertEquals("2013-12-21", date("Dec.21'13"))
         assertEquals("2018-06-24", date("Jun 24 20:49:53 2018"))
-        assertEquals("2018-10-05", date("0ct 5, 2018"))
-        assertEquals("2018-07-05", date("Ju1 5, 2018"))
+        assertEquals("2018-10-05?", date("0ct 5, 2018"))
+        assertEquals("2018-07-05?", date("Ju1 5, 2018"))
         assertEquals("2018-10-05", date("5 October 2018"))
         assertEquals("2018-10-05", date("05-OCT-18"))
         assertEquals("2018-10-05", date("Fri, October 5th, 2018"))
@@ -172,8 +172,10 @@ class DateRuleTest {
         assertEquals("2026-11-20", date("Card valid thru 11/25/2026\nPaid 11/20/2026"))
         // A date before an amount is an item's.
         assertEquals("2026-11-20", date("Paper of 11/19/2026 3.50\n11/20/2026"))
-        // The only one is taken all the same.
-        assertEquals("2026-11-25", date("Return by 11/25/2026"))
+        // The only one is taken all the same, marked.
+        assertEquals("2026-11-25?", date("Return by 11/25/2026"))
+        assertEquals("2026-11-25?", date("KIOSK\nTea 5.00\nExpires 11/25/2026"))
+        assertEquals("2026-11-25", date("11/25/2026\nExpires 11/25/2026"))
     }
 
     @Test
@@ -229,10 +231,32 @@ class DateRuleTest {
     }
 
     @Test
-    fun aYearSplitByASpace_isOneYear() {
-        for (row in listOf("10/17/202 6", "10/17/20 26", "10/17/2 026", "10-17-20 26", "10/17/202 6 16:40", "10/17/20 26 16:40", "Date: 10/17/ 2026")) {
-            assertEquals(row, "2026-10-17", date(row))
+    fun aStayOrRental_withAnotherDate_marksTheDate() {
+        val words = listOf(
+            "Arrival", "Departs", "Check-in: 10/12/26", "Checkout date", "Check In Time 15:00", "Pick up 10:30", "Pickup location", "Return date",
+            "Folio 68", "Room 12", "Room no", "Room charge 90.00", "2 nights", "Nights: 2", "1 night",
+        )
+        for (row in words) {
+            assertEquals(row, "2026-10-17?", date("PIER HOTEL\n$row\n10/17/26\nStay 90.00\n10/14/26"))
+            // Not without another date; the same one again is none.
+            if ("10/12" !in row) assertEquals(row, "2026-10-17", date("PIER HOTEL\n$row\n10/17/26\nStay 90.00\n10/17/2026"))
         }
+        val others = listOf(
+            "DEPARTMENT 5", "SELF CHECK OUT", "Self-checkout", "Check out our menu", "Buy online, pick-up in store", "Harbour Tea Room", "Late Night Diner",
+            "Mushrooms 2.00", "Portfolio 9.00", "Restroom 4",
+        )
+        for (row in others) assertEquals(row, "2026-10-17", date("KIOSK\n$row\n10/17/26\nTea 5.00\n10/14/26"))
+    }
+
+    @Test
+    fun aYearSplitByASpace_isOneYear() {
+        for (row in listOf("10/17/202 6", "10/17/20 26", "10/17/2 026", "10-17-20 26", "10/17/202 6 16:40", "10/17/20 26 16:40")) {
+            assertEquals(row, "2026-10-17?", date(row))
+            // The same date read as it is, or beside something that was put right, is sure.
+            assertEquals(row, "2026-10-17", date("$row\n10/17/2026"))
+        }
+        assertEquals("2026-10-17", date("Date: 10/17/ 2026"))
+        assertEquals("2026-10-17", date("10/17/2026 0CT"))
         // The time or an amount after a year of two digits is no part of it.
         for (row in listOf("10/17/20 16:40", "10/17/20 16.40", "10/17/20 1640", "10/17/20 16-40", "10/17/20 16 40", "10/17/20 16h40")) assertEquals(row, "2020-10-17", date(row))
         // Nor is any other number, and what stands alone behind it is a year only when it is one of now.
@@ -262,7 +286,7 @@ class DateRuleTest {
         assertEquals("2013-12-21", date("Dec.21\"13"))
         assertEquals("2013-12-21", date("21 Dec\"13"))
         for (label in listOf("Arrival", "Check-in", "Pick-up", "Pickup date", "Delivery", "Delivered on")) {
-            assertEquals(label, "2026-10-17", date("$label 10/20/2026 15:00\n10/17/2026"))
+            assertEquals(label, "2026-10-17", readPaper("$label 10/20/2026 15:00\n10/17/2026").date)
         }
         // "CHECK IN" is no part of another word.
         for (label in listOf("CHECKING", "Checking account", "CHECK INV")) {

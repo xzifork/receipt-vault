@@ -7,6 +7,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -38,21 +39,28 @@ object LineReconstruction {
 
     /**
      * One recognized word: its text and its four corners in image pixels (y pointing down), in reading order: top-left,
-     * top-right, bottom-right, bottom-left, as `[x0, y0, x1, y1, x2, y2, x3, y3]`.
+     * top-right, bottom-right, bottom-left, as `[x0, y0, x1, y1, x2, y2, x3, y3]`. [confidence] says how sure the
+     * recognizer is of it, from 0 to 1; 0 when it does not say.
      */
-    class Word(val text: String, val corners: FloatArray) {
+    class Word(val text: String, val corners: FloatArray, val confidence: Float = 0f) {
         init {
             require(corners.size == 8) { "A word has four corners" }
         }
     }
 
     /**
-     * The page's text: one line per row, `left` or `left\tright`; empty when there are no words. [imageWidth] and
-     * [imageHeight] are the size of the image the words' corners refer to.
+     * A page's rows.
+     *
+     * @param text one line per row, `left` or `left\tright`; empty when there are no words.
+     * @param confidences how sure the recognizer is of each row, in percent and separated by spaces: the mean of its
+     * words, by their letters and digits. Null when it says so for no word.
      */
-    fun rebuild(words: List<Word>, imageWidth: Int, imageHeight: Int): String {
+    class PageRows(val text: String, val confidences: String?)
+
+    /** The page's rows. [imageWidth] and [imageHeight] are the size of the image the words' corners refer to. */
+    fun rebuild(words: List<Word>, imageWidth: Int, imageHeight: Int): PageRows {
         val usable = words.filter { word -> word.text.isNotBlank() && word.corners.all { it.isFinite() } }
-        if (usable.isEmpty()) return ""
+        if (usable.isEmpty()) return PageRows("", null)
         val angle = pageAngle(usable)
         val boxes = usable.map { Box.of(it, angle) }
         val pageUnit = median(boxes.map { it.height }).takeIf { it > 0.0 } ?: 1.0
@@ -92,9 +100,11 @@ object LineReconstruction {
         val left = receipt.minOf { it.left }
         val right = receipt.maxOf { it.right }
         val middle = (left + right) / 2
-        return rows
-            .sortedBy { row -> row.yAt(middle, slopes) }
-            .joinToString("\n") { row -> row.text(middle) }
+        val sorted = rows.sortedBy { row -> row.yAt(middle, slopes) }
+        return PageRows(
+            text = sorted.joinToString("\n") { row -> row.text(middle) },
+            confidences = sorted.map { it.confidence }.takeIf { all -> all.any { it > 0 } }?.joinToString(" "),
+        )
     }
 
     /** Rows that continue within this share of a word's height join; columns must align within the stricter one. */
@@ -220,6 +230,7 @@ object LineReconstruction {
         val height: Double,
         /** The word's own slope (dy/dx) in the level frame. */
         val slope: Double,
+        val confidence: Float,
     ) {
         companion object {
             fun of(word: Word, pageAngle: Double): Box {
@@ -239,6 +250,7 @@ object LineReconstruction {
                     centerY = ys.average(),
                     height = height,
                     slope = tan(angle.coerceIn(-MAX_TILT, MAX_TILT)),
+                    confidence = word.confidence,
                 )
             }
 
@@ -373,6 +385,14 @@ object LineReconstruction {
 
         val left: Double get() = groups.minOf { it.left }
         val right: Double get() = groups.maxOf { it.right }
+
+        /** In percent; 0 for a row without letters and digits. */
+        val confidence: Int
+            get() {
+                val words = groups.flatMap { it.words }
+                fun weight(word: Box): Int = word.text.count(Char::isLetterOrDigit)
+                return (100 * words.sumOf { it.confidence.toDouble() * weight(it) } / max(1, words.sumOf(::weight))).roundToInt()
+            }
 
         /** The row's level at [x], continued from its nearest end along the local slope. */
         fun yAt(x: Double, slopes: SlopeField): Double {

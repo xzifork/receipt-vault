@@ -148,6 +148,17 @@ class ReceiptEditorTest {
     }
 
     @Test
+    fun suggestions_leaveOutARow_theRecognizerIsNotSureOf() {
+        val page = ReceiptPageEntity(
+            receiptId = 1, pageIndex = 0, fileName = "p.jpg", ocrStatus = OcrStatus.DONE,
+            ocrText = "Cltv Haroware\nCity Hardware\nTOTAL 42.85", ocrConfidences = "30 90 90",
+        )
+        val row = ReceiptWithPages(ReceiptEntity(1, "u", 1_795_800_000_000, 0, 1_795_800_000_000, "scan", null, 0), listOf(page))
+        val suggestions = Suggestions.of(row, Region(isDayFirst = false, currency = "USD", currencySign = "$"))
+        assertEquals(listOf(Suggestion("City Hardware", PaperPosition(0, 0.5f))), suggestions.merchants)
+    }
+
+    @Test
     fun everythingTyped_survivesTheSavedState() {
         val editor = editor(found.copy(extractedTotalUnsure = true), note = "Note")
             .on(EditorTab.NOTE, "Line\nTwo 🧾").on(EditorTab.TOTAL, "x").copy(currency = ShownCurrency.Code("EUR"), isAmountInvalid = true)

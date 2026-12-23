@@ -1,13 +1,9 @@
-name: Text lab
+name: Read the test photos
 
-# Measures text recognition on public photos in an emulator. Never merged; nothing here is part of the app.
+# Reads the public test photos again with ML Kit in an emulator (lab/README.md). By hand only; not part of the app or its checks.
 on:
   push:
     branches: [chore/text-lab]
-
-concurrency:
-  group: text-lab-${{ github.sha }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -38,12 +34,15 @@ jobs:
           "$S" "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" "emulator" "system-images;android-30;aosp_atd;x86_64" > /dev/null
       - name: Photos and build
         run: |
-          pip install -q pyarrow pillow; sudo apt-get install -y -q poppler-utils > /dev/null
+          pip install -q pyarrow
           (python3 lab/fetch.py ${{ matrix.shard }} 12 "$RUNNER_TEMP/photos" > fetch.log 2>&1; echo "fetched" >> fetch.log) &
+          mkdir -p app/src/noGooglePlayDebug/java/com/receiptvault/app
+          cp lab/android/AndroidManifest.xml app/src/noGooglePlayDebug/
+          cp lab/android/OcrActivity.kt app/src/noGooglePlayDebug/java/com/receiptvault/app/
           ./gradlew assembleNoGooglePlayDebug -q
           wait; cat fetch.log
       - name: Read
-        run: bash lab/read.sh "$RUNNER_TEMP/photos" "$RUNNER_TEMP/words" "$(cat lab/variants.txt)"
+        run: bash lab/read.sh "$RUNNER_TEMP/photos" "$RUNNER_TEMP/words"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

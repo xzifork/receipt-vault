@@ -306,7 +306,7 @@ class MigrationTest {
     // --- Version 4 from 4.json, with realistic rows ---
 
     @Test
-    fun version4To5_keepsEveryValue_andLeavesEveryReadPageToBeReadAgain() {
+    fun version4To5_keepsEveryValue_andLeavesEveryPageToBeReadAgain() {
         // Read (on its last attempt), failed, pending, and read without text.
         val ocr = listOf(
             listOf<Any?>("done", "CITY HARDWARE\nTOTAL\t$42.85", 3L),
@@ -344,21 +344,21 @@ class MigrationTest {
         val db = helper.runMigrationsAndValidate(name, 5, true, ReceiptDatabase.MIGRATION_4_5)
 
         // Every receipt column unchanged, updated_at and deleted_at (NULL and set) included; every page column too, but the
-        // attempts of the pages that were read.
+        // attempts of the pages that were read or failed.
         assertEquals(v2Receipts, db.receiptRows())
         assertEquals(values, db.valueColumns())
         assertEquals(v1Pages, db.pageRows())
-        assertEquals(ocr.map { (status, text, attempts) -> listOf(status, text, if (status == "done") 0L else attempts) }, db.ocrColumns())
+        assertEquals(ocr.map { (status, text, attempts) -> listOf(status, text, if (status == "pending") attempts else 0L) }, db.ocrColumns())
         db.close()
 
         val database = ReceiptDatabase.build(context, name)
         helper.closeWhenFinished(database)
-        assertEquals(List(v1Pages.size) { 0 }, database.allPages().map { it.ocrVersion })
+        assertEquals(List(v1Pages.size) { 0 to null }, database.allPages().map { it.ocrVersion to it.ocrConfidences })
         assertTrue("No copy is needed for a file already at version 5", !backupsRoot.exists())
-        // The pending page first, then the two that were read, the newest receipt's before; never the failed one.
+        // The pending page first, then those that were read or failed, the newest receipt's before.
         val dao = database.receiptDao()
         val toRead = buildList { while (true) add((runBlocking { dao.nextPageToRead(this@buildList) } ?: break).id) }
-        assertEquals(listOf(3L, 1L, 4L), toRead)
+        assertEquals(listOf(3L, 1L, 4L, 2L), toRead)
     }
 
     @Test

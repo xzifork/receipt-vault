@@ -4,6 +4,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -122,7 +123,9 @@ class LineReconstructionTest {
     private fun identity() = Transform { x, y -> x to y }
 
     private fun rebuild(placed: List<Placed>, transform: Transform = identity()) =
-        LineReconstruction.rebuild(words(placed, transform), imageWidth, imageHeight)
+        rebuild(words(placed, transform))
+
+    private fun rebuild(words: List<LineReconstruction.Word>) = LineReconstruction.rebuild(words, imageWidth, imageHeight).text
 
     private fun Transform.then(next: Transform) = Transform { x, y -> map(x, y).let { (a, b) -> next.map(a, b) } }
 
@@ -174,7 +177,7 @@ class LineReconstructionTest {
         val twisted = rotation(-7.0, cx = 130.0, cy = 250.0)
         for (photo in listOf(identity(), rotation(10.0), perspective(-8.0))) {
             val page = words(layout(receipt) + right, photo) + words(left, twisted.then(photo), seed = 2)
-            assertEquals(expected, LineReconstruction.rebuild(page.shuffled(Random(3)), imageWidth, imageHeight))
+            assertEquals(expected, rebuild(page.shuffled(Random(3))))
         }
     }
 
@@ -236,9 +239,7 @@ class LineReconstructionTest {
         val rows = listOf("Harbour Rides", "Fare", "Booking fee", "Tip", "Total")
         val texts = layout(rows.map { it to "" })
         val amounts = listOf("", "18.40 18.40", "2.10 2.10", "3.00 3.00", "23.50 23.50")
-        fun rebuild(amounts: List<Placed>, transform: Transform) = LineReconstruction.rebuild(
-            words(texts, identity()) + words(amounts, transform), imageWidth, imageHeight,
-        )
+        fun rebuild(amounts: List<Placed>, transform: Transform) = rebuild(words(texts, identity()) + words(amounts, transform))
         val top = cy - 6 * pitch
         val twice = layout(amounts.map { "" to it }, y0 = top - 0.5 * h, rowPitch = pitch, height = 2.0 * h)
         assertEquals(rows.joinToString("\n"), rebuild(twice, identity()))
@@ -248,16 +249,31 @@ class LineReconstructionTest {
 
     @Test
     fun anEmptyPage_givesNoText() {
-        assertEquals("", LineReconstruction.rebuild(emptyList(), imageWidth, imageHeight))
-        assertEquals("", LineReconstruction.rebuild(listOf(LineReconstruction.Word("  ", FloatArray(8))), imageWidth, imageHeight))
+        assertEquals("", rebuild(emptyList<LineReconstruction.Word>()))
+        assertEquals("", rebuild(listOf(LineReconstruction.Word("  ", FloatArray(8)))))
     }
 
     @Test
     fun wordsInRandomOrder_giveTheSameText() {
         val placed = layout(receipt)
         val results = (1..5).map { seed ->
-            LineReconstruction.rebuild(words(placed, rotation(7.0), seed = seed), imageWidth, imageHeight)
+            rebuild(words(placed, rotation(7.0), seed = seed))
         }
         results.forEach { assertEquals(expected, it) }
+    }
+
+    @Test
+    fun aRowsConfidence_isTheMeanOfItsWords_byTheirLettersAndDigits() {
+        fun confidences(vararg sure: Pair<String, Float>): String? {
+            val rows = listOf("City ***" to "", "Paint" to "12.50", "---" to "")
+            val words = words(layout(rows), rotation(7.0)).map { LineReconstruction.Word(it.text, it.corners, sure.toMap()[it.text] ?: 0f) }
+            val page = LineReconstruction.rebuild(words, imageWidth, imageHeight)
+            assertEquals("City ***\nPaint\t12.50\n---", page.text)
+            return page.confidences
+        }
+        assertEquals("80 56 0", confidences("City" to 0.8f, "***" to 0.1f, "Paint" to 0.2f, "12.50" to 1f, "---" to 0.9f))
+        // A recognizer that says it for no word.
+        assertNull(confidences())
+        assertNull(LineReconstruction.rebuild(emptyList(), imageWidth, imageHeight).confidences)
     }
 }

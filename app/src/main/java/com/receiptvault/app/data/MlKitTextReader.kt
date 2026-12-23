@@ -44,7 +44,7 @@ class MlKitTextReader {
                     listOf(box.left, box.top, box.right, box.top, box.right, box.bottom, box.left, box.bottom).map { it.toFloat() }
                 }
                 ?: return@mapNotNull null
-            LineReconstruction.Word(element.text, corners.toFloatArray())
+            LineReconstruction.Word(element.text, corners.toFloatArray(), element.confidence)
         }
     }
 

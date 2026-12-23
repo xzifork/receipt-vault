@@ -110,3 +110,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 ## Codex in reviews (not decided)
 
 - OpenAI's Codex takes part in reviews, because the owner has heard that ChatGPT is more rigorous. Best if Claude can call it directly; how that would work is still open.
+
+## A small model of our own for the values (not decided)
+
+- Train a very small model that picks the shop name (perhaps later the total and date) from the rows the text recognition read, on the device and offline, instead of rules.

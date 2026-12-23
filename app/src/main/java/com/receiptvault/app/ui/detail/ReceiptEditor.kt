@@ -73,7 +73,7 @@ data class Suggestions(
         private fun positionOf(row: Int, pages: List<ReceiptPageEntity>): PaperPosition? {
             var first = 0
             pages.forEachIndexed { index, page ->
-                val rows = page.ocrText?.let { ReceiptRules.rows(listOf(it)).size } ?: 0
+                val rows = ReceiptExtraction.rowsOf(listOf(page)).size
                 if (row < first + rows) return PaperPosition(index, (row - first + 0.5f) / rows)
                 first += rows
             }

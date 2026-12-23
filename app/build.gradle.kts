@@ -137,7 +137,7 @@ android {
         create("noGooglePlay") {
             dimension = "ocr"
             ndk {
-                abiFilters += "x86_64"
+                abiFilters += "arm64-v8a"
             }
         }
     }

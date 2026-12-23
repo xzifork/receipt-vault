@@ -8,6 +8,13 @@ import java.util.Currency
 import java.util.Locale
 
 /**
+ * One printed row of the paper.
+ *
+ * @param confidence how sure the recognizer is of it, in percent; null when that is not known.
+ */
+data class PaperRow(val text: String, val confidence: Int? = null)
+
+/**
  * One value a rule read from the paper.
  *
  * @param value its stored form ([StoredValues]).
@@ -100,25 +107,33 @@ object ReceiptRules {
      */
     const val VERSION = 5
 
-    /** The rows of a receipt's pages, top to bottom ([com.receiptvault.app.data.LineReconstruction] made them). */
-    fun rows(pageTexts: List<String>): List<String> = pageTexts.flatMap { text ->
-        text.split('\n').map { row -> DASHES.replace(row.replace('\t', ' '), "-").trim().take(MAX_ROW_LENGTH) }
+    /**
+     * The rows of one page, top to bottom: its stored text and confidences ([com.receiptvault.app.data.LineReconstruction]
+     * made them). A confidence belongs to the row in its place, so they count only when there is one for every row.
+     */
+    fun rows(text: String, confidences: String? = null): List<PaperRow> {
+        val rows = text.split('\n').map { row -> DASHES.replace(row.replace('\t', ' '), "-").trim().take(MAX_ROW_LENGTH) }
+        val percents = confidences?.split(' ')?.map { it.toIntOrNull() }?.takeIf { it.size == rows.size }
+        return rows.mapIndexed { i, row -> PaperRow(row, percents?.get(i)) }
     }
 
     /**
-     * @param rows the paper's rows ([rows]).
+     * @param paper the rows of all its pages ([rows]), in page order.
      * @param isComplete whether every page was read; otherwise the total is unsure, as it may be on the missing page.
      * @param capturedOn the day of the scan or photo.
      */
-    fun read(rows: List<String>, isComplete: Boolean, capturedOn: LocalDate, region: Region): Reading {
-        val repaired = rows.map(Misreadings::repaired)
-        val totals = TotalRule.find(repaired)
+    fun read(paper: List<PaperRow>, isComplete: Boolean, capturedOn: LocalDate, region: Region): Reading {
+        val rows = paper.map { it.text }
+        val labelled = rows.map(Misreadings::withLabels)
+        val repaired = labelled.map(Misreadings::withAmounts)
+        val totals = TotalRule.find(repaired, rows.indices.filter { repaired[it] != labelled[it] }.toSet())
         val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(repaired[it.row], it.value) }
         val signs = repaired.flatMap(Amounts::signs)
         val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign)
         val dates = DateRule.find(rows, capturedOn, region.isDayFirst, isForeign)
+        val guessed = paper.indices.filter { i -> paper[i].confidence?.let { it < MIN_CONFIDENCE } == true }.toSet()
         return Reading(
-            merchants = MerchantRule.find(rows).map { Candidate(StoredValues.merchant(it.value), it.row) },
+            merchants = MerchantRule.find(rows, guessed).map { Candidate(StoredValues.merchant(it.value), it.row) },
             dates = dates.dates,
             isDateUnsure = dates.unsure,
             totals = totals.amounts,
@@ -127,6 +142,9 @@ object ReceiptRules {
             sign = totalSign ?: signs.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
         )
     }
+
+    /** Below it a row's letters are mostly guessed. */
+    private const val MIN_CONFIDENCE = 45
 
     /** Longer than any printed row; keeps the rules fast on a page that is no receipt. */
     private const val MAX_ROW_LENGTH = 200

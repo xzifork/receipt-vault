@@ -1,5 +1,5 @@
-"""Downloads shard I of N of the public photos named in ids.txt (and urls.txt) into the folder OUT."""
-import io, os, subprocess, sys, tarfile, threading, urllib.request, zipfile, concurrent.futures as cf
+"""Downloads shard I of N of the public photos named in ids.txt into the folder OUT."""
+import io, os, subprocess, sys, urllib.request, zipfile, concurrent.futures as cf
 i, n, out = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
 here = os.path.dirname(os.path.abspath(__file__))
 ids = [x for x in open(here + '/ids.txt').read().split('\n') if x][i::n]
@@ -8,14 +8,6 @@ name = lambda f: f.replace('/', '__')
 def curl(url, to): subprocess.run(['curl', '-sSL', '--retry', '4', '-o', to, url], check=True)
 def of(p): return {f for f in ids if f.startswith(p)}
 H = 'https://huggingface.co/datasets/'
-def wild():
-    w = of('image_files/')
-    if not w: return
-    curl('https://download.openmmlab.com/mmocr/data/wildreceipt.tar', 'w.tar')
-    t = tarfile.open('w.tar')
-    for m in t:
-        f = m.name.split('wildreceipt/')[-1]
-        if f in w: open(f'{out}/{name(f)}', 'wb').write(t.extractfile(m).read())
 def ee():
     if not of('ee/'): return
     curl('https://expressexpense.com/large-receipt-image-dataset-SRD.zip', 'e.zip')
@@ -57,23 +49,8 @@ def rb():
     for m in z.infolist():
         k = os.path.splitext(m.filename.split('/')[-1])[0]
         if k in w and 'MACOSX' not in m.filename: open(f'{out}/{name(w[k])}', 'wb').write(z.read(m))
-def urls():
-    p = here + '/urls.txt'
-    if not os.path.exists(p): return
-    for l in [x for x in open(p).read().split('\n') if x][i::n]:
-        f, u = l.split('\t')
-        try:
-            subprocess.run(['curl', '-fsSL', '--retry', '3', '-m', '90', '-o', 'x', u], check=True)
-            if u.lower().endswith('.pdf'):
-                subprocess.run(['pdftoppm', '-jpeg', '-r', '200', '-l', '1', '-singlefile', '-scale-to', '3000', 'x', 'y'], check=True)
-                os.replace('y.jpg', f'{out}/{f}')
-            elif u.lower().endswith(('.tif', '.tiff')):
-                from PIL import Image
-                Image.open('x').convert('RGB').save(f'{out}/{f}', quality=92)
-            else: os.replace('x', f'{out}/{f}')
-        except Exception as e: print(f, e)
 with cf.ThreadPoolExecutor(5) as p:
-    for g, r in [(g, p.submit(g)) for g in (wild, ee, dj, rb, urls)]:
+    for g, r in [(g, p.submit(g)) for g in (ee, dj, rb)]:
         try: r.result()
         except Exception as e: print(g.__name__, 'FAILED', repr(e))
 print(len(os.listdir(out)), 'of', len(ids))
