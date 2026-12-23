@@ -1,5 +1,7 @@
 package com.receiptvault.app.data.extraction
 
+import kotlin.math.abs
+
 /**
  * Finds the shop's name: a chain of a short list, else the first line that can be a name, as it is printed.
  *
@@ -27,22 +29,60 @@ internal object MerchantRule {
         return null
     }
 
-    /** What only that chain prints, anywhere on the paper: the whole slogan (also over two rows) or web address. */
+    /**
+     * What only that chain prints, anywhere on the paper: the whole slogan (also over two rows) or web address, without its
+     * spaces and with a few letters misread.
+     */
     private fun bySloganOrAddress(rows: List<String>): Candidate? {
         // Another shop may have sold the gift card.
         val hasGiftCard = rows.any { GIFT_CARD.containsMatchIn(it) && Amounts.withDecimals(it).isNotEmpty() }
         rows.forEachIndexed { i, row ->
             if (!hasGiftCard) {
-                ADDRESSES.forEach { (address, chain) -> if (address.containsMatchIn(row)) return Candidate(chain, i) }
+                chainOfAddress(row)?.let { return Candidate(it, i) }
             }
             val text = letters(row)
             val withNext = text + letters(rows.getOrElse(i + 1) { "" })
             SLOGANS.forEach { (slogan, chain) ->
-                val atEnd = slogan == WALMART_SLOGAN && text.endsWith(slogan)
-                if (text == slogan || withNext == slogan || atEnd) return Candidate(chain, i)
+                val atEnd = if (slogan == WALMART_SLOGAN) (-1..1).map { text.takeLast(slogan.length + it) } else emptyList()
+                if ((atEnd + text + withNext).any(slogan::isIn)) return Candidate(chain, i)
             }
         }
         return null
+    }
+
+    /** The chain whose address stands on [row]; not as a part of a longer domain or of an e-mail address. */
+    private fun chainOfAddress(row: String): String? {
+        val starts = ADDRESS_START.findAll(row).map { it.range.first }
+        val ends = ADDRESS_END.findAll(row).map { it.range.last }.toList()
+        val parts = starts.flatMap { start -> ends.filter { it in start..start + LONGEST_ADDRESS }.map { row.substring(start, it + 1) } }
+            .filter { '@' !in it }.map { part -> part.uppercase().filterNot { it == '.' || it.isWhitespace() } }.toList()
+        return ADDRESSES.entries.firstOrNull { (address, _) ->
+            val mostWrong = if (address.length >= LONG_ADDRESS) 2 else 1
+            parts.any { (it == address || address !in it) && differences(it, address, mostWrong) <= mostWrong }
+        }?.value
+    }
+
+    /** How many letters are wrong, missing or extra in [read]; more than [most] when the lengths alone differ by more. */
+    private fun differences(read: String, text: String, most: Int): Int {
+        if (abs(read.length - text.length) > most) return most + 1
+        var above = IntArray(text.length + 1) { it }
+        read.forEachIndexed { i, letter ->
+            val row = IntArray(text.length + 1)
+            row[0] = i + 1
+            for (j in text.indices) row[j + 1] = minOf(above[j + 1] + 1, row[j] + 1, above[j] + if (letter == text[j]) 0 else 1)
+            above = row
+        }
+        return above.last()
+    }
+
+    /** The two halves of a slogan, in capital letters; one letter of each may be misread, so "Save more" is not "Save money". */
+    private class Slogan(val first: String, val second: String) {
+        val length = first.length + second.length
+
+        fun isIn(text: String): Boolean = (-1..1).any {
+            val end = first.length + it
+            end <= text.length && differences(text.take(end), first, 1) <= 1 && differences(text.drop(end), second, 1) <= 1
+        }
     }
 
     /** The lines that can be a name, top to bottom. */
@@ -72,8 +112,8 @@ internal object MerchantRule {
     private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
     private val NAMES: Map<String, String> = listOf(
-        "7-Eleven", "Buca di Beppo", "Chipotle Mexican Grill", "Costco", "Five Guys", "Home Depot", "IHOP", "Jack in the Box",
-        "McDonald's", "Rite Aid", "Taco Bell", "Walmart", "Whole Foods Market",
+        "7-Eleven", "Albertsons", "Buca di Beppo", "Chipotle Mexican Grill", "Costco", "Five Guys", "Home Depot", "IHOP",
+        "Jack in the Box", "McDonald's", "Rite Aid", "Taco Bell", "Walmart", "Whole Foods Market",
     ).associateBy(::letters) + mapOf(
         "COSTCOWHOLESALE" to "Costco",
         // The logo without its C.
@@ -83,25 +123,36 @@ internal object MerchantRule {
         "MCDONALDSRESTAURANT" to "McDonald's",
         "RITEAIDPHARMACY" to "Rite Aid",
         "CHIPOTLE" to "Chipotle Mexican Grill",
-    )
+        // The logo before the name is read as a letter or digit.
+    ) + listOf("A", "0", "O", "D").associate { logo -> logo + "ALBERTSONS" to "Albertsons" }
 
-    private const val WALMART_SLOGAN = "SAVEMONEYLIVEBETTER"
+    private val WALMART_SLOGAN = Slogan("SAVEMONEY", "LIVEBETTER")
     private val SLOGANS = mapOf(
-        "HOWDOERSGETMOREDONE" to "Home Depot",
-        "MORESAVINGMOREDOING" to "Home Depot",
-        "EXPECTMOREPAYLESS" to "Target",
+        Slogan("HOWDOERSGET", "MOREDONE") to "Home Depot",
+        Slogan("MORESAVING", "MOREDOING") to "Home Depot",
+        Slogan("EXPECTMORE", "PAYLESS") to "Target",
         WALMART_SLOGAN to "Walmart",
+        Slogan("DOWNLOADTHE", "YOSHINOYAAPP") to "Yoshinoya",
     )
 
-    /** "www." before and a path after an address are fine, a longer domain ("myhomedepot.com") is not. */
-    private val ADDRESSES: List<Pair<Regex, String>> = listOf(
+    /** "www." before and a path after an address are fine. */
+    private val ADDRESSES = mapOf(
         "homedepot.com" to "Home Depot",
         "survey.walmart.com" to "Walmart",
         "mcdvoice.com" to "McDonald's",
         "chipotle.com" to "Chipotle Mexican Grill",
         "wincofoods.com" to "WinCo Foods",
         "yoshinoyaamerica.com" to "Yoshinoya",
-    ).map { (address, chain) -> pattern("(?:^|[^a-z0-9@-])${Regex.escape(address)}(?![a-z0-9-]|\\.[a-z])") to chain }
+        "albertsons.com" to "Albertsons",
+    ).mapKeys { (address, _) -> letters(address) }
+    private val ADDRESS_START = pattern("(?<![a-z0-9@-])[a-z0-9]")
+    private val ADDRESS_END = pattern("[a-z0-9](?![a-z0-9-]|\\.[a-z])")
+
+    /** From this many letters on, two of an address may be misread instead of one. */
+    private const val LONG_ADDRESS = 16
+
+    /** No address is longer, spaces that were read into it included; keeps the search fast on a long row. */
+    private const val LONGEST_ADDRESS = 40
     private val GIFT_CARD = pattern("gift ?card|gift ?crd|gftcrd|e-?gift")
 
     private val WELCOME = pattern("^\\s*(?:W?el?come|we[1i]come)\\s+to\\s+")
