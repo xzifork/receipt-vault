@@ -26,7 +26,9 @@ import kotlin.math.tan
  * 5. Every other column (nearest first) belongs to the receipt only when it is printed in the receipt's size, runs at
  *    the receipt's angle, and its groups continue the receipt's rows exactly (a column of amounts does; text on
  *    another paper beside the receipt rarely does); otherwise it is dropped. Text on another paper of the same print,
- *    at the same angle and with rows that line up with the receipt's cannot be told apart and is kept.
+ *    at the same angle and with rows that line up with the receipt's cannot be told apart and is kept. A column that is
+ *    mostly amounts, beside a receipt that has fewer of them, may differ in size and angle and needs to line up less
+ *    exactly, because the total is among them (receipts sent by e-mail often print it larger).
  *
  * Pure Kotlin, no Android classes, so it is tested with plain JUnit.
  */
@@ -72,10 +74,14 @@ object LineReconstruction {
         columns.filter { it !== main }
             .sortedBy { column -> distance(column, receipt) }
             .forEach { column ->
-                if (!sameKindOfText(column, slopes, unit)) return@forEach
+                val amounts = column.count(::isAmount)
+                val isAmounts = amounts * 2 > column.size && amounts > receipt.count(::isAmount)
+                if (!isAmounts && !sameKindOfText(column, slopes, unit)) return@forEach
+                val tolerance = if (isAmounts) ROW_TOLERANCE else ALIGNED_TOLERANCE
+                val share = if (isAmounts) ALIGNED_AMOUNTS_SHARE else ALIGNED_SHARE
                 val trial = SlopeField(receipt + column, unit)
-                val aligned = column.count { group -> attach(group, rows, trial, unit, ALIGNED_TOLERANCE, dryRun = true) != null }
-                if (aligned < ALIGNED_SHARE * min(column.size, rows.size)) return@forEach
+                val aligned = column.count { group -> attach(group, rows, trial, unit, tolerance, dryRun = true) != null }
+                if (aligned < share * min(column.size, rows.size)) return@forEach
                 receipt += column
                 slopes = trial
                 addToRows(column)
@@ -98,6 +104,12 @@ object LineReconstruction {
      * fewer, continues a receipt row (a column of texts joining a column of amounts has rows without an amount).
      */
     private const val ALIGNED_SHARE = 0.75
+
+    /** The same for a column of amounts beside a receipt with fewer of them. */
+    private const val ALIGNED_AMOUNTS_SHARE = 0.5
+    private val AMOUNT = Regex("[0-9][.,][0-9]{2}(?![0-9])")
+
+    private fun isAmount(group: Group): Boolean = AMOUNT.containsMatchIn(group.text)
 
     /** A column whose median word height relative to the receipt's is outside this range is printed in another size. */
     private val SAME_SIZE = 0.8..1.25

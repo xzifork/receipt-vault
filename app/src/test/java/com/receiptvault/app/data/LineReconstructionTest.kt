@@ -188,6 +188,25 @@ class LineReconstructionTest {
     }
 
     @Test
+    fun largerAmountsFarFromTheirTexts_stillJoinTheirRows() {
+        val rows = listOf("Harbour Rides" to "", "Fare" to "18.40", "Booking fee" to "2.10", "Tip" to "3.00", "Total" to "23.50")
+        val texts = layout(rows.map { it.first to "" })
+        // The amounts stand in another size, a little lower than their texts.
+        val amounts = layout(rows.map { "" to it.second }, y0 = cy - 6 * pitch + 0.1 * h, rowPitch = pitch, height = 1.4 * h)
+        assertEquals("Harbour Rides\nFare\t18.40\nBooking fee\t2.10\nTip\t3.00\nTotal\t23.50", rebuild(texts + amounts))
+    }
+
+    @Test
+    fun theAmountsOfAnotherReceipt_areKeptOut() {
+        // A receipt to the left, its amounts beside this one's texts and half a row lower.
+        val other = layout(
+            listOf("Soap" to "9.10", "Towels" to "9.20", "Paint" to "9.30", "Lamp" to "9.40", "Tape" to "9.50", "Hooks" to "9.60"),
+            x0 = 20.0, y0 = cy - 6 * pitch + 0.4 * pitch, widthChars = 20,
+        )
+        assertEquals(expected, rebuild(layout(receipt, x0 = 20.0 + 24 * charWidth) + other))
+    }
+
+    @Test
     fun anEmptyPage_givesNoText() {
         assertEquals("", LineReconstruction.rebuild(emptyList(), imageWidth, imageHeight))
         assertEquals("", LineReconstruction.rebuild(listOf(LineReconstruction.Word("  ", FloatArray(8))), imageWidth, imageHeight))

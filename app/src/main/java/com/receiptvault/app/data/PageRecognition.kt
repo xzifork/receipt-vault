@@ -7,6 +7,8 @@ import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.IOException
+import kotlin.math.min
+import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +64,7 @@ enum class ReadingState {
  *   cannot be rebuilt, is the page's own error: it keeps its attempt and is left for a later run, and is `'failed'`
  *   once it has used every attempt. It never stops the run, so broken pages cannot keep the pages after them from being
  *   read.
+ * - An image that is too large for the memory once enlarged is read as it is, and so is every page on its last attempt.
  * - A recognizer error may be the page's or the recognizer's. The page keeps its attempt and is left for a later run;
  *   when the next recognized page fails too, the recognizer is at fault: both get their attempt back and the run stops.
  *   When the recognizer reads the next page, or no page is left after it, the error counts as the page's own, so a
@@ -293,11 +296,25 @@ class PageRecognition(
     }
 
     private suspend fun read(page: PageToRead): Outcome {
+        // The last attempt reads the image as it is: enlarging it may be what ended the app in the ones before.
+        if (page.ocrAttempts < MAX_ATTEMPTS - 1) {
+            try {
+                return read(page, enlarge = true)
+            } catch (e: OutOfMemoryError) {
+                Log.w(TAG, "Not enough memory to enlarge page ${page.id}; it is read as it is", e)
+            }
+        }
+        return read(page, enlarge = false)
+    }
+
+    /** With [enlarge], too little memory is thrown; otherwise it is an [Outcome] like every other error. */
+    private suspend fun read(page: PageToRead, enlarge: Boolean): Outcome {
         val decoded = try {
-            decode(files.pageFile(page.receiptUuid, page.fileName))
+            decode(files.pageFile(page.receiptUuid, page.fileName), enlarge)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            if (enlarge && e is OutOfMemoryError) throw e
             // For example a header that cannot be read now, or too little memory for a very large image.
             Log.w(TAG, "Could not decode page ${page.id}", e)
             return Outcome.DecodeError
@@ -311,22 +328,24 @@ class PageRecognition(
         } catch (e: RecognitionTimeoutException) {
             Outcome.TimedOut
         } catch (e: Throwable) {
+            if (enlarge && e is OutOfMemoryError) throw e
             Log.w(TAG, "Could not read page ${page.id}", e)
             Outcome.RecognizerError
         }
     }
 
-    /** A page decoded in memory (already mirrored when its EXIF orientation is), and how far it must be turned. */
+    /** A page decoded in memory (already enlarged, and mirrored when its EXIF orientation is), and how far it must be turned. */
     private class DecodedPage(val bitmap: Bitmap, val rotationDegrees: Int) {
         val uprightWidth: Int get() = if (rotationDegrees % 180 == 0) bitmap.width else bitmap.height
         val uprightHeight: Int get() = if (rotationDegrees % 180 == 0) bitmap.height else bitmap.width
     }
 
     /**
-     * Decodes [file] in memory, scaled down by powers of two to at most [maxPixels]; null when it is missing or cannot
-     * be decoded although its header was read. Throws when its header cannot be read. Nothing is written.
+     * Decodes [file] in memory, scaled down by powers of two to at most [maxPixels], and with [enlarge] then up to
+     * [ENLARGEMENT] times as large within them: small print is read better. Null when it is missing or cannot be decoded
+     * although its header was read. Throws when its header cannot be read. Nothing is written.
      */
-    private fun decode(file: File): DecodedPage? {
+    private fun decode(file: File, enlarge: Boolean): DecodedPage? {
         if (!file.isFile) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
@@ -341,14 +360,13 @@ class PageRecognition(
             null
         }
         // A mirrored orientation (2, 4, 5, 7) is a horizontal flip followed by its rotation.
-        val flipped = if (exif?.isFlipped == true) mirrored(bitmap) else bitmap
-        return DecodedPage(flipped, exif?.rotationDegrees ?: 0)
-    }
-
-    private fun mirrored(bitmap: Bitmap): Bitmap {
-        val flip = Matrix().apply { preScale(-1f, 1f) }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, flip, false)
-            .also { if (it !== bitmap) bitmap.recycle() }
+        val flip = if (exif?.isFlipped == true) -1f else 1f
+        val scale = if (enlarge) min(ENLARGEMENT, sqrt(maxPixels.toFloat() / bitmap.width / bitmap.height)).coerceAtLeast(1f) else 1f
+        val page = Bitmap.createBitmap(
+            bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { setScale(flip * scale, scale) }, true,
+        )
+        if (page !== bitmap) bitmap.recycle()
+        return DecodedPage(page, exif?.rotationDegrees ?: 0)
     }
 
     /** Ends a run early; the pages left stay `'pending'` for a later run. */
@@ -360,8 +378,11 @@ class PageRecognition(
         /** Reading a page starts at most this often; then it is `'failed'`. */
         const val MAX_ATTEMPTS = 3
 
-        /** A page is decoded at most this large (12 megapixels, about 48 MB in memory). */
+        /** A page is decoded and enlarged to at most this large (12 megapixels, about 48 MB in memory). */
         const val MAX_PIXELS = 12_000_000L
+
+        /** How many times larger than it is an image is read. */
+        const val ENLARGEMENT = 2f
 
         /** How long a run waits for a recognition that timed out earlier in this process to finish. */
         const val IDLE_WAIT_MS = 60_000L

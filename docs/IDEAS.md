@@ -106,3 +106,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 ## Lasting rules and implementation notes in CONSTRAINTS (not decided)
 
 - `docs/CONSTRAINTS.md` mixes lasting rules with temporary implementation notes; tell them apart and sort them out later.
+
+## Codex in reviews (not decided)
+
+- OpenAI's Codex takes part in reviews, because the owner has heard that ChatGPT is more rigorous. Best if Claude can call it directly; how that would work is still open.

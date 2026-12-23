@@ -316,21 +316,36 @@ class TotalRuleTest {
     }
 
     @Test
-    fun aMisreadPaper_neverTakesTheSavingsForTheTotal() {
-        // The payment without its point, the last label and its amount on separate rows.
-        val end = "PAYMEMT AM0UNT 23 80\nVisa 23 80\nCHANGE\n0.00\nYOUR SAVINCS\nStcre Savings\nTotal 0.50\n0.50"
-        for (balance in listOf("*** BALANCE", "K** BALANCE", "K** B4LNCE")) {
-            assertEquals(balance, "23.80", total("$items\nTAX 0.00\n$balance 23.80\n$end")?.removeSuffix("?"))
+    fun aBalance_withItsFirstStarReadAsALetter_isTheTotal() =
+        assertEquals("12.00", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nX** BALANCE 12.00"))
+
+    @Test
+    fun aSavingsTotal_thatCannotBeToldFromTheTotal_isMarked() {
+        // The heading misread, or no amount beside the savings.
+        assertEquals("12.00?", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nTOTAL 12.00\nY0UR S4V\nTotal 1.00"))
+        assertEquals("12.00?", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nTOTAL 12.00\nYOUR SAVINGS\nTotal 1.00"))
+        // The real total misread as well.
+        assertEquals("1.00?", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nT0T4L 12.00\nYOUR SAVINGS\nTotal 1.00"))
+    }
+
+    @Test
+    fun aRowWithItsOwnNumber_belowTheLastAmount_doesNotTakeIt() {
+        for (row in listOf("TAX ID 12-345", "VAT NO 123 4567", "Points earned 12")) {
+            assertEquals(row, "7.20", total("HARBOUR BAKERY\nBread 7.20\nTOTAL\n7.20\nCASH\n20.00\nCHANGE\n12.80\n$row"))
         }
-        // Without a larger total or payment above it can be the total after savings.
-        assertEquals("10.00?", total("FRESH MARKET\nLamp 20.00\nYou saved 50%\nTOTAL 10.00"))
+    }
+
+    @Test
+    fun aSecondBalance_isTheTotal_whenItWasPaid() {
+        assertEquals("13.90", total("FRESH MARKET\nLamp 15.90\nBALANCE 15.90\nCOUPON 2.00\nBALANCE 13.90\nVISA 13.90")?.removeSuffix("?"))
+        assertEquals("15.90?", total("FRESH MARKET\nLamp 15.00\nORDER TOTAL 15.00\nSALES TAX 0.90\nBALANCE 15.90"))
     }
 
     @Test
     fun aSavingsTotal_isNoTotal_butTheRealOneStaysBesideSavings() {
-        // Several savings, and one that was misread.
-        assertEquals("20.00", total("FRESH MARKET\nLamp 20.00\nTOTAL 20.00\nVISA 20.00\nYOUR SAVINGS\nStore 3.00\nCoupons 1.00\nTotal 4.00"))
-        assertEquals("20.00", total("FRESH MARKET\nLamp 20.00\nTOTAL 20.00\nVISA 20.00\nYOUR SAVINGS\nStore 3.00\nTotal 4.00"))
+        assertEquals("20.00", total("FRESH MARKET\nLamp 20.00\nTOTAL 20.00\nVISA 20.00\nSale savings 3.00\nCard savings 1.00\nTotal 4.00"))
+        // Savings without that word on their rows leave a second total.
+        assertEquals("20.00?", total("FRESH MARKET\nLamp 20.00\nTOTAL 20.00\nVISA 20.00\nYOUR SAVINGS\nStore 3.00\nCoupons 1.00\nTotal 4.00"))
         // The real total below or beside savings.
         assertEquals("16.00", total("FRESH MARKET\nLamp 20.00\nYOUR SAVINGS 4.00\nTOTAL 16.00\nVISA 16.00"))
         assertEquals("16.00", total("FRESH MARKET\nLamp 20.00\nYOUR SAVINGS\n4.00\nTOTAL\n16.00\nVISA 16.00"))
@@ -383,5 +398,85 @@ class TotalRuleTest {
         assertNull(sign("KIOSK\nTOTAL 5.00"))
         // Letters of a word are no sign.
         assertNull(sign("KIOSK\nFARM 5.00\nTOTAL 5.00"))
+    }
+
+    @Test
+    fun misreadLabels_stillNameTheirAmounts() {
+        for (label in listOf("T0TAL", "TOTAI", "TOTA1", "TOTL", "TOTTAL", "BAIANCE", "AM0UNT DUE")) {
+            assertEquals(label, "12.00", total("PIER CAFE\nSoup 4.50\nPie 7.50\n$label 12.00"))
+        }
+        assertEquals("7.20", total("HARBOUR BAKERY\nBread 7.20\nTOTAI 7.20\nCASH 20.00\nCHAMGE 12.80"))
+        assertEquals("12.60", total("PIER CAFE\nSoup 12.00\nSUBTOIAL 12.00\nTAX 0.60\nTOTAL 12.60"))
+    }
+
+    @Test
+    fun wordsOneLetterFromALabel_areNoLabels() {
+        for (item in listOf("TV MOUNT", "Valance", "Tonal", "Debut", "Chang", "Charge", "Amounts", "Payments", "Mr Chang")) {
+            val reading = readPaper("CITY HARDWARE\n$item 30.00\nTape 4.50")
+            assertEquals(item, "30.00", reading.total)
+            assertTrue(item, reading.isTotalUnsure)
+            assertEquals(item, "34.50", total("CITY HARDWARE\n$item 30.00\nTape 4.50\nTOTAL 34.50"))
+        }
+        assertEquals("34.50", total("PIER CAFE\nBalanced 30.00\nTea 4.50\nTOTAL 34.50"))
+    }
+
+    @Test
+    fun misreadAmounts() {
+        assertEquals("15.00", total("KIOSK\nPens 5.O0\nPaper 1O.00\nLamp 10.00\nTOTAL 15.OO"))
+        assertEquals("0.50", total("KIOSK\nPens 0.50\nTOTAL \$O.50"))
+        assertEquals("1234.56", total("KIOSK\nTOTAL 1.234.56"))
+        assertEquals("1234.56", total("KIOSK\nTOTAL 1,234,56"))
+        for (row in listOf("TOTAL 12 50", "TOTAL: $12 50", "Total due $ 12-50", "Total given back S12 50", "SUBTOTAL 12 50")) {
+            assertEquals(row, "12.50", readPaper("KIOSK\n$row").total)
+        }
+        assertEquals("$", readPaper("KIOSK\nTOTAL $12 50").sign)
+    }
+
+    @Test
+    fun otherNumbersInALabelsRow_becomeNoAmounts() {
+        for (row in listOf("TAX ID 12-34", "VISA 1234 56", "CREDIT CARD EXP 12 27", "CHANGE WITHIN 10-14 DAYS", "Pens 12 50", "Call 555 01 88")) {
+            assertEquals(row, listOf("5.00"), readPaper("KIOSK\nTOTAL 5.00\n$row").totals.map { it.value })
+        }
+    }
+
+    @Test
+    fun theOtherSalesTaxes_areTaxes() {
+        for (tax in listOf("HST", "PST", "QST", "HST 13%")) {
+            assertEquals(tax, "11.30", total("PIER CAFE\nSoup 10.00\nSUBTOTAL 10.00\n$tax 1.30\nTOTAL 11.30"))
+            assertEquals(tax, "11.30", total("PIER CAFE\nSoup 11.30\nTOTAL 11.30\nVISA 11.30\nTOTAL $tax 1.30"))
+        }
+        assertEquals("11.30", total("PIER CAFE\nSUBTOTAL 10.00\nHST 1.30\nTOTAL INCL HST 11.30"))
+        // A time zone.
+        assertEquals("12.00", total("PIER CAFE\nTOTAL\n12.00\nVISA\n12.00\n10/17/26 10:31 PST\n8.00"))
+    }
+
+    @Test
+    fun dueAmount_isATotal_andTotalEft_isNot() {
+        assertEquals("30.00", total("CITY GARAGE\nBrakes 20.00\nOil 10.00\nDUE AMOUNT 30.00"))
+        assertEquals("30.00", total("CITY GARAGE\nBrakes 20.00\nOil 10.00\nTOTAL 30.00\nPAST DUE AMOUNT 90.00"))
+        assertEquals("30.00", total("CITY GARAGE\nBrakes 20.00\nOil 10.00\nTOTAL 30.00\nTOTAL EFT 40.00"))
+    }
+
+    @Test
+    fun aBalanceOfZero_givesWayToWhatWasPaid_andIsNeverSure() {
+        assertEquals("30.00?", total("CITY GARAGE\nBrakes 30.00\nVISA 30.00\nBALANCE DUE 0.00"))
+        assertEquals("30.00", total("CITY GARAGE\nBrakes 30.00\nTOTAL 30.00\nVISA 30.00\nBALANCE DUE 0.00"))
+        assertEquals("0.00?", total("CITY GARAGE\nCheck-up 0.00\nTOTAL 0.00"))
+    }
+
+    @Test
+    fun aProvenAmount_comesBeforeATotalWithoutProof_marked() {
+        val reading = readPaper("PIER CAFE\nSUBTOTAL 20.00\nTAX 1.60\nTOTAL 71.60\nVISA 21.60")
+        assertEquals("21.60", reading.total)
+        assertTrue(reading.isTotalUnsure)
+        assertEquals(listOf("21.60", "71.60"), reading.totals.map { it.value }.take(2))
+        // One proof is not enough.
+        assertEquals("71.60?", total("PIER CAFE\nTOTAL 71.60\nVISA 21.60"))
+    }
+
+    @Test
+    fun aTotalPayment_withChange_isMarked() {
+        assertEquals("20.00?", total("KIOSK\nTOTAL PAYMENT 20.00\nCHANGE 4.00\nSigned for 20.00"))
+        assertEquals("20.00", total("KIOSK\nTOTAL PAYMENT 20.00\nSigned for 20.00"))
     }
 }

@@ -102,7 +102,11 @@ class MerchantRuleTest {
         assertEquals("Corner Shop", name("Corner Shop\nHOME DEPOT\n25.00\nTOTAL\n25.00"))
         assertEquals("Corner Shop", name("Corner Shop\nHOME DEPOT\nGift card 25.00\nTOTAL 25.00"))
         assertEquals("Costco", name("COSTCO WHOLESALE\n5.00\nTOTAL\n5.00"))
+        assertEquals("Corner Shop", name("Corner Shop\nHOME DEPOT\nGift card\n25.00\nTOTAL 25.00"))
         assertEquals("Costco", name("COSTCO WHOLESALE\nGift card 25.00\nTOTAL 25.00"))
+        assertEquals("Whole Foods Market", name("WHOLE FOODS\nMARKET\nTea 5.00\nTOTAL 5.00\nGift card 5.00"))
+        // A date with dots is no price.
+        assertEquals("Costco", name("Win a trip today\nCOSTCO\n04.10.2026\nTea 5.00"))
     }
 
     @Test
@@ -135,6 +139,31 @@ class MerchantRuleTest {
             "Call 555-555-0188 or Albertsons.com/offers" to "Albertsons",
         )
         for ((proof, chain) in proofs) assertEquals(proof, chain, name("Win a trip today\nTea 5.00\nTOTAL 5.00\n$proof"))
+    }
+
+    @Test
+    fun homeDepotsLongSlogan_canHaveOneLetterMisread() {
+        for (read in listOf(
+            "How doers\na get more done.", "H0w doers get more done", "How doers get more dore.", "How doer get\nmore done", "How doers get more done.™",
+        )) {
+            assertEquals(read, "Home Depot", name("Corner Shop\nTea 5.00\n$read"))
+        }
+    }
+
+    @Test
+    fun aMisreadGreeting_andStraySignsAtTheEnd_areDropped() {
+        for (row in listOf(
+            "Welcome to Pier Cafe", "Wel come to Pier Cafe", "We1come to Pier Cafe", "Wejcome to Pier Cafe", "elcome to Pier Cafe", "WELCOM E T0 Pier Cafe",
+            "Pier Cafe |", "Pier Cafe >*", "Pier Cafe _ ~", "We lcome to Pier Cafe |",
+        )) {
+            assertEquals(row, "Pier Cafe", name("$row\nTea 5.00"))
+        }
+        assertEquals("Pier Cafe", name("Wel come to\nPier Cafe\nTea 5.00"))
+        assertEquals("Costco", name("Win a trip today\nWel come to Costco |\nTea 5.00"))
+        // Only at the start, and only this greeting; signs that belong to a name stay.
+        for (row in listOf("Harbour to Pier Cafe", "Come to Pier Cafe", "Farm to Table", "Yum!", "Pier Cafe (North)", "Tea & Co.", "Bar +", "*PIER CAFE*")) {
+            assertEquals(row, row, name("$row\nTea 5.00"))
+        }
     }
 
     @Test
@@ -174,7 +203,7 @@ class MerchantRuleTest {
     @Test
     fun anotherSlogan_namesNoChain() {
         for (other in listOf(
-            "How makers get more done", "How doors get more done", "How doers got more done", "Get more done", "More saving. More living.",
+            "How makers get more done", "How movers get more done", "How doers get it done", "Doers get more done", "Get more done", "More saving. More living.",
             "More saving. More going.", "More shaving. More doing.", "More doing. More saving.", "Expect less. Pay less.", "Expect more. Play less.",
             "Expect more. Get more.", "Pay less", "Save more. Live better.", "Save money. Give better.", "Save energy. Live better.", "Live better",
         )) {
@@ -193,5 +222,42 @@ class MerchantRuleTest {
         assertEquals("Corner Shop", name("Corner Shop\nHome gift card 25.00\nTOTAL 25.00\nTerms at homedepot.com"))
         // A listed name at the top comes before what stands below.
         assertEquals("Costco", name("OSTCO\nTea 5.00\nhomedepot.com"))
+    }
+
+    @Test
+    fun labelsSentencesAndCities_areNoNames() {
+        for (row in listOf(
+            "Account Number 77", "Reservation: 4411", "Confirmation no 77", "Restaurant number 4", "Statement Date", "Sale", "PAID", "Seating",
+            "Trip details", "Return information", "Online order number 12", "Your number is 12", "Table number", "Page 1 of 2", "3 messages",
+            "Meal voucher", "Boarding pass", "Please pay at the counter", "Items must be unused", "We are proud to serve you", "Ready to take order",
+            "My purchase", "Thanks for visiting", "Win a free trip", "Save up to $5", "This card is yours", "This ticket admits one",
+            "Springfield, OR", "SPRINGFIELD, OR.", "St. Mary , TX 77",
+        )) {
+            assertEquals(row, "Pier Cafe", name("$row\nPier Cafe\nTea 5.00"))
+        }
+    }
+
+    @Test
+    fun namesThatOnlyResembleThem_areTaken() {
+        for (row in listOf(
+            "Restaurant Nora", "Restaurant Update", "Account Books", "Cookies Please", "Clean Laundry", "Sale & Pepe", "Paid Parking", "Numbers",
+            "Anna Hill, MD", "Harbour Trading, CO.", "Tea, Pie", "Pier Cafe, North", "Marina 12", "The Invoice", "Pageant 9",
+        )) {
+            assertEquals(row, if (row == "The Invoice") "Tea" else row, name("$row\nTea\n5.00"))
+        }
+    }
+
+    @Test
+    fun aDatePhoneOrInvoiceNumber_behindTheName_isDropped() {
+        for (row in listOf(
+            "Pier Cafe Oct 17, 2026 14:20", "Pier Cafe October 17 2026", "Pier Cafe (555) 010-4477", "Pier Cafe 555-010-4477", "Pier Cafe Tel: 555 010 4477",
+            "Pier Cafe Invoice 1234", "Pier Cafe Invoice No. Page 1", "Pier Cafe INVOICE",
+        )) {
+            assertEquals(row, "Pier Cafe", name("$row\nTea 5.00"))
+        }
+        assertEquals("Anna's Repair", name("Anna's Repair Invoice 12\nTea 5.00"))
+        for (row in listOf("Tax invoice 12", "Repair invoice 12", "Customer Invoice", "Pier Tax Invoice")) {
+            assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
+        }
     }
 }

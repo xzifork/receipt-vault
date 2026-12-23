@@ -60,8 +60,10 @@ internal object TotalRule {
             val firstLabel = isBareLabel.indexOf(true)
             val bare = rows.indices.filter(::isBareAmount)
             val above = bare.count {
-                // The last one belongs to the label below it, which has no other; but a card or a savings heading needs none.
-                val isLast = it == bare.last() && it + 1 !in paymentRows && !SAVINGS.containsMatchIn(rows.getOrElse(it + 1) { "" })
+                // The last one belongs to the label below it, which has no other; but a card, a savings heading or a row
+                // with a number of its own ("TAX ID 12-345") needs none.
+                val below = rows.getOrElse(it + 1) { "" }
+                val isLast = it == bare.last() && it + 1 !in paymentRows && !SAVINGS.containsMatchIn(below) && Amounts.any(below).isEmpty()
                 val isItem = it < firstLabel && cents.getOrNull(it - 1)?.isEmpty() == true
                 isLabel(it + 1) && (isLast || !isLabel(it - 1)) && !isItem
             }
@@ -79,12 +81,13 @@ internal object TotalRule {
         }
 
         private val tips = lastAmounts { TIP.containsMatchIn(it) && !TOTAL.containsMatchIn(it) && '%' !in it }.filter { it != 0L }
+        private val taxes = lastAmounts { TAX.containsMatchIn(it) && !TAX_INCLUDED.containsMatchIn(it) }.filter { it != 0L }
 
         /**
          * The rows that name a total. "TOTAL INCL TAX 6.00" is the tax itself beside a total of more than four times that;
          * with more it can be the total after a discount. "Balance 30.00" beside a larger total, or below any other total or a
-         * larger payment, is what is left, unless it is that total plus the tip. Of two balances without a payment or another
-         * amount between them, both can be the total.
+         * larger payment, is what is left, unless it is that total plus the tip or tax. Of two balances without a
+         * payment between them, both can be the total.
          */
         private val totalRows: Set<Int> = run {
             val named = rowsWith(::isTotal)
@@ -92,16 +95,13 @@ internal object TotalRule {
             fun isTax(row: Int) = INCLUDED.containsMatchIn(rows[row]) && TAX.containsMatchIn(rows[row]) &&
                 near(row).let { it.isNotEmpty() && it.max() * 4 < most }
             val totals = named.filterNot { isTax(it) || isSavings(it) }
-            fun isApart(other: Int, row: Int) = (other + 1 until row).any {
-                it in paymentRows || cents[it].isNotEmpty() && it != amountRow[other] && it != amountRow[row]
-            }
             fun isLeft(row: Int): Boolean {
                 val left = near(row).maxOrNull() ?: return false
                 val isBelowPayment = paymentRows.any { other -> other < row && near(other).any { it > left } }
                 return isBelowPayment || totals.any { other ->
                     val isTotalWord = !isBalance(rows[other])
-                    val isBelow = other < row && (isTotalWord || isApart(other, row))
-                    near(other).any { (it != 0L && isBelow || it > left && isTotalWord) && left - it !in tips }
+                    val isBelow = other < row && (isTotalWord || paymentRows.any { it in other..row })
+                    near(other).any { (it != 0L && isBelow || it > left && isTotalWord) && left - it !in tips + taxes }
                 }
             }
             totals.filterNot { isBalance(rows[it]) && isLeft(it) }.toSet()
@@ -129,18 +129,26 @@ internal object TotalRule {
         fun result(): Result {
             val ranked = scores.keys.sortedWith(compareByDescending<Long> { scores.getValue(it) }.thenByDescending { it })
             val total = ranked.firstOrNull() ?: return Result(emptyList(), isFound = false, unsure = false)
+            // An amount that was paid and is the subtotal plus tax or the cash minus change comes before a total without proof.
+            val proven = if (evidence(total).any { it in STRONG_EVIDENCE }) null else ranked.drop(1).filter(::isProven).maxOrNull()
+            if (proven != null) return Result((listOf(proven) + (ranked - proven)).map(::candidate), isFound = true, unsure = true)
             val rivals = ranked.drop(1).filter { scores.getValue(it) >= LABELLED }
             // Without any total word the largest amount is still filled in, marked; but not one labelled "DUE" alone.
             val isGuess = scores.getValue(total) <= 0.0
             return Result(
-                amounts = ranked.map { value ->
-                    val row = bestRow.getValue(value)
-                    Candidate(amounts[row].first { it.cents == value }.text, row)
-                },
+                amounts = ranked.map(::candidate),
                 isFound = !isGuess || rows.indices.any { total in cents[it] && !DUE.containsMatchIn(rows[it]) },
                 unsure = !isSure(evidence(total), rivals.isNotEmpty()),
             )
         }
+
+        private fun candidate(value: Long): Candidate {
+            val row = bestRow.getValue(value)
+            return Candidate(amounts[row].first { it.cents == value }.text, row)
+        }
+
+        /** Whether at least two of a payment, the subtotal plus tax and the cash minus change give [value]. */
+        private fun isProven(value: Long): Boolean = value != 0L && (evidence(value) intersect PROOFS).size >= 2
 
         private fun score() {
             val paid = (paymentRows + weakRows + rowsWith(PAYMENT_AMOUNT::containsMatchIn)).flatMap(::near)
@@ -155,12 +163,14 @@ internal object TotalRule {
                 }
             }
             val subtotals = lastAmounts { SUBTOTAL_OR_NET.containsMatchIn(it) }.filter { it != 0L }
-            val taxes = lastAmounts { TAX.containsMatchIn(it) && !TAX_INCLUDED.containsMatchIn(it) }.filter { it != 0L }
             val sums = subtotals.flatMap { a -> taxes.map { b -> a + b } }
             val roundings = rowsWith { ROUNDING.containsMatchIn(it) && !TOTAL.containsMatchIn(it) }
                 .flatMap { cents[it] }.filter { it in 1L..4L }
             val differences = paid.flatMap { p -> change.map { c -> p - c } }.filter { it > 0 }.toSet()
-            // "Balance due 0.00" beside a total: nothing is left to pay, and the total is the other amount.
+            // "Balance due 0.00": nothing is left to pay, and the total is the other one, or else what was paid.
+            if (scores.filterValues { it >= LABELLED }.keys == setOf(0L)) {
+                paymentRows.flatMap(::near).filter { it != 0L }.forEach { scores[it] = LABELLED }
+            }
             if (scores.any { (value, points) -> value != 0L && points >= LABELLED }) scores.remove(0L)
             scores.keys.toList().forEach { value ->
                 var points = scores.getValue(value)
@@ -225,30 +235,24 @@ internal object TotalRule {
 
         /**
          * Whether the total on row [i] is that of a savings section beside a larger total or payment: it is what the savings
-         * rows right above it add up to, or it stands below their heading. Below a heading and savings rows alone, larger
-         * amounts above a total or payment that was not read will do. Not when that amount was paid (half price).
+         * rows right above it add up to. Not when that amount was paid (half price).
          */
         private fun isSavings(i: Int): Boolean {
             val value = near(i).maxOrNull()?.takeIf { it != 0L } ?: return false
             fun names(row: Int) = isTotal(rows[row]) || row in paymentRows
             val above = (i - 1 downTo 0).takeWhile { !names(it) && !CHANGE.containsMatchIn(rows[it]) }
-            val savings = above.filter { SAVINGS.containsMatchIn(rows[it]) }
-            val saved = savings.mapNotNull { near(it).lastOrNull() }
-            val heading = savings.lastOrNull { amountRow[it] == null }
-            val more = rows.indices.filter { row -> names(row) && near(row).any { it > value } }
+            val saved = above.filter { SAVINGS.containsMatchIn(rows[it]) }.mapNotNull { near(it).lastOrNull() }
+            val isLargest = rows.indices.none { row -> names(row) && near(row).any { it > value } }
             val change = rowsWith(CHANGE::containsMatchIn).mapNotNull { near(it).lastOrNull() } + 0L
             val isPaid = paymentRows.flatMap(::near).any { it - value in change }
-            val section = (i - 1 downTo 0).takeWhile { SAVINGS.containsMatchIn(rows[it]) || !Amounts.hasWords(rows[it]) }
-            val top = section.lastOrNull { SAVINGS.containsMatchIn(rows[it]) && amountRow[it] == null }
-            val isBelowHeading = top != null && (0 until top).any(::names) && cents.take(top).flatten().any { it > value }
-            return !isPaid && (isBelowHeading || more.isNotEmpty() &&
-                (value == saved.firstOrNull() || value == saved.sum() || heading != null && more.first() < heading))
+            return !isPaid && !isLargest && (value == saved.firstOrNull() || value == saved.sum())
         }
 
         private fun evidence(total: Long): Set<Evidence> = buildSet {
             val payments = paymentRows.flatMap(::near)
             val change = changeRows.mapNotNull { near(it).lastOrNull() }
             val all = cents.flatten()
+            if (total == 0L) add(Evidence.AGAINST)
             if (totalRows.any { total in near(it) }) add(Evidence.WORD)
             if (total in payments) {
                 add(Evidence.PAID)
@@ -266,7 +270,9 @@ internal object TotalRule {
                     PAYMENT.containsMatchIn(row) && listOf(CHANGE, NOT_TOTAL, OTHER_AMOUNT).none { it.containsMatchIn(row) }
                 }.flatMap(::near).filter { it != 0L }
                 if (charged.isNotEmpty() && total !in charged && charged.max() > total) add(Evidence.AGAINST)
-                if (total in charged && change.any { it > 0 }) add(Evidence.AGAINST)
+                // "TOTAL PAYMENT 20.00" with change is the cash handed over.
+                val isPayment = total in charged || totalRows.any { total in near(it) && PAYMENT.containsMatchIn(rows[it]) }
+                if (isPayment && change.any { it > 0 }) add(Evidence.AGAINST)
             }
         }
 
@@ -293,7 +299,8 @@ internal object TotalRule {
 
     private enum class Evidence { WORD, PAID, TIP, ONLY, CASH_MINUS_CHANGE, SUBTOTAL_PLUS_TAX, ITEMS, TWICE, AGAINST }
 
-    private val STRONG_EVIDENCE = setOf(Evidence.PAID, Evidence.CASH_MINUS_CHANGE, Evidence.SUBTOTAL_PLUS_TAX, Evidence.ITEMS)
+    private val PROOFS = setOf(Evidence.PAID, Evidence.CASH_MINUS_CHANGE, Evidence.SUBTOTAL_PLUS_TAX)
+    private val STRONG_EVIDENCE = PROOFS + Evidence.ITEMS
 
     /** From this many points on, an amount stands beside a total word. */
     private const val LABELLED = 3.0
@@ -310,7 +317,7 @@ internal object TotalRule {
 
     // OCR often reads O as 0.
     private val TOTAL = words(
-        "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|A[MN]T DUE|AMOUNT PAYABLE|" +
+        "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|(?<!PAST )DUE AMOUNT|A[MN]T DUE|AMOUNT PAYABLE|" +
             "\\bNETT?\\b|BALANCE DUE|PAYABLE|TO ?PAY",
     )
 
@@ -326,20 +333,24 @@ internal object TotalRule {
     )
     private val NOT_TOTAL = words(
         "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|PREVIOUS|REMAINING|" +
-            "(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|(?<!INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )TAX\\b(?! *INCL)|" +
-            "TOTAL *(?:GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b",
+            "(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|" +
+            "(?<!INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
+            "TOTAL *(?:EFT|GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b",
     )
     private val STRONG = words("GRAND|ROUNDED|AFTER|INC?L")
     private val FINAL = words("DUE|PAYABLE|TO PAY")
     private val DUE = words("\\bDUE\\b")
-    private val PAID = words("CASH|VISA|MASTER|CARD|TENDER|PAID|DEBIT|CREDIT|AMEX")
+    private val PAID = words("CASH|VISA|MASTER|CARD|TENDER|PAID|DEBIT|CREDIT|AMEX|\\bEBT\\b|\\bSNAP\\b")
     private val PAYMENT = words("CASH|PAYMENT|VISA|MASTER|CARD|PAID|DEBIT|CREDIT|AMEX|CHARGED|TEND")
     private val CHANGE = words("(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])")
     private val ONLY_CHANGE = words("\\W*CHANGE ?(?:DUE)?\\W*")
-    private val TAX = words("GST|TAX|VAT")
+
+    /** HST, PST and QST as well, but not the time zones ("10:31 PST"). */
+    private const val TAXES = "GST|(?<![0-9M] )\\b[HPQ]ST(?![A-Z])|TAX|VAT"
+    private val TAX = words(TAXES)
     private val INCLUDED = words("\\bINC(?:L|\\b)")
     private val TAX_INCLUDED = words("INC?L|EXC?L|SUB")
-    private val TAX_OR_TIP = words("GST|TAX|VAT|TIP|GRAT|SERV")
+    private val TAX_OR_TIP = words("$TAXES|TIP|GRAT|SERV")
     private val SUBTOTAL = words("SUB")
     private val SAVINGS = words("SAV(?:E|IN)")
     private val OTHER_AMOUNT = words("SAV(?:E|IN)|\\bPOINTS?\\b|BALANCE|PAYMENT DUE")

@@ -78,6 +78,9 @@ class PageRecognitionTest {
 
     /** The widths of the decoded pages given to the recognizer, in order, and their rotations. */
     private val recognized: MutableList<Int> = Collections.synchronizedList(mutableListOf())
+
+    /** The sizes in which they were given to it. */
+    private val sizes: MutableList<Pair<Int, Int>> = Collections.synchronizedList(mutableListOf())
     private val rotations: MutableList<Int> = Collections.synchronizedList(mutableListOf())
 
     /** What the recognizer does with the page of a width; by default it finds one word, "W<width>". */
@@ -114,12 +117,15 @@ class PageRecognitionTest {
             if (modelPresent.get()) ReadingState.READING else ReadingState.NEEDS_INTERNET
         },
         recognize = { bitmap, rotation ->
-            recognized += bitmap.width
+            // Pages are enlarged before they are read, except on their last attempt.
+            val width = if (bitmap.width in 41..44) bitmap.width else bitmap.width / 2
+            recognized += width
+            sizes += bitmap.width to bitmap.height
             rotations += rotation
             leftEdges += bitmap.getPixel(0, bitmap.height / 2)
             recognizing.incrementAndGet()
             try {
-                behaviour[bitmap.width]?.invoke() ?: listOf(word("W${bitmap.width}"))
+                behaviour[width]?.invoke() ?: listOf(word("W$width"))
             } finally {
                 recognizing.decrementAndGet()
             }
@@ -803,7 +809,7 @@ class PageRecognitionTest {
         run()
 
         assertEquals(listOf(90), rotations)
-        assertPage(41, OcrStatus.DONE, LineReconstruction.rebuild(words, 60, 41), attempts = 1)
+        assertPage(41, OcrStatus.DONE, LineReconstruction.rebuild(words, 120, 82), attempts = 1)
     }
 
     @Test
@@ -836,13 +842,49 @@ class PageRecognitionTest {
     }
 
     @Test
-    fun aVeryLargeImage_isDecodedScaledDown() {
+    fun everyImage_isReadAtTwiceItsSize_withinTheLargestSize() {
         vault.scan(jpegBytes(width = 80, height = 60))
 
-        // 4,800 pixels with at most 1,000: a quarter of the size each way (20 × 15 = 300 pixels).
-        run(recognition(maxPixels = 1_000))
+        run()
+        assertEquals(listOf(160 to 120), sizes)
+        sizes.clear()
 
-        assertEquals(listOf(20), recognized)
-        assertEquals(OcrStatus.DONE, vault.database.allPages().single().ocrStatus)
+        // 4,800 pixels, enlarged to 9,600 at most.
+        vault.scan(jpegBytes(width = 80, height = 60))
+        run(recognition(maxPixels = 9_600))
+        assertEquals(listOf(113 to 85), sizes)
+        sizes.clear()
+
+        // With at most 1,000 it is decoded at a quarter of its size each way (20 × 15), and that enlarged.
+        vault.scan(jpegBytes(width = 80, height = 60))
+        run(recognition(maxPixels = 1_000))
+        assertEquals(listOf(37 to 27), sizes)
+        assertTrue(vault.database.allPages().all { it.ocrStatus == OcrStatus.DONE })
+    }
+
+    @Test
+    fun anEnlargedImageTooLargeForTheMemory_isReadAsItIs_inTheSameAttempt() {
+        vault.scan(jpegBytes(width = 41))
+        behaviour[41] = {
+            if (sizes.size == 1) throw OutOfMemoryError("enlarged")
+            listOf(word("W41"))
+        }
+
+        run()
+
+        assertEquals(listOf(82, 41), sizes.map { it.first })
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+    }
+
+    @Test
+    fun theLastAttempt_readsTheImageAsItIs() {
+        vault.scan(jpegBytes(width = 41))
+        // Enlarging it ended the app twice.
+        setAttempts(41, 2)
+
+        run()
+
+        assertEquals(listOf(41), sizes.map { it.first })
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 3)
     }
 }
