@@ -51,7 +51,7 @@ internal object MerchantRule {
         return SLOGANS[text] ?: SLOGANS[withNext]
             ?: "Walmart".takeIf { text.endsWith(WALMART_SLOGAN) }
             ?: LONG_SLOGANS.entries.firstOrNull { (slogan, _) ->
-                (-1..1).any { differences(withNext.take(slogan.length + it), slogan) <= 1 }
+                (-1..1).any { Misreadings.differences(withNext.take(slogan.length + it), slogan) <= 1 }
             }?.value
     }
 
@@ -62,7 +62,7 @@ internal object MerchantRule {
         val parts = starts.flatMap { start -> ends.filter { it in start..start + LONGEST_ADDRESS }.map { row.substring(start, it + 1) } }
             .filter { '@' !in it }.toList()
         return parts.firstNotNullOfOrNull { ADDRESSES[it.lowercase()] } ?: "Yoshinoya".takeIf {
-            parts.map(::letters).any { (it == YOSHINOYA_ADDRESS || YOSHINOYA_ADDRESS !in it) && differences(it, YOSHINOYA_ADDRESS) <= 2 }
+            parts.map(::letters).any { (it == YOSHINOYA_ADDRESS || YOSHINOYA_ADDRESS !in it) && Misreadings.differences(it, YOSHINOYA_ADDRESS) <= 2 }
         }
     }
 
@@ -75,29 +75,15 @@ internal object MerchantRule {
     private fun isPrice(rows: List<String>, i: Int): Boolean =
         i < rows.size && Amounts.withDecimals(rows[i]).isNotEmpty() && !Amounts.hasWords(rows[i])
 
-    /** How many letters are wrong, missing or extra in [read]. */
-    private fun differences(read: String, text: String): Int {
-        // Too long or too short to be the same; keeps it fast on a long row.
-        if (abs(read.length - text.length) > 2) return text.length
-        var above = IntArray(text.length + 1) { it }
-        read.forEachIndexed { i, letter ->
-            val row = IntArray(text.length + 1)
-            row[0] = i + 1
-            for (j in text.indices) row[j + 1] = minOf(above[j + 1] + 1, row[j] + 1, above[j] + if (letter == text[j]) 0 else 1)
-            above = row
-        }
-        return above.last()
-    }
-
     /** The lines that can be a name, top to bottom. */
     private fun lines(rows: List<String>): List<Candidate> =
         rows.take(maxOf(MIN_LINES, aboveAmounts(rows))).mapIndexedNotNull { i, row ->
-            val name = listOf(LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END)
+            val name = listOf(DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END, INVOICE_AT_END)
                 .fold(withoutWelcome(row).trim()) { text, atEnd -> atEnd.replace(text, "") }
                 .let(::withoutSigns)
             val canBeName = LETTER.findAll(name).count() >= 3 &&
                 listOf(PHONE, RECEIPT_WORD, NO_NAME, ADDRESS).none { it.containsMatchIn(name) } &&
-                !POSTCODE.containsMatchIn(row) &&
+                !POSTCODE.containsMatchIn(row) && !CITY.containsMatchIn(row) &&
                 Amounts.withDecimals(name).isEmpty()
             if (canBeName) Candidate(name, i) else null
         }
@@ -111,7 +97,7 @@ internal object MerchantRule {
     /** [row] without "Welcome to" at its start, also with a letter misread or a space inside. */
     private fun withoutWelcome(row: String): String {
         val greeting = GREETING.find(row) ?: return row
-        return if (differences(letters(greeting.groupValues[1]), "WELCOME") <= 1) row.substring(greeting.range.last + 1) else row
+        return if (Misreadings.differences(letters(greeting.groupValues[1]), "WELCOME") <= 1) row.substring(greeting.range.last + 1) else row
     }
 
     /** [row] without "Welcome to", "The" and a branch number such as "#1234". */
@@ -199,7 +185,16 @@ internal object MerchantRule {
     private val AMOUNT = Regex("[0-9]+[.,]\\s?[0-9]{2}(?![0-9])")
     private val LONG_NUMBER_AT_END = Regex("(?<=[A-Za-z.'])\\s+[0-9]{4,}$")
     private val NUMBER_AT_END = pattern("\\s*[-,]?\\s*(?:store\\s*)?#\\s*[0-9].*$")
-    private val PHONE_AT_END = pattern("\\s*\\b(?:tele)?(?:phone|tel|ph)\\b[^A-Za-z]*$")
+    private val PHONE_AT_END = pattern(
+        "\\s*(?:\\b(?:tele)?(?:phone|tel|ph)\\b[^A-Za-z]*|\\(?[0-9]{3}[) .-]{1,3}[0-9]{3}[ .-][0-9]{4})$",
+    )
+    private val DATE_AT_END = pattern("\\s*(?<![A-Z])${DateRule.MONTH_NAME}\\.? [0-9]{1,2},? 20[0-9]{2}.*$")
+
+    /** "City Hardware Invoice 1234", but not "Tax invoice". */
+    private val INVOICE_AT_END = pattern(
+        "(?<!\\b(?:tax|sales|commercial)|^(?:customer|original|your|this|the|service|rental|repair|online|final|paid|cash|proforma))" +
+            "\\s+invoice\\b.*$",
+    )
 
     /** What edges and stains are read as; not the signs that can belong to a name ("Yum!", "Bar +"). */
     private const val STRAY_SIGNS = "|\\/_~^<>=*•·- "
@@ -219,10 +214,14 @@ internal object MerchantRule {
 
     /** Texts that stand on a receipt but in no name. */
     private val NO_NAME = pattern(
-        "items sold|give ?us\\b|place your|your order|^your |w/cheese|be safe|seller:|invoice|receipt|^\\W*duplicate\\b|" +
+        "^\\W*(?:account|reservation|confirmation|restaurant|vehicle|invoice|statement|rental)\\b.*(?:number|\\bno\\b|\\bdate|:)|" +
+            "^\\W*(?:sales?|paid|seat(?:ing?)?|clean)\\W*$|(?:trip|ride|order|return|pick.?up) (?:details|information)|" +
+            "\\border (?:number|no)\\b|number is|\\bnumber\\W*$|\\bpage [0-9l]|[0-9] messages?\\b|voucher|boarding pass|" +
+            "\\bplease [a-z]|\\bmust be\\b|we are proud|take order|my purchase|thanks for|free trip|up to \\$|^\\W*this (?:card|ticket)|" +
+            "items sold|give ?us\\b|place your|your order|^your |w/cheese|be safe|seller:|invoice|receipt|^\\W*duplicate\\b|" +
             "\\bcopy\\W*$|(?:customer|merchant|guest|store) copy|reprint|re-print|sub.?total|" +
             "\\btotal\\b\\W*(?:$|[0-9]|(?:due|amount|items?|tax|gst|vat|sav\\w*|disc\\w*|paid|qty|number|sales?|to pay|for)\\b)|" +
-            "credit card|\\bdebit\\b|^order\\b|transaction|\\bcashier\\b|\\bserver\\b|^\\W*host\\b|operated by|" +
+            "credit car|\\bdebit\\b|^order\\b|transaction|\\bcashier\\b|\\bserver\\b|^\\W*host\\b|operated by|" +
             "\\bwelcome\\W*$|welcomes? you|welcome (?:back|to)\\b|thank you|^\\W*thanks?\\b|see back|" +
             "^sav(?:e|ings?) (?:[0-9$%]|up|money|time|big|more|today|now|your|this|with|on your)|^savings?\\W*$|^more (?:sav|doing)|" +
             "blogspot|www|\\.com|gift cert|give the gift|^visa\\b|^hms(?: ?host\\b|\\W*$)|store #|\\bchk\\b|^tb[l1]\\b|" +
@@ -233,6 +232,12 @@ internal object MerchantRule {
 
     /** "Springfield, XY 12345"; looked for before a long number at the end is dropped. */
     private val POSTCODE = pattern("\\b[A-Z]{2}\\s+[0-9]{5}")
+
+    /** "Springfield, OR"; without MD, PA and "CO.", which end names as well ("Anna Hill, MD"). */
+    private val CITY = Regex(
+        "^[^A-Za-z]*[A-Za-z][A-Za-z. ]*, ?(?:A[KLRZ]|C[AT]|CO(?!\\.)|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[AEINOST]|N[CDEHJMVY]|O[HKR]|RI|S[CD]|T[NX]|" +
+            "UT|V[AT]|W[AIVY])\\.?(?: |$)",
+    )
 
     private const val STREET = "(?:street|st|ave|avenue|road|rd|blvd|hwy|highway|suite|drive|dr)"
 

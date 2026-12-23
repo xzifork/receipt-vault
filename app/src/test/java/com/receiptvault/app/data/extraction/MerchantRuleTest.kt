@@ -223,4 +223,41 @@ class MerchantRuleTest {
         // A listed name at the top comes before what stands below.
         assertEquals("Costco", name("OSTCO\nTea 5.00\nhomedepot.com"))
     }
+
+    @Test
+    fun labelsSentencesAndCities_areNoNames() {
+        for (row in listOf(
+            "Account Number 77", "Reservation: 4411", "Confirmation no 77", "Restaurant number 4", "Statement Date", "Sale", "PAID", "Seating",
+            "Trip details", "Return information", "Online order number 12", "Your number is 12", "Table number", "Page 1 of 2", "3 messages",
+            "Meal voucher", "Boarding pass", "Please pay at the counter", "Items must be unused", "We are proud to serve you", "Ready to take order",
+            "My purchase", "Thanks for visiting", "Win a free trip", "Save up to $5", "This card is yours", "This ticket admits one",
+            "Springfield, OR", "SPRINGFIELD, OR.", "St. Mary , TX 77",
+        )) {
+            assertEquals(row, "Pier Cafe", name("$row\nPier Cafe\nTea 5.00"))
+        }
+    }
+
+    @Test
+    fun namesThatOnlyResembleThem_areTaken() {
+        for (row in listOf(
+            "Restaurant Nora", "Restaurant Update", "Account Books", "Cookies Please", "Clean Laundry", "Sale & Pepe", "Paid Parking", "Numbers",
+            "Anna Hill, MD", "Harbour Trading, CO.", "Tea, Pie", "Pier Cafe, North", "Marina 12", "The Invoice", "Pageant 9",
+        )) {
+            assertEquals(row, if (row == "The Invoice") "Tea" else row, name("$row\nTea\n5.00"))
+        }
+    }
+
+    @Test
+    fun aDatePhoneOrInvoiceNumber_behindTheName_isDropped() {
+        for (row in listOf(
+            "Pier Cafe Oct 17, 2026 14:20", "Pier Cafe October 17 2026", "Pier Cafe (555) 010-4477", "Pier Cafe 555-010-4477", "Pier Cafe Tel: 555 010 4477",
+            "Pier Cafe Invoice 1234", "Pier Cafe Invoice No. Page 1", "Pier Cafe INVOICE",
+        )) {
+            assertEquals(row, "Pier Cafe", name("$row\nTea 5.00"))
+        }
+        assertEquals("Anna's Repair", name("Anna's Repair Invoice 12\nTea 5.00"))
+        for (row in listOf("Tax invoice 12", "Repair invoice 12", "Customer Invoice", "Pier Tax Invoice")) {
+            assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
+        }
+    }
 }

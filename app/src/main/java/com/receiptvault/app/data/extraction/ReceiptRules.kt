@@ -98,7 +98,7 @@ object ReceiptRules {
      * The version of the rules. Raise it with every change that can change a result: every receipt is then read again
      * from its stored text, and the user's own values stay.
      */
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** The rows of a receipt's pages, top to bottom ([com.receiptvault.app.data.LineReconstruction] made them). */
     fun rows(pageTexts: List<String>): List<String> = pageTexts.flatMap { text ->
@@ -111,9 +111,10 @@ object ReceiptRules {
      * @param capturedOn the day of the scan or photo.
      */
     fun read(rows: List<String>, isComplete: Boolean, capturedOn: LocalDate, region: Region): Reading {
-        val totals = TotalRule.find(rows)
-        val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(rows[it.row], it.value) }
-        val signs = rows.flatMap(Amounts::signs)
+        val repaired = rows.map(Misreadings::repaired)
+        val totals = TotalRule.find(repaired)
+        val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(repaired[it.row], it.value) }
+        val signs = repaired.flatMap(Amounts::signs)
         val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign)
         val dates = DateRule.find(rows, capturedOn, region.isDayFirst, isForeign)
         return Reading(

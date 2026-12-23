@@ -19,8 +19,10 @@ internal object DateRule {
      * @param foreignCurrency whether the paper shows another currency than the region's.
      */
     fun find(rows: List<String>, capturedOn: LocalDate, dayFirst: Boolean, foreignCurrency: Boolean): Result {
-        val dates = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, foreignCurrency) }
-            .sortedWith(compareBy({ it.isLater }, { !it.isBesideTimeOrLabel }, { it.isBeforeAmount }))
+        val printed = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, foreignCurrency) }
+        val misread = rows.takeIf { printed.all { it.isLater } }.orEmpty()
+            .flatMapIndexed { i, row -> misreadDatesOf(row, i, capturedOn, dayFirst) }
+        val dates = (printed + misread).sortedWith(compareBy({ it.isLater }, { !it.isBesideTimeOrLabel }, { it.isBeforeAmount }))
         val found = dates.firstOrNull() ?: return Result(emptyList(), false)
         val candidates = dates.flatMap { date -> (listOf(date.date) + date.others).map { it to date.row } }
             // 12/05/26 can also be a day in 2012: offered after the other dates on the paper.
@@ -54,7 +56,7 @@ internal object DateRule {
     private fun isYearsOlder(date: LocalDate, than: LocalDate): Boolean = date < than.minusYears(YEARS)
 
     private fun datesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean, foreignCurrency: Boolean): List<PrintedDate> {
-        val row = JUL.replace(OCT.replace(printed, "OCT"), "JUL")
+        val row = readable(printed)
         val used = mutableListOf<IntRange>()
         val dates = mutableListOf<PrintedDate>()
         fun add(match: MatchResult, readings: List<LocalDate?>) {
@@ -80,7 +82,7 @@ internal object DateRule {
                 isUnsure = readings[0] != null && inOrder == null || mayBeYearFirst ||
                     inOrder != null && otherOrder != null && otherOrder != inOrder &&
                     (foreignCurrency || isLikelier(otherOrder, inOrder, capturedOn)),
-                isLater = isYearFirst && isAfterScan || LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH)),
+                isLater = isYearFirst && isAfterScan || isLater(row, match),
                 isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
             )
@@ -102,6 +104,44 @@ internal object DateRule {
         return dates
     }
 
+    /**
+     * The dates on a row that are no day of any month as they are printed: a 0 is often read as 8 or 9 ("88/14/2026").
+     * Only for a paper without another date of the purchase, and always unsure.
+     */
+    private fun misreadDatesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean): List<PrintedDate> {
+        val row = readable(printed)
+        return NUMBERS.findAll(row).mapNotNull { match ->
+            val (_, a, _, b, year) = match.groupValues
+            if (dateOf(year, a.toInt(), b) != null || dateOf(year, b.toInt(), a) != null) return@mapNotNull null
+            val (month, day) = if (dayFirst) b to a else a to b
+            val date = withZeros(month, 12).flatMap { m -> withZeros(day, 31).mapNotNull { d -> dateOf(year, m.toInt(), d) } }
+                .filter { it in FIRST_DAY..capturedOn }.distinct().singleOrNull() ?: return@mapNotNull null
+            PrintedDate(
+                row = index,
+                date = date,
+                others = emptyList(),
+                isUnsure = true,
+                isLater = isLater(row, match),
+                isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
+                isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
+            )
+        }.toList()
+    }
+
+    /** [number], or when it is no day or month up to [last], what it can be with an 8 or 9 in it a misread 0. */
+    private fun withZeros(number: String, last: Int): Set<String> = if (number.toInt() in 1..last) {
+        setOf(number)
+    } else {
+        setOf(number.replaceFirst(EIGHT_OR_NINE, "0"), number.dropLast(1) + number.takeLast(1).replace(EIGHT_OR_NINE, "0"))
+    }
+
+    private fun isLater(row: String, match: MatchResult): Boolean =
+        LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH))
+
+    /** [row] with misread months ("0ct", "Ju1") and years split by a space put right. */
+    private fun readable(row: String): String =
+        SPLIT_YEAR.replace(JUL.replace(OCT.replace(row, "OCT"), "JUL")) { year -> year.value.filter { it != ' ' } }
+
     private fun dateOf(year: String, month: Int, day: String): LocalDate? = try {
         LocalDate.of(year.toInt().let { if (it < 100) 2000 + it else it }, month, day.toInt())
     } catch (e: DateTimeException) {
@@ -122,7 +162,7 @@ internal object DateRule {
     private val FIRST_DAY = LocalDate.of(1990, 1, 1)
 
     private val MONTHS = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
-    private const val NAME = "(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEPT?(?:EMBER)?|" +
+    const val MONTH_NAME = "(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEPT?(?:EMBER)?|" +
         "OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)"
 
     /** A year of four digits, also with a time glued on, or of two that are not the start of a time. */
@@ -132,14 +172,14 @@ internal object DateRule {
     private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
     private val MONTH_FIRST = listOf(
-        // Dec 21, 2013; Dec.21'13; Dec-21-13
-        pattern("(?<![A-Z])$NAME\\.?[\\s/-]{0,2}$DAY(?:\\s?['’`]\\s?|\\s?,\\s?|[./-]\\s?)$YEAR"),
+        // Dec 21, 2013; Dec.21'13; Dec.21"13; Dec-21-13
+        pattern("(?<![A-Z])$MONTH_NAME\\.?[\\s/-]{0,2}$DAY(?:\\s?['’`\"]\\s?|\\s?,\\s?|[./-]\\s?)$YEAR"),
         // Dec 21 2013
-        pattern("(?<![A-Z])$NAME\\.?[\\s/-]{0,2}$DAY\\s+(20[0-9]{2})(?![0-9])"),
+        pattern("(?<![A-Z])$MONTH_NAME\\.?[\\s/-]{0,2}$DAY\\s+(20[0-9]{2})(?![0-9])"),
         // Jun 24 20:49:53 2018
-        pattern("(?<![A-Z])$NAME\\.?\\s?([0-9]{1,2})\\s+[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?\\s*(?:[AP]M)?\\s*(?:[A-Z]{3}\\s)?(20[0-9]{2})"),
+        pattern("(?<![A-Z])$MONTH_NAME\\.?\\s?([0-9]{1,2})\\s+[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?\\s*(?:[AP]M)?\\s*(?:[A-Z]{3}\\s)?(20[0-9]{2})"),
     )
-    private val DAY_FIRST = pattern("(?<![0-9])$DAY[\\s.,/-]{0,2}$NAME[\\s.,/'’-]{0,3}$YEAR")
+    private val DAY_FIRST = pattern("(?<![0-9])$DAY[\\s.,/-]{0,2}$MONTH_NAME[\\s.,/'’\"-]{0,3}$YEAR")
     private val YEAR_FIRST = Regex("(?<![0-9.,$/])(20[0-9]{2})([/.-])([0-9]{1,2})\\2([0-9]{1,2})(?![0-9])")
     private val NUMBERS = Regex(
         "(?<![0-9.,$/-])([0-9]{1,2})\\s?([/.-])\\2?\\s?([0-9]{1,2})\\s?\\2{1,2}\\s?(20[0-9]{2}|[0-9]{2})(?=[^0-9]|$|[0-9]{1,2}:)",
@@ -149,8 +189,14 @@ internal object DateRule {
     private val OCT = pattern("(?<![A-Z])[0D]CT(?![A-Z])")
     private val JUL = pattern("(?<![A-Z])JU[1I](?![A-Z0-9])")
 
+    /** "10/17/202 6", "10/17/2 026" or "10/17/20 26"; not the time in "10/17/20 16:40", "10/17/20 16-40" or "10/17/20 16 40". */
+    private val SPLIT_YEAR = pattern(
+        "(?<=[/.-] ?)(?:(?:20[0-9] [0-9]|2 0[0-9]{2})(?![0-9:/.])|20 [0-9]{2}(?= [0-9]{1,2}:[0-9]|(?! ?[0-9:/.H-])))",
+    )
+    private val EIGHT_OR_NINE = Regex("[89]")
+
     private val LATER = pattern(
-        "EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|\\bBY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
+        "ARRIV|CHECK.?IN|PICK.?UP|DELIVER|EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|\\bBY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
     )
 
     /** The minutes can be misread ("16:A2"). */

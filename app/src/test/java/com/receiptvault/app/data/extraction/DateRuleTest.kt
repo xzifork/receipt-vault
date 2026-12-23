@@ -227,4 +227,35 @@ class DateRuleTest {
         assertFalse(readPaper("KIOSK\n10/17/26\nTea 5.00\n10/14/26").isDateUnsure)
         assertFalse(readPaper("KIOSK\n10/17/26\nTea 5.00\nReturn by 10/1/26").isDateUnsure)
     }
+
+    @Test
+    fun aYearSplitByASpace_isOneYear() {
+        for (row in listOf("10/17/202 6", "10/17/20 26", "10/17/2 026", "10-17-20 26 VISA", "10/17/202 6 16:40", "10/17/20 26 16:40", "Date: 10/17/ 2026")) {
+            assertEquals(row, "2026-10-17", date(row))
+        }
+        // The time or an amount after a year of two digits is no part of it.
+        for (row in listOf("10/17/20 16:40", "10/17/20 16.40", "10/17/20 1640", "10/17/20 16-40", "10/17/20 16 40", "10/17/20 16h40")) assertEquals(row, "2020-10-17", date(row))
+    }
+
+    @Test
+    fun aZeroReadAsEightOrNine_givesTheDate_marked() {
+        assertEquals("2026-08-14?", date("88/14/2026"))
+        assertEquals("2026-08-14?", date("Date 98/14/26 14:20"))
+        assertEquals("2026-10-06?", date("18/86/2026"))
+        assertEquals("2026-08-14?", date("14/88/2026", dayFirst))
+        assertEquals("2026-08-08?", date("88/88/2026"))
+        // Not beside another date of the purchase, and not without an 8 or 9.
+        assertEquals("2026-10-17", date("Lot 88/14/2026\n10/17/2026"))
+        assertEquals("2026-08-14?", date("88/14/2026\nReturn by 10/17/2026"))
+        assertNull(date("Lot 47/33/2026"))
+    }
+
+    @Test
+    fun aQuoteBeforeTheYear_andAnArrivalOrDeliveryLater() {
+        assertEquals("2013-12-21", date("Dec.21\"13"))
+        assertEquals("2013-12-21", date("21 Dec\"13"))
+        for (label in listOf("Arrival", "Check-in", "Pick-up", "Pickup date", "Delivery", "Delivered on")) {
+            assertEquals(label, "2026-10-17", date("$label 10/20/2026 15:00\n10/17/2026"))
+        }
+    }
 }
