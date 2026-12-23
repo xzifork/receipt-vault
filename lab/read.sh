@@ -1,8 +1,9 @@
 #!/bin/bash
 # read.sh PHOTOS OUT VARIANTS: starts an emulator, reads every photo in the app, saves the words.
+export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 A="$ANDROID_HOME/platform-tools/adb"; PK=com.receiptvault.app.debug; D=/sdcard/Android/data/$PK/files/ocr
 echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n t -k "system-images;android-30;aosp_atd;x86_64" > /dev/null
-printf 'disk.dataPartition.size=6G\n' >> ~/.android/avd/t.avd/config.ini || true
+printf 'disk.dataPartition.size=6G\n' >> "$ANDROID_AVD_HOME"/t.avd/config.ini || true
 "$ANDROID_HOME/emulator/emulator" -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
 timeout 300 "$A" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done; sleep 15' || { tail -40 emulator.log; exit 1; }
 "$A" root; sleep 3; "$A" wait-for-device

@@ -5,6 +5,10 @@ on:
   push:
     branches: [chore/text-lab]
 
+concurrency:
+  group: text-lab
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
