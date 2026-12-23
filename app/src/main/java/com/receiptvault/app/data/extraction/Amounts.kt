@@ -30,8 +30,16 @@ internal object Amounts {
             .filter { amountOf(row, it)?.text == amount }
             .firstNotNullOfOrNull { sign(row, it) }
 
-    /** Every currency sign that stands beside an amount on [row]. */
-    fun signs(row: String): List<String> = DECIMALS.findAll(row).mapNotNull { sign(row, it) }.toList()
+    /**
+     * Every currency sign that stands beside an amount on [row]. Beside a whole number only a symbol counts: letters can
+     * mean something else there ("RM 204", "6 Ft").
+     */
+    fun signs(row: String): List<String> {
+        fun start(match: MatchResult) = match.groups[1]!!.range.first
+        val decimals = DECIMALS.findAll(row).toList()
+        val others = ANY.findAll(row).filter { match -> decimals.none { start(it) == start(match) } }
+        return decimals.mapNotNull { sign(row, it) } + others.mapNotNull { sign(row, it) }.filterNot { it.last().isLetter() }
+    }
 
     private fun sign(row: String, match: MatchResult): String? {
         val number = match.groups[1]!!.range

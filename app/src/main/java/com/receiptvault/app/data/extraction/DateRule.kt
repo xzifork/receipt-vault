@@ -10,7 +10,7 @@ import java.time.temporal.ChronoUnit
  */
 internal object DateRule {
 
-    /** The dates in order of preference, the found one first, then its other reading (03/04); and whether it may be wrong. */
+    /** The dates in order of preference, the found one first, then the other readings (03/04); and whether it may be wrong. */
     class Result(val dates: List<Candidate>, val unsure: Boolean)
 
     /**
@@ -19,51 +19,57 @@ internal object DateRule {
      * @param foreignCurrency whether the paper shows another currency than the region's.
      */
     fun find(rows: List<String>, capturedOn: LocalDate, dayFirst: Boolean, foreignCurrency: Boolean): Result {
-        val dates = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst) }
+        val dates = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, foreignCurrency) }
             .sortedWith(compareBy({ it.isLater }, { !it.isBesideTimeOrLabel }, { it.isBeforeAmount }))
         val found = dates.firstOrNull() ?: return Result(emptyList(), false)
-        val candidates = dates.flatMap { date -> listOfNotNull(date.date, date.other).map { Candidate(it.toString(), date.row) } }
-        return Result(candidates.distinctBy { it.value }, found.isContradicted(capturedOn, foreignCurrency))
+        val candidates = dates.flatMap { date -> (listOf(date.date) + date.others).map { it to date.row } }
+            // 12/05/26 can also be a day in 2012: offered after the other dates on the paper.
+            .sortedBy { (date) -> isYearsOlder(date, found.date) }
+            .map { (date, row) -> Candidate(date.toString(), row) }
+        return Result(candidates.distinctBy { it.value }, found.isUnsure)
     }
 
     private class PrintedDate(
         val row: Int,
         val date: LocalDate,
-        /** Another reading of the same digits (03/04, 26-12-05), when that is a day up to the scan as well. */
-        val other: LocalDate?,
-        /** [date] is not read in the region's order, as that gives a day after the scan or an unlikely one. */
-        val isReordered: Boolean,
+        /** The other readings of the same digits (03/04, 26-12-05) that are days up to the scan as well. */
+        val others: List<LocalDate>,
+        val isUnsure: Boolean,
         val isLater: Boolean,
         val isBesideTimeOrLabel: Boolean,
         val isBeforeAmount: Boolean,
-    ) {
-        fun isContradicted(capturedOn: LocalDate, foreignCurrency: Boolean): Boolean {
-            if (isReordered) return true
-            if (other == null || other == date) return false
-            return foreignCurrency || isLikelier(other, date, capturedOn)
-        }
-    }
+    )
 
     /** Whether [other] lies only days before the scan and [date] months. */
     private fun isLikelier(other: LocalDate, date: LocalDate, capturedOn: LocalDate): Boolean =
         ChronoUnit.DAYS.between(other, capturedOn) <= RECENT_DAYS && ChronoUnit.DAYS.between(date, capturedOn) > OLD_DAYS
 
-    private fun datesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean): List<PrintedDate> {
+    private fun isYearsOlder(date: LocalDate, than: LocalDate): Boolean = date < than.minusYears(YEARS)
+
+    private fun datesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean, foreignCurrency: Boolean): List<PrintedDate> {
         val row = JUL.replace(OCT.replace(printed, "OCT"), "JUL")
         val used = mutableListOf<IntRange>()
         val dates = mutableListOf<PrintedDate>()
-        fun add(match: MatchResult, reading: LocalDate?, other: LocalDate?, yearFirst: LocalDate?) {
-            val fits = reading?.takeIf { it in FIRST_DAY..capturedOn }
-            val otherFits = other?.takeIf { it in FIRST_DAY..capturedOn }
-            val inOrder = fits ?: otherFits
-            val reordered = yearFirst?.takeIf { it <= capturedOn && isLikelier(it, inOrder ?: FIRST_DAY, capturedOn) }
-            val date = reordered ?: inOrder ?: return
+        fun add(match: MatchResult, readings: List<LocalDate?>) {
+            val (inOrder, otherOrder, yearFirst) = List(3) { i -> readings.getOrNull(i)?.takeIf { it in FIRST_DAY..capturedOn } }
+            val yearLast = inOrder ?: otherOrder
+            val lastYear = capturedOn.minusYears(1)
+            val isYearFirst = yearFirst != null && (
+                yearLast == null || yearFirst > lastYear &&
+                    (isYearsOlder(yearLast, yearFirst) || isLikelier(yearFirst, yearLast, capturedOn))
+                )
+            val mayBeYearFirst = yearFirst != null && yearLast != null && yearFirst > yearLast &&
+                (yearFirst > lastYear || inOrder == null && isYearsOlder(yearLast, yearFirst))
+            val date = (if (isYearFirst) yearFirst else yearLast) ?: return
             used += match.range
             dates += PrintedDate(
                 row = index,
                 date = date,
-                other = if (reordered != null) inOrder else otherFits.takeIf { fits != null },
-                isReordered = reordered != null || fits == null && reading != null,
+                others = listOfNotNull(inOrder, otherOrder, yearFirst) - date,
+                // Read in the region's order it is a day after the scan, or another reading is as likely.
+                isUnsure = readings[0] != null && inOrder == null || mayBeYearFirst ||
+                    inOrder != null && otherOrder != null && otherOrder != inOrder &&
+                    (foreignCurrency || isLikelier(otherOrder, inOrder, capturedOn)),
                 isLater = LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH)),
                 isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
@@ -71,8 +77,7 @@ internal object DateRule {
         }
         fun each(pattern: Regex, reading: (List<String>) -> List<LocalDate?>) = pattern.findAll(row).forEach { match ->
             if (used.any { it.first <= match.range.last && match.range.first <= it.last }) return@forEach
-            val readings = reading(match.groupValues)
-            add(match, readings[0], readings.getOrNull(1), readings.getOrNull(2))
+            add(match, reading(match.groupValues))
         }
         MONTH_FIRST.forEach { pattern -> each(pattern) { (_, month, day, year) -> listOf(dateOf(year, monthOf(month), day)) } }
         each(DAY_FIRST) { (_, day, month, year) -> listOf(dateOf(year, monthOf(month), day)) }
@@ -95,11 +100,14 @@ internal object DateRule {
 
     private fun monthOf(name: String): Int = MONTHS.indexOf(name.take(3).uppercase()) + 1
 
-    /** The date is unsure when its other reading is at most this many days before the scan … */
+    /** A date is unsure when another reading is at most this many days before the scan … */
     private const val RECENT_DAYS = 14L
 
     /** … and the date itself more than this many. */
     private const val OLD_DAYS = 31L
+
+    /** From this many years on, an older reading is the less likely one. */
+    private const val YEARS = 2L
     private const val LABEL_LENGTH = 22
     private val FIRST_DAY = LocalDate.of(1990, 1, 1)
 

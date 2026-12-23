@@ -69,6 +69,7 @@ import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.ReceiptValues
 import com.receiptvault.app.data.ShownCurrency
+import com.receiptvault.app.testutil.applyInsets
 import com.receiptvault.app.testutil.fakeReceiptBitmap
 import com.receiptvault.app.testutil.findReceiptByUuid
 import com.receiptvault.app.testutil.jpegBytes
@@ -964,7 +965,7 @@ class ReceiptDetailScreenTest {
     // --- The editor ---
 
     /** The screen with an editor that changes as in the app, starting with [start]. */
-    private fun setEditor(start: EditorUi): () -> EditorUi {
+    private fun setEditor(start: EditorUi, saved: (EditorUi) -> EditorUi = { it }): () -> EditorUi {
         var ui by mutableStateOf(start)
         fun change(what: (ReceiptEditor) -> ReceiptEditor) { ui = ui.copy(editor = what(ui.editor)) }
         composeRule.setContent {
@@ -977,7 +978,10 @@ class ReceiptDetailScreenTest {
                         onTextChange = { text -> change { it.typed(text) } },
                         onSuggestionClick = { value -> change { it.suggestionTapped(value) } },
                         onKey = { calls += "key" },
-                        onSave = { calls += "save" },
+                        onSave = {
+                            calls += "save"
+                            ui = saved(ui)
+                        },
                         onCancel = { calls += "cancel" },
                         onCurrencyPicked = { currency ->
                             change { it.copy(currency = currency) }
@@ -1192,14 +1196,59 @@ class ReceiptDetailScreenTest {
         }
     }
 
-    /** At least a third of the screen, on every tab. */
+    /** Saves above a keyboard of height [keyboard], scrolled to the end, and expects the tabs, the field and the error in view. */
+    private fun assertTheErrorIsInView(height: Int, keyboard: Int, start: EditorUi, saved: (EditorUi) -> EditorUi) {
+        setEditor(start, saved)
+        composeRule.applyInsets(keyboard = keyboard.dp)
+        if (start.editor.value(start.editor.tab).suggestions.isNotEmpty()) {
+            composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SUGGESTION)[0].performScrollTo()
+        }
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE).performClick()
+        composeRule.waitForIdle()
+        val tabs = bounds(ReceiptDetailTestTags.editorTab(start.editor.tab))
+        val field = bounds(ReceiptDetailTestTags.EDIT_FIELD)
+        val error = bounds(ReceiptDetailTestTags.EDIT_ERROR)
+        assertTrue("$tabs", tabs.top >= 24.dp)
+        assertTrue("$field below $tabs", field.top >= tabs.bottom)
+        assertTrue("$error below $field", error.top >= field.bottom)
+        assertTrue("$error", error.bottom <= (height - keyboard).dp)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w780dp-h360dp-land")
+    fun anInvalidAmount_isInView_aboveTheKeyboardOfAPhoneOnItsSide() = assertTheErrorIsInView(
+        height = 360,
+        keyboard = 190,
+        start = editorUi { it.typed("171.0.2") },
+    ) { it.copy(editor = it.editor.copy(isAmountInvalid = true)) }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h640dp")
+    fun aFailedSave_isInView_aboveTheKeyboardOfASmallPhone() = assertTheErrorIsInView(
+        height = 640,
+        keyboard = 340,
+        start = editorUi(EditorTab.NOTE) { it.typed("One\nTwo\nThree\nFour\nFive\nSix") },
+    ) { it.copy(showSaveError = true) }
+
+    @Test
+    fun nothingMoves_whileSaving() {
+        setEditor(editorUi(EditorTab.NOTE)) { it.copy(isSaving = true) }
+        val tags = EditorTab.entries.map(ReceiptDetailTestTags::editorTab) + ReceiptDetailTestTags.EDIT_SAVE + ReceiptDetailTestTags.EDIT_FIELD
+        val before = tags.map(::bounds)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE).assertTextEquals("Save").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE).assertTextEquals("Saving…")
+        assertEquals(before, tags.map(::bounds))
+    }
+
+    /** At least a third of the screen, on every tab; a quarter beside the calendar. */
     private fun assertTheReceiptStaysInView() {
         setEditor(editorUi())
         for (tab in EditorTab.entries) {
             tab(tab).performClick()
             composeRule.waitForIdle()
             val viewer = bounds(ReceiptDetailTestTags.PAGER)
-            assertTrue("$tab: $viewer", viewer.bottom - viewer.top >= bounds(ReceiptDetailTestTags.SCREEN).bottom / 3 - 1.dp)
+            assertTrue("$tab: $viewer", viewer.bottom - viewer.top >= bounds(ReceiptDetailTestTags.SCREEN).bottom / (if (tab == EditorTab.DATE) 4 else 3) - 1.dp)
             assertEquals(viewer.bottom.value, bounds(ReceiptDetailTestTags.EDITOR).top.value, 1f)
         }
     }

@@ -298,6 +298,7 @@ class ReceiptShareTest {
             !viewModel.isShareCheckRunning
         }
 
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.EDITOR).assertIsDisplayed()
         assertEquals(0, started.size)
         assertNull(viewModel.pendingShare)
@@ -352,7 +353,7 @@ class ReceiptShareTest {
         }
         viewModel.onEditClick()
         composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
 
         assertEquals(0, started.size)
         assertNull(viewModel.pendingShare)

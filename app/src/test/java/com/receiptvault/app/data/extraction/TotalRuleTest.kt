@@ -74,6 +74,18 @@ class TotalRuleTest {
     }
 
     @Test
+    fun aTotalIncludingOrAfterTax_isTheTotal() {
+        for (label in listOf("TOTAL INCL TAX", "TOTAL (INCL. TAX)", "Total incl.tax", "TOTAL AFTER TAX", "TOTAL INCLUDING TAX", "TOTAL INC TAX")) {
+            assertEquals(label, "106.00", total("MILL GARAGE\nTOTAL 100.00\nTAX 6.00\n$label 106.00")?.removeSuffix("?"))
+            assertEquals(label, "106.00", total("MILL GARAGE\nSUBTOTAL 100.00\nTAX 6.00\n$label 106.00"))
+        }
+        // The tax itself, and the amount without it, are no total.
+        for (label in listOf("TOTAL TAX", "TOTAL BEFORE TAX", "TAX TOTAL")) {
+            assertEquals(label, "100.00", total("MILL GARAGE\nTOTAL 100.00\n$label 6.00\nVISA 100.00"))
+        }
+    }
+
+    @Test
     fun aLargerCardPayment_marksTheTotal() {
         assertEquals("30.00?", total("BIGMART\nTOTAL 30.00\nVISA 42.50"))
         assertEquals("30.00", total("BIGMART\nTOTAL 30.00\nVISA 30.00"))
@@ -133,6 +145,8 @@ class TotalRuleTest {
         assertEquals("53.99", total("MILL GARAGE\nCashier 12\nOIL CHANGE 49.99\nSUBTOTAL 49.99\nTAX 4.00\nTOTAL 53.99\nVISA 53.99"))
         assertEquals("12.00", total("BUREAU\nTOTAL 12.00\nVISA 12.00\nEXCHANGED 5.00")?.removeSuffix("?"))
         assertEquals("7.20", total("HARBOUR BAKERY\nTOTAL 7.20\nCASH 20.00\nCHANGEDUE 12.80"))
+        // At the start of its row it also counts above the total: the cash handed over is not the total.
+        assertEquals("7.20", total("HARBOUR BAKERY\nBread 7.20\nChange: 12.80\nTOTAL CASH 20.00")?.removeSuffix("?"))
     }
 
     @Test
@@ -183,6 +197,8 @@ class TotalRuleTest {
         assertEquals("CA$", sign("KIOSK\nTOTAL CA$5.00"))
         assertEquals("RM", sign("KIOSK\nPens RM5.00\nTOTAL 5.00"))
         assertEquals("$", sign("KIOSK\nExchange €4.60\nTOTAL $5.00"))
+        assertEquals("¥", sign("KIOSK\nNOODLES ¥800\nTEA ¥400\nTOTAL 1200"))
+        assertNull(sign("KIOSK\nCable 6 Ft\nRM 204\nTOTAL 1200"))
         assertNull(sign("KIOSK\nTOTAL 5.00"))
         // Letters of a word are no sign.
         assertNull(sign("KIOSK\nFARM 5.00\nTOTAL 5.00"))

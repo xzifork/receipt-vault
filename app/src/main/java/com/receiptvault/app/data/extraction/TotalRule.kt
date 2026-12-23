@@ -44,10 +44,10 @@ internal object TotalRule {
         /** The rows that name a payment. */
         private val paymentRows = rowsWith { PAID.containsMatchIn(it) && !CHANGE.containsMatchIn(it) }
 
-        /** The rows of the change given back: below the first total or payment, so not "OIL CHANGE" among the items. */
+        /** The rows of the change given back: below the first total or payment, or named so first; not "OIL CHANGE" among the items. */
         private val changeRows = run {
             val first = rows.indices.firstOrNull { (isTotal(rows[it]) || it in paymentRows) && near(it).isNotEmpty() } ?: rows.size
-            rowsWith { CHANGE.containsMatchIn(it) }.filter { it > first }
+            rowsWith { CHANGE.containsMatchIn(it) }.filter { it > first || CHANGE_FIRST.containsMatchIn(rows[it]) }
         }
         private val tips = lastAmounts { TIP.containsMatchIn(it) && !TOTAL.containsMatchIn(it) && '%' !in it }.filter { it != 0L }
 
@@ -224,15 +224,17 @@ internal object TotalRule {
     )
     private val NOT_TOTAL = words(
         "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|(?:GST|VAT|TAX) *INCLUDED|" +
-            "FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|TAX\\b(?! *INCL)|TOTAL *(?:GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|" +
-            "ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b",
+            "FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|(?<!INCL?[. ]{1,3}|INCLUDING |AFTER )TAX\\b(?! *INCL)|" +
+            "TOTAL *(?:GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b",
     )
     private val STRONG = words("GRAND|ROUNDED|AFTER|INC?L")
     private val FINAL = words("DUE|PAYABLE|TO PAY")
     private val DUE = words("\\bDUE\\b")
     private val PAID = words("CASH|VISA|MASTER|CARD|TENDER|PAID|DEBIT|CREDIT|AMEX")
     private val PAYMENT = words("CASH|PAYMENT|VISA|MASTER|CARD|PAID|DEBIT|CREDIT|AMEX|CHARGED|TEND")
-    private val CHANGE = words("(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])")
+    private const val CHANGE_WORD = "(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])"
+    private val CHANGE = words(CHANGE_WORD)
+    private val CHANGE_FIRST = words("^\\W*$CHANGE_WORD")
     private val TAX = words("GST|TAX|VAT")
     private val TAX_INCLUDED = words("INC?L|EXC?L|SUB")
     private val TAX_OR_TIP = words("GST|TAX|VAT|TIP|GRAT|SERV")

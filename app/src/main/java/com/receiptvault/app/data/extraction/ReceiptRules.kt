@@ -112,9 +112,10 @@ object ReceiptRules {
      */
     fun read(rows: List<String>, isComplete: Boolean, capturedOn: LocalDate, region: Region): Reading {
         val totals = TotalRule.find(rows)
+        val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(rows[it.row], it.value) }
         val signs = rows.flatMap(Amounts::signs)
-        val dates = DateRule.find(rows, capturedOn, region.isDayFirst, foreignCurrency = signs.any(region::isForeign))
-        val total = totals.amounts.firstOrNull()
+        val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign)
+        val dates = DateRule.find(rows, capturedOn, region.isDayFirst, isForeign)
         return Reading(
             merchants = MerchantRule.find(rows).map { Candidate(StoredValues.merchant(it.value), it.row) },
             dates = dates.dates,
@@ -122,8 +123,7 @@ object ReceiptRules {
             totals = totals.amounts,
             isTotalFound = totals.isFound,
             isTotalUnsure = totals.unsure || !isComplete,
-            sign = total?.let { Amounts.signBeside(rows[it.row], it.value) }
-                ?: signs.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+            sign = totalSign ?: signs.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
         )
     }
 

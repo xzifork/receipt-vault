@@ -101,6 +101,7 @@ import com.receiptvault.app.ui.components.AppButtonSize
 import com.receiptvault.app.ui.components.AppButtonStyle
 import com.receiptvault.app.ui.components.AppIconButton
 import com.receiptvault.app.ui.components.UNSURE_MARK
+import com.receiptvault.app.ui.components.scrollEdgeFades
 import com.receiptvault.app.ui.components.spokenValue
 import com.receiptvault.app.ui.components.tapGuard
 import com.receiptvault.app.ui.editableAmount
@@ -148,8 +149,9 @@ data class EditorUi(
  * that may be wrong and a dot for a changed one) and Save; one field; up to three likely values as buttons; for the date a
  * calendar instead of the keyboard. With a large font the tabs have their own row.
  *
- * It takes at most two thirds of the height that the status bar and the keyboard leave, so the receipt stays in view, and
- * scrolls below its tabs. What you see is what you tap: it ignores taps for a moment after it opens.
+ * It takes at most two thirds of the height that the status bar and the keyboard leave (for the date three quarters, so a
+ * whole month fits), so the receipt stays in view, and scrolls below its tabs. An error may take the rest of the height,
+ * and it and the field are brought into view. What you see is what you tap: it ignores taps for a moment after it opens.
  */
 @Composable
 internal fun EditorDock(ui: EditorUi, actions: EditorActions, screenHeight: Dp, modifier: Modifier = Modifier) {
@@ -158,7 +160,15 @@ internal fun EditorDock(ui: EditorUi, actions: EditorActions, screenHeight: Dp, 
     val title = stringResource(R.string.edit_title)
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val bottom = insets.calculateBottomPadding()
-    val maxHeight = bottom + (screenHeight - insets.calculateTopPadding() - bottom) * MAX_PART
+    val error = when {
+        editor.tab == EditorTab.TOTAL && editor.isAmountInvalid -> R.string.edit_invalid_amount
+        ui.showSaveError -> R.string.edit_save_failed
+        else -> null
+    }
+    // Above the keyboard an error may need all the height there is.
+    val needsAll = error != null && editor.tab != EditorTab.DATE
+    val part = if (needsAll) 1f else if (editor.tab == EditorTab.DATE) DATE_MAX_PART else MAX_PART
+    val maxHeight = bottom + (screenHeight - insets.calculateTopPadding() - bottom) * part
     Column(
         modifier
             .fillMaxWidth()
@@ -199,29 +209,46 @@ internal fun EditorDock(ui: EditorUi, actions: EditorActions, screenHeight: Dp, 
                     modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_SAVE),
                 )
             },
+            widestSave = {
+                AppButton(
+                    text = stringResource(R.string.edit_saving),
+                    onClick = {},
+                    size = AppButtonSize.Small,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            },
         )
+        val scroll = rememberScrollState()
         Column(
             Modifier
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
+                // Not over the error, which may stand at the very end.
+                .then(if (needsAll) Modifier else Modifier.scrollEdgeFades(scroll, colors.surface))
+                .verticalScroll(scroll),
         ) {
-            val isAmountInvalid = editor.tab == EditorTab.TOTAL && editor.isAmountInvalid
-            FieldBox(isError = isAmountInvalid) {
-                if (editor.tab == EditorTab.TOTAL) CurrencyPart(editor, ui.isSaving, actions)
-                if (editor.tab == EditorTab.DATE) DateField(editor.pickedDate) else TextPart(ui, actions)
-                if (editor.value(editor.tab).text.isNotEmpty()) {
-                    AppIconButton(
-                        icon = R.drawable.ic_clear,
-                        contentDescription = stringResource(R.string.edit_clear),
-                        onClick = { actions.onTextChange("") },
-                        enabled = !ui.isSaving,
-                        modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_CLEAR),
-                    )
-                }
+            val field = remember { BringIntoViewRequester() }
+            val message = remember { BringIntoViewRequester() }
+            LaunchedEffect(error) {
+                if (error == null) return@LaunchedEffect
+                field.bringIntoView()
+                // When the two do not fit, the message.
+                message.bringIntoView()
             }
-            when {
-                isAmountInvalid -> FieldError(R.string.edit_invalid_amount)
-                ui.showSaveError -> FieldError(R.string.edit_save_failed)
+            Column(Modifier.bringIntoViewRequester(field)) {
+                FieldBox(isError = error == R.string.edit_invalid_amount) {
+                    if (editor.tab == EditorTab.TOTAL) CurrencyPart(editor, ui.isSaving, actions)
+                    if (editor.tab == EditorTab.DATE) DateField(editor.pickedDate) else TextPart(ui, actions)
+                    if (editor.value(editor.tab).text.isNotEmpty()) {
+                        AppIconButton(
+                            icon = R.drawable.ic_clear,
+                            contentDescription = stringResource(R.string.edit_clear),
+                            onClick = { actions.onTextChange("") },
+                            enabled = !ui.isSaving,
+                            modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_CLEAR),
+                        )
+                    }
+                }
+                if (error != null) FieldError(error, Modifier.bringIntoViewRequester(message))
             }
             SuggestionRow(editor, enabled = !ui.isSaving, onClick = actions.onSuggestionClick)
             if (editor.tab == EditorTab.DATE) {
@@ -234,17 +261,26 @@ internal fun EditorDock(ui: EditorUi, actions: EditorActions, screenHeight: Dp, 
 
 /** The part of the free height the editor may take. */
 private const val MAX_PART = 2f / 3
+private const val DATE_MAX_PART = 3f / 4
 
-/** ✕, the tabs and Save on one row, or the tabs on their own row below when they do not fit between them. */
+/**
+ * ✕, the tabs and Save on one row, or the tabs on their own row below when they do not fit between them. Save is always as
+ * wide as [widestSave], which is not shown, so nothing moves when its label changes.
+ */
 @Composable
-private fun DockHeader(close: @Composable () -> Unit, tabs: @Composable () -> Unit, save: @Composable () -> Unit) {
-    Layout(contents = listOf(close, tabs, save), modifier = Modifier.fillMaxWidth()) { lists, constraints ->
-        val (closeMeasurable, tabsMeasurable, saveMeasurable) = lists.map { it.single() }
+private fun DockHeader(
+    close: @Composable () -> Unit,
+    tabs: @Composable () -> Unit,
+    save: @Composable () -> Unit,
+    widestSave: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(close, tabs, save, widestSave), modifier = Modifier.fillMaxWidth()) { lists, constraints ->
+        val (closeMeasurable, tabsMeasurable, saveMeasurable, widestMeasurable) = lists.map { it.single() }
         val width = constraints.maxWidth
         val end = 12.dp.roundToPx()
         val loose = Constraints(maxWidth = width)
         val closeButton = closeMeasurable.measure(loose)
-        val saveButton = saveMeasurable.measure(loose)
+        val saveButton = saveMeasurable.measure(Constraints(minWidth = widestMeasurable.measure(loose).width, maxWidth = width))
         val rowHeight = maxOf(56.dp.roundToPx(), saveButton.height)
         val room = width - closeButton.width - saveButton.width - end
         val isOneRow = tabsMeasurable.maxIntrinsicWidth(Constraints.Infinity) <= room
@@ -483,10 +519,10 @@ private fun RowScope.DateField(date: LocalDate?) {
 }
 
 @Composable
-private fun FieldError(@StringRes text: Int) {
+private fun FieldError(@StringRes text: Int, modifier: Modifier) {
     val colors = ReceiptVaultTheme.colors
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
+        modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -384,6 +385,7 @@ class ReceiptDetailViewModelTest {
     private fun ReceiptDetailViewModel.open(tab: EditorTab? = null): ReceiptEditor {
         awaitLoaded()
         onEditClick(tab)
+        awaitTrue("the editor opens") { editor != null }
         return editor!!
     }
 
@@ -453,6 +455,39 @@ class ReceiptDetailViewModelTest {
         assertEquals("City Hardware", stored.values.extractedMerchant)
         // The day did not change, so the list has nothing to say.
         assertNull(vm.correctedDate)
+    }
+
+    @Test
+    fun editRightAfterSave_opensOnTheSavedValues_whileTheScreenStillShowsTheOldOnes() {
+        val (id, uuid) = savedWith(found.copy(extractedMerchant = null))
+        val gate = CountDownLatch(1)
+        val screens = AtomicInteger(0)
+        val dao = object : DelegatingReceiptDao(database.receiptDao()) {
+            // What the screen observes: the row after the Save arrives late.
+            override fun observeReceiptWithPages(id: Long): Flow<ReceiptWithPages?> =
+                if (screens.getAndIncrement() > 0) {
+                    real.observeReceiptWithPages(id)
+                } else {
+                    real.observeReceiptWithPages(id).onEach { if (it!!.receipt.values.manualMerchant != null) gate.await(10, TimeUnit.SECONDS) }
+                }
+        }
+        val vm = viewModel(id, repository(dao))
+        assertEquals(EditorTab.MERCHANT, vm.open().tab)
+        vm.onEditorTextChange("City Hardware")
+        vm.onEditorTabClick(EditorTab.TOTAL)
+        vm.onEditorTextChange("45.00")
+        vm.saveAndWait()
+
+        val again = vm.open()
+        assertNull(vm.awaitLoaded().values.merchant)
+        assertEquals("City Hardware", again.merchant.text)
+        assertEquals("45.00", again.total.text)
+        assertEquals(EditorTab.TOTAL, again.tab)
+        // Another Save writes nothing back.
+        vm.onEditSave()
+        assertNull(vm.editor)
+        assertEquals("45.00", row(uuid).values.manualTotal)
+        gate.countDown()
     }
 
     @Test

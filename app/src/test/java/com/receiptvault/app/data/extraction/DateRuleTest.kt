@@ -41,6 +41,11 @@ class DateRuleTest {
         assertEquals("2026-11-03?", date("11/03/2026\nTOTAL 5.00 €"))
         assertEquals("2026-11-03", date("11/03/2026\nTOTAL $5.00"))
         assertEquals("2026-11-03", date("11/03/2026\nTOTAL US$5.00"))
+        // … beside a whole amount as well.
+        assertEquals("2026-11-03?", date("TOTAL ¥1200\n11/03/2026"))
+        assertEquals("2026-11-03?", date("TOTAL Rp 45000\n11/03/2026"))
+        assertEquals("2026-11-03?", date("NOODLES ¥800\nTOTAL 800\n11/03/2026"))
+        assertEquals("2026-11-03", date("Cable 6 Ft\nRM 204\nTOTAL 1200\n11/03/2026"))
         // The other reading is days old, this one months.
         assertEquals("2026-06-11?", date("06/11/2026", capturedOn = LocalDate.of(2026, 11, 8)))
         assertEquals("2026-06-11", date("06/11/2026", capturedOn = LocalDate.of(2026, 11, 28)))
@@ -60,11 +65,43 @@ class DateRuleTest {
         // Both readings are offered.
         val reading = readPaper("26-12-05", capturedOn = LocalDate.of(2026, 12, 5))
         assertEquals(listOf("2026-12-05", "2005-12-26"), reading.dates.map { it.value })
-        // The other readings lie after the scan.
-        assertEquals("2026-11-28?", date("26-11-28"))
-        // Months before the scan the year is not looked for in front, nor when the date read as usual is recent.
-        assertEquals("2025-10-26", date("26/10/25", capturedOn = LocalDate.of(2026, 12, 28)))
         assertEquals("2026-11-26", date("26/11/26"))
+    }
+
+    @Test
+    fun theYearFirst_isTaken_weeksLater_whenTheOtherReadingIsYearsOlder() {
+        for (region in listOf(US, dayFirst)) {
+            val reading = readPaper("26-12-05", region = region, capturedOn = LocalDate.of(2026, 12, 23))
+            assertEquals(listOf("2026-12-05", "2005-12-26"), reading.dates.map { it.value })
+            assertTrue(reading.isDateUnsure)
+        }
+    }
+
+    @Test
+    fun theYearFirst_isTaken_whenOnlyThatIsADayUpToTheScan() {
+        val later = LocalDate.of(2027, 1, 10)
+        assertEquals("2026-11-28", date("26/11/28", Region.of(Locale.CANADA), later))
+        assertEquals("2026-11-28", date("26-11-28"))
+        assertEquals(listOf("2026-11-28"), readPaper("26/11/28", capturedOn = later).dates.map { it.value })
+        // The region's own reading lies after the scan.
+        assertEquals("2026-11-28?", date("26/11/28", dayFirst, later))
+    }
+
+    @Test
+    fun theYearFirst_isOffered_andMarksTheDate_whenItIsAsLikely() {
+        fun read(printed: String, region: Region = US, capturedOn: LocalDate = LocalDate.of(2026, 12, 28)) =
+            readPaper(printed, region = region, capturedOn = capturedOn).let { reading ->
+                reading.dates.joinToString { it.value } + if (reading.isDateUnsure) "?" else ""
+            }
+        // A year apart.
+        assertEquals("2025-10-26, 2026-10-25?", read("26/10/25"))
+        assertEquals("2025-10-26, 2026-10-25?", read("26/10/25", dayFirst))
+        // Years ago, and the region's order gives no day.
+        assertEquals("2016-08-23, 2023-08-16?", read("23-08-16"))
+        assertEquals("2016-08-23, 2023-08-16", read("23-08-16", dayFirst))
+        // An unlikely one marks nothing and stands after the paper's other dates.
+        assertEquals("2026-12-05, 2026-05-12, 2012-05-26", read("12/05/26"))
+        assertEquals("2026-12-05, 2026-05-12, 2026-11-20, 2012-05-26", read("Date 12/05/26\nCard valid thru 11/20/2026"))
     }
 
     @Test

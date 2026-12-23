@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -295,24 +296,29 @@ class ReceiptDetailViewModel(
     var receiptUuid: String? = null
         private set
 
-    /** The receipt as last read from the database, for the editor and "Read again". Set off the main thread. */
+    /** The receipt as last shown, with the values the editor offers; behind a write until Room reports it. Set off the main thread. */
     @Volatile
     private var loaded: LoadedReceipt? = null
 
     private class LoadedReceipt(val row: ReceiptWithPages, val suggestions: Suggestions)
 
-    private val receipt: Flow<ReceiptWithPages?> = repository.observeReceipt(receiptId).onEach { row ->
-        loaded = row?.let { LoadedReceipt(it, if (mode == DetailMode.ACTIVE) Suggestions.of(it, region()) else Suggestions()) }
-    }
+    private fun load(row: ReceiptWithPages) =
+        LoadedReceipt(row, if (mode == DetailMode.ACTIVE) Suggestions.of(row, region()) else Suggestions())
+
+    private val receipt: Flow<ReceiptWithPages?> = repository.observeReceipt(receiptId).onEach { row -> loaded = row?.let(::load) }
 
     val content: StateFlow<DetailContent> = combine(receipt, reading, repository.pagesReadAgain, ::contentFor)
         .flowOn(Dispatchers.IO)
         .catch { e ->
-            Log.e(LOAD_TAG, "Receipt query failed after the database opened; showing the database-error screen", e)
             // Emits nothing: the state stays Loading, so the screen is never closed because of a failure.
-            onLoadFailed()
+            onQueryFailed(e)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DetailContent.Loading)
+
+    private fun onQueryFailed(e: Throwable) {
+        Log.e(LOAD_TAG, "Receipt query failed after the database opened; showing the database-error screen", e)
+        onLoadFailed()
+    }
 
     private var editorState by mutableStateOf(
         savedStateHandle.get<SavedState>(KEY_EDITOR)?.let { decodeFromSavedState(ReceiptEditor.serializer(), it) },
@@ -432,20 +438,31 @@ class ReceiptDetailViewModel(
     /** Whether Save to gallery's page check or save is running (tests wait for it to finish). */
     internal val isSaveRunning: Boolean get() = saveJob?.isActive == true
 
+    /** "Edit" was tapped and the editor opens as soon as the receipt is read. */
+    private var editorOpening: Job? = null
+    private val isEditorOpening: Boolean get() = editorOpening?.isActive == true
+
     /**
      * "Edit" ([tab] null: the first missing value, else the first marked one, else the total), or the link beside the date:
-     * opens the editor.
+     * opens the editor on the values the database holds now. The shown ones may still be those from before the last Save,
+     * and another Save would write them back.
      */
     fun onEditClick(tab: EditorTab? = null) {
-        // Nothing can change in the trash, nor while the receipt is being saved to the gallery.
-        if (mode != DetailMode.ACTIVE || isSavingToGallery || editor != null) return
-        if (content.value !is DetailContent.Loaded) return
-        val receipt = loaded ?: return
-        editSaveFailed = false
-        isDiscardDialogOpen = false
-        isCurrencyListOpen = false
-        editor = ReceiptEditor.of(receipt.row.receipt.values, receipt.row.receipt.note, receipt.suggestions, tab)
+        if (isEditorOpening || !canEdit()) return
+        editorOpening = viewModelScope.launch {
+            val row = repository.observeReceipt(receiptId).catch { onQueryFailed(it) }.firstOrNull() ?: return@launch
+            val receipt = loaded?.takeIf { it.row == row } ?: withContext(Dispatchers.IO) { load(row) }
+            if (!canEdit() || row.receipt.deletedAt != null) return@launch
+            editSaveFailed = false
+            isDiscardDialogOpen = false
+            isCurrencyListOpen = false
+            editor = ReceiptEditor.of(row.receipt.values, row.receipt.note, receipt.suggestions, tab)
+        }
     }
+
+    /** Nothing can change in the trash, nor while the receipt is being saved to the gallery or moved to the trash. */
+    private fun canEdit(): Boolean = mode == DetailMode.ACTIVE && !isSavingToGallery && !isWriting && !isMoveToTrashDialogOpen &&
+        editor == null && content.value is DetailContent.Loaded
 
     /** Today, the last day the calendar offers. */
     val today: LocalDate get() = LocalDate.now(clock)
@@ -804,7 +821,7 @@ class ReceiptDetailViewModel(
     private fun shareStillWanted(): Boolean {
         val loaded = content.value as? DetailContent.Loaded ?: return false
         return mode == DetailMode.ACTIVE && loaded.trash == null && !isWriting && editor == null &&
-            !isMoveToTrashDialogOpen && saveQuestion == null && saveNoSpace == null
+            !isEditorOpening && !isMoveToTrashDialogOpen && saveQuestion == null && saveNoSpace == null
     }
 
     /** The same for Save to gallery's question: also not while Share starts or says it can't share. */

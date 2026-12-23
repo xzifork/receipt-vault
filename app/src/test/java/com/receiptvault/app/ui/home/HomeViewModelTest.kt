@@ -576,13 +576,12 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun importedSome_carriesBothCounts_andIsShownWithThePluralAndTheFailedCount() {
+    fun importedSome_carriesBothCounts_andIsShownWithThePlural() {
         val message = HomeMessage.ImportedSome(imported = 2, total = 5)
         assertEquals(2, message.imported)
         assertEquals(5, message.total)
-        assertEquals(3, message.failed)
         assertEquals(
-            "2 of 5 photos added. 3 couldn't be read or aren't JPEG, PNG, WebP or HEIC.",
+            "2 of 5 photos added. The rest couldn't be opened or aren't JPEG, PNG, WebP or HEIC.",
             message.text(context.resources),
         )
         assertEquals(context.getString(R.string.import_failed), HomeMessage.ImportFailed.text(context.resources))

@@ -129,7 +129,7 @@ class ComponentsScreenshotTest {
                 ReceiptImage(null, Modifier.size(width = 80.dp, height = 106.dp))
                 ReceiptImage(null, Modifier.size(width = 48.dp, height = 64.dp))
             }
-            AppSnackbar("3 of 5 photos added. 2 couldn't be read or aren't JPEG, PNG, WebP or HEIC.")
+            AppSnackbar("3 of 5 photos added. The rest couldn't be opened or aren't JPEG, PNG, WebP or HEIC.")
             Box(Modifier.weight(1f))
             CaptureBar(isSaving = false, onImportClick = {}, onScanClick = {})
             Box(Modifier.size(1.dp, 8.dp))

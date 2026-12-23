@@ -140,16 +140,13 @@ sealed interface HomeMessage {
     data object MovedToTrash : Fixed(R.string.moved_to_trash)
 
     /** "Import as N receipts": only [imported] of [total] photos became receipts. */
-    data class ImportedSome(val imported: Int, val total: Int) : HomeMessage {
-        /** The photos that could not be imported. */
-        val failed: Int get() = total - imported
-    }
+    data class ImportedSome(val imported: Int, val total: Int) : HomeMessage
 }
 
 /** The text of [message] as the snackbar shows it. */
 fun HomeMessage.text(resources: Resources): String = when (this) {
     is HomeMessage.Fixed -> resources.getString(text)
-    is HomeMessage.ImportedSome -> resources.getQuantityString(R.plurals.import_partial, total, imported, total, failed)
+    is HomeMessage.ImportedSome -> resources.getQuantityString(R.plurals.import_partial, total, imported, total)
 }
 
 /**
