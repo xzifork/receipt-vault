@@ -41,7 +41,8 @@ open class DelegatingReceiptDao(protected val real: ReceiptDao) : ReceiptDao() {
 
     override suspend fun addOcrAttempts(pageId: Long, delta: Int): Int = real.addOcrAttempts(pageId, delta)
 
-    override suspend fun finishOcr(pageId: Long, status: String, text: String?): Int = real.finishOcr(pageId, status, text)
+    override suspend fun finishOcr(pageId: Long, status: String, text: String?, confidences: String?): Int =
+        real.finishOcr(pageId, status, text, confidences)
 
     override suspend fun readAgain(pageId: Long): Int = real.readAgain(pageId)
 
@@ -78,7 +79,7 @@ open class DelegatingReceiptDao(protected val real: ReceiptDao) : ReceiptDao() {
         updatedAt: Long,
     ): Int = error("unused")
 
-    final override suspend fun updateOcrResult(pageId: Long, status: String, text: String?): Int = error("unused")
+    final override suspend fun updateOcrResult(pageId: Long, status: String, text: String?, confidences: String?): Int = error("unused")
 
     final override suspend fun resetExtraction(pageId: Long) = error("unused")
 

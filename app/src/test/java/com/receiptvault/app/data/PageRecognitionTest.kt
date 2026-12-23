@@ -104,7 +104,7 @@ class PageRecognitionTest {
     private fun recognition(
         dao: ReceiptDao = vault.database.receiptDao(),
         maxPixels: Long = PageRecognition.MAX_PIXELS,
-        rebuildRows: (List<LineReconstruction.Word>, Int, Int) -> String = LineReconstruction::rebuild,
+        rebuildRows: (List<LineReconstruction.Word>, Int, Int) -> LineReconstruction.PageRows = LineReconstruction::rebuild,
         awaitRecognizerIdle: suspend () -> Unit = { recognizerBusy?.await() },
         idleWaitMs: Long = PageRecognition.IDLE_WAIT_MS,
     ) = PageRecognition(
@@ -141,8 +141,8 @@ class PageRecognitionTest {
         withTimeout(30_000) { recognition.readPendingPages() }
     }
 
-    private fun word(text: String, left: Float = 2f, top: Float = 2f) =
-        LineReconstruction.Word(text, floatArrayOf(left, top, left + 20f, top, left + 20f, top + 6f, left, top + 6f))
+    private fun word(text: String, left: Float = 2f, top: Float = 2f, confidence: Float = 0f) =
+        LineReconstruction.Word(text, floatArrayOf(left, top, left + 20f, top, left + 20f, top + 6f, left, top + 6f), confidence)
 
     private fun later(minutes: Long) {
         clock.now = start.plus(Duration.ofMinutes(minutes))
@@ -196,7 +196,7 @@ class PageRecognitionTest {
         assertPage(
             44,
             OcrStatus.DONE,
-            LineReconstruction.rebuild(listOf(word("Milk"), word("2.50", left = 30f)), 44, 60),
+            LineReconstruction.rebuild(listOf(word("Milk"), word("2.50", left = 30f)), 44, 60).text,
             attempts = 0,
         )
         // Receipt rows, page order and image files are untouched.
@@ -399,9 +399,9 @@ class PageRecognitionTest {
                 return real.addOcrAttempts(pageId, delta)
             }
 
-            override suspend fun finishOcr(pageId: Long, status: String, text: String?): Int {
+            override suspend fun finishOcr(pageId: Long, status: String, text: String?, confidences: String?): Int {
                 calls.incrementAndGet()
-                return real.finishOcr(pageId, status, text)
+                return real.finishOcr(pageId, status, text, confidences)
             }
         }
         ready.set(false)
@@ -810,7 +810,7 @@ class PageRecognitionTest {
         run()
 
         assertEquals(listOf(90), rotations)
-        assertPage(41, OcrStatus.DONE, LineReconstruction.rebuild(words, 120, 82), attempts = 0)
+        assertPage(41, OcrStatus.DONE, LineReconstruction.rebuild(words, 120, 82).text, attempts = 0)
     }
 
     @Test
@@ -971,6 +971,24 @@ class PageRecognitionTest {
         recognized.clear()
         run()
         assertTrue(recognized.isEmpty())
+    }
+
+    @Test
+    fun theConfidences_areStoredWithTheirText_andKeptWithIt() {
+        vault.scan(jpegBytes(width = 41), jpegBytes(width = 42), jpegBytes(width = 43), jpegBytes(width = 44))
+        fun stored() = (41..44).map { page(it).ocrText to page(it).ocrConfidences }
+        for (width in 41..44) behaviour[width] = { listOf(word("Old", confidence = 0.4f), word("shop", top = 30f, confidence = 0.9f)) }
+        run()
+        assertEquals(List(4) { "Old\nshop" to "40 90" }, stored())
+
+        vault.database.openHelper.writableDatabase.execSQL("UPDATE receipt_pages SET ocr_version = ${PageRecognition.READING_VERSION - 1}")
+        setAttempts(44, 3)
+        behaviour[41] = { listOf(word("New", confidence = 0.7f)) }
+        // Read again by a model that gives none.
+        behaviour[42] = { listOf(word("New")) }
+        behaviour[43] = { emptyList() }
+        run()
+        assertEquals(listOf("New" to "70", "New" to null, "Old\nshop" to "40 90", "Old\nshop" to "40 90"), stored())
     }
 
     @Test

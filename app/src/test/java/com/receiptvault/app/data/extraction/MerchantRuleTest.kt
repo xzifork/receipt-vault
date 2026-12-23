@@ -61,6 +61,24 @@ class MerchantRuleTest {
         readPaper("City Hardware\nTools, paint, garden\nUnit 7, Station Yard\nTel 555 0188\nPaint 5.00").merchants.map { it.value },
     )
 
+    @Test
+    fun rowsTheRecognizerIsNotSureOf_areNoName_butCanBeAChain() {
+        assertEquals("City Hardware", readRows("Cltv Haroware" to 44, "City Hardware" to 45, "Paint 5.00" to 90).merchant)
+        assertEquals(emptyList<Candidate>(), readRows("City Hardware" to 20, "Tools, paint" to 0, "Paint 5.00" to 90).merchants)
+        assertEquals("Home Depot", readRows("City Hardware" to 90, "THE HOME DEPOT" to 20, "Paint 5.00" to 90).merchant)
+        assertEquals("Home Depot", readRows("City Hardware" to 90, "How doers get more done" to 20, "Paint 5.00" to 90).merchant)
+        // The total and the date do not need it.
+        val unsure = readRows("City Hardware" to 20, "11/28/2026" to 20, "TOTAL 5.00" to 20)
+        assertEquals(listOf(null, "2026-11-28", "5.00"), listOf(unsure.merchant, unsure.date, unsure.total))
+    }
+
+    @Test
+    fun confidences_countOnly_whenThereIsOneForEveryRow() {
+        fun name(confidences: String?) = ReceiptRules.read(ReceiptRules.rows("City Hardware\nPaint 5.00", confidences), true, SCANNED, US).merchant
+        assertNull(name("20 90"))
+        for (unknown in listOf(null, "", "20", "20 90 90", "x 90")) assertEquals(unknown, "City Hardware", name(unknown))
+    }
+
     // --- The list of chains ---
 
     @Test

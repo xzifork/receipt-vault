@@ -210,15 +210,16 @@ abstract class ReceiptDao {
     abstract suspend fun addOcrAttempts(pageId: Long, delta: Int): Int
 
     /**
-     * Records the result of a page to read ([TO_READ]): [status] with [text] (null for [OcrStatus.FAILED]) and the reading
-     * version, and in the same transaction sets its receipt's `extraction_version` to 0, so the rules run on the receipt
-     * again. A page that was read before stays `'done'`, and keeps its text when the new reading failed or found none; a
-     * `'failed'` one becomes `'done'` when it can be read now.
+     * Records the result of a page to read ([TO_READ]): [status] with [text] (null for [OcrStatus.FAILED]), the
+     * [confidences] of its rows and the reading version, and in the same transaction sets its receipt's
+     * `extraction_version` to 0, so the rules run on the receipt again. A page that was read before stays `'done'`, and
+     * keeps its text and confidences when the new reading failed or found none; a `'failed'` one becomes `'done'` when it
+     * can be read now.
      * Returns 0 when the page no longer exists.
      */
     @Transaction
-    open suspend fun finishOcr(pageId: Long, status: String, text: String?): Int {
-        val updated = updateOcrResult(pageId, status, text)
+    open suspend fun finishOcr(pageId: Long, status: String, text: String?, confidences: String? = null): Int {
+        val updated = updateOcrResult(pageId, status, text, confidences)
         if (updated > 0) resetExtraction(pageId)
         return updated
     }
@@ -228,12 +229,13 @@ abstract class ReceiptDao {
         UPDATE receipt_pages SET
             ocr_status = CASE WHEN ocr_status = 'done' THEN 'done' ELSE :status END,
             ocr_text = COALESCE(NULLIF(:text, ''), ocr_text, :text),
+            ocr_confidences = CASE WHEN NULLIF(:text, '') IS NULL THEN ocr_confidences ELSE :confidences END,
             ocr_attempts = 0,
             ocr_version = ${PageRecognition.READING_VERSION}
         WHERE id = :pageId AND $TO_READ
         """,
     )
-    protected abstract suspend fun updateOcrResult(pageId: Long, status: String, text: String?): Int
+    protected abstract suspend fun updateOcrResult(pageId: Long, status: String, text: String?, confidences: String?): Int
 
     @Query(
         "UPDATE receipts SET extraction_version = 0 " +

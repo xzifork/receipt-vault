@@ -108,14 +108,15 @@ abstract class ReceiptDatabase : RoomDatabase() {
         }
 
         /**
-         * Version 4 → 5: `ocr_version`, the reading that made each page's text. Only ADD COLUMN (docs/CONSTRAINTS.md,
-         * rule 8): every existing page has version 0, so each page that was read or failed is read once more after the
-         * update. Its attempts belonged to the reading that ended, so they start at 0 again. Text, status and receipts are
-         * not touched.
+         * Version 4 → 5: `ocr_version`, the reading that made each page's text, and `ocr_confidences`, how sure it is of
+         * each row. Only ADD COLUMN (docs/CONSTRAINTS.md, rule 8): every existing page has version 0 and no confidences, so
+         * each page that was read or failed is read once more after the update. Its attempts belonged to the reading
+         * that ended, so they start at 0 again. Text, status and receipts are not touched.
          */
         val MIGRATION_4_5: Migration = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE receipt_pages ADD COLUMN ocr_version INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE receipt_pages ADD COLUMN ocr_confidences TEXT")
                 db.execSQL("UPDATE receipt_pages SET ocr_attempts = 0 WHERE ocr_status != 'pending'")
             }
         }

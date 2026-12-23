@@ -71,7 +71,7 @@ data class ReceiptEntity(
 
 /**
  * One page (one scanner page or one imported image) of a receipt; schema version 3 added the OCR columns, version 5
- * [ocrVersion].
+ * [ocrVersion] and [ocrConfidences].
  */
 @Entity(
     tableName = "receipt_pages",
@@ -127,6 +127,12 @@ data class ReceiptPageEntity(
      */
     @ColumnInfo(name = "ocr_version", defaultValue = "0")
     val ocrVersion: Int = 0,
+    /**
+     * How sure the recognizer is of each line of [ocrText] ([LineReconstruction.PageRows.confidences]), written together
+     * with it. NULL when that is not known.
+     */
+    @ColumnInfo(name = "ocr_confidences")
+    val ocrConfidences: String? = null,
 )
 
 /**

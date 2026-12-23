@@ -353,7 +353,7 @@ class MigrationTest {
 
         val database = ReceiptDatabase.build(context, name)
         helper.closeWhenFinished(database)
-        assertEquals(List(v1Pages.size) { 0 }, database.allPages().map { it.ocrVersion })
+        assertEquals(List(v1Pages.size) { 0 to null }, database.allPages().map { it.ocrVersion to it.ocrConfidences })
         assertTrue("No copy is needed for a file already at version 5", !backupsRoot.exists())
         // The pending page first, then those that were read or failed, the newest receipt's before.
         val dao = database.receiptDao()

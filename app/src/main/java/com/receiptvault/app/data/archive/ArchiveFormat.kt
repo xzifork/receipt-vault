@@ -133,6 +133,7 @@ object ArchiveFormat {
         "receipt_pages.ocr_text" to "not exported (read again from the image); NULL on import",
         "receipt_pages.ocr_attempts" to "not exported; 0 on import",
         "receipt_pages.ocr_version" to "not exported (which reading made the text); 0 on import",
+        "receipt_pages.ocr_confidences" to "not exported (belongs to the text); NULL on import",
     )
 
     /** `receipts/<uuid>/<position + 1>.<extension>`: the entry of a receipt's page at 0-based [position]. */

@@ -116,7 +116,8 @@ class PageRecognition(
     /** How long a run waits for [awaitRecognizerIdle] before it stops; lowered only by tests. */
     private val idleWaitMs: Long = IDLE_WAIT_MS,
     /** Rebuilds a page's rows ([LineReconstruction.rebuild]); replaceable only by tests. */
-    private val rebuildRows: (List<LineReconstruction.Word>, width: Int, height: Int) -> String = LineReconstruction::rebuild,
+    private val rebuildRows: (List<LineReconstruction.Word>, width: Int, height: Int) -> LineReconstruction.PageRows =
+        LineReconstruction::rebuild,
 ) {
     /**
      * Held while one page is decoded and recognized, from the export and import check on; released before its rows are
@@ -221,15 +222,15 @@ class PageRecognition(
                     // The recognizer worked, so an earlier page's error was that page's own.
                     unconfirmed?.let { failedOnItsOwn(it) }
                     unconfirmed = null
-                    val text = try {
+                    val rows = try {
                         rebuildRows(outcome.words, outcome.width, outcome.height)
                     } catch (e: Throwable) {
                         // For example too little memory.
                         Log.w(TAG, "Could not rebuild the rows of page ${page.id}", e)
                         null
                     }
-                    if (text != null) {
-                        write { dao.finishOcr(page.id, OcrStatus.DONE, text) }
+                    if (rows != null) {
+                        write { dao.finishOcr(page.id, OcrStatus.DONE, rows.text, rows.confidences) }
                     } else {
                         skipped += page.id
                         failedOnItsOwn(page)

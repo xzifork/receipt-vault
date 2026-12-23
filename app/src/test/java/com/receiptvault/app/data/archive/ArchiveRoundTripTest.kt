@@ -104,7 +104,7 @@ class ArchiveRoundTripTest {
         at(Duration.ofDays(40))
         // Pages already read, one that failed and one still pending: text recognition results are not exported.
         vault.database.openHelper.writableDatabase.apply {
-            execSQL("UPDATE receipt_pages SET ocr_status = 'done', ocr_text = 'Milk\t2.50', ocr_attempts = 1 WHERE id % 2 = 0")
+            execSQL("UPDATE receipt_pages SET ocr_status = 'done', ocr_text = 'Milk\t2.50', ocr_confidences = '90', ocr_attempts = 1 WHERE id % 2 = 0")
             execSQL("UPDATE receipt_pages SET ocr_status = 'failed', ocr_attempts = 3 WHERE id = 1")
         }
 
@@ -199,6 +199,7 @@ class ArchiveRoundTripTest {
         vault.database.allPages().forEach { page ->
             assertEquals(OcrStatus.PENDING, page.ocrStatus)
             assertNull(page.ocrText)
+            assertNull(page.ocrConfidences)
             assertEquals(0, page.ocrAttempts)
         }
     }

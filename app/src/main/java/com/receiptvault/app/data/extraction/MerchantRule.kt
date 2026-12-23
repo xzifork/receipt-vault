@@ -10,10 +10,13 @@ package com.receiptvault.app.data.extraction
  */
 internal object MerchantRule {
 
-    /** The names in order of preference, the found one first; empty when no line can be a name. */
-    fun find(rows: List<String>): List<Candidate> {
+    /**
+     * The names in order of preference, the found one first; empty when no line can be a name. A row in [guessed], which the
+     * recognizer is not sure of, is a name only when it is a chain's.
+     */
+    fun find(rows: List<String>, guessed: Set<Int>): List<Candidate> {
         val chain = byName(rows) ?: bySloganOrAddress(rows)
-        return (listOfNotNull(chain) + lines(rows)).distinctBy { letters(it.value) }
+        return (listOfNotNull(chain) + lines(rows).filter { it.row !in guessed }).distinctBy { letters(it.value) }
     }
 
     /**

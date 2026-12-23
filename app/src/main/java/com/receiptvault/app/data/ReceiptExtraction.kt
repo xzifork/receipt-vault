@@ -1,6 +1,7 @@
 package com.receiptvault.app.data
 
 import android.util.Log
+import com.receiptvault.app.data.extraction.PaperRow
 import com.receiptvault.app.data.extraction.Reading
 import com.receiptvault.app.data.extraction.ReceiptRules
 import com.receiptvault.app.data.extraction.Region
@@ -24,7 +25,7 @@ class ReceiptExtraction(
     /** The phone's region now. */
     private val region: () -> Region,
     /** The rules; replaceable only by tests. */
-    private val read: (rows: List<String>, isComplete: Boolean, capturedOn: LocalDate, region: Region) -> Reading = ReceiptRules::read,
+    private val read: (rows: List<PaperRow>, isComplete: Boolean, capturedOn: LocalDate, region: Region) -> Reading = ReceiptRules::read,
 ) {
     /** Reads every receipt that needs it; [write] runs each write, or throws when nothing may be written. */
     suspend fun extractAll(write: suspend (block: suspend () -> Unit) -> Unit) {
@@ -65,8 +66,8 @@ class ReceiptExtraction(
         private const val TAG = "ReceiptExtraction"
 
         /** The rows of the pages that were read, in page order. */
-        fun rowsOf(pages: List<ReceiptPageEntity>): List<String> =
-            ReceiptRules.rows(pages.sortedBy { it.pageIndex }.mapNotNull { it.ocrText })
+        fun rowsOf(pages: List<ReceiptPageEntity>): List<PaperRow> =
+            pages.sortedBy { it.pageIndex }.flatMap { page -> page.ocrText?.let { ReceiptRules.rows(it, page.ocrConfidences) }.orEmpty() }
 
         /** The day of the scan or photo, where it was taken. */
         fun capturedOn(receipt: ReceiptEntity): LocalDate =

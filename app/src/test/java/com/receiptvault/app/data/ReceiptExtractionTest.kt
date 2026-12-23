@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.extraction.PaperRow
 import com.receiptvault.app.data.extraction.Reading
 import com.receiptvault.app.data.extraction.ReceiptRules
 import com.receiptvault.app.data.extraction.Region
@@ -65,7 +66,7 @@ class ReceiptExtractionTest {
 
     private fun recognition(
         dao: ReceiptDao = vault.database.receiptDao(),
-        read: (List<String>, Boolean, LocalDate, Region) -> Reading = ReceiptRules::read,
+        read: (List<PaperRow>, Boolean, LocalDate, Region) -> Reading = ReceiptRules::read,
     ) = PageRecognition(
         dao = dao,
         files = vault.files,
@@ -192,13 +193,29 @@ class ReceiptExtractionTest {
         manualCurrency = values.manualCurrency,
     )
 
+    @Test
+    fun aRowTheRecognizerIsNotSureOf_isNoName() {
+        val uuid = saved("Table 2", "CLTV HAROVARE\nHarbour Tools\nTOTAL 42.85")
+        fun name(confidences: String?): String? {
+            // Each page has its own; the first one has none.
+            vault.database.openHelper.writableDatabase.execSQL("UPDATE receipt_pages SET ocr_confidences = ? WHERE page_index = 1", arrayOf(confidences))
+            sql("UPDATE receipts SET extraction_version = 0")
+            run()
+            return values(uuid).extractedMerchant
+        }
+        assertEquals("CLTV HAROVARE", name(null))
+        assertEquals("CLTV HAROVARE", name("45 90 90"))
+        assertEquals("Harbour Tools", name("44 90 90"))
+        assertNull(name("44 30 90"))
+    }
+
     // --- Versions and regions ---
 
     @Test
     fun newRules_readEveryReceiptAgain_once() {
         val uuid = saved(paper)
         var runs = 0
-        val counting: (List<String>, Boolean, LocalDate, Region) -> Reading = { rows, complete, day, region ->
+        val counting: (List<PaperRow>, Boolean, LocalDate, Region) -> Reading = { rows, complete, day, region ->
             runs++
             ReceiptRules.read(rows, complete, day, region)
         }
@@ -370,8 +387,8 @@ class ReceiptExtractionTest {
         val older = saved(paper)
         val newer = saved("BROKEN")
         sql("UPDATE receipts SET extracted_merchant = 'Found before' WHERE uuid = '$newer'")
-        val failing: (List<String>, Boolean, LocalDate, Region) -> Reading = { rows, complete, day, region ->
-            if (rows.first() == "BROKEN") throw StackOverflowError() else ReceiptRules.read(rows, complete, day, region)
+        val failing: (List<PaperRow>, Boolean, LocalDate, Region) -> Reading = { rows, complete, day, region ->
+            if (rows.first().text == "BROKEN") throw StackOverflowError() else ReceiptRules.read(rows, complete, day, region)
         }
         run(recognition(read = failing))
         assertEquals(found, values(older))
