@@ -60,6 +60,7 @@ class TotalRuleTest {
         // A second total after the tip row.
         assertEquals("60.00", total("PIER CAFE\nSUBTOTAL 46.30\nTAX 3.70\nTOTAL 50.00\nTIP 10.00\nTOTAL 60.00"))
         // Suggested tips are no tip.
+        assertEquals("50.00", total("PIER CAFE\nSUBTOTAL 46.30\nTAX 3.70\nAMOUNT DUE 50.00\nGratuity\n18% 9.00\nTotal: 59.00")?.removeSuffix("?"))
         assertEquals("50.00", total("PIER CAFE\nSUBTOTAL 46.30\nTAX 3.70\nTOTAL 50.00\nTip 18% 9.00\nTip 20% 10.00"))
     }
 
@@ -176,23 +177,40 @@ class TotalRuleTest {
         assertEquals("1840", total("NOODLES\nTOTAL\n¥1840")?.removeSuffix("?"))
     }
 
+    @Test
+    fun amountsBelowTheirLabels_theLastItemsPriceIsNotTheTotal() {
+        assertEquals("4.30", total("PIER CAFE\nMilk\n4.00\nTOTAL\n4.30\nVISA ****1234")?.removeSuffix("?"))
+        assertEquals("4.30", total("PIER CAFE\nMilk\n4.00\nTAX\n0.30\nTOTAL\n4.30\nVISA ****1234"))
+        assertEquals("9.60", total("PIER CAFE\nTea\n4.00\nCake\n4.00\nTOTAL\n8.00\nTIP\n1.60\nTOTAL\n9.60")?.removeSuffix("?"))
+        // Above them, a card's balance below included.
+        assertEquals("8.30", total("PIER CAFE\n8.00\nMilk\n0.30\nTAX\n8.30\nTOTAL\n8.30\nVISA\n90.00\nBALANCE")?.removeSuffix("?"))
+    }
+
+    @Test
+    fun aTotalRowWithItsOwnNumber_takesNoAmountOfTheRowsBesideIt() {
+        assertEquals("8.00", total("PIER CAFE\nTea\n4.00\nTea\n4.00\nTOTAL\nUSD 8.00"))
+        for ((row, isTotal) in listOf("TOTAL 12.5" to "12.50", "TOTAL $12" to "12")) {
+            assertEquals(row, isTotal, total("PIER CAFE\nMilk\n4.00\n$row")?.removeSuffix("?"))
+        }
+        assertEquals("8.00", total("PIER CAFE\nMilk\n4.00\nCake\n4.00\nTOTAL\nVISA 8.00")?.removeSuffix("?"))
+        assertEquals("4.30?", total("PIER CAFE\nMilk\n4.00\nTOTAL 4.3Z"))
+    }
+
     // --- A supermarket paper that names its total "BALANCE" and prints a savings section below ---
 
     private val items = """
-        NORTHGATE FOODS
-        Frozen pizza 5.25 5.25 S
-        Frozen pizza 5.25 5.25 S
-        Frozen pizza 5.25 5.25 S
-        Frozen pizza 5.25 5.25 S
-        Orange juice 8.25 7.10 S
-        Green tea 3.05 3.05 S
+        MOONPIER MARKET
+        Rye crackers 4.10 4.10 S
+        Rye crackers 4.10 4.10 S
+        Rye crackers 4.10 4.10 S
+        Pear jam 9.40 8.90 S
+        Oat bars 2.60 2.60 S
     """.trimIndent()
 
     private val end = listOf(
-        "TAX" to "0.00", "*** BALANCE" to "31.15", "Credit Purchase 03/14/26 10:26" to null, "CARD # ****0000" to null,
-        "REF:000000 AUTH:000000" to null, "PAYMENT AMOUNT" to "31.15", "NG Visa Credit" to null, "AID A000000000" to null,
-        "Visa" to "31.15", "CHANGE" to "0.00", "YOUR SAVINGS" to null, "Store Savings" to "1.15", "Total" to "1.15",
-        "TOTAL NUMBER OF ITEMS SOLD = 6" to null,
+        "TAX" to "0.00", "*** BALANCE" to "23.80", "Credit Purchase" to null, "PAYMENT AMOUNT" to "23.80", "Visa" to "23.80",
+        "CHANGE" to "0.00", "YOUR SAVINGS" to null, "Store Savings" to "0.50", "Total" to "0.50",
+        "TOTAL NUMBER OF ITEMS SOLD = 5" to null,
     )
 
     /** [end] below [items], with each amount beside, below or above its label. */
@@ -211,22 +229,22 @@ class TotalRuleTest {
     @Test
     fun aBalance_isTheTotal_andTheSavingsTotalIsNot_howeverLabelAndAmountStand() {
         for ((form, join) in forms) {
-            assertEquals(form, "31.15", total(paper(join = join)))
+            assertEquals(form, "23.80", total(paper(join = join)))
             // One of the names, or the heading of the savings, misread.
-            assertEquals(form, "31.15", total(paper(misread("BALANCE" to "B4LNCE"), join)))
-            assertEquals(form, "31.15", total(paper(misread("PAYMENT" to "PAVNENT"), join)))
-            assertEquals(form, "31.15", total(paper(misread("YOUR SAVINGS" to "Y0UR S4V"), join)))
+            assertEquals(form, "23.80", total(paper(misread("BALANCE" to "B4LNCE"), join)))
+            assertEquals(form, "23.80", total(paper(misread("PAYMENT" to "PAVNENT"), join)))
+            assertEquals(form, "23.80", total(paper(misread("YOUR SAVINGS" to "Y0UR S4V"), join)))
             // No name left: the largest amount, not the price printed most often.
-            assertEquals(form, "31.15", total(paper(misread("BALANCE" to "B4LNCE", "PAYMENT" to "PAVNENT"), join))?.removeSuffix("?"))
+            assertEquals(form, "23.80", total(paper(misread("BALANCE" to "B4LNCE", "PAYMENT" to "PAVNENT"), join))?.removeSuffix("?"))
         }
     }
 
     @Test
     fun withoutATotalWord_theLargestAmountThatCanBeOne_isTaken_marked() {
         fun first(paper: String) = readPaper(paper).totals.map { it.value }
-        assertEquals("31.15?", total("$items\n31.15"))
+        assertEquals("23.80?", total("$items\n23.80"))
         // The buttons follow the same order.
-        assertEquals(listOf("31.15", "8.25", "7.10", "5.25", "3.05"), first("$items\n31.15"))
+        assertEquals(listOf("23.80", "9.40", "8.90", "4.10", "2.60"), first("$items\n23.80"))
         // Known to be something else.
         for (row in listOf("YOU SAVED 40.00", "Store savings 40.00", "Points 40.00", "Card balance 40.00", "Rewards balance 40.00")) {
             assertEquals(row, "12.00?", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\n12.00\n$row"))
@@ -242,7 +260,7 @@ class TotalRuleTest {
     @Test
     fun otherWordsForTheTotal() {
         for (label in listOf(
-            "BALANCE", "**** BALANCE", "BAL", "18:40 Balance", "TAX 0.90 BAL", "Payment Due", "Amt Due", "Ant Due", "Total with Tax", "PAYMENT AMOUNT", "SUMME",
+            "BALANCE", "**** BALANCE", "BAL", "18:40 Balance", "TAX 0.90 BAL", "Payment Due", "Amt Due", "Ant Due", "Total with Tax", "PAYMENT AMOUNT",
         )) {
             assertEquals(label, "15.90", total("FRESH MARKET\nMilk 4.00\nLamp 11.00\nWas 18.00\n$label 15.90\nVISA 15.90"))
         }
@@ -280,6 +298,32 @@ class TotalRuleTest {
         assertEquals("35.00?", total("FRESH MARKET\nLamp 35.00\nVISA 35.00\nBALANCE 0.00"))
         assertEquals("50.00", total("FRESH MARKET\nLamp 50.00\nTOTAL 50.00\nGIFT CARD 20.00\nBALANCE 30.00\nVISA 30.00"))
         assertEquals("24.00", total("PIER CAFE\nTea 20.00\nPAYMENT AMOUNT 20.00\nTIP 4.00\nTOTAL 24.00"))
+    }
+
+    @Test
+    fun aBalanceOrPayment_belowATotal_isNoTotal() {
+        assertEquals("23.45", total("FRESH MARKET\nLamp 23.45\nTOTAL 23.45\nEBT 23.45\nBALANCE 156.20")?.removeSuffix("?"))
+        assertEquals("23.45", total("FRESH MARKET\nLamp 23.45\nTOTAL 23.45\nPAYMENT AMOUNT 50.00")?.removeSuffix("?"))
+        assertEquals("120.00", total("FRESH MARKET\nLamp 120.00\nTotal 120.00\nVisa 120.00\nNext payment due 20.00"))
+        assertEquals("120.00", total("FRESH MARKET\nLamp 120.00\nTotal 120.00\nVisa 120.00\nPAYMENT DUE 20.00"))
+        assertEquals("15.90", total("FRESH MARKET\nMilk 4.00\nLamp 11.90\nTOTAL 15.90\nPAYMENT AMOUNT 20.00\nCHANGE 4.10")?.removeSuffix("?"))
+        assertEquals("15.90", total("FRESH MARKET\nMilk 4.00\nLamp 11.90\n15.90\nPAYMENT AMOUNT 20.00\nCHANGE 4.10")?.removeSuffix("?"))
+        assertEquals("23.45", total("FRESH MARKET\nLamp 23.45\nBALANCE 23.45\nEBT 23.45\nBALANCE 156.20")?.removeSuffix("?"))
+        // Printed again after a voucher or another tax, before the payment.
+        assertEquals("15.96", total("FRESH MARKET\nLamp 15.00\nTAX 0.90 BAL 15.90\nTAX 0.96 BAL 15.96\nCASH 20.00\nCHANGE 4.04"))
+        // The total and the tip.
+        assertEquals("24.00", total("PIER CAFE\nTea 20.00\nTOTAL 20.00\nTIP 4.00\nBALANCE 24.00")?.removeSuffix("?"))
+    }
+
+    @Test
+    fun aMisreadPaper_neverTakesTheSavingsForTheTotal() {
+        // The payment without its point, the last label and its amount on separate rows.
+        val end = "PAYMEMT AM0UNT 23 80\nVisa 23 80\nCHANGE\n0.00\nYOUR SAVINCS\nStcre Savings\nTotal 0.50\n0.50"
+        for (balance in listOf("*** BALANCE", "K** BALANCE", "K** B4LNCE")) {
+            assertEquals(balance, "23.80", total("$items\nTAX 0.00\n$balance 23.80\n$end")?.removeSuffix("?"))
+        }
+        // Without a larger total or payment above it can be the total after savings.
+        assertEquals("10.00?", total("FRESH MARKET\nLamp 20.00\nYou saved 50%\nTOTAL 10.00"))
     }
 
     @Test

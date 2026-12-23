@@ -24,6 +24,9 @@ internal object Amounts {
 
     fun withoutAmounts(row: String): String = DECIMALS.replace(row, "")
 
+    /** Whether [row] holds a word or a percentage ("18% 9.00"), not only amounts with their currency. */
+    fun hasWords(row: String): Boolean = '%' in row || WORD.containsMatchIn(CODE.replace(withoutAmounts(row), ""))
+
     /** The currency sign printed beside [amount] (its stored form) on [row], before or after it, or null. */
     fun signBeside(row: String, amount: String): String? =
         (DECIMALS.findAll(row) + ANY.findAll(row))
@@ -73,6 +76,8 @@ internal object Amounts {
     private const val END = "(?![0-9%/:]|[.,][0-9])"
     private val DECIMALS = Regex("$START($GROUPED|[0-9]+[.,]\\s?[0-9]{2})$END")
     private val ANY = Regex("$START($GROUPED|[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+[.,][0-9]{1,2}|[0-9]+)$END")
+    private val CODE = Regex("(?<![A-Za-z])(?:$LETTERS)(?![A-Za-z])")
+    private val WORD = Regex("[A-Za-z]{3}")
     private val SIGN_BEFORE = Regex("($SIGN)\\s?-?\\s?$")
     private val SIGN_AFTER = Regex("^\\s?($SIGN)(?![A-Za-z])")
 

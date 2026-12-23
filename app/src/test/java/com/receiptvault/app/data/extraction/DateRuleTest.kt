@@ -206,4 +206,16 @@ class DateRuleTest {
         assertFalse(US.isForeign("USD"))
         assertTrue(US.isForeign("CA$"))
     }
+
+    @Test
+    fun aDatePrintedTwice_andMisreadOnce_isMarked() {
+        for (paper in listOf("10/17/26 16:A2\n1/17/26 16:42", "10/17/26 16:42\n10/1/26 16:42")) {
+            val reading = readPaper("KIOSK\nTea 5.00\n$paper")
+            assertEquals(paper, "2026-10-17", reading.date)
+            assertTrue(paper, reading.isDateUnsure)
+        }
+        // Two other days, and a day to return it by.
+        assertFalse(readPaper("KIOSK\n10/17/26 16:42\n10/14/26 09:10").isDateUnsure)
+        assertFalse(readPaper("KIOSK\n10/17/26 16:42\nReturn by 10/1/26").isDateUnsure)
+    }
 }

@@ -26,7 +26,14 @@ internal object DateRule {
             // 12/05/26 can also be a day in 2012: offered after the other dates on the paper.
             .sortedBy { (date) -> isYearsOlder(date, found.date) }
             .map { (date, row) -> Candidate(date.toString(), row) }
-        return Result(candidates.distinctBy { it.value }, found.isUnsure)
+        return Result(candidates.distinctBy { it.value }, found.isUnsure || dates.any { !it.isLater && isMisread(it.date, found.date) })
+    }
+
+    /** Whether two dates are the same but for a digit missing in the day or month: "10/17/26" and "1/17/26". */
+    private fun isMisread(a: LocalDate, b: LocalDate): Boolean {
+        fun isPart(x: Int, y: Int) = x != y && ("$x" in "$y" || "$y" in "$x")
+        return a.year == b.year &&
+            (a.dayOfMonth == b.dayOfMonth && isPart(a.monthValue, b.monthValue) || a.month == b.month && isPart(a.dayOfMonth, b.dayOfMonth))
     }
 
     private class PrintedDate(
@@ -145,6 +152,8 @@ internal object DateRule {
     private val LATER = pattern(
         "EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|\\bBY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
     )
-    private val TIME_OR_LABEL = pattern("[0-9]:[0-9]{2}|DATE")
+
+    /** The minutes can be misread ("16:A2"). */
+    private val TIME_OR_LABEL = pattern("[0-9]:[0-9][0-9A-Z]|[0-9]{2}:[A-Z][0-9]|DATE")
     private val AMOUNT_AT_END = Regex("[0-9][.,][0-9]{2}\\s*$")
 }
