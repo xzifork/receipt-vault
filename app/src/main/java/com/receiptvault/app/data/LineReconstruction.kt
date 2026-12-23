@@ -13,6 +13,7 @@ import kotlin.math.tan
 /**
  * Rebuilds a page's recognized words into its printed rows: the words of one row become one line, the text on the left
  * and whatever stands at the far right (usually the amount) after a tab. Lines are in reading order, top to bottom.
+ * A change that can change a page's rows raises [PageRecognition.READING_VERSION].
  *
  * Built for receipts photographed or scanned at an angle: the whole page may be tilted (about ±15°), the tilt may differ
  * across the page (perspective), and text in the background beside the receipt is kept out of its rows.

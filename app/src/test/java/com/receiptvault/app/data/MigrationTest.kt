@@ -298,9 +298,67 @@ class MigrationTest {
         val database = ReceiptDatabase.build(context, name)
         helper.closeWhenFinished(database)
         assertEquals(v2Receipts, database.allReceipts())
-        assertTrue("No copy is needed for a file already at version 4", !backupsRoot.exists())
+        assertTrue("The version-4 file was copied first", File(backupsRoot, "0001-v4-to-v${ReceiptDatabase.VERSION}/$name").isFile)
         // Receipt 4 has no pages, so nothing to wait for; 1's page is read; 2 still has a pending one.
         assertEquals(1L, runBlocking { database.receiptDao().nextReceiptToExtract(1) }?.receipt?.id)
+    }
+
+    // --- Version 4 from 4.json, with realistic rows ---
+
+    @Test
+    fun version4To5_keepsEveryValue_andLeavesEveryReadPageToBeReadAgain() {
+        // Read (on its last attempt), failed, pending, and read without text.
+        val ocr = listOf(
+            listOf<Any?>("done", "CITY HARDWARE\nTOTAL\t$42.85", 3L),
+            listOf<Any?>("failed", null, 3L),
+            listOf<Any?>("pending", null, 2L),
+            listOf<Any?>("done", "", 1L),
+        )
+        // Found and typed values, one receipt with none.
+        val values = listOf(
+            listOf<Any?>("CITY HARDWARE", "2026-11-28", "42.85", "$", 1L, 1L, 4L, "My shop", "", "40", null, "EUR", null),
+            listOf<Any?>("BIGMART", null, null, null, 0L, 0L, 4L, null, null, null, "$", null, "USD"),
+            listOf<Any?>(null, null, null, null, 0L, 0L, 0L, null, null, null, null, null, null),
+        )
+        helper.createDatabase(name, 4).apply {
+            v2Receipts.forEach { insertV2(this, it) }
+            v1Pages.forEach { insertPage(this, it) }
+            ocr.forEachIndexed { i, page ->
+                execSQL(
+                    "UPDATE receipt_pages SET ocr_status = ?, ocr_text = ?, ocr_attempts = ? WHERE id = ?",
+                    (page + (i + 1)).toTypedArray(),
+                )
+            }
+            v2Receipts.zip(values).forEach { (receipt, row) ->
+                execSQL(
+                    "UPDATE receipts SET extracted_merchant = ?, extracted_date = ?, extracted_total = ?, extracted_sign = ?, " +
+                        "extracted_date_unsure = ?, extracted_total_unsure = ?, extraction_version = ?, manual_merchant = ?, " +
+                        "manual_date = ?, manual_total = ?, manual_sign = ?, manual_currency = ?, assumed_currency = ? WHERE id = ?",
+                    (row + receipt.id).toTypedArray(),
+                )
+            }
+            close()
+        }
+
+        // Validates tables, indices, foreign keys and the default values against 5.json.
+        val db = helper.runMigrationsAndValidate(name, 5, true, ReceiptDatabase.MIGRATION_4_5)
+
+        // Every receipt column unchanged, updated_at and deleted_at (NULL and set) included; every page column too, but the
+        // attempts of the pages that were read.
+        assertEquals(v2Receipts, db.receiptRows())
+        assertEquals(values, db.valueColumns())
+        assertEquals(v1Pages, db.pageRows())
+        assertEquals(ocr.map { (status, text, attempts) -> listOf(status, text, if (status == "done") 0L else attempts) }, db.ocrColumns())
+        db.close()
+
+        val database = ReceiptDatabase.build(context, name)
+        helper.closeWhenFinished(database)
+        assertEquals(List(v1Pages.size) { 0 }, database.allPages().map { it.ocrVersion })
+        assertTrue("No copy is needed for a file already at version 5", !backupsRoot.exists())
+        // The pending page first, then the two that were read, the newest receipt's before; never the failed one.
+        val dao = database.receiptDao()
+        val toRead = buildList { while (true) add((runBlocking { dao.nextPageToRead(this@buildList) } ?: break).id) }
+        assertEquals(listOf(3L, 1L, 4L), toRead)
     }
 
     @Test
@@ -378,7 +436,7 @@ class MigrationTest {
                 throw IllegalStateException("forced migration failure")
             }
         }
-        val database = ReceiptDatabase.build(context, name, migrations = arrayOf(throwing, ReceiptDatabase.MIGRATION_2_3, ReceiptDatabase.MIGRATION_3_4))
+        val database = ReceiptDatabase.build(context, name, migrations = arrayOf(throwing, *ReceiptDatabase.MIGRATIONS.drop(1).toTypedArray()))
 
         assertThrows(Exception::class.java) { database.openHelper.writableDatabase }
         database.close()
@@ -394,7 +452,7 @@ class MigrationTest {
                 db.execSQL("ALTER TABLE receipts ADD COLUMN deleted_at INTEGER")
             }
         }
-        val database = ReceiptDatabase.build(context, name, migrations = arrayOf(incomplete, ReceiptDatabase.MIGRATION_2_3, ReceiptDatabase.MIGRATION_3_4))
+        val database = ReceiptDatabase.build(context, name, migrations = arrayOf(incomplete, *ReceiptDatabase.MIGRATIONS.drop(1).toTypedArray()))
 
         assertThrows(IllegalStateException::class.java) { database.openHelper.writableDatabase }
         database.close()
@@ -405,7 +463,7 @@ class MigrationTest {
 
     // --- A real version-1 file made by the version-1 code ---
 
-    /** The rows of app/src/test/resources/databases/v1-from-main.db, plus the values versions 2 to 4 must give them. */
+    /** The rows of app/src/test/resources/databases/v1-from-main.db, plus the values versions 2 to 5 must give them. */
     private val fixtureReceipts = listOf(
         ReceiptEntity(
             1, "497e89be-a9cf-4fc3-8272-a19756cc6305", 1795162500000L, 60, 1795162500000L, "scan",

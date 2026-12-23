@@ -57,7 +57,7 @@ fun ReceiptDatabase.findReceiptByUuid(uuid: String): ReceiptEntity? =
 fun ReceiptDatabase.pagesOfReceipt(receiptId: Long): List<ReceiptPageEntity> =
     pageRows("SELECT $PAGE_COLUMNS FROM receipt_pages WHERE receipt_id = ? ORDER BY page_index", arrayOf(receiptId))
 
-private const val PAGE_COLUMNS = "id, receipt_id, page_index, file_name, ocr_status, ocr_text, ocr_attempts"
+private const val PAGE_COLUMNS = "id, receipt_id, page_index, file_name, ocr_status, ocr_text, ocr_attempts, ocr_version"
 
 private fun ReceiptDatabase.pageRows(sql: String, args: Array<Any> = emptyArray()): List<ReceiptPageEntity> =
     openHelper.readableDatabase.query(sql, args).use { c ->
@@ -72,6 +72,7 @@ private fun ReceiptDatabase.pageRows(sql: String, args: Array<Any> = emptyArray(
                         ocrStatus = c.getString(4),
                         ocrText = if (c.isNull(5)) null else c.getString(5),
                         ocrAttempts = c.getInt(6),
+                        ocrVersion = c.getInt(7),
                     ),
                 )
             }

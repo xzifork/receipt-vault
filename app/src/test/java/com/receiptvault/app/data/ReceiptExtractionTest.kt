@@ -21,8 +21,11 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -85,7 +88,8 @@ class ReceiptExtractionTest {
     }
 
     private fun setPage(uuid: String, index: Int, text: String?) = vault.database.openHelper.writableDatabase.execSQL(
-        "UPDATE receipt_pages SET ocr_status = ?, ocr_text = ?, ocr_attempts = 3 WHERE receipt_id = ? AND page_index = ?",
+        "UPDATE receipt_pages SET ocr_status = ?, ocr_text = ?, ocr_attempts = 0, " +
+            "ocr_version = ${PageRecognition.READING_VERSION} WHERE receipt_id = ? AND page_index = ?",
         arrayOf<Any?>(if (text == null) OcrStatus.FAILED else OcrStatus.DONE, text, vault.row(uuid).id, index),
     )
 
@@ -206,6 +210,108 @@ class ReceiptExtractionTest {
         run(recognition(read = counting))
         assertEquals(2, runs)
         assertEquals(found, values(uuid))
+    }
+
+    /** Every page as an older version of the reading left it, and every receipt as older rules did. */
+    private fun readByAnOlderVersion() {
+        sql("UPDATE receipt_pages SET ocr_version = ${PageRecognition.READING_VERSION - 1}")
+        sql("UPDATE receipts SET extraction_version = ${ReceiptRules.VERSION - 1}")
+    }
+
+    /** How often the recognizer was asked; each page now shows "TOTAL 7.<number>0". */
+    private fun countReadings(): () -> Int {
+        var readings = 0
+        recognize = {
+            readings++
+            listOf(LineReconstruction.Word("TOTAL", box(2f)), LineReconstruction.Word("7.${readings}0", box(24f)))
+        }
+        return { readings }
+    }
+
+    @Test
+    fun newRulesAlone_readNoPageAgain() {
+        val uuid = saved(paper)
+        val readings = countReadings()
+        sql("UPDATE receipts SET extraction_version = ${ReceiptRules.VERSION - 1}")
+        run()
+        assertEquals(0, readings())
+        assertEquals(found, values(uuid))
+    }
+
+    @Test
+    fun pagesStillToBeReadAgain_areNotForgotten_whenTheRulesRanAndTheAppWasClosed() {
+        val uuid = saved(paper, "Page 2", "Page 3")
+        val readings = countReadings()
+        readByAnOlderVersion()
+        fun texts() = vault.database.pagesOfReceipt(vault.row(uuid).id).map { it.ocrText!!.replace('\t', ' ').lines().first() }
+
+        // The new rules run on the old text at once; no page can be read yet.
+        model = ReadingState.NEEDS_INTERNET
+        run()
+        assertEquals(found, values(uuid))
+        assertEquals(0, readings())
+
+        // The next process reads one page, then the app is closed; the rules have run on what is there.
+        model = ReadingState.READING
+        val afterOnePage = object : DelegatingReceiptDao(vault.database.receiptDao()) {
+            override suspend fun nextPageToRead(skipped: List<Long>): PageToRead? =
+                if (readings() == 1) awaitCancellation() else super.nextPageToRead(skipped)
+        }
+        runBlocking {
+            val job = launch(Dispatchers.Default) { recognition(afterOnePage).readPendingPages() }
+            withTimeout(30_000) { while (values(uuid).extractedTotal != "7.10") delay(10) }
+            job.cancelAndJoin()
+        }
+        assertEquals(listOf("TOTAL 7.10", "Page 2", "Page 3"), texts())
+        assertTrue(values(uuid).isExtracted)
+
+        // The one after it reads the other two, once.
+        run()
+        run()
+        assertEquals(3, readings())
+        assertEquals(listOf("TOTAL 7.10", "TOTAL 7.20", "TOTAL 7.30"), texts())
+        assertTrue(values(uuid).isExtracted)
+    }
+
+    @Test
+    fun readingAgain_replacesOnlyWhatWasFound_andTheReceiptNeverLooksUnread() {
+        val uuid = saved(paper)
+        vault.edit(uuid, ReceiptEdit("My shop", note = "Note"))
+        run()
+        val before = vault.row(uuid)
+        readByAnOlderVersion()
+        clock.advance(Duration.ofHours(1))
+        recognize = {
+            // While it is read again it shows what was found before.
+            val item = vault.repository.observeReceiptList().first().single()
+            assertEquals(0, item.pendingCount)
+            assertEquals(found.copy(manualMerchant = "My shop", extractionVersion = ReceiptRules.VERSION - 1), item.values)
+            listOf(LineReconstruction.Word("TOTAL", box(2f)), LineReconstruction.Word("7.50", box(24f)))
+        }
+
+        run()
+
+        val after = vault.row(uuid)
+        assertEquals(before, after.copy(values = before.values))
+        assertEquals("My shop" to "7.50", after.values.merchant to after.values.total)
+    }
+
+    @Test
+    fun aBackupOfAnOlderVersion_isReadOnce_byThisOne() {
+        val uuid = saved(paper)
+        vault.edit(uuid, ReceiptEdit("My shop"))
+        readByAnOlderVersion()
+        vault.export()
+        vault.wipe()
+        vault.restore(vault.docs.uri("backup.zip"))
+        val readings = countReadings()
+
+        run()
+        run()
+
+        assertEquals(1, readings())
+        assertEquals(PageRecognition.READING_VERSION, vault.database.pagesOfReceipt(vault.row(uuid).id).single().ocrVersion)
+        assertEquals("My shop" to "7.10", values(uuid).merchant to values(uuid).total)
     }
 
     @Test
