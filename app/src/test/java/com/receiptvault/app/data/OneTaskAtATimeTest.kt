@@ -75,7 +75,7 @@ class OneTaskAtATimeTest {
                 }
             }
         }
-        assertEquals(RecognitionTimeoutException::class, waited.exceptionOrNull()!!::class)
+        assertEquals("Only waited", RecognizerBusyException::class, waited.exceptionOrNull()!!::class)
         assertEquals("Never started while the first runs", 0, starts.get())
 
         // Once the first task finishes, the next one runs.

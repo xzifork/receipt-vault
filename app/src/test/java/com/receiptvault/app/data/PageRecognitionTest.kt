@@ -10,6 +10,7 @@ import android.graphics.Paint
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.gms.tasks.TaskCompletionSource
 import com.receiptvault.app.data.archive.ArchiveRefusedException
 import com.receiptvault.app.data.archive.CancelSignal
 import com.receiptvault.app.data.archive.ExportResult
@@ -92,6 +93,7 @@ class PageRecognitionTest {
         dao: ReceiptDao = vault.database.receiptDao(),
         maxPixels: Long = PageRecognition.MAX_PIXELS,
         rebuildRows: (List<LineReconstruction.Word>, Int, Int) -> String = LineReconstruction::rebuild,
+        awaitRecognizerIdle: suspend () -> Unit = { recognizerBusy?.await() },
     ) = PageRecognition(
         dao = dao,
         files = vault.files,
@@ -112,7 +114,7 @@ class PageRecognitionTest {
                 recognizing.decrementAndGet()
             }
         },
-        awaitRecognizerIdle = { recognizerBusy?.await() },
+        awaitRecognizerIdle = awaitRecognizerIdle,
         maxPixels = maxPixels,
         rebuildRows = rebuildRows,
     )
@@ -579,13 +581,14 @@ class PageRecognitionTest {
         later(1)
         vault.scan(jpegBytes(width = 42), jpegBytes(width = 43))
         behaviour[42] = { listOf(word("broken")) }
-        behaviour[43] = { listOf(word("broken")) }
+        behaviour[43] = { listOf(word("too large")) }
         lateinit var recognition: PageRecognition
         val lockFreeWhileRebuilding = Collections.synchronizedList(mutableListOf<Boolean>())
         recognition = recognition(rebuildRows = { words, width, height ->
             // An export or import does not wait for the rows to be rebuilt.
             lockFreeWhileRebuilding += runBlocking { withTimeoutOrNull(5_000) { recognition.awaitNoPageInFlight() } } != null
             if (words.single().text == "broken") throw IllegalStateException("cannot rebuild")
+            if (words.single().text == "too large") throw OutOfMemoryError("cannot rebuild")
             LineReconstruction.rebuild(words, width, height)
         })
 
@@ -644,6 +647,69 @@ class PageRecognitionTest {
         assertPage(43, OcrStatus.PENDING, null, attempts = 0)
         assertPage(42, OcrStatus.PENDING, null, attempts = 0)
         assertPage(41, OcrStatus.PENDING, null, attempts = 0)
+    }
+
+    @Test
+    fun aPageWhoseRecognitionNeverFinishes_isFailedAfterThreeAppStarts_andStopsBlockingExports() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42))
+
+        /** A new process: its recognizer is free, reads page 41 and never finishes page 42. */
+        fun startApp(): PageRecognition {
+            val tasks = OneTaskAtATime(timeoutMs = 500)
+            behaviour[41] = {
+                tasks.run { TaskCompletionSource<List<LineReconstruction.Word>>().apply { setResult(listOf(word("W41"))) }.task }
+            }
+            behaviour[42] = { tasks.run { TaskCompletionSource<List<LineReconstruction.Word>>().task } }
+            return recognition(awaitRecognizerIdle = tasks::awaitIdle)
+        }
+
+        fun export(recognition: PageRecognition) = runBlocking {
+            withTimeout(30_000) {
+                vault.exporter(recognition::awaitNoPageInFlight, recognitionWaitMs = 300)
+                    .export(vault.document("backup.zip", byteArrayOf(7, 7, 7)), CancelSignal()) {}
+            }
+        }
+
+        for (starts in 1..3) {
+            val recognition = startApp()
+            // The second run in the same process finds the recognizer still busy: its page only waits.
+            repeat(2) {
+                run(recognition)
+                assertPage(42, if (starts < 3) OcrStatus.PENDING else OcrStatus.FAILED, null, attempts = starts)
+                assertPage(41, OcrStatus.PENDING, null, attempts = 0)
+            }
+            assertEquals(ExportResult.CODE_RECOGNITION_STUCK, (export(recognition) as ExportResult.Failed).code)
+        }
+
+        val recognition = startApp()
+        run(recognition)
+        assertPage(42, OcrStatus.FAILED, null, attempts = 3)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
+        assertTrue(export(recognition) is ExportResult.Saved)
+    }
+
+    @Test
+    fun aTimeoutNextToAnotherError_keepsItsAttempt_andTheOtherPageGetsItsBack() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42))
+        later(2)
+        vault.scan(jpegBytes(width = 43))
+        behaviour[43] = { throw IllegalStateException("recognizer broken") }
+        behaviour[42] = { throw RecognitionTimeoutException() }
+
+        repeat(3) { run() }
+
+        assertEquals(List(3) { listOf(43, 42) }.flatten(), recognized)
+        assertPage(43, OcrStatus.PENDING, null, attempts = 0)
+        assertPage(42, OcrStatus.FAILED, null, attempts = 3)
+
+        // Without page 42 in between, the run goes on.
+        run()
+        assertPage(43, OcrStatus.PENDING, null, attempts = 1)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 1)
     }
 
     @Test

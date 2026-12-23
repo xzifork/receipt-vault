@@ -40,10 +40,13 @@ import kotlinx.coroutines.withContext
  *   once it has used every attempt. It never stops the run, so broken pages cannot keep the pages after them from being
  *   read.
  * - A recognizer error (failing or timing out) may be the page's or the recognizer's. The page keeps its attempt and is
- *   left for a later run; when the next recognized page fails too, the recognizer is at fault: both get their attempt
- *   back and the run stops. When the recognizer reads the next page, or no page is left after it, the error counts as
- *   the page's own, so a recognizer that keeps failing still uses up the attempts of a page that is the only one left
- *   to read (for example the only pending page).
+ *   left for a later run; when the next recognized page fails too, the recognizer is at fault: the run stops and each of
+ *   the two gets its attempt back, unless its own recognition timed out. When the recognizer reads the next page, or no
+ *   page is left after it, the error counts as the page's own, so a recognizer that keeps failing still uses up the
+ *   attempts of a page that is the only one left to read (for example the only pending page).
+ * - A page whose own recognition timed out always keeps its attempt: one that never finishes blocks the recognizer, and
+ *   with it every export and import, until the app is started again, so it must become `'failed'` after
+ *   [MAX_ATTEMPTS] starts. A page that only waited for such a recognition gets its attempt back, and the run stops.
  * - A run stopped by WorkManager gives the page it was reading its attempt back.
  */
 class PageRecognition(
@@ -60,7 +63,8 @@ class PageRecognition(
     private val ensureModel: suspend () -> Boolean,
     /**
      * The words of one decoded page, its corners in the upright image (turned by the rotation). Throws
-     * [RecognitionModelMissingException] when the model is missing.
+     * [RecognitionModelMissingException] when the model is missing, [RecognitionTimeoutException] when this page's own
+     * recognition timed out, [RecognizerBusyException] when it was never started because an earlier one still runs.
      */
     private val recognize: suspend (bitmap: Bitmap, rotationDegrees: Int) -> List<LineReconstruction.Word>,
     /**
@@ -74,7 +78,10 @@ class PageRecognition(
     /** Rebuilds a page's rows ([LineReconstruction.rebuild]); replaceable only by tests. */
     private val rebuildRows: (List<LineReconstruction.Word>, width: Int, height: Int) -> String = LineReconstruction::rebuild,
 ) {
-    /** Held while one page is read, from the export and import check to its result. */
+    /**
+     * Held while one page is decoded and recognized, from the export and import check on; released before its rows are
+     * rebuilt and its result is written.
+     */
     private val pageInFlight = Mutex()
 
     /** Reads every pending page; returns when none is left, or when it must stop (see the class description). */
@@ -108,6 +115,7 @@ class PageRecognition(
         val skipped = mutableListOf<Long>()
         // The last page whose error may have been the recognizer's rather than its own.
         var unconfirmed: PageToRead? = null
+        var unconfirmedTimedOut = false
         while (true) {
             // Only decoding and recognizing hold the lock; the rows are rebuilt and written after it.
             val (page, outcome) = pageInFlight.withLock {
@@ -134,7 +142,8 @@ class PageRecognition(
                     unconfirmed = null
                     val text = try {
                         rebuildRows(outcome.words, outcome.width, outcome.height)
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
+                        // For example too little memory.
                         Log.w(TAG, "Could not rebuild the rows of page ${page.id}", e)
                         null
                     }
@@ -155,16 +164,22 @@ class PageRecognition(
                     skipped += page.id
                     failedOnItsOwn(page)
                 }
-                Outcome.RecognizerError -> {
+                is Outcome.RecognizerError -> {
                     val earlier = unconfirmed
                     if (earlier == null) {
                         unconfirmed = page
+                        unconfirmedTimedOut = outcome.timedOut
                         skipped += page.id
                     } else {
-                        giveBackAttempt(page)
-                        giveBackAttempt(earlier)
+                        recognizerFailedOn(page, outcome.timedOut)
+                        recognizerFailedOn(earlier, unconfirmedTimedOut)
                         throw StopRun("the recognizer failed on two pages in a row")
                     }
+                }
+                Outcome.RecognizerBusy -> {
+                    giveBackAttempt(page)
+                    unconfirmed?.let { recognizerFailedOn(it, unconfirmedTimedOut) }
+                    throw StopRun("an earlier recognition still runs")
                 }
             }
         }
@@ -174,6 +189,11 @@ class PageRecognition(
     /** [page]'s error was its own: once it has used every attempt it is `'failed'`; before that it stays pending. */
     private suspend fun failedOnItsOwn(page: PageToRead) {
         if (page.ocrAttempts + 1 >= MAX_ATTEMPTS) write { dao.finishOcr(page.id, OcrStatus.FAILED, null) }
+    }
+
+    /** The recognizer is at fault for [page]'s error; still, a page whose own recognition timed out keeps its attempt. */
+    private suspend fun recognizerFailedOn(page: PageToRead, timedOut: Boolean) {
+        if (timedOut) failedOnItsOwn(page) else giveBackAttempt(page)
     }
 
     private suspend fun giveBackAttempt(page: PageToRead) {
@@ -197,7 +217,12 @@ class PageRecognition(
         data object Failed : Outcome
         data object ModelMissing : Outcome
         data object DecodeError : Outcome
-        data object RecognizerError : Outcome
+
+        /** The recognizer failed on the page, or its recognition [timedOut] after it was started. */
+        class RecognizerError(val timedOut: Boolean) : Outcome
+
+        /** The page was never given to the recognizer: an earlier recognition still runs. */
+        data object RecognizerBusy : Outcome
     }
 
     private suspend fun read(page: PageToRead): Outcome {
@@ -216,9 +241,11 @@ class PageRecognition(
             throw e
         } catch (e: RecognitionModelMissingException) {
             Outcome.ModelMissing
+        } catch (e: RecognizerBusyException) {
+            Outcome.RecognizerBusy
         } catch (e: Throwable) {
             Log.w(TAG, "Could not read page ${page.id}", e)
-            Outcome.RecognizerError
+            Outcome.RecognizerError(timedOut = e is RecognitionTimeoutException)
         }
     }
 

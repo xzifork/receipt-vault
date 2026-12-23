@@ -2,7 +2,7 @@
 
 ## What changes for the owner
 
-- Nothing new is visible except the scanner-unavailable message: the app reads every page and stores its text, but shows it nowhere yet. ⑥ shows merchant, date and total and adds "Read again".
+- Nothing new is visible except the scanner-unavailable message and the message of an export or import that could not start because reading a receipt's text did not finish: the app reads every page and stores its text, but shows it nowhere yet. ⑥ shows merchant, date and total and adds "Read again".
 - Every page is read with ML Kit Text Recognition on the phone after it is saved: scans, gallery imports, receipts added by Import, and every receipt already on the phone (once, after the update), newest first. Recognition never delays or blocks a save (`docs/CONSTRAINTS.md`, rule 18).
 - Recognition runs through WorkManager, one page after another, while the app's process lives after its screen was opened (open, or in the background after leaving it). A page left unread when the app was removed from Recents or the phone restarted is read at the next opening.
 - Each page's text is rebuilt into rows by position: the words of one printed row become one line, the text on the left and the amount (or whatever stands at the far right) on the right. This also works for camera photos added with Photos: a tilt up to about ±15°, skew that differs across the page, and background around the receipt, whose text is kept out of the receipt's rows.

@@ -28,8 +28,8 @@ class MlKitTextReader {
 
     /**
      * The words of [bitmap] turned upright by [rotationDegrees], their corners in the upright image. Throws
-     * [RecognitionModelMissingException] when the model is not on the phone, [RecognitionTimeoutException] after
-     * [TIMEOUT_MS].
+     * [RecognitionModelMissingException] when the model is not on the phone; after [TIMEOUT_MS],
+     * [RecognitionTimeoutException] or [RecognizerBusyException] ([OneTaskAtATime.run]).
      */
     suspend fun read(bitmap: Bitmap, rotationDegrees: Int): List<LineReconstruction.Word> {
         val text = try {
@@ -52,10 +52,7 @@ class MlKitTextReader {
     suspend fun awaitIdle() = tasks.awaitIdle()
 
     private companion object {
-        /**
-         * A page that takes longer than this, the wait for an earlier task included, counts as an error of that page (or
-         * of the recognizer).
-         */
+        /** The longest a page may take, the wait for an earlier task included. */
         const val TIMEOUT_MS = 60_000L
     }
 }
@@ -68,22 +65,27 @@ class OneTaskAtATime(private val timeoutMs: Long) {
     private val busy = Mutex()
 
     /**
-     * Starts [start]'s task once the previous one has finished, and returns its result. Throws
-     * [RecognitionTimeoutException] when the wait for the previous task and this task's own run together take longer
-     * than [timeoutMs], so a task that never finishes cannot hold up the ones after it for longer.
+     * Starts [start]'s task once the previous one has finished, and returns its result. When the wait for the previous
+     * task and this task's own run together take longer than [timeoutMs], throws [RecognitionTimeoutException] if the
+     * task was started and [RecognizerBusyException] if it was not, so a task that never finishes cannot hold up the
+     * ones after it for longer.
      */
-    suspend fun <T : Any> run(start: () -> Task<T>): T = withTimeoutOrNull(timeoutMs) {
-        busy.lock()
-        val task = try {
-            start()
-        } catch (e: Throwable) {
-            busy.unlock()
-            throw e
-        }
-        // Released when the task finishes, not when this caller stops waiting.
-        task.addOnCompleteListener(Runnable::run) { busy.unlock() }
-        task.await()
-    } ?: throw RecognitionTimeoutException()
+    suspend fun <T : Any> run(start: () -> Task<T>): T {
+        var started = false
+        return withTimeoutOrNull(timeoutMs) {
+            busy.lock()
+            started = true
+            val task = try {
+                start()
+            } catch (e: Throwable) {
+                busy.unlock()
+                throw e
+            }
+            // Released when the task finishes, not when this caller stops waiting.
+            task.addOnCompleteListener(Runnable::run) { busy.unlock() }
+            task.await()
+        } ?: throw if (started) RecognitionTimeoutException() else RecognizerBusyException()
+    }
 
     /** Returns once no task runs, however long that takes. */
     suspend fun awaitIdle() {
@@ -104,3 +106,6 @@ class OneTaskAtATime(private val timeoutMs: Long) {
 
 /** A recognition took longer than allowed; the task itself keeps running until it finishes. */
 class RecognitionTimeoutException : Exception("Text recognition timed out")
+
+/** A recognition was never started, because an earlier one still ran when its time was up. */
+class RecognizerBusyException : Exception("An earlier text recognition still runs")

@@ -12,7 +12,7 @@ Releases are published on this repository's **Releases** page as `ReceiptVault-<
 
 ## Test builds
 
-Every pull request and every merge to `main` is built by GitHub Actions into the test app "Receipt Vault Debug": a separate app next to Receipt Vault, with its own receipts and its own gallery album ("Receipt Vault Debug"). To install one, open the latest green **Android CI** run in the **Actions** tab and tap the artifact `ReceiptVault-debug-runN-xxxxxxx.apk` (the APK itself, not a zip). The `screenshots-…` artifact on the same page holds the screenshot tests' images (zip). Artifacts are kept for 30 days.
+Every pull request and every merge to `main` is built by GitHub Actions into the test app "Receipt Vault Debug": a separate app next to Receipt Vault, with its own receipts and its own gallery album ("Receipt Vault Debug"). To install one, open the latest green **Android CI** run in the **Actions** tab and tap the artifact `ReceiptVault-debug-runN-xxxxxxx.apk` (the APK itself, not a zip). The `screenshots-…` artifact on the same page holds the screenshot tests' images (zip). The APK is kept for 5 days, the screenshots for 30.
 
 ## Development
 
