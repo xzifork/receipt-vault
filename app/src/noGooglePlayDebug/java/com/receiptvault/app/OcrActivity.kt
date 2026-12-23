@@ -1,0 +1,103 @@
+package com.receiptvault.app
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.os.Bundle
+import android.util.Log
+import androidx.exifinterface.media.ExifInterface
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.File
+import kotlin.concurrent.thread
+import kotlin.math.ceil
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Reads every image in the app's "ocr" folder with text recognition, in several variants, and writes the words. */
+class OcrActivity : Activity() {
+    private val client by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val variants = (intent.getStringExtra("variants") ?: "base").split(',')
+        val dir = getExternalFilesDir("ocr")!!
+        thread {
+            dir.listFiles()!!.filter { it.extension.lowercase() in setOf("jpg", "png", "jpeg", "webp") }.sorted().forEach { f ->
+                val out = File(dir, f.name + ".words")
+                if (out.exists()) return@forEach
+                val sb = StringBuilder()
+                try {
+                    val (page, rotation) = decode(f)
+                    for (v in variants) {
+                        val t = System.currentTimeMillis()
+                        val w = page.width
+                        val h = page.height
+                        val upright = if (rotation % 180 == 0) "$w $h" else "$h $w"
+                        val body = StringBuilder()
+                        when {
+                            v == "base" -> read(page, rotation, 1f, 0f, 0f, body)
+                            v == "up2" -> read(scaled(page, 2f), rotation, 2f, 0f, 0f, body)
+                            v == "down2" -> read(scaled(page, 0.5f), rotation, 0.5f, 0f, 0f, body)
+                            // Overlapping pieces along the long side, each 1.5 times as long as wide.
+                            v.startsWith("tile") && rotation == 0 && h > 1.8 * w -> {
+                                val s = v.removePrefix("tile").toFloat()
+                                val len = (w * 1.5).roundToInt()
+                                val n = ceil((h - len) / (len * 0.8)).toInt() + 1
+                                for (i in 0 until n) {
+                                    val y = if (n == 1) 0 else ((h - len).toLong() * i / (n - 1)).toInt()
+                                    val piece = Bitmap.createBitmap(page, 0, y, w, min(len, h - y))
+                                    body.append("#T $y ${piece.height}\n")
+                                    read(if (s == 1f) piece else scaled(piece, s), 0, s, 0f, y.toFloat(), body)
+                                }
+                            }
+                            else -> continue
+                        }
+                        sb.append("#V $v $upright ${System.currentTimeMillis() - t}\n").append(body)
+                    }
+                } catch (e: Throwable) {
+                    sb.append("#E $e\n")
+                }
+                File(dir, f.name + ".tmp").apply { writeText(sb.toString()); renameTo(out) }
+                Log.i("OCRX", f.name)
+            }
+            File(dir, "DONE").writeText("")
+            Log.i("OCRX", "DONE")
+        }
+    }
+
+    private fun scaled(b: Bitmap, s: Float) = Bitmap.createScaledBitmap(b, (b.width * s).roundToInt(), (b.height * s).roundToInt(), true)
+
+    private fun read(b: Bitmap, rotation: Int, scale: Float, dx: Float, dy: Float, out: StringBuilder) {
+        val text = Tasks.await(client.process(InputImage.fromBitmap(b, rotation)))
+        var n = 0
+        for (block in text.textBlocks) for (line in block.lines) {
+            n++
+            for (e in line.elements) {
+                val c = e.cornerPoints ?: continue
+                out.append(e.text).append('\u0001')
+                    .append(c.joinToString(" ") { "${it.x / scale + dx} ${it.y / scale + dy}" })
+                    .append('\u0001').append("%.3f %.3f %d".format(e.confidence, line.confidence, n)).append('\n')
+            }
+        }
+    }
+
+    /** The same as the app's own decoding (PageRecognition). */
+    private fun decode(file: File): Pair<Bitmap, Int> {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (bounds.outWidth.toLong() / sample * (bounds.outHeight.toLong() / sample) > 12_000_000L) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })!!
+        val exif = try { ExifInterface(file) } catch (e: Exception) { null }
+        val flipped = if (exif?.isFlipped == true) {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { preScale(-1f, 1f) }, false)
+        } else {
+            bitmap
+        }
+        return flipped to (exif?.rotationDegrees ?: 0)
+    }
+}
