@@ -40,6 +40,17 @@ class OcrActivity : Activity() {
                 if (out.exists()) return@forEach
                 val sb = StringBuilder()
                 try {
+                    if (variants == listOf("app")) {
+                        // The app's own decoding and enlarging.
+                        val t = System.currentTimeMillis()
+                        val (page, rotation) = appDecode(f)
+                        val body = StringBuilder()
+                        read(page, rotation, 1f, 0f, 0f, body)
+                        val size = if (rotation % 180 == 0) "${page.width} ${page.height}" else "${page.height} ${page.width}"
+                        out.writeText("#V app $size ${System.currentTimeMillis() - t}\n$body")
+                        Log.i("OCRX", f.name)
+                        return@forEach
+                    }
                     val (page, rotation) = decode(f)
                     for (v in variants) {
                         val t = System.currentTimeMillis()
@@ -95,6 +106,22 @@ class OcrActivity : Activity() {
             File(dir, "DONE").writeText("")
             Log.i("OCRX", "DONE")
         }
+    }
+
+    /** PageRecognition's private decode, run on an instance without its other parts, which it does not use. */
+    private fun appDecode(file: File): Pair<Bitmap, Int> {
+        val type = com.receiptvault.app.data.PageRecognition::class.java
+        val unsafe = Class.forName("sun.misc.Unsafe")
+        val theUnsafe = unsafe.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
+        val reader = unsafe.getMethod("allocateInstance", Class::class.java).invoke(theUnsafe, type)
+        type.getDeclaredField("maxPixels").apply { isAccessible = true }.set(reader, com.receiptvault.app.data.PageRecognition.MAX_PIXELS)
+        val decoded = type.getDeclaredMethod("decode", File::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+            .invoke(reader, file, true)!!
+        fun <T> get(name: String): T {
+            val field = decoded.javaClass.getDeclaredField(name).apply { isAccessible = true }
+            @Suppress("UNCHECKED_CAST") return field.get(decoded) as T
+        }
+        return get<Bitmap>("bitmap") to get<Int>("rotationDegrees")
     }
 
     /** The median angle of the words in degrees, or null. */
