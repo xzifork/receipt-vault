@@ -81,8 +81,20 @@ data class HomeUiState(
  * [HomeViewModel.onBlockingProblemAcknowledged]; kept in saved state.
  */
 enum class HomeBlockingProblem {
-    /** The document scanner cannot start (Google Play services missing or out of date). */
+    /**
+     * The document scanner cannot start although Google Play services is there, for example on a low-RAM phone. The
+     * dialog points to Photos.
+     */
     SCANNER_UNAVAILABLE,
+
+    /**
+     * The document scanner cannot start because Google Play services is missing, turned off or not genuine. The dialog
+     * says so and points to Photos.
+     */
+    SCANNER_NO_PLAY_SERVICES,
+
+    /** The document scanner cannot start because Google Play services is too old. The dialog says to update it. */
+    SCANNER_OUTDATED,
 
     /** No app can show a photo picker. */
     PICKER_UNAVAILABLE,
@@ -222,11 +234,13 @@ class HomeViewModel(
 
     /**
      * Scan tapped. Returns true when the caller should start the scanner now. Taps are ignored while a launch
-     * is in progress or the scanner is open. The first tap ever shows the one-time hint instead.
+     * is in progress or the scanner is open. The first tap ever shows the one-time hint instead, unless
+     * [playServicesAvailable] is false: the hint is about Google Play services' download, so then the scanner is started
+     * at once and its "Scanner not available" dialog follows (the hint stays unconfirmed).
      */
-    fun onScanClick(): Boolean {
+    fun onScanClick(playServicesAvailable: Boolean = true): Boolean {
         if (scannerLaunchInProgress || scanHintVisible.value) return false
-        if (!preferences.scanHintShown) {
+        if (playServicesAvailable && !preferences.scanHintShown) {
             scanHintVisible.value = true
             return false
         }
@@ -249,10 +263,13 @@ class HomeViewModel(
         scanHintVisible.value = false
     }
 
-    /** The scanner cannot start: the "Scanner not available" dialog, and Scan works again. */
-    fun onScannerUnavailable() {
+    /**
+     * The scanner cannot start: the "Scanner not available" dialog for [problem] (one of the SCANNER_ problems);
+     * Scan works again.
+     */
+    fun onScannerUnavailable(problem: HomeBlockingProblem = HomeBlockingProblem.SCANNER_UNAVAILABLE) {
         scannerLaunchInProgress = false
-        setBlockingProblem(HomeBlockingProblem.SCANNER_UNAVAILABLE)
+        setBlockingProblem(problem)
     }
 
     /** OK on a blocking problem's dialog: it closes. */

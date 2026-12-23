@@ -7,6 +7,10 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 - Receipts in languages other than English: OCR models, extraction rules and search (including CJK search, moved here from step ⑦). More languages than CJK may be needed later.
 - Chinese is the first additional language to implement when multi-language work starts.
 
+## Standard build without Google Play services (for step ⑥; not decided)
+
+- When the standard build finds no Google Play services, its text recognition can never run; where ⑥ shows recognition results, say so and point to the build without Google Play services. The scanner needs Google Play services in both builds, so the scanner message keeps pointing to Photos.
+
 ## Stitching long receipts (not decided)
 
 - Stitch overlapping parts of a long receipt into one image. Today a long receipt photographed in several overlapping parts is stored as several pages, with no de-duplication.

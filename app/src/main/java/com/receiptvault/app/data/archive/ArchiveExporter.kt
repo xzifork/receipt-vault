@@ -3,6 +3,7 @@ package com.receiptvault.app.data.archive
 import android.net.Uri
 import android.util.Log
 import com.receiptvault.app.data.FileTrees
+import com.receiptvault.app.data.PageRecognition
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptWithPages
@@ -66,6 +67,9 @@ sealed interface ExportResult {
         const val CODE_CHANGED = "export-changed"
         const val CODE_TOO_LARGE = "export-too-large"
         const val CODE_OTHER = "export-other"
+
+        /** Text recognition did not finish its page in time; only a new app process can end it. */
+        const val CODE_RECOGNITION_STUCK = "export-recognition-stuck"
     }
 }
 
@@ -77,15 +81,17 @@ sealed interface ExportResult {
  *    one transaction. Saves, note writes and trash moves go on; their changes after this moment are not in the backup.
  * 2. First read of every page file: size, CRC-32 and SHA-256. A missing, empty, unreadable or invalidly named page is
  *    left out and counted; so is a receipt the format cannot hold. The archive is always self-consistent.
- * 3. Write: README.txt, manifest.json, receipts.json (streamed), then each image STORED; each copy's SHA-256 must equal
- *    the first read's. Permanent deletes resume after the last image.
+ * 3. Write: first it waits until text recognition reads no page ([awaitRecognitionIdle]; a crash there would leave
+ *    neither the earlier backup nor this one); then README.txt, manifest.json, receipts.json (streamed), then each image
+ *    STORED; each copy's SHA-256 must equal the first read's. Permanent deletes resume after the last image.
  * 4. Check: the whole document is read back: the same length and SHA-256 as written, and the restore reader (strict)
  *    finds exactly the written index and images.
  *
  * Any failure or Cancel deletes the unfinished document (best effort) and reports [ExportResult.Failed]. A document that
  * was never opened for writing is deleted only when it is empty (the one the save screen created); one that holds
  * something, such as an earlier backup chosen to be replaced, stays exactly as it was. Every failure that can be known
- * before writing (reading the receipts, the README, receipts.json's size limit) happens before the document is opened.
+ * before writing (reading the receipts, the README, receipts.json's size limit, a page whose recognition does not end)
+ * happens before the document is opened.
  */
 class ArchiveExporter(
     private val repository: ReceiptRepository,
@@ -101,6 +107,13 @@ class ArchiveExporter(
     private val receiptsJsonMaxBytes: Long = ArchiveFormat.RECEIPTS_JSON_MAX_BYTES,
     /** Opens a page file for the copy into the archive (its second read); replaceable only by tests. */
     private val openForCopy: (File) -> InputStream = ::FileInputStream,
+    /**
+     * Returns once text recognition reads no page and starts none until the export ends
+     * ([PageRecognition.awaitNoPageInFlight]).
+     */
+    private val awaitRecognitionIdle: suspend () -> Unit = {},
+    /** How long the export waits for [awaitRecognitionIdle] before it fails; lowered only by tests. */
+    private val recognitionWaitMs: Long = PageRecognition.ARCHIVE_JOB_WAIT_MS,
 ) {
     private class ExportFailure(val code: String, message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -149,6 +162,9 @@ class ArchiveExporter(
                         throw ExportFailure(ExportResult.CODE_READ, "Could not read the receipts", e)
                     }
                     val prepared = preRead(snapshot, cancel, report)
+                    if (!cancel.waitAtMost(recognitionWaitMs, awaitRecognitionIdle)) {
+                        throw ExportFailure(ExportResult.CODE_RECOGNITION_STUCK, "Text recognition did not finish its page")
+                    }
                     prepared to write(uri, run, prepared, exportedAt, cancel, report)
                 }
                 val (length, sha256) = finishAndClose(run.output!!)

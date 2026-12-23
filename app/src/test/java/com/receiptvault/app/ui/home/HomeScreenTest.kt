@@ -579,11 +579,37 @@ class HomeScreenTest {
     // --- Blocking problems ---
 
     @Test
-    fun scannerUnavailable_isADialogWithOk() {
+    fun scannerOutdated_saysToUpdateGooglePlayServices() {
+        setHome(blockingProblem = HomeBlockingProblem.SCANNER_OUTDATED)
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_update)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_photos)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_no_play_services)).assertCountEquals(0)
+        composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("ok"), calls)
+    }
+
+    @Test
+    fun scannerUnavailable_isADialogWithOk_pointingToPhotos() {
         setHome(blockingProblem = HomeBlockingProblem.SCANNER_UNAVAILABLE)
         composeRule.onNodeWithText(string(R.string.scan_unavailable_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(string(R.string.scan_unavailable_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_photos)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_update)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_no_play_services)).assertCountEquals(0)
         composeRule.onNodeWithTag(DialogTestTags.OK).assertTextEquals(string(R.string.ok)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("ok"), calls)
+    }
+
+    @Test
+    fun scannerWithoutPlayServices_saysItNeedsThem_andPointsToPhotos() {
+        setHome(blockingProblem = HomeBlockingProblem.SCANNER_NO_PLAY_SERVICES)
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.scan_unavailable_no_play_services)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_update)).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_photos)).assertCountEquals(0)
+        composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("ok"), calls)
     }

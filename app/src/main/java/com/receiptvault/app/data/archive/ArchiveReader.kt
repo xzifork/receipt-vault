@@ -30,6 +30,9 @@ enum class RestoreRefusal(val code: String) {
 
     /** Anything else (for example the phone's own receipts could not be read); logged. */
     OTHER("restore-other"),
+
+    /** Text recognition did not finish its page in time, so nothing was written; only a new app process can end it. */
+    RECOGNITION_STUCK("restore-recognition-stuck"),
 }
 
 /** The whole file is refused; nothing on the phone was changed. */

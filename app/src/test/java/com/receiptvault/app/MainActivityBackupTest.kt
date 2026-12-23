@@ -387,7 +387,8 @@ class MainActivityBackupTest {
         val scanPoint = pointInside(scan, avoid = boundsOf(BackupTestTags.CANCEL))
 
         // Taps where Scan, a receipt row and ⋮ are, and a swipe over the list, do nothing: no scan hint (this is the
-        // first scan), no scanner, no receipt screen, no ⋮ menu, and the job runs on.
+        // first scan), no scanner (Robolectric has no Google Play services, so a scan would end in its dialog), no
+        // receipt screen, no ⋮ menu, and the job runs on.
         composeRule.onRoot().performTouchInput {
             click(scanPoint)
             click(row)
@@ -396,6 +397,7 @@ class MainActivityBackupTest {
         }
         composeRule.waitForIdle()
         composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_title)).assertCountEquals(0)
         composeRule.onAllNodesWithTag(HomeTestTags.MENU).assertCountEquals(0)
         assertNull(shadowOf(composeRule.activity).nextStartedActivityForResult)
         assertTrue(container.archiveJobs.state.value is ArchiveJobState.Exporting)
@@ -422,10 +424,13 @@ class MainActivityBackupTest {
         // The list is back, nothing opened meanwhile, and the same tap now reaches Scan (the point was on it).
         composeRule.onNodeWithTag(HomeTestTags.RECEIPT_ROW).assertIsDisplayed()
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SCREEN).assertCountEquals(0)
+        composeRule.onAllNodesWithText(string(R.string.scan_unavailable_title)).assertCountEquals(0)
         composeRule.onRoot().performTouchInput { click(scanPoint) }
-        composeRule.waitUntilExactlyOneExists(hasTestTag(HomeTestTags.SCAN_HINT), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(HomeTestTags.SCAN_HINT_NOT_NOW).performClick()
-        composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).fetchSemanticsNodes().isEmpty() }
+        awaitText(string(R.string.scan_unavailable_title))
+        composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithText(string(R.string.scan_unavailable_title)).fetchSemanticsNodes().isEmpty()
+        }
 
         // Without the surface, the same Back leaves the list (so the checks above can tell).
         dispatchBack()

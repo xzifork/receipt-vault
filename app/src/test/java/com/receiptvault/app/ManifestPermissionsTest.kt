@@ -79,6 +79,22 @@ class ManifestPermissionsTest {
     }
 
     /**
+     * Background text recognition runs through WorkManager without the permissions its manifest adds: no wake lock, no
+     * start after a restart, no foreground service (docs/CONSTRAINTS.md, rules 1 and 2). This test runs for both builds
+     * (the standard one and the one without Google Play services).
+     */
+    @Test
+    fun requestsNoWakeLockBootOrForegroundServicePermission() {
+        val forbidden = setOf(
+            "android.permission.WAKE_LOCK",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.FOREGROUND_SERVICE",
+        )
+        val requested = requestedPermissions().toSet()
+        assertTrue("Forbidden permissions requested: ${requested intersect forbidden}", (requested intersect forbidden).isEmpty())
+    }
+
+    /**
      * The share provider: our own class, authority `<packageName>.share`, not exported, granting per-URI permissions
      * only, with exactly one root, `files-path` `receipts/`. No other provider of the app has that authority.
      */

@@ -1,18 +1,25 @@
 package com.receiptvault.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Log
 import com.receiptvault.app.data.AppPreferences
 import com.receiptvault.app.data.DatabaseBackupFailure
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.GallerySaver
+import com.receiptvault.app.data.LineReconstruction
+import com.receiptvault.app.data.MlKitTextReader
+import com.receiptvault.app.data.PageRecognition
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
+import com.receiptvault.app.data.RecognitionWorker
+import com.receiptvault.app.data.RecognizerModel
 import com.receiptvault.app.data.archive.ArchiveDocuments
 import com.receiptvault.app.data.archive.ArchiveExporter
 import com.receiptvault.app.data.archive.ArchiveFormat
+import com.receiptvault.app.data.archive.ArchiveJobState
 import com.receiptvault.app.data.archive.ArchiveJobs
 import com.receiptvault.app.data.archive.ArchiveRestorer
 import java.time.Clock
@@ -37,8 +44,9 @@ import kotlinx.coroutines.launch
  * Creating the container wipes filesDir/staging/ synchronously, before any save can start. Nothing else is wiped at
  * startup: not receipts/ and not the scanner's output in cacheDir, which may hold a scan whose result is delivered
  * after a process restart. Creating it opens nothing: [MainActivity] starts [openDatabase] when it is first created in
- * the process, and once the database is READY, deletes that were confirmed but interrupted are finished and the trash's
- * 30-day rule is applied. A process another app starts in the background to read a shared image runs none of it.
+ * the process, and once the database is READY, deletes that were confirmed but interrupted are finished, the trash's
+ * 30-day rule is applied and text recognition of the pending pages starts. A process another app starts in the
+ * background to read a shared image, or that Android starts for leftover recognition work, runs none of it.
  *
  * @param buildDatabase builds the database with the container's hooks; replaceable only so tests can use test
  *   migrations or a failing safety copy.
@@ -56,6 +64,12 @@ class AppContainer(
     archiveDocuments: ArchiveDocuments? = null,
     /** Save to gallery's MediaStore access; replaceable only so tests can use a fake gallery. */
     gallerySaver: GallerySaver? = null,
+    /** Text recognition of one decoded page; replaceable only so tests can use a fake recognizer. */
+    recognize: (suspend (Bitmap, Int) -> List<LineReconstruction.Word>)? = null,
+    /** Whether the recognizer's model is on the phone; replaceable only so tests can fake it. */
+    ensureRecognizerModel: (suspend () -> Boolean)? = null,
+    /** Starts a text recognition run ([RecognitionWorker.enqueue]); replaceable only so tests can watch or fail it. */
+    enqueueRecognition: ((Context) -> Unit)? = null,
 ) {
     private val appContext: Context = context.applicationContext
 
@@ -100,12 +114,17 @@ class AppContainer(
         ),
     )
 
+    private val dao: ReceiptDao = wrapDao(database.receiptDao())
+
+    private val enqueueRecognition: (Context) -> Unit = enqueueRecognition ?: RecognitionWorker::enqueue
+
     val receiptRepository: ReceiptRepository = ReceiptRepository(
-        dao = wrapDao(database.receiptDao()),
+        dao = dao,
         files = receiptFiles,
         contentResolver = appContext.contentResolver,
         clock = clock,
         isDatabaseFailed = ::isDatabaseFailed,
+        onPagesAdded = ::requestRecognition,
     )
 
     val preferences: AppPreferences = AppPreferences(appContext)
@@ -138,14 +157,51 @@ class AppContainer(
                 appVersionName = version?.versionName.orEmpty(),
                 appVersionCode = version?.longVersionCode ?: 0L,
                 readme = { appContext.assets.open(ArchiveFormat.README_ASSET).use { it.readBytes() } },
+                awaitRecognitionIdle = { pageRecognition.awaitNoPageInFlight() },
             ),
             restorer = ArchiveRestorer(
                 repository = receiptRepository,
                 files = receiptFiles,
                 documents = documents,
                 clock = clock,
+                awaitRecognitionIdle = { pageRecognition.awaitNoPageInFlight() },
             ),
+            onRecognitionStuck = { preferences.recognitionStuck = true },
         )
+    }
+
+    private val textReader = MlKitTextReader()
+
+    /**
+     * Background text recognition of every pending page ([RecognitionWorker] runs it). It reads only while the database
+     * is READY in this process and no export or import runs; an export or import waits for the page being read before
+     * it writes.
+     */
+    val pageRecognition: PageRecognition = PageRecognition(
+        dao = dao,
+        files = receiptFiles,
+        isDatabaseReady = { _databaseStatus.value == DatabaseStatus.READY },
+        isArchiveJobActive = { archiveJobs.state.value != ArchiveJobState.Idle },
+        ensureModel = ensureRecognizerModel ?: RecognizerModel.create(
+            appContext,
+            api = { textReader.client },
+            onInstalled = ::requestRecognition,
+        )::ensureAvailable,
+        recognize = recognize ?: textReader::read,
+        awaitRecognizerIdle = textReader::awaitIdle,
+        takeSkipFlag = { preferences.recognitionStuck.also { if (it) preferences.recognitionStuck = false } },
+    )
+
+    /**
+     * Starts a text recognition run (after the runs queued before it). Never fails: a page that is not read now stays
+     * pending and is read by a later run (docs/CONSTRAINTS.md, rule 18).
+     */
+    fun requestRecognition() {
+        try {
+            enqueueRecognition(appContext)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not start text recognition; the pending pages are read later", e)
+        }
     }
 
     /**
@@ -160,7 +216,8 @@ class AppContainer(
      * this is not a sweep), and then receipts that have been in the trash for 30 days are deleted permanently
      * ([ReceiptRepository.purgeExpiredTrash]). In a start whose open required a safety copy, neither runs: the copies
      * hold no image files, so a migration that went wrong must be seen before any file goes. Both run at the next start
-     * (the next process whose screen opens).
+     * (the next process whose screen opens). Text recognition ([pageRecognition]) is requested in every start once
+     * READY, and again whenever an export or import ends; it writes only the pages' OCR columns.
      *
      * @return the start-up work (open, finishing interrupted deletes, purge), or null when it was already started;
      *   calling this again does nothing.
@@ -181,6 +238,12 @@ class AppContainer(
             if (!ready) {
                 _databaseStatus.compareAndSet(DatabaseStatus.OPENING, DatabaseStatus.FAILED)
                 return@launch
+            }
+            // Text recognition reads the pages left from earlier starts now, and again whenever an export or import
+            // ends (it pauses while one runs). It writes only the OCR columns, so it also runs in a start that needed a
+            // safety copy.
+            appScope.launch {
+                archiveJobs.state.collect { state -> if (state == ArchiveJobState.Idle) requestRecognition() }
             }
             if (copyRequired.get()) {
                 Log.i(TAG, "This start needed a safety copy before opening; nothing is deleted automatically now")

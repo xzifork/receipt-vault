@@ -65,7 +65,7 @@ data class ReceiptEntity(
     val deletedAt: Long? = null,
 )
 
-/** One page (one scanner page or one imported image) of a receipt. */
+/** One page (one scanner page or one imported image) of a receipt; schema version 3 added the OCR columns. */
 @Entity(
     tableName = "receipt_pages",
     foreignKeys = [
@@ -94,7 +94,39 @@ data class ReceiptPageEntity(
      */
     @ColumnInfo(name = "file_name")
     val fileName: String,
+    /**
+     * Text recognition (schema version 3): one of the [OcrStatus] constants. A new page, an imported page and every page
+     * that existed before version 3 start [OcrStatus.PENDING].
+     */
+    @ColumnInfo(name = "ocr_status", defaultValue = "'pending'")
+    val ocrStatus: String = OcrStatus.PENDING,
+    /**
+     * The page's text rebuilt into rows ([LineReconstruction]): one line per printed row, its right-hand part after a
+     * tab. NULL until the page was read; empty when no text was found. Not exported; made again from the image.
+     */
+    @ColumnInfo(name = "ocr_text")
+    val ocrText: String? = null,
+    /**
+     * How often reading this page started. Raised and committed before the page is decoded, so a page that crashes the
+     * app is given up after [PageRecognition.MAX_ATTEMPTS] instead of crashing every launch.
+     */
+    @ColumnInfo(name = "ocr_attempts", defaultValue = "0")
+    val ocrAttempts: Int = 0,
 )
+
+/**
+ * A page's text recognition status. Stored as explicit strings, not Kotlin enum names (docs/CONSTRAINTS.md, rule 11).
+ */
+object OcrStatus {
+    /** Not read yet, or to be read again after an interrupted attempt. */
+    const val PENDING = "pending"
+
+    /** Read; `ocr_text` holds the text (empty when there was none). */
+    const val DONE = "done"
+
+    /** Could not be read: a missing or broken image, or every attempt failed. */
+    const val FAILED = "failed"
+}
 
 /**
  * Where a receipt came from. Stored as explicit string constants, not Kotlin enum names, so renaming code can

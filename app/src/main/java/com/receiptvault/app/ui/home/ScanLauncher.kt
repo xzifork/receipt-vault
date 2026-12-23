@@ -1,6 +1,7 @@
 package com.receiptvault.app.ui.home
 
 import android.app.Activity
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.activity.compose.LocalActivity
@@ -11,12 +12,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 /** Starts Google's document scanner. Obtain one with [rememberScanLauncher]. */
-class ScanLauncher internal constructor(private val start: () -> Unit) {
+class ScanLauncher internal constructor(
+    /** Whether Google Play services, which runs the scanner, is available on this phone (true when it cannot be checked). */
+    val playServicesAvailable: () -> Boolean = { true },
+    private val start: () -> Unit,
+) {
     fun launch() = start()
 }
 
@@ -26,8 +33,8 @@ class ScanLauncher internal constructor(private val start: () -> Unit) {
  *
  * - [onScanFinished] receives the scanned pages' image URIs in page order, or an empty list when the user
  *   cancelled (or Google's screen returned without a result, which looks the same).
- * - [onScannerUnavailable] is called when the scanner cannot start, for example without an up-to-date
- *   Google Play services, or on a low-RAM device.
+ * - [onScannerUnavailable] is called with the dialog to show when the scanner cannot start, for example without
+ *   Google Play services, with them too old, or on a low-RAM device (see [scannerProblem]).
  *
  * The result launcher re-registers under a saveable key after activity recreation, so a result is still
  * delivered when the activity (or the whole process) was destroyed while the scanner was open.
@@ -35,7 +42,7 @@ class ScanLauncher internal constructor(private val start: () -> Unit) {
 @Composable
 fun rememberScanLauncher(
     onScanFinished: (List<Uri>) -> Unit,
-    onScannerUnavailable: () -> Unit,
+    onScannerUnavailable: (HomeBlockingProblem) -> Unit,
 ): ScanLauncher {
     val activity = LocalActivity.current
     val currentOnScanFinished by rememberUpdatedState(onScanFinished)
@@ -51,11 +58,15 @@ fun rememberScanLauncher(
         currentOnScanFinished(scannedPagesToSave(result.resultCode, pages))
     }
     return remember(activity, resultLauncher) {
-        ScanLauncher {
+        val playServicesAvailable = {
+            activity != null && playServicesStatus(activity).let { it == null || it == ConnectionResult.SUCCESS }
+        }
+        ScanLauncher(playServicesAvailable) {
             if (activity == null) {
-                currentOnScannerUnavailable()
+                currentOnScannerUnavailable(HomeBlockingProblem.SCANNER_UNAVAILABLE)
                 return@ScanLauncher
             }
+            val unavailable = { currentOnScannerUnavailable(scannerProblem(playServicesStatus(activity))) }
             try {
                 GmsDocumentScanning.getClient(scannerOptions())
                     .getStartScanIntent(activity)
@@ -69,19 +80,41 @@ fun rememberScanLauncher(
                             } else {
                                 Log.w(TAG, "Could not launch the document scanner", e)
                             }
-                            currentOnScannerUnavailable()
+                            unavailable()
                         }
                     }
                     .addOnFailureListener { e ->
                         Log.w(TAG, "Document scanner is not available", e)
-                        currentOnScannerUnavailable()
+                        unavailable()
                     }
             } catch (e: RuntimeException) {
                 Log.w(TAG, "Document scanner is not available", e)
-                currentOnScannerUnavailable()
+                unavailable()
             }
         }
     }
+}
+
+/**
+ * Why the scanner cannot start, from Google Play services' [ConnectionResult] code ([playServicesStatus]): missing,
+ * turned off or not genuine ([HomeBlockingProblem.SCANNER_NO_PLAY_SERVICES]); too old
+ * ([HomeBlockingProblem.SCANNER_OUTDATED], the only case where updating helps); otherwise, for example updating right
+ * now, up to date while the scanner still fails (a low-RAM phone), or not checkable,
+ * [HomeBlockingProblem.SCANNER_UNAVAILABLE]. All but the outdated case point to Photos, which works on every phone.
+ */
+internal fun scannerProblem(playServicesStatus: Int?): HomeBlockingProblem = when (playServicesStatus) {
+    ConnectionResult.SERVICE_MISSING, ConnectionResult.SERVICE_DISABLED, ConnectionResult.SERVICE_INVALID ->
+        HomeBlockingProblem.SCANNER_NO_PLAY_SERVICES
+    ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED -> HomeBlockingProblem.SCANNER_OUTDATED
+    else -> HomeBlockingProblem.SCANNER_UNAVAILABLE
+}
+
+/** Google Play services' [ConnectionResult] code on this phone, or null when it cannot be checked. */
+private fun playServicesStatus(context: Context): Int? = try {
+    GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context)
+} catch (e: RuntimeException) {
+    Log.w(TAG, "Could not check Google Play services", e)
+    null
 }
 
 /**

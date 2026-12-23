@@ -48,8 +48,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * The real app: database opened at start, home screen, first-scan hint, a saved receipt in the list, gallery import
- * through the photo picker's activity result, and the database-error screen when a required safety copy fails.
+ * The real app: database opened at start, home screen, Scan without Google Play services, a saved receipt in the list,
+ * gallery import through the photo picker's activity result, and the database-error screen when a required safety copy
+ * fails.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
@@ -74,29 +75,24 @@ class MainActivityTest {
     }
 
     @Test
-    fun firstScanTap_showsHintOnce_thenTriesToStartTheScanner() {
+    fun scanTap_withoutGooglePlayServices_showsTheScannerDialog_withoutTheFirstScanHint() {
         awaitHome()
         assertTrue(!container.preferences.scanHintShown)
 
-        composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).performClick()
-        composeRule.onNodeWithText(string(R.string.scan_hint_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag(HomeTestTags.SCAN_HINT_OK).performClick()
-        composeRule.waitForIdle()
-
-        assertTrue(container.preferences.scanHintShown)
-        composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
-        // Robolectric has no Google Play services, so the scanner cannot start: a dialog instead of a crash.
-        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.scan_unavailable_title)), timeoutMillis = 10_000)
-        composeRule.onNodeWithText(string(R.string.scan_unavailable_message)).assertIsDisplayed()
-        composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
-        composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithText(string(R.string.scan_unavailable_title)).fetchSemanticsNodes().isEmpty()
+        // Robolectric has no Google Play services: the hint (about their download) is skipped and the scanner cannot
+        // start, so a dialog instead of a crash that says the scanner needs them and points to Photos (updating Google
+        // Play services cannot help where they are missing). The same on every tap.
+        repeat(2) {
+            composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).performClick()
+            composeRule.waitUntilExactlyOneExists(hasText(string(R.string.scan_unavailable_title)), timeoutMillis = 10_000)
+            composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
+            composeRule.onNodeWithText(string(R.string.scan_unavailable_no_play_services)).assertIsDisplayed()
+            composeRule.onNodeWithTag(DialogTestTags.OK).performClick()
+            composeRule.waitUntil(10_000) {
+                composeRule.onAllNodesWithText(string(R.string.scan_unavailable_title)).fetchSemanticsNodes().isEmpty()
+            }
         }
-
-        // The hint is never shown again.
-        composeRule.onNodeWithTag(HomeTestTags.SCAN_FAB).performClick()
-        composeRule.waitForIdle()
-        composeRule.onAllNodesWithTag(HomeTestTags.SCAN_HINT).assertCountEquals(0)
+        assertTrue(!container.preferences.scanHintShown)
     }
 
     @Test

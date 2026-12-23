@@ -1,0 +1,20 @@
+package com.receiptvault.app.data
+
+import android.content.Context
+import com.google.android.gms.common.api.OptionalModuleApi
+
+/**
+ * Build without Google Play services: the text recognition model is bundled in the APK, so it is always there and
+ * nothing is requested.
+ */
+class RecognizerModel {
+
+    /** Always true: the model is part of the app. */
+    suspend fun ensureAvailable(): Boolean = true
+
+    companion object {
+        /** The same signature as the standard build's; nothing of it is used. */
+        @Suppress("UNUSED_PARAMETER")
+        fun create(context: Context, api: () -> OptionalModuleApi, onInstalled: () -> Unit): RecognizerModel = RecognizerModel()
+    }
+}

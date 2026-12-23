@@ -347,7 +347,7 @@ class TrashPurgeTest {
     fun atStartUp_withADatabaseThatCannotOpen_nothingIsPurged() = runTest {
         val expired = savedAndTrashed(pages = 2)
         clock.advance(Duration.ofDays(31))
-        database.openHelper.writableDatabase.version = 3
+        database.openHelper.writableDatabase.version = ReceiptDatabase.VERSION + 1
         database.close()
 
         val container = AppContainer(context, databaseName, clock).also { containers += it }
@@ -395,7 +395,9 @@ class TrashPurgeTest {
             context,
             databaseName,
             clock,
-            buildDatabase = { c, n, hooks -> ReceiptDatabase.build(c, n, hooks, migrations = arrayOf(faulty)) },
+            buildDatabase = { c, n, hooks ->
+                ReceiptDatabase.build(c, n, hooks, migrations = arrayOf(faulty, ReceiptDatabase.MIGRATION_2_3))
+            },
         ).also { containers += it }
         upgrading.openDatabase()!!.join()
 

@@ -124,6 +124,24 @@ android {
         }
     }
 
+    // Two builds of the same app (same id, signing key and versionCode, so either installs over the other and keeps the
+    // receipts), which differ only in where text recognition's model comes from (docs/plans/step-5-background-ocr.md):
+    // - standard: the model Google Play services keeps and updates (downloaded once by Play services; the APK hardly
+    //   grows). The owner's build.
+    // - noGooglePlay: the model is bundled, for phones without Google Play services; arm64-v8a only (about 13 MB more).
+    flavorDimensions += "ocr"
+    productFlavors {
+        create("standard") {
+            dimension = "ocr"
+        }
+        create("noGooglePlay") {
+            dimension = "ocr"
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -192,6 +210,10 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.mlkit.document.scanner)
+    // Text recognition's API, in both builds; the build without Google Play services adds the bundled model.
+    implementation(libs.mlkit.text.recognition.play.services)
+    "noGooglePlayImplementation"(libs.mlkit.text.recognition.bundled)
+    implementation(libs.androidx.work.runtime)
     // Only coil-compose: never add coil-network-*, which needs the INTERNET permission.
     implementation(libs.coil.compose)
     // Reads an imported photo's capture time (EXIF); already a runtime dependency of Coil.
@@ -208,4 +230,5 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.work.testing)
 }

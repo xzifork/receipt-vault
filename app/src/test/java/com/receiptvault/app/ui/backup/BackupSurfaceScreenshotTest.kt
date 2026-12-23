@@ -133,6 +133,13 @@ class BackupSurfaceScreenshotTest {
     @Test @Config(qualifiers = "+night")
     fun backup_export_failed_dark() = capture("backup_export_failed_dark", BackupSamples.exportFailed)
 
+    @Test fun backup_export_failed_recognition_stuck_light() =
+        capture("backup_export_failed_recognition_stuck_light", BackupSamples.exportRecognitionStuck)
+
+    @Test @Config(qualifiers = "+night")
+    fun backup_export_failed_recognition_stuck_dark() =
+        capture("backup_export_failed_recognition_stuck_dark", BackupSamples.exportRecognitionStuck)
+
     @Test fun backup_save_picker_unavailable_light() =
         captureDialog("backup_save_picker_unavailable_light", BackupBlockingProblem.SAVE_PICKER_UNAVAILABLE)
 
@@ -182,6 +189,13 @@ class BackupSurfaceScreenshotTest {
 
     @Test @Config(qualifiers = "+night")
     fun backup_restore_error_no_space_dark() = capture("backup_restore_error_no_space_dark", BackupSamples.errorNoSpace)
+
+    @Test fun backup_restore_error_recognition_stuck_light() =
+        capture("backup_restore_error_recognition_stuck_light", BackupSamples.errorRecognitionStuck)
+
+    @Test @Config(qualifiers = "+night")
+    fun backup_restore_error_recognition_stuck_dark() =
+        capture("backup_restore_error_recognition_stuck_dark", BackupSamples.errorRecognitionStuck)
 
     @Test fun backup_export_cancelled_light() = capture("backup_export_cancelled_light", BackupSamples.exportCancelled)
 

@@ -24,11 +24,14 @@ fun ReceiptDatabase.findReceiptByUuid(uuid: String): ReceiptEntity? =
         )
     }
 
+/** A receipt's page rows with all their columns, in page order. */
 fun ReceiptDatabase.pagesOfReceipt(receiptId: Long): List<ReceiptPageEntity> =
-    openHelper.readableDatabase.query(
-        "SELECT id, receipt_id, page_index, file_name FROM receipt_pages WHERE receipt_id = ? ORDER BY page_index",
-        arrayOf<Any>(receiptId),
-    ).use { c ->
+    pageRows("SELECT $PAGE_COLUMNS FROM receipt_pages WHERE receipt_id = ? ORDER BY page_index", arrayOf(receiptId))
+
+private const val PAGE_COLUMNS = "id, receipt_id, page_index, file_name, ocr_status, ocr_text, ocr_attempts"
+
+private fun ReceiptDatabase.pageRows(sql: String, args: Array<Any> = emptyArray()): List<ReceiptPageEntity> =
+    openHelper.readableDatabase.query(sql, args).use { c ->
         buildList {
             while (c.moveToNext()) {
                 add(
@@ -37,6 +40,9 @@ fun ReceiptDatabase.pagesOfReceipt(receiptId: Long): List<ReceiptPageEntity> =
                         receiptId = c.getLong(1),
                         pageIndex = c.getInt(2),
                         fileName = c.getString(3),
+                        ocrStatus = c.getString(4),
+                        ocrText = if (c.isNull(5)) null else c.getString(5),
+                        ocrAttempts = c.getInt(6),
                     ),
                 )
             }
@@ -68,12 +74,5 @@ fun ReceiptDatabase.allReceipts(): List<ReceiptEntity> =
         }
     }
 
-/** Every page row, in id order. */
-fun ReceiptDatabase.allPages(): List<ReceiptPageEntity> =
-    openHelper.readableDatabase.query(
-        "SELECT id, receipt_id, page_index, file_name FROM receipt_pages ORDER BY id",
-    ).use { c ->
-        buildList {
-            while (c.moveToNext()) add(ReceiptPageEntity(c.getLong(0), c.getLong(1), c.getInt(2), c.getString(3)))
-        }
-    }
+/** Every page row with all its columns, in id order. */
+fun ReceiptDatabase.allPages(): List<ReceiptPageEntity> = pageRows("SELECT $PAGE_COLUMNS FROM receipt_pages ORDER BY id")

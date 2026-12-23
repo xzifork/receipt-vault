@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -122,6 +123,34 @@ class ArchiveJobsTest {
         assertFalse(importJobs.confirmRestore())
         importJobs.acknowledge()
         assertEquals(ArchiveJobState.Idle, importJobs.state.value)
+    }
+
+    @Test
+    fun aRecognitionThatNeverEnds_isReported_beforeTheExportOrImportShowsItsFailure() {
+        vault.scan(jpegBytes())
+        vault.export()
+        vault.wipe()
+        val shownWhenReported = mutableListOf<ArchiveJobState>()
+        lateinit var stuckJobs: ArchiveJobs
+        stuckJobs = ArchiveJobs(
+            scope,
+            vault.exporter({ awaitCancellation() }, recognitionWaitMs = 300),
+            vault.restorer(awaitRecognitionIdle = { awaitCancellation() }, recognitionWaitMs = 300),
+            onRecognitionStuck = { shownWhenReported += stuckJobs.state.value },
+        )
+
+        assertTrue(stuckJobs.startExport(vault.docs.uri("new.zip")))
+        runBlocking { withTimeout(20_000) { stuckJobs.state.first { it is ArchiveJobState.ExportFinished } } }
+        assertTrue(shownWhenReported.single() is ArchiveJobState.Exporting)
+        stuckJobs.acknowledge()
+
+        assertTrue(stuckJobs.checkRestore(vault.docs.uri("backup.zip")))
+        runBlocking { withTimeout(20_000) { stuckJobs.state.first { it is ArchiveJobState.RestoreReady } } }
+        assertEquals(1, shownWhenReported.size)
+        assertTrue(stuckJobs.confirmRestore())
+        runBlocking { withTimeout(20_000) { stuckJobs.state.first { it is ArchiveJobState.RestoreRefused } } }
+        assertEquals(2, shownWhenReported.size)
+        assertTrue(shownWhenReported.last() is ArchiveJobState.Restoring)
     }
 
     @Test

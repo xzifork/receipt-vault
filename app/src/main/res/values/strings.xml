@@ -50,7 +50,12 @@
 
     <!-- Scan and save errors -->
     <string name="scan_unavailable_title">Scanner not available</string>
-    <string name="scan_unavailable_message">Update Google Play services, then try again.</string>
+    <!-- Google Play services is missing, turned off or not genuine. -->
+    <string name="scan_unavailable_no_play_services">The scanner needs Google Play services. Take a photo of the receipt, then add it with Photos.</string>
+    <!-- Google Play services is there, but the scanner cannot start (for example on a low-RAM phone). -->
+    <string name="scan_unavailable_photos">Take a photo of the receipt, then add it with Photos.</string>
+    <!-- Google Play services is too old for the scanner. -->
+    <string name="scan_unavailable_update">Update Google Play services, then try again.</string>
     <string name="save_failed">Couldn\'t save the receipt.</string>
     <!-- TalkBack's name for the ✕ of a message that stays until it is dismissed ("Couldn't save the receipt."). -->
     <string name="snackbar_dismiss">Dismiss</string>
@@ -276,6 +281,8 @@
     <string name="export_not_encrypted">The file isn\'t encrypted. Anyone with it can see every receipt.</string>
     <string name="export_failed_title">Export failed</string>
     <string name="export_failed_message">Export again.</string>
+    <!-- Reading a receipt's text did not end, so the file was never opened; only a new start of the app ends it. Mirrors restore_error_recognition_stuck. -->
+    <string name="export_failed_recognition_stuck">Reading a receipt\'s text didn\'t finish. Close the app from Recents, then export again.</string>
 
     <!-- Import preview, after the file is picked and before anything is added. -->
     <!-- A progress dialog with Cancel while the picked file is read for the preview; nothing is added yet. -->
@@ -317,6 +324,8 @@
     <!-- %1$s: how much storage to free, for example "250 MB". -->
     <string name="restore_error_no_space">Free %1$s, then try again.</string>
     <string name="restore_error_other">Something went wrong reading the file.</string>
+    <!-- Mirrors export_failed_recognition_stuck. -->
+    <string name="restore_error_recognition_stuck">Reading a receipt\'s text didn\'t finish. Close the app from Recents, then import again.</string>
 
     <!-- The safety screen's first line, "Don't uninstall the app. That deletes all receipts." (first sentence in bold). -->
     <string name="do_not_uninstall">Don\'t uninstall the app.</string>

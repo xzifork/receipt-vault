@@ -5,6 +5,7 @@ import android.util.Log
 import com.receiptvault.app.data.DatabaseFailedException
 import com.receiptvault.app.data.FileTrees
 import com.receiptvault.app.data.ImageFormats
+import com.receiptvault.app.data.PageRecognition
 import com.receiptvault.app.data.ReceiptEntity
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
@@ -61,6 +62,9 @@ data class RestoreSummary(
  * all its values, pages and trash state; every receipt already on the phone stays exactly as it is (none of its values
  * or files is written or deleted). Import never deletes a receipt.
  *
+ * Before anything else an import waits until text recognition reads no page ([awaitRecognitionIdle]); when that takes
+ * too long the file is refused with [RestoreRefusal.RECOGNITION_STUCK] and nothing is written.
+ *
  * Phase A reads README, manifest and receipts.json (every index check), asks the database which receipts are on the
  * phone, and checks the free space for the additions; a file that fails any of these throws [ArchiveRefusedException]
  * before anything is written. It then reads every image, checks it, and stages the receipts it will add in
@@ -83,6 +87,13 @@ class ArchiveRestorer(
     private val beforePhaseBForTest: suspend () -> Unit = {},
     /** Test seam: runs in phase B before (true) and after (false) each receipt's commit. */
     private val aroundCommitForTest: suspend (uuid: String, before: Boolean) -> Unit = { _, _ -> },
+    /**
+     * Returns once text recognition reads no page and starts none until the import ends
+     * ([PageRecognition.awaitNoPageInFlight]).
+     */
+    private val awaitRecognitionIdle: suspend () -> Unit = {},
+    /** How long the import waits for [awaitRecognitionIdle] before the file is refused; lowered only by tests. */
+    private val recognitionWaitMs: Long = PageRecognition.ARCHIVE_JOB_WAIT_MS,
 ) {
     private enum class Action { ADD, PRESENT, EXPIRED }
 
@@ -129,6 +140,9 @@ class ArchiveRestorer(
     suspend fun restore(uri: Uri, cancel: CancelSignal, onProgress: (RestoreProgress) -> Unit): RestoreSummary =
         withContext(ioDispatcher) {
             if (repository.isDatabaseFailed()) throw DatabaseFailedException()
+            if (!cancel.waitAtMost(recognitionWaitMs, awaitRecognitionIdle)) {
+                throw ArchiveRefusedException(RestoreRefusal.RECOGNITION_STUCK, "Text recognition did not finish its page")
+            }
             val throttle = ProgressThrottle()
             val report: (RestoreProgress, Boolean) -> Unit = { p, force -> if (throttle.shouldReport(force)) onProgress(p) }
             val run = Run()

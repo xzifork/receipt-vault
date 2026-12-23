@@ -235,6 +235,30 @@ class HomeScreenScreenshotTest {
     @Config(qualifiers = "+night")
     fun home_scanner_unavailable_dark() = scannerUnavailable(night = true)
 
+    private fun scannerNoPlayServices(night: Boolean) {
+        homeScreen(ScreenshotSamples.homeRows, blockingProblem = HomeBlockingProblem.SCANNER_NO_PLAY_SERVICES)
+        captureScreen("home_scanner_no_play_services" + suffix(night))
+    }
+
+    @Test
+    fun home_scanner_no_play_services_light() = scannerNoPlayServices(night = false)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_scanner_no_play_services_dark() = scannerNoPlayServices(night = true)
+
+    private fun scannerOutdated(night: Boolean) {
+        homeScreen(ScreenshotSamples.homeRows, blockingProblem = HomeBlockingProblem.SCANNER_OUTDATED)
+        captureScreen("home_scanner_outdated" + suffix(night))
+    }
+
+    @Test
+    fun home_scanner_outdated_light() = scannerOutdated(night = false)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_scanner_outdated_dark() = scannerOutdated(night = true)
+
     private fun pickerUnavailable(night: Boolean) {
         homeScreen(ScreenshotSamples.homeRows, blockingProblem = HomeBlockingProblem.PICKER_UNAVAILABLE)
         captureScreen("home_picker_unavailable" + suffix(night))

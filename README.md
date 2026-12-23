@@ -8,16 +8,16 @@ A fully offline Android receipt vault: scan or import receipt photos and keep th
 
 ## Download and install
 
-Releases are published on this repository's **Releases** page as `ReceiptVault-<version>.apk`. Open the file on the phone to install it; the first time, allow the browser to "install unknown apps". Every release is signed with the same key, so a newer release installs over the older one and keeps your receipts. If Android ever refuses to install a release over the existing app, do not uninstall (that deletes all receipts); report it instead.
+Releases are published on this repository's **Releases** page as `ReceiptVault-<version>.apk`, and as `ReceiptVault-<version>-no-google-play.apk` for phones without Google Play services (64-bit ARM only; the text recognition model is in the APK). Either installs over the other. Open the file on the phone to install it; the first time, allow the browser to "install unknown apps". Every release is signed with the same key, so a newer release installs over the older one and keeps your receipts. If Android ever refuses to install a release over the existing app, do not uninstall (that deletes all receipts); report it instead.
 
 ## Test builds
 
-Every pull request and every merge to `main` is built by GitHub Actions into the test app "Receipt Vault Debug": a separate app next to Receipt Vault, with its own receipts and its own gallery album ("Receipt Vault Debug"). To install one, open the latest green **Android CI** run in the **Actions** tab and tap the artifact `ReceiptVault-debug-runN-xxxxxxx.apk` (the APK itself, not a zip). The `screenshots-…` artifact on the same page holds the screenshot tests' images (zip). Artifacts are kept for 30 days.
+Every pull request and every merge to `main` is built by GitHub Actions into the test app "Receipt Vault Debug": a separate app next to Receipt Vault, with its own receipts and its own gallery album ("Receipt Vault Debug"). To install one, open the latest green **Android CI** run in the **Actions** tab and tap the artifact `ReceiptVault-debug-runN-xxxxxxx.apk` (the APK itself, not a zip). The `screenshots-…` artifact on the same page holds the screenshot tests' images (zip). The APK is kept for 5 days, the screenshots for 30.
 
 ## Development
 
 ```bash
-./gradlew assembleDebug assembleRelease testDebugUnitTest
+./gradlew assembleDebug assembleRelease testStandardDebugUnitTest testNoGooglePlayDebugUnitTest --tests '*ManifestPermissionsTest'
 ```
 
 Local builds are signed with the public debug key and cannot update an app installed from GitHub, so never uninstall the phone's copy to install a local build.
@@ -63,15 +63,15 @@ Program grant you additional permission to convey the resulting work.
 
 ### Dependency licenses
 
-Every library in the APK (release and debug runtime classpaths), from the POMs of the resolved artifacts:
+Every library in the APKs (release and debug runtime classpaths of both builds), from the POMs of the resolved artifacts:
 
 | Dependencies (direct and transitive) | License | GPLv3 |
 |---|---|---|
-| AndroidX: core, activity, lifecycle, Compose (ui, foundation, material3, ui-tooling, ui-test-manifest, …), Navigation 3, navigationevent, Room runtime, SQLite, exifinterface, savedstate and other transitive `androidx.*` | Apache-2.0 | compatible |
+| AndroidX: core, activity, lifecycle, Compose (ui, foundation, material3, ui-tooling, ui-test-manifest, …), Navigation 3, navigationevent, Room runtime, SQLite, exifinterface, savedstate, WorkManager (`work-runtime`) and other transitive `androidx.*` | Apache-2.0 | compatible |
 | Kotlin stdlib, kotlinx-coroutines, kotlinx-serialization-core, `org.jetbrains:annotations`, `org.jetbrains.compose.*` / `org.jetbrains.androidx.*` (via Coil) | Apache-2.0 | compatible |
 | Coil (`io.coil-kt.coil3:*`), Okio, accompanist-drawablepainter, guava `listenablefuture`, `javax.inject`, JSpecify | Apache-2.0 | compatible |
 | `com.google.android.datatransport:*`, `com.google.firebase:firebase-components`, `-encoders`, `-encoders-json`, `-annotations` (via the document scanner) | Apache-2.0 | compatible |
-| `com.google.android.gms:play-services-mlkit-document-scanner`, `com.google.mlkit:common` | ML Kit Terms of Service (non-free) | covered by the additional permission |
-| `com.google.android.gms:play-services-base`, `-basement`, `-tasks` | Android Software Development Kit License (non-free) | covered by the additional permission |
+| `com.google.android.gms:play-services-mlkit-document-scanner`, `-mlkit-text-recognition`, `-mlkit-text-recognition-common`, `com.google.mlkit:common`, `vision-common`, `vision-interfaces`; in the build without Google Play services also `com.google.mlkit:text-recognition`, `text-recognition-bundled-common` | ML Kit Terms of Service (non-free) | covered by the additional permission |
+| `com.google.android.gms:play-services-base`, `-basement`, `-tasks`, `com.google.android.odml:image` | Android Software Development Kit License (non-free) | covered by the additional permission |
 
-Build-time and test-only dependencies (Room compiler via KSP, the Gradle plugins, JUnit, Robolectric, Roborazzi, room-testing, kotlinx-coroutines-test, androidx.test) do not end up in the APK and need no check.
+Build-time and test-only dependencies (Room compiler via KSP, the Gradle plugins, JUnit, Robolectric, Roborazzi, room-testing, work-testing, kotlinx-coroutines-test, androidx.test) do not end up in the APK and need no check.
