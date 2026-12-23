@@ -1241,6 +1241,63 @@ class ReceiptDetailScreenTest {
         assertEquals(before, tags.map(::bounds))
     }
 
+    private val save get() = composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE)
+
+    @Test
+    fun save_saysSaveAll_whileAnotherTabHoldsAChange() {
+        setEditor(editorUi()) { it.copy(isSaving = true) }
+        save.assertTextEquals("Save")
+        field.performTextReplacement("42.80")
+        save.assertTextEquals("Save")
+        tab(EditorTab.DATE).performClick()
+        save.assertTextEquals("Save all")
+        tab(EditorTab.TOTAL).performClick()
+        save.assertTextEquals("Save")
+        // Two changed tabs, on either.
+        tab(EditorTab.NOTE).performClick()
+        field.performTextReplacement("Hall")
+        save.assertTextEquals("Save all")
+        tab(EditorTab.TOTAL).performClick()
+        save.assertTextEquals("Save all").performClick()
+        save.assertTextEquals("Saving…")
+    }
+
+    @Test
+    fun save_saysSaveAgain_afterTheChangeWasUndone() {
+        setEditor(editorUi(EditorTab.MERCHANT))
+        field.performTextReplacement("City")
+        tab(EditorTab.NOTE).performClick()
+        save.assertTextEquals("Save all")
+        tab(EditorTab.MERCHANT).performClick()
+        field.performTextReplacement("City Hardware")
+        tab(EditorTab.NOTE).performClick()
+        save.assertTextEquals("Save")
+    }
+
+    /** The tabs beside Save on one row, and the same places whatever Save says. */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h640dp-xxhdpi")
+    fun nothingMoves_whenSaveSaysSomethingElse_onASmallPhone() {
+        setEditor(editorUi(EditorTab.NOTE)) { it.copy(isSaving = true) }
+        // The label of the tab that is showing is bold, so wider: the places are compared on the same tab.
+        val tags = EditorTab.entries.map(ReceiptDetailTestTags::editorTab) + ReceiptDetailTestTags.EDIT_SAVE + ReceiptDetailTestTags.EDIT_FIELD
+        val before = tags.map(::bounds)
+        val button = bounds(ReceiptDetailTestTags.EDIT_SAVE)
+        for (tab in EditorTab.entries) {
+            val bounds = bounds(ReceiptDetailTestTags.editorTab(tab))
+            assertTrue("$tab $bounds, $button", bounds.top < button.bottom && bounds.right <= button.left)
+        }
+        save.assertTextEquals("Save")
+        tab(EditorTab.MERCHANT).performClick()
+        field.performTextReplacement("City")
+        tab(EditorTab.NOTE).performClick()
+        save.assertTextEquals("Save all")
+        assertEquals(before, tags.map(::bounds))
+        save.performClick()
+        save.assertTextEquals("Saving…")
+        assertEquals(before, tags.map(::bounds))
+    }
+
     /** At least a third of the screen, on every tab; a quarter beside the calendar. */
     private fun assertTheReceiptStaysInView() {
         setEditor(editorUi())

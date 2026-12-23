@@ -180,6 +180,9 @@ data class ReceiptEditor(
     /** Whether leaving the editor loses something. */
     val hasChanges: Boolean get() = EditorTab.entries.any(::isChanged)
 
+    /** Whether a tab other than the current one holds a change; Save, which stores every tab, then says "Save all". */
+    val hasOtherChanges: Boolean get() = EditorTab.entries.any { it != tab && isChanged(it) }
+
     /** The next missing or marked value after the current tab, or null when Save is next. */
     val nextTab: EditorTab?
         get() = VALUE_TABS.firstOrNull { it > tab && !isChanged(it) && (value(it).isMissing || value(it).isUnsure) }

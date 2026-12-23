@@ -16,7 +16,7 @@ Numbers in brackets are the drawings in `docs/plans/step-6-extraction/`, light a
 - The list shows a receipt at its new place after its date was corrected (in "Last added" it stays). When receipts move because they were read, the list does not follow the topmost visible one.
 - **Receipt (2, 12d, 13, 32)**: a low panel below the image; a tap on it shows the whole note and the times. "Edit" opens the first missing value, else the first marked one, else Total; an emptied value is not missing. A page too long for the screen opens at full width and scrolls.
 - **Editor (4, 5, 7, 15, 20)** replaces the note editor. The receipt stays in view above one field with the tabs Merchant, Total, Date and Note, and scrolls, zooms and swipes as on the receipt screen.
-  - One Save stores all tabs; if a value is invalid, it opens that tab instead. A dot marks a changed tab and replaces its "?".
+  - One Save stores all tabs; it reads "Save all" while a tab other than the one showing holds a change, and keeps its width. If a value is invalid, it opens that tab instead. A dot marks a changed tab and replaces its "?".
   - Up to three buttons with likely values, the found one included; they never move. A date with two readings gives both.
   - The image opens near the row the value was read from; otherwise on the first page, at its end for the total and at its top for the rest.
   - The total opens selected, so typing replaces it; a printed minus is kept and one can be typed (`KeyboardType.DecimalSigned`; the field is checked only on Save, because Samsung's keyboard sends "." before "−"). The date is picked in a calendar, never after today; without a date it opens at the month the receipt was added.

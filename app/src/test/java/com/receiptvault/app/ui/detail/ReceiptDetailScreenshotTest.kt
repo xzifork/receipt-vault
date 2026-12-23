@@ -463,7 +463,7 @@ class ReceiptDetailScreenshotTest {
         capture("detail_edit_note_dark")
     }
 
-    /** Changed tabs have a dot; the total lost its "?" with the tap on another button. */
+    /** Changed tabs have a dot, and Save says "Save all"; the total lost its "?" with the tap on another button. */
     @Test
     fun detail_edit_changed_light() {
         detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)), imageHeight = LONG_PAPER)
@@ -475,6 +475,20 @@ class ReceiptDetailScreenshotTest {
     fun detail_edit_changed_dark() {
         detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)), imageHeight = LONG_PAPER)
         capture("detail_edit_changed_dark")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun detail_edit_changed_narrow_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)), imageHeight = LONG_PAPER)
+        capture("detail_edit_changed_narrow_light")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE_DARK)
+    fun detail_edit_changed_narrow_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)), imageHeight = LONG_PAPER)
+        capture("detail_edit_changed_narrow_dark")
     }
 
     @Test

@@ -201,7 +201,13 @@ internal fun EditorDock(ui: EditorUi, actions: EditorActions, screenHeight: Dp, 
             },
             save = {
                 AppButton(
-                    text = stringResource(if (ui.isSaving) R.string.edit_saving else R.string.edit_save),
+                    text = stringResource(
+                        when {
+                            ui.isSaving -> R.string.edit_saving
+                            editor.hasOtherChanges -> R.string.edit_save_all
+                            else -> R.string.edit_save
+                        },
+                    ),
                     onClick = actions.onSave,
                     style = AppButtonStyle.Accent,
                     size = AppButtonSize.Small,
@@ -209,13 +215,10 @@ internal fun EditorDock(ui: EditorUi, actions: EditorActions, screenHeight: Dp, 
                     modifier = Modifier.testTag(ReceiptDetailTestTags.EDIT_SAVE),
                 )
             },
-            widestSave = {
-                AppButton(
-                    text = stringResource(R.string.edit_saving),
-                    onClick = {},
-                    size = AppButtonSize.Small,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
+            longSaves = {
+                for (label in listOf(R.string.edit_save_all, R.string.edit_saving)) {
+                    AppButton(stringResource(label), onClick = {}, size = AppButtonSize.Small, modifier = Modifier.clearAndSetSemantics {})
+                }
             },
         )
         val scroll = rememberScrollState()
@@ -265,22 +268,24 @@ private const val DATE_MAX_PART = 3f / 4
 
 /**
  * ✕, the tabs and Save on one row, or the tabs on their own row below when they do not fit between them. Save is always as
- * wide as [widestSave], which is not shown, so nothing moves when its label changes.
+ * wide as the widest of [longSaves], the button with its longer labels, which are not shown, so nothing moves when its
+ * label changes.
  */
 @Composable
 private fun DockHeader(
     close: @Composable () -> Unit,
     tabs: @Composable () -> Unit,
     save: @Composable () -> Unit,
-    widestSave: @Composable () -> Unit,
+    longSaves: @Composable () -> Unit,
 ) {
-    Layout(contents = listOf(close, tabs, save, widestSave), modifier = Modifier.fillMaxWidth()) { lists, constraints ->
-        val (closeMeasurable, tabsMeasurable, saveMeasurable, widestMeasurable) = lists.map { it.single() }
+    Layout(contents = listOf(close, tabs, save, longSaves), modifier = Modifier.fillMaxWidth()) { lists, constraints ->
+        val (closeMeasurable, tabsMeasurable, saveMeasurable) = lists.take(3).map { it.single() }
         val width = constraints.maxWidth
         val end = 12.dp.roundToPx()
         val loose = Constraints(maxWidth = width)
         val closeButton = closeMeasurable.measure(loose)
-        val saveButton = saveMeasurable.measure(Constraints(minWidth = widestMeasurable.measure(loose).width, maxWidth = width))
+        val saveWidth = lists[3].maxOf { it.measure(loose).width }
+        val saveButton = saveMeasurable.measure(Constraints(minWidth = saveWidth, maxWidth = width))
         val rowHeight = maxOf(56.dp.roundToPx(), saveButton.height)
         val room = width - closeButton.width - saveButton.width - end
         val isOneRow = tabsMeasurable.maxIntrinsicWidth(Constraints.Infinity) <= room

@@ -71,6 +71,7 @@ class FontScaleScreenshotTest {
          * high density so the images stay sharp. At font scale 2 the "when it does not fit" fallbacks show here.
          */
         const val NARROW_PHONE = "en-rUS-w320dp-h640dp-xxhdpi"
+        const val NARROW_PHONE_DARK = "en-rUS-w320dp-h640dp-night-xxhdpi"
 
         /** Narrower still: a small phone with Android's largest display size. */
         const val TINY_PHONE = "en-rUS-w260dp-h560dp-xxhdpi"
@@ -359,6 +360,33 @@ class FontScaleScreenshotTest {
     fun font200_narrow_edit_note() {
         detail(DetailSamples.unsure, editor = DetailSamples.editor(EditorTab.NOTE).copy(showSaveError = true))
         capture("font200_narrow_edit_note")
+    }
+
+    @Test
+    fun font200_edit_changed_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)))
+        capture("font200_edit_changed_light")
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun font200_edit_changed_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)))
+        capture("font200_edit_changed_dark")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE)
+    fun font200_narrow_edit_changed_light() {
+        detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)))
+        capture("font200_narrow_edit_changed_light")
+    }
+
+    @Test
+    @Config(qualifiers = NARROW_PHONE_DARK)
+    fun font200_narrow_edit_changed_dark() {
+        detail(DetailSamples.unsure, editor = DetailSamples.changed(DetailSamples.editor(EditorTab.TOTAL)))
+        capture("font200_narrow_edit_changed_dark")
     }
 
     @Test

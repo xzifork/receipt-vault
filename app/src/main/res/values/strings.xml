@@ -203,6 +203,8 @@
     <string name="edit_date">Date</string>
     <string name="edit_note">Note</string>
     <string name="edit_save">Save</string>
+    <!-- The Save button's label while a tab other than the one showing holds a change. -->
+    <string name="edit_save_all">Save all</string>
     <!-- The Save button's label while the values are being saved. -->
     <string name="edit_saving">Saving…</string>
     <!-- What TalkBack adds to the name of a tab whose value was changed. -->
