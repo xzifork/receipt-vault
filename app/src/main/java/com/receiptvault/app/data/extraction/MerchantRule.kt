@@ -13,12 +13,27 @@ import java.text.Normalizer
 internal object MerchantRule {
 
     /**
-     * The names in order of preference, the found one first; empty when no line can be a name. A row in [guessed], which the
-     * recognizer is not sure of, is a name only when it is a chain's.
+     * The names in order of preference, the found one first; empty when no line can be a name. A row the recognizer is not
+     * sure of is a name only when it is a chain's.
      */
-    fun find(rows: List<String>, guessed: Set<Int>): List<Candidate> {
-        val chain = byName(rows) ?: byOwnText(rows)
-        return (listOfNotNull(chain) + lines(rows).filter { it.row !in guessed }).distinctBy { letters(it.value) }
+    fun find(paper: List<PaperRow>): List<Candidate> {
+        val rows = paper.map { it.text }
+        val lines = lines(rows).filter { (paper[it.row].confidence ?: 100) >= MIN_CONFIDENCE }
+        val name = byName(rows) ?: byOwnText(rows) ?: lines.find { isCleanerCopy(it, lines[0], paper) }
+        return (listOfNotNull(name) + lines).distinctBy { letters(it.value) }
+    }
+
+    /**
+     * Whether [line] starts with the name in [first], the logo above it, that was read with one letter wrong ("GLANTERN" above
+     * "Lantern City Lights"): it says more, and the recognizer is surer of it. "Lantern, Harbour" is an address, and
+     * one word a web address.
+     */
+    private fun isCleanerCopy(line: Candidate, first: Candidate, paper: List<PaperRow>): Boolean {
+        val logo = letters(first.value)
+        val text = letters(line.value.substringBefore(','))
+        return line.row - first.row in 1..5 && (paper[line.row].confidence ?: 0) > (paper[first.row].confidence ?: 100) &&
+            ' ' in line.value && line.value.none { it in ":@" } &&
+            logo.length >= 4 && text.length > logo.length && logo !in text && startsLike(text, logo)
     }
 
     /**
@@ -57,10 +72,12 @@ internal object MerchantRule {
         return SLOGANS[text] ?: SLOGANS[withNext]
             ?: "Walmart".takeIf { text.endsWith(WALMART_SLOGAN) }
             ?: "Home Depot".takeIf { HOME_DEPOT_SLOGANS.find(rows.joinToString(" "))?.let { it.range.first < rows[0].length } == true }
-            ?: "Yoshinoya".takeIf {
-                (-1..1).any { Misreadings.differences(withNext.take(YOSHINOYA_SLOGAN.length + it), YOSHINOYA_SLOGAN) <= 1 }
-            }
+            ?: "Yoshinoya".takeIf { startsLike(withNext, YOSHINOYA_SLOGAN) }
     }
+
+    /** Whether [text] starts with [words], one letter wrong, missing or extra. */
+    private fun startsLike(text: String, words: String): Boolean =
+        (-1..1).any { Misreadings.differences(text.take(words.length + it), words) <= 1 }
 
     /** The chain whose address stands on [row]; not as a part of a longer domain or of an e-mail address. */
     private fun chainOfAddress(row: String): String? {
@@ -211,6 +228,9 @@ internal object MerchantRule {
     private val GREETING = pattern("^(.{6,12}?)\\s+t[o0](?:\\s+|$)")
     private val ARTICLE = pattern("^\\s*the\\s+")
     private val BRANCH = pattern("[\\s,]*(?:store|no\\.?|#|st#)?\\s*[#:]?\\s*[0-9]+\\s*$")
+
+    /** Below it a row's letters are mostly guessed. */
+    private const val MIN_CONFIDENCE = 45
 
     /** A name is looked for on at least this many lines, also when amounts start higher up. */
     private const val MIN_LINES = 3

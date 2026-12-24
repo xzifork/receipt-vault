@@ -91,6 +91,25 @@ class MerchantRuleTest {
         for (unknown in listOf(null, "", "20", "20 90 90", "x 90")) assertEquals(unknown, "City Hardware", name(unknown))
     }
 
+    @Test
+    fun aMisreadLogo_givesWayToTheNameItRepeats() {
+        fun name(logo: Pair<String, Int>, repeat: Pair<String, Int>) = readRows(logo, "One Lane 4" to 90, repeat, "Tea 5.00" to 90).merchant
+        assertEquals("Lantern City Lights", name("GLANTERN" to 60, "Lantern City Lights" to 85))
+        assertEquals("Lantern Books, Pier 4", name("LANTFRN" to 60, "Lantern Books, Pier 4" to 85))
+        assertEquals("LA PIER CAFE", name("lapicr" to 60, "LA PIER CAFE" to 85))
+        for (repeat in listOf(
+            // No surer than the logo, no longer, the same letters, two letters off, a city, a label, an account and web address.
+            "Lantorn City Lights" to 60, "Lantorn" to 85, "Lantern City Lights" to 85, "Lontorn City Lights" to 85, "Lantorn, Harbour" to 85,
+            "Lantorn code: 7" to 85, "@lantorn lights" to 85, "lantornlights.com" to 85, "The Lantorn" to 85,
+        )) {
+            assertEquals(repeat.first, "Lantern", name("Lantern" to 60, repeat))
+        }
+        assertEquals("Pia", name("Pia" to 60, "Pie and Tea" to 85))
+        // Not further below, and not without confidences.
+        assertEquals("GLANTERN", readRows("GLANTERN" to 60, *Array(5) { "One Lane 4" to 90 }, "Lantern City Lights" to 85, "Tea 5.00" to 90).merchant)
+        assertEquals("GLANTERN", name("GLANTERN\nLantern City Lights\nTea 5.00"))
+    }
+
     // --- The list of chains ---
 
     @Test
