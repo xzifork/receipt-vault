@@ -278,7 +278,7 @@ internal object MerchantRule {
             "\\b(?:fare|price|cost|charges?|payment|tax|gst|hst|vat) breakdown\\W*$|\\b(?:account|bill) (?:summary|date)\\b|" +
             // Not "Fashion Statement".
             "^\\W*(?:(?:electronic|billing|account|bank|card|monthly|guest|customer) )?statement\\W*$|" +
-            "^\\W*service address\\b|^\\W*delivered\\W*(?:$|(?:to|on|by|at|from)\\b)|" +
+            "^\\W*(?:(?:store|no\\.?)\\s*:(?!\\s*[0-9]+ [a-z])|address\\W*$|service address\\b)|^\\W*delivered\\W*(?:$|(?:to|on|by|at|from)\\b)|" +
             "\\border (?:number|no)\\b|number is|\\bnumber\\W*$|[0-9] messages?\\b|" +
             "\\bvouchers?\\W*(?:$|[0-9]|(?:no|number|code)\\b)|boarding pass|" +
             "\\bplease [a-z]|\\bmust be\\b|we are proud|take order|my purchase|thanks for|free trip|up to \\$|^\\W*this (?:card|ticket)|" +

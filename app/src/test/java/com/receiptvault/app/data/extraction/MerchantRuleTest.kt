@@ -35,6 +35,7 @@ class MerchantRuleTest {
             "2 Pieces", "3 items", "Guest Folio", "Folio 68", "GUEST ACCOUNT", "Account", "GST# 12345", "GST No: 12-34", "ABN no 12 345", "VAT number",
             "Our store", "Pay by mail", "Eat in. Pay by: cash", "Fare breakdown", "Your tax breakdown", "Account summary", "Bill date", "Quick bill summary May",
             "Item Qty Price", "QTY", "Delivered", "Delivered to", "Delivered by Ben", "Date issued", "Date description charges", "Statement",
+            "Store: Pier 4", "Store: AB Till: 4", "NO: F", "No.: AB", "Address:", "Service address: Unit 5",
             "Electronic statement", "Points", "Points 40", "Eat in", "Eat in order", "Eat in T24", "Room", "Room 244", "Room: 16 A", "Room no", "Room rate",
             // One letter off, also with accents or a space read into them.
             "RECEPT", "Rece ipt", "INV0ICE", "INVOLCE", "VELCOME", "RÉÇEIPT", "REÇElPT",
@@ -318,7 +319,7 @@ class MerchantRuleTest {
         for (row in listOf(
             "Restaurant Nora", "Restaurant Update", "Account Books", "Cookies Please", "Clean Laundry", "Sale & Pepe", "Paid Parking", "Numbers",
             "Anna Hill, MD", "Harbour Trading, CO.", "Tea, Pie", "Pier Cafe, North", "TEA, OR COFFEE", "Marina 12", "The Invoice", "Pageant 9",
-            "Page Lane Books", "Restaurant: Pier Cafe", "Rental Depot No 5", "Credit Carpets", "Voucher Corner", "Messenger", "Hotel", "Sales & Drafts Bar", "Account Tables",
+            "Page Lane Books", "Restaurant: Pier Cafe", "Rental Depot No 5", "Credit Carpets", "Voucher Corner", "Messenger", "Hotel", "Store & Co", "Store: 4 Harbour Books", "No Fuss Cafe", "Property: Pier Hotel", "Address: Pier Cafe", "Sales & Drafts Bar", "Account Tables",
         )) {
             assertEquals(row, if (row == "The Invoice") "Tea" else row, name("$row\nTea\n5.00"))
         }
