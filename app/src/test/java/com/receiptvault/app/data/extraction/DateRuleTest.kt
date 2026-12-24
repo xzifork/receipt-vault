@@ -153,8 +153,6 @@ class DateRuleTest {
         for (printed in listOf("10-25-2026", "10.25.2026", "10–25–2026", "10/25/26", "10/25/202614:26", "2026-10-25", "2026/10/25", "10 / 25 / 2026")) {
             assertEquals(printed, "2026-10-25", date(printed))
         }
-        // Two kinds of separators are no date.
-        assertNull(date("10/25-2026"))
     }
 
     @Test
@@ -298,6 +296,30 @@ class DateRuleTest {
         assertEquals("2026-10-12", date("PIER BOOKS\nDate 10/12/2026\nDepartment 4 10/14/2026"))
         assertEquals("2026-10-12", date("PIER BOOKS\nSELF CHECKOUT 10/12/2026"))
         assertEquals("2026-10-12", date("PIER BOOKS\nDate 10/12/2026\nSelf checkout\n10/14/2026"))
+    }
+
+    @Test
+    fun aDateWithDamagedMarks_isPutRight_marked() {
+        for (row in listOf(
+            "10 18:2026 16:40", "10/ 18,2026", "Date: 1018/2026", "10/182026", "Date.10/18/2026", "Till 4,10/18/2026", "2026-10--18", "2026/ 10/ 18", "2026 10-18",
+            "Date 10/1826", "Date: 1018/26", "10/18-26 16:40", "DATE 10.18.\"26", "10/18-2026",
+        )) {
+            assertEquals(row, "2026-10-18?", date("KIOSK\n$row"))
+        }
+        // A 1 read as a bracket.
+        for (row in listOf("Date: 1)--08-2026", "Date: 1]-08-2026")) assertEquals(row, "2026-11-08?", date("KIOSK\n$row"))
+        assertEquals(listOf("2026-10-08", "2026-08-10"), readPaper("KIOSK\n10/082026").dates.map { it.value })
+        assertEquals("2026-08-10?", date("KIOSK\n10/082026", dayFirst))
+        // Only without another date.
+        assertEquals("2026-10-17", date("KIOSK\n10 08:2026 16:40\n10/17/2026"))
+        assertEquals(listOf("2026-10-17"), readPaper("KIOSK\n10 08:2026 16:40\n10/17/2026").dates.map { it.value })
+        // Other numbers: without a mark, a season, a month, an amount, a phone number, a time, no time or "Date" beside it.
+        for (row in listOf(
+            "Ref 10182026", "Season 2025-2026", "10/2026 16:40", "10:18 PM 1018.26", "Tel 10-1826 16:40", "16:40 10:18:26", "Ref 1018/26", "Ref 18-2026 10-7",
+            "Lane 2026 10:18 AM", "Ref 77-10/18-2026-4",
+        )) {
+            assertNull(row, date("KIOSK\n$row"))
+        }
     }
 
     @Test

@@ -23,7 +23,7 @@ internal object DateRule {
     fun find(rows: List<String>, capturedOn: LocalDate, dayFirst: Boolean, isForeign: Boolean): Result {
         val printed = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, isForeign) }
         val misread = rows.takeIf { printed.all { it.isLater } }.orEmpty()
-            .flatMapIndexed { i, row -> misreadDatesOf(row, i, capturedOn, dayFirst) }
+            .flatMapIndexed { i, row -> misreadDatesOf(row, i, capturedOn, dayFirst) + damagedDatesOf(row, i, capturedOn, dayFirst) }
         val isStay = rows.any(STAY::containsMatchIn) || printed.any { it.isDeparture }
         val order: Comparator<PrintedDate> = if (isStay) {
             compareBy<PrintedDate>({ !it.isDeparture }, { it.isLater }).thenByDescending { it.date }
@@ -123,11 +123,9 @@ internal object DateRule {
         each(DAY_FIRST) { (_, day, month, year) -> listOf(dateOf(year, monthOf(month), day)) }
         each(YEAR_FIRST) { (_, year, _, month, day) -> listOf(dateOf(year, month.toInt(), day)) }
         each(NUMBERS) { (_, a, _, b, year) ->
-            val monthDay = dateOf(year, a.toInt(), b)
-            val dayMonth = dateOf(year, b.toInt(), a)
             // 26-12-05, the year first; but the 9 of "96/06/24" is a misread 0.
             val yearFirst = if (a.length == 2 && year.length == 2 && a[0] != '9') dateOf(a, b.toInt(), year) else null
-            if (dayFirst) listOf(dayMonth, monthDay, yearFirst) else listOf(monthDay, dayMonth, yearFirst)
+            bothOrders(a, b, year, dayFirst) + yearFirst
         }
         return dates
     }
@@ -144,20 +142,44 @@ internal object DateRule {
             val (month, day) = if (dayFirst) b to a else a to b
             val date = withZeros(month, 12).flatMap { m -> withZeros(day, 31).mapNotNull { d -> dateOf(year, m.toInt(), d) } }
                 .filter { it in FIRST_DAY..capturedOn }.distinct().singleOrNull() ?: return@mapNotNull null
-            PrintedDate(
-                row = index,
-                date = date,
-                others = emptyList(),
-                isUnsure = false,
-                isRepaired = true,
-                hasLaterLabel = hasLaterLabel(row, match),
-                isDeparture = isDeparture(row, match),
-                isAfterScan = false,
-                comesFirst = TIME_OR_LABEL.containsMatchIn(row),
-                isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
-            )
+            repaired(row, index, match, listOf(date))
         }.toList()
     }
+
+    /**
+     * The dates on a row whose marks are misread or lost ("10 18:2026", "2026-10--18", "1018/2026", "1)--08-2026"): with a
+     * year of four digits, or beside a time or the word "Date". Only for a paper without another date of the purchase, and
+     * as every date that is put right unsure.
+     */
+    private fun damagedDatesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean): List<PrintedDate> {
+        val row = BRACKET.replace(readable(printed, capturedOn), "1")
+        val short = if (TIME_OR_LABEL.containsMatchIn(row)) DAMAGED_SHORT.findAll(row) else emptySequence()
+        val readings = (DAMAGED.findAll(row) + short).map { match ->
+            val (_, a, b, year) = match.groupValues
+            match to bothOrders(a, b, year, dayFirst)
+        } + DAMAGED_YEAR_FIRST.findAll(row).map { match ->
+            val (_, year, month, day) = match.groupValues
+            match to listOf(dateOf(year, month.toInt(), day))
+        }
+        return readings.mapNotNull { (match, days) ->
+            val dates = days.filterNotNull().filter { it in FIRST_DAY..capturedOn }.distinct()
+            if (dates.isEmpty()) null else repaired(row, index, match, dates)
+        }.toList()
+    }
+
+    /** The first of [dates], the readings of [match], as one that is not printed so. */
+    private fun repaired(row: String, index: Int, match: MatchResult, dates: List<LocalDate>) = PrintedDate(
+        row = index,
+        date = dates.first(),
+        others = dates.drop(1),
+        isUnsure = false,
+        isRepaired = true,
+        hasLaterLabel = hasLaterLabel(row, match),
+        isDeparture = isDeparture(row, match),
+        isAfterScan = false,
+        comesFirst = TIME_OR_LABEL.containsMatchIn(row),
+        isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
+    )
 
     /** [number], or when it is no day or month up to [last], what it can be with an 8 or 9 in it a misread 0. */
     private fun withZeros(number: String, last: Int): Set<String> = if (number.toInt() in 1..last) {
@@ -178,6 +200,13 @@ internal object DateRule {
             // "10/17/20 26" can also be a day in 2020 and another number: only a year of now is one.
             if (match.value.startsWith("20 ") && year.toInt() !in capturedOn.year - 1..capturedOn.year) match.value else year
         }
+
+    /** The day that [a], [b] and [year] are in the region's order, then in the other one. */
+    private fun bothOrders(a: String, b: String, year: String, dayFirst: Boolean): List<LocalDate?> {
+        val monthDay = dateOf(year, a.toInt(), b)
+        val dayMonth = dateOf(year, b.toInt(), a)
+        return if (dayFirst) listOf(dayMonth, monthDay) else listOf(monthDay, dayMonth)
+    }
 
     private fun dateOf(year: String, month: Int, day: String): LocalDate? = try {
         LocalDate.of(fullYear(year.toInt()), month, day.toInt())
@@ -225,6 +254,26 @@ internal object DateRule {
     private val NUMBERS = Regex(
         "(?<![0-9.,$/-])([0-9]{1,2})\\s?([/.-])\\2?\\s?([0-9]{1,2})\\s?\\2{1,2}\\s?(20[0-9]{2}|[0-9]{2})(?=[^0-9]|$|[0-9]{1,2}:)",
     )
+
+    private const val MARKS = "[ /.,'\"-]"
+
+    // "18.102026" and "1018/2026" have one mark left; "2025-2026" is no day. "10:2026" can end a date, "10:20" is a time.
+    private val DAMAGED = Regex(
+        "(?<![0-9-])(?!20[0-9]{2}(?![0-9]))([0-9]{2}(?=[0-9]{2}$MARKS)|[0-9]{1,2}(?=$MARKS))$MARKS{0,3}" +
+            "([0-9]{1,2})(?::|$MARKS{0,3})(20[0-9]{2})(?![0-9-])",
+    )
+
+    // With a slash, or as in 10.18."26; "10/2026" is a month.
+    private val DAMAGED_SHORT = Regex(
+        "(?<![0-9.,$/-])(?=[0-9]{2,4}/|[0-9]{2}[/.-][0-9]{2}[/.-])([0-9]{2})[/.-]?" +
+            "(?!20[0-9]{2}(?![0-9]))([0-9]{2})[/.-]?\"?([0-9]{2})(?![0-9:-])",
+    )
+    private val DAMAGED_YEAR_FIRST = Regex(
+        "(?<![0-9-])(?=[0-9 ]+[/-])(20[0-9]{2})[ /.-]{1,3}([0-9]{1,2})[ /.-]{1,3}([0-9]{1,2})(?![0-9:-])",
+    )
+
+    /** A 1 read as a bracket beside the rest of a date: "1)-08-2026". */
+    private val BRACKET = Regex("(?<=[0-9/.-])[)\\]](?=[0-9/.-])")
 
     // Misread by the OCR: "0ct", "Ju1".
     private val OCT = pattern("(?<![A-Z])[0D]CT(?![A-Z])")
