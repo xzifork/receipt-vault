@@ -67,12 +67,12 @@ enum class ReadingState {
  * - An image that is too large for the memory once enlarged, or on which the recognizer fails then, is read as it is in the
  *   same attempt, and so is every page on its last attempt.
  * - A recognizer error may be the page's or the recognizer's. The page keeps its attempt and is left for a later run;
- *   when the next recognized page fails too, the recognizer is at fault: both get their attempt back and the run stops.
- *   When the recognizer reads the next page, or no page is left after it, the error counts as the page's own, so a
- *   recognizer that keeps failing still uses up the attempts of a page that is the only one left to read (for example
- *   the only pending page). A page that is read again keeps its attempt also when the recognizer is at fault, so that two
- *   of them that always fail cannot keep the pages after them from being read; one that an older version gave up is not
- *   counted as the recognizer's failure at all.
+ *   when the next two recognized pages fail too, the recognizer is at fault: all three get their attempt back and the run
+ *   stops. When the recognizer reads one of them, or no page is left after it, the error counts as the page's own, so a
+ *   recognizer that keeps failing still uses up the attempts of the pages when only one or two are left to read. A page
+ *   that is read again keeps its attempt also when the recognizer is at fault, so that a few of them that always fail
+ *   cannot keep the pages after them from being read; one that an older version gave up is not counted as the
+ *   recognizer's failure at all.
  * - A page whose recognition times out keeps its attempt and the run stops, because the recognizer is still busy with it.
  *   Before every page the run waits until the recognizer is idle, and stops when that takes too long, so no page is
  *   charged for an earlier one.
@@ -190,8 +190,8 @@ class PageRecognition(
         checkModel()
         // Pages that failed in this run and stay pending for a later one.
         val skipped = mutableListOf<Long>()
-        // The last page whose error may have been the recognizer's rather than its own.
-        var unconfirmed: PageToRead? = null
+        // The last pages in a row whose error may have been the recognizer's rather than their own.
+        val unconfirmed = mutableListOf<PageToRead>()
         while (true) {
             // Outside the lock, and before a page is picked and its attempt raised.
             withTimeoutOrNull(idleWaitMs) { awaitRecognizerIdle() } ?: throw StopRun("an earlier recognition still runs")
@@ -217,8 +217,8 @@ class PageRecognition(
             when (outcome) {
                 is Outcome.Recognized -> {
                     // The recognizer worked, so an earlier page's error was that page's own.
-                    unconfirmed?.let { failedOnItsOwn(it) }
-                    unconfirmed = null
+                    unconfirmed.forEach { failedOnItsOwn(it) }
+                    unconfirmed.clear()
                     val rows = try {
                         rebuildRows(outcome.page.words, outcome.page.width, outcome.page.height)
                     } catch (e: Throwable) {
@@ -249,23 +249,17 @@ class PageRecognition(
                 }
                 Outcome.RecognizerError -> {
                     skipped += page.id
-                    val earlier = unconfirmed
-                    when {
-                        // An older version could not read it either, so it says nothing about the recognizer.
-                        page.ocrStatus == OcrStatus.FAILED -> failedOnItsOwn(page)
-                        earlier == null -> unconfirmed = page
-                        else -> {
-                            listOf(earlier, page).forEach {
-                                if (it.ocrStatus == OcrStatus.PENDING) giveBackAttempt(it) else failedOnItsOwn(it)
-                            }
-                            throw StopRun("the recognizer failed on two pages in a row")
-                        }
+                    // One an older version could not read either says nothing about the recognizer.
+                    if (page.ocrStatus == OcrStatus.FAILED) failedOnItsOwn(page) else unconfirmed += page
+                    if (unconfirmed.size == MAX_FAILURES_IN_A_ROW) {
+                        unconfirmed.forEach { if (it.ocrStatus == OcrStatus.PENDING) giveBackAttempt(it) else failedOnItsOwn(it) }
+                        throw StopRun("the recognizer failed on $MAX_FAILURES_IN_A_ROW pages in a row")
                     }
                 }
             }
             extract(::write)
         }
-        unconfirmed?.let { failedOnItsOwn(it) }
+        unconfirmed.forEach { failedOnItsOwn(it) }
     }
 
     /** Stops the run when the model is not on the phone, and says what is missing. */
@@ -364,6 +358,9 @@ class PageRecognition(
 
         /** Reading a page starts at most this often; then it is `'failed'`. */
         const val MAX_ATTEMPTS = 3
+
+        /** After this many pages in a row the recognizer is at fault, not the pages: two in a row can be bad. */
+        private const val MAX_FAILURES_IN_A_ROW = 3
 
         /** A page is decoded and enlarged to at most this large (12 megapixels, about 48 MB in memory). */
         const val MAX_PIXELS = 12_000_000L

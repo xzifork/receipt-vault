@@ -78,11 +78,16 @@ internal suspend fun readWords(
         // Only now: a recognition that timed out still uses it.
         part.recycle()
         val to = if (piece == last) Float.POSITIVE_INFINITY else (start(piece) + pieceLength + start(piece + 1)) / 2f
-        // A word across the middle can lie more before it on one piece and more behind it on the other.
-        words += found.filter { word ->
+        val before = words.toList()
+        for (word in found) {
             val ends = word.corners.filterIndexed { index, _ -> index % 2 == if (isVertical) 1 else 0 }
-            ends.average() < to && ends.max() >= from &&
-                (ends.min() >= from || words.none { it.covers(word) || word.covers(it) })
+            if (ends.average() >= to || ends.max() < from) continue
+            // A word across the middle can lie more before it on one piece and more behind it on the other, and be cut off on one.
+            val same = if (ends.min() >= from) emptyList() else before.filter { it.covers(word) || word.covers(it) }
+            if (same.all { it.text.length < word.text.length }) {
+                words -= same.toSet()
+                words += word
+            }
         }
         from = to
     }

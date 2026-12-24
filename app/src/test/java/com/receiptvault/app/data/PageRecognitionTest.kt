@@ -651,21 +651,32 @@ class PageRecognitionTest {
     }
 
     @Test
-    fun twoPagesFailingInARow_isTheRecognizersFault_bothGetTheirAttemptBack_andTheRunStops() {
-        vault.scan(jpegBytes(width = 41))
-        later(1)
-        vault.scan(jpegBytes(width = 42))
-        later(2)
-        vault.scan(jpegBytes(width = 43))
-        behaviour[43] = { throw IllegalStateException("recognizer broken") }
-        behaviour[42] = { throw IllegalStateException("recognizer broken") }
+    fun threePagesFailingInARow_areTheRecognizersFault_allGetTheirAttemptBack_andTheRunStops() {
+        for (width in 41..44) {
+            later(width.toLong())
+            vault.scan(jpegBytes(width = width))
+            if (width > 41) behaviour[width] = { throw IllegalStateException("recognizer broken") }
+        }
 
         repeat(5) { run() }
 
-        assertEquals(List(5) { listOf(43, 43, 42, 42) }.flatten(), recognized)
-        assertPage(43, OcrStatus.PENDING, null, attempts = 0)
-        assertPage(42, OcrStatus.PENDING, null, attempts = 0)
-        assertPage(41, OcrStatus.PENDING, null, attempts = 0)
+        assertEquals(List(5) { listOf(44, 44, 43, 43, 42, 42) }.flatten(), recognized)
+        for (width in 41..44) assertPage(width, OcrStatus.PENDING, null, attempts = 0)
+    }
+
+    @Test
+    fun twoNewPagesThatAlwaysFail_areGivenUp_andTheOneBehindThemIsRead() {
+        for (width in 41..43) {
+            later(width.toLong())
+            vault.scan(jpegBytes(width = width))
+            if (width > 41) behaviour[width] = { throw IllegalStateException("cannot be read") }
+        }
+
+        run()
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
+        repeat(2) { run() }
+
+        for (width in listOf(42, 43)) assertPage(width, OcrStatus.FAILED, null, attempts = 0)
     }
 
     /** An app process whose recognizer never finishes the pages of the [hanging] widths. */
@@ -1221,19 +1232,18 @@ class PageRecognitionTest {
 
     @Test
     fun pagesReadAgain_thatAlwaysFail_areGivenUp_andTheOnesBehindThemGetTheirTurn() {
-        for ((minutes, width) in listOf(41, 42, 43).withIndex()) {
-            later(minutes.toLong())
+        for (width in 41..44) {
+            later(width.toLong())
             vault.scan(jpegBytes(width = width))
+            if (width > 41) behaviour[width] = { throw IllegalStateException("cannot be read") }
         }
-        readByAnOlderVersion(41, 42, 43)
-        for (width in listOf(42, 43)) behaviour[width] = { throw IllegalStateException("cannot be read") }
+        readByAnOlderVersion(41, 42, 43, 44)
 
         repeat(2) { run() }
-        assertStillOld(43, attempts = 2)
-        assertStillOld(42, attempts = 2)
+        for (width in 42..44) assertStillOld(width, attempts = 2)
         assertStillOld(41, attempts = 0)
         repeat(2) { run() }
-        for (width in listOf(42, 43)) assertPage(width, OcrStatus.DONE, "Old $width", attempts = 0)
+        for (width in 42..44) assertPage(width, OcrStatus.DONE, "Old $width", attempts = 0)
         assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
     }
 
@@ -1256,18 +1266,18 @@ class PageRecognitionTest {
     }
 
     @Test
-    fun aNewPageThatAlwaysFails_besideAPageReadBefore_isGivenUpAfterIt() {
-        vault.scan(jpegBytes(width = 41))
+    fun aNewPageThatAlwaysFails_beforePagesReadBefore_isGivenUpAfterThem() {
+        vault.scan(jpegBytes(width = 41), jpegBytes(width = 42))
         later(1)
-        vault.scan(jpegBytes(width = 42))
-        readByAnOlderVersion(41)
-        for (width in listOf(41, 42)) behaviour[width] = { throw IllegalStateException("cannot be read") }
+        vault.scan(jpegBytes(width = 43))
+        readByAnOlderVersion(41, 42)
+        for (width in 41..43) behaviour[width] = { throw IllegalStateException("cannot be read") }
 
         repeat(3) { run() }
-        assertPage(41, OcrStatus.DONE, "Old 41", attempts = 0)
-        assertPage(42, OcrStatus.PENDING, null, attempts = 0)
+        for (width in listOf(41, 42)) assertPage(width, OcrStatus.DONE, "Old $width", attempts = 0)
+        assertPage(43, OcrStatus.PENDING, null, attempts = 0)
         repeat(3) { run() }
-        assertPage(42, OcrStatus.FAILED, null, attempts = 0)
+        assertPage(43, OcrStatus.FAILED, null, attempts = 0)
     }
 
     @Test

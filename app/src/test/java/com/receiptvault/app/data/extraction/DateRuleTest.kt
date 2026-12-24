@@ -296,10 +296,11 @@ class DateRuleTest {
 
     @Test
     fun aDateBehindBy_isLater_onlyWhenSomethingMustBeDoneByThen() {
-        for (label in listOf("Served by Anna", "Sold by", "Printed by", "Paid by card")) {
+        for (label in listOf("Served by Anna", "Served by Christopher B", "Sold by", "Printed by", "Issued by", "Prepared by", "Paid by card")) {
             assertEquals(label, "2026-10-17", date("$label 10/17/26 14:33"))
         }
-        for (label in listOf("Return by", "Pay by", "Use by", "Best by", "Sell by")) {
+        for (label in listOf("Return by", "Pay by", "Use by", "Sell by", "Redeem by", "Exchange by", "Complete the survey by")) {
+            assertEquals(label, "2026-10-17", date("$label 10/20/26\n10/17/26"))
             assertEquals(label, "2026-10-17?", date("$label 10/17/26"))
         }
     }

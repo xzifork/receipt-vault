@@ -258,7 +258,7 @@ class MerchantRuleTest {
             "Trip details", "Return information", "Online order number 12", "Your number is 12", "Table number", "Page 1 of 2", "3 messages",
             "Meal voucher", "Boarding pass", "Please pay at the counter", "Items must be unused", "We are proud to serve you", "Ready to take order",
             "My purchase", "Thanks for visiting", "Win a free trip", "Save up to $5", "This card is yours", "This ticket admits one",
-            "Springfield, OR", "Springfield, OR Store 12", "Springfield, TX Tel 555-010-4477", "Springfield, TX PHONE 555-010-4477", "SPRINGFIELD, OR.", "St. Mary , TX 77",
+            "Springfield, OR", "Springfield, OR Store 12", "Springfield, TX Tel 555-010-4477", "Springfield, TX PHONE 555-010-4477", "Springfield, OR Fax 555-010-4477", "Springfield, OR T: 555-010-4477", "Springfield, OR Ph 555-010-4477", "SPRINGFIELD, OR.", "St. Mary , TX 77",
         )) {
             assertEquals(row, "Pier Cafe", name("$row\nPier Cafe\nTea 5.00"))
         }
@@ -292,6 +292,7 @@ class MerchantRuleTest {
         for (row in listOf("Lantern 555-010-4477", "Lantern (555) 010-4477", "Lantern Invoice 1234", "Lantern Tax Invoice")) {
             assertEquals(row, "Lantern", name("$row\nHarbour\nTea 5.00"))
         }
+        assertEquals("The New Hotel", name("The New Hotel 555-010-4477\nTea 5.00"))
     }
 
     @Test
@@ -300,7 +301,8 @@ class MerchantRuleTest {
             "Sat Oct 17, 2026 2:20 PM", "Saturday, October 17 2026", "Thu, Oct 15, 2026", "Printed Oct 17, 2026", "Printed on: Oct 17, 2026", "Opened Oct 17, 2026",
             "Fax: 555-010-4477", "Call 555-010-4477", "Call us at 555-010-4477", "Tel/Fax 555-010-4477", "Toll free 555-010-4477", "Phone orders 555-010-4477",
             "Bookings 555-010-4477", "Enquiries: (555) 010-4477",
-            "VAT INVOICE", "GST Invoice 12", "Pro forma invoice", "Retail Invoice", "Simplified Invoice", "Simplified VAT invoice 12", "Hotel invoice",
+            "VAT INVOICE", "GST Invoice 12", "Pro forma invoice", "Retail Invoice", "Simplified Invoice", "Simplified VAT invoice 12", "Standard Invoice 12", "Company invoice", "Regular invoice",
+            "Pharmacy 555-010-4477", "Billing: 555-010-4477",
             "Abbreviated tax invoice",
         )) {
             assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))

@@ -138,6 +138,29 @@ class PageWordsTest {
     }
 
     @Test
+    fun aWordCutOffAtTheEndOfAPiece_givesWayToTheWholeOne() {
+        // On a wide page the first piece ends at 60, in the middle of a word whose half lies before the middle at 45.
+        val page = read(file(jpegBytes(width = 120, height = 40)), enlarge = false) {
+            when (sizes.size) {
+                1 -> listOf(word(0f, 10f, 20f, 16f, "Total"), word(28f, 10f, 60f, 16f, "1,2"))
+                2 -> listOf(word(0f, 10f, 48f, 16f, "1,234"))
+                else -> emptyList()
+            }
+        }!!
+        assertEquals(listOf("Total", "1,234"), page.words.map { it.text })
+        // The other way round: the second piece begins in the middle of a word.
+        sizes.clear()
+        val cutAtTheStart = read(file(jpegBytes(width = 120, height = 40)), enlarge = false) {
+            when (sizes.size) {
+                1 -> listOf(word(20f, 10f, 56f, 16f, "1,234"))
+                2 -> listOf(word(0f, 10f, 26f, 16f, "234"))
+                else -> emptyList()
+            }
+        }!!
+        assertEquals(listOf("1,234"), cutAtTheStart.words.map { it.text })
+    }
+
+    @Test
     fun aPageLessThanThreeTimesAsLongAsWide_isReadWhole() {
         read(file(jpegBytes(width = 40, height = 119)))
         read(file(jpegBytes(width = 119, height = 40)))

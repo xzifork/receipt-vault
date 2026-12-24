@@ -565,6 +565,10 @@ class TotalRuleTest {
         assertEquals("4.00", total("PIER GIFTS\nGreeting card 6.00\nCoupon -2.00\nBALANCE DUE 4.00\nVISA 4.00"))
         assertEquals("4.00", total("PIER GIFTS\nGreeting card\n6.00\nCoupon\n-2.00\nBALANCE DUE\n4.00\nVISA\n4.00"))
         assertEquals("5.00?", total("PIER GIFTS\nDiscover Magazine 6.00\nPens 2.00\nBALANCE DUE 5.00"))
+        // Another payment, a tip or a fee is none.
+        for (row in listOf("CHECK 20.00", "TIP 5.00", "Fee 3.00")) {
+            assertEquals(row, "90.00?", total("CITY GARAGE\nBrakes 90.00\nVISA 60.00\n$row\nBALANCE DUE 10.00"))
+        }
         // What follows a payment is the change, points or the payment once more.
         assertEquals("30.00?", total("CITY GARAGE\nBrakes 30.00\nVISA 30.00\nApproved 30.00\nPoints 3.00\nBALANCE DUE 10.00"))
     }
@@ -648,6 +652,15 @@ class TotalRuleTest {
     }
 
     @Test
+    fun suggestedTips_taxableSales_andTheSumOfTheTaxes_areNotAdded() {
+        assertEquals("19.44?", total("PIER CAFE\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL 9.44\nTip 18% 3.24\nTip 20% 3.60"))
+        assertEquals("19.44?", total("KIOSK\nSUBTOTAL 18.00\nTAXABLE SALES 18.00\nTAX 1.44\nTOTAL 9.44"))
+        assertEquals("19.44?", total("KIOSK\nSUBTOTAL 18.00\nGST 0.90\nPST 0.54\nTAXES 1.44\nTOTAL 9.44"))
+        assertEquals("19.44?", total("KIOSK\nSUBTOTAL 18.00\nSERVICE TAX 1.44\nTOTAL 9.44"))
+        assertEquals("19.44?", total("KIOSK\nSUBTOTAL 18.00\nCGST 0.72\nSGST 0.72\nTOTAL 9.44"))
+    }
+
+    @Test
     fun theComputedTotal_standsOnTheSubtotalsRow_beforeTheReadOne() {
         val computed = readPaper("KIOSK\nSUBTOTAL €18.00\nTAX €1.44\nTOTAL €9.44")
         assertEquals(Candidate("19.44", 1), computed.totals[0])
@@ -666,5 +679,10 @@ class TotalRuleTest {
         assertEquals("9.44", total("KIOSK\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL 9.44\nVISA 9.44"))
         assertEquals("14.44?", total("KIOSK\nSUBTOTAL 18.00\nDISCOUNT -5.00\nTAX 1.44\nTOTAL 14.44"))
         assertEquals("9.44?", total("KIOSK\nSUBTOTAL 18.00\nTAX 1.44\nDEPOSIT 10.00\nAMOUNT DUE 9.44"))
+        assertEquals("14.06?", total("KIOSK\nSUBTOTAL 18.00\nCOUPON -3.00\nLOYALTY -2.00\nTAX 1.06\nTOTAL 14.06"))
+        assertEquals("16.04?", total("KIOSK\nSUBTOTAL 18.00\nLOYALTY -2.00\nCLUB -1.00\nTAX 1.04\nTOTAL 16.04"))
+        assertEquals("17.28?", total("KIOSK\nSUBTOTAL 20.00\n20% OFF\nTAX 1.28\nTOTAL 17.28"))
+        // The subtotal is the misread one.
+        assertEquals("19.46", total("KIOSK\nSUBTOTAL 78.00\nTAX 1.46\nTOTAL 19.46\nAMOUNT DUE 19.46"))
     }
 }

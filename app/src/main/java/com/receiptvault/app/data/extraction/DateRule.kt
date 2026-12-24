@@ -154,7 +154,7 @@ internal object DateRule {
     }
 
     private fun hasLaterLabel(row: String, match: MatchResult): Boolean =
-        LATER.containsMatchIn(row.substring(0, match.range.first).takeLast(LABEL_LENGTH))
+        row.substring(0, match.range.first).let { LATER.find(it, startIndex = maxOf(0, it.length - LABEL_LENGTH)) != null }
 
     /** [row] with misread months ("0ct", "Ju1") and years split by a space put right. */
     private fun readable(row: String, capturedOn: LocalDate): String =
@@ -217,7 +217,7 @@ internal object DateRule {
 
     private val LATER = pattern(
         "ARRIV|CHECK.?IN(?![A-Z])|PICK.?UP|DELIVER|EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|" +
-            "\\b(?:PAY|USE|BEST|SELL) BY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
+            "(?<!\\b(?:SERVED|SOLD|PRINTED|ISSUED|PREPARED|PAID) )\\bBY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
     )
 
     /** Words of a stay or rental; not "DEPARTMENT", "SELF CHECK OUT", "PICK-UP IN STORE", "Tea Room" or "Late Night". */

@@ -126,8 +126,8 @@ object LineReconstruction {
     /**
      * The column that holds the amounts of a receipt with none, or few, in its [main] column: mostly amounts, of a size and
      * angle that can still be the receipt's, and of several such columns the one that continues its [rows] best (the others
-     * are those of a receipt lying beside it); not one that continues only half as many rows as another, or fewer, such as
-     * a single number that happens to stand in line.
+     * are those of a receipt lying beside it); one that continues a single row, such as a number that happens to stand in
+     * line, only when no other continues more.
      */
     private fun amountsColumn(
         others: List<List<Group>>,
@@ -149,9 +149,8 @@ object LineReconstruction {
                     nearestRow(group, rows, trial, unit)?.let { min(it.second / max(unit, group.height), 1.0) } ?: 1.0
                 }
             }
-        fun continued(distances: List<Double>) = distances.count { it <= ROW_TOLERANCE }
-        val most = distances.values.maxOfOrNull(::continued) ?: return null
-        return distances.filterValues { continued(it) * 2 > most }.minByOrNull { it.value.average() }?.key
+        return distances.filterValues { column -> column.count { it <= ROW_TOLERANCE } > 1 }.ifEmpty { distances }
+            .minByOrNull { it.value.average() }?.key
     }
 
     /** A column whose median word height relative to the receipt's is outside this range is printed in another size. */

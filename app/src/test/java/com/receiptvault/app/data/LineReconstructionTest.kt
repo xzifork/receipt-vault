@@ -235,6 +235,21 @@ class LineReconstructionTest {
     }
 
     @Test
+    fun aFewAmountsInLine_comeBeforeTheManyOfAnotherReceipt() {
+        val rows = List(12) { "Item ${'a' + it}" to "" }
+        val top = cy - 6 * pitch
+        val left = 20.0 + 24 * charWidth
+        val own = listOf("18.40", "2.10", "20.50")
+        for (offset in listOf(0.2, 0.3)) for (height in listOf(1.0, 1.4)) {
+            val texts = layout(rows, x0 = left)
+            val amounts = layout(own.map { "" to it }, x0 = left, y0 = top - (height - 1) * h / 2, rowPitch = pitch, height = height * h)
+            val other = layout(List(12) { "" to "9.%02d".format(it) }, x0 = 20.0, y0 = top + offset * pitch, widthChars = 20)
+            val text = rebuild(texts + amounts + other)
+            assertEquals("$offset, $height: $text", own, text.lines().filter { '.' in it }.map { it.substringAfter('\t') })
+        }
+    }
+
+    @Test
     fun aStrayAmountInLineWithARow_doesNotTakeThePlaceOfTheAmounts() {
         val rows = listOf("Harbour Rides" to "", "Fare" to "18.40", "Booking fee" to "2.10", "Tip" to "3.00", "Total" to "23.50")
         val top = cy - 6 * pitch

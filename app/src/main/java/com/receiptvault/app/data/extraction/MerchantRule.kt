@@ -88,7 +88,7 @@ internal object MerchantRule {
             val isLabel = cut != line && ONLY_LABEL.matches(name)
             val canBeName = !isLabel && !isReceiptHeading(name) && LETTER.findAll(name).count() >= 3 &&
                 listOf(PHONE, RECEIPT_WORD, NO_NAME, ADDRESS).none { it.containsMatchIn(name) } &&
-                !POSTCODE.containsMatchIn(row) && !CITY.containsMatchIn(row) &&
+                !POSTCODE.containsMatchIn(row) && listOf(row, name).none(CITY::containsMatchIn) &&
                 Amounts.withDecimals(name).isEmpty()
             if (canBeName) Candidate(name, i) else null
         }
@@ -208,9 +208,10 @@ internal object MerchantRule {
     private val ONLY_LABEL = pattern(
         "(?:[^A-Z]*\\b(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|" +
             "date|time|on|at|by|or|and|to|for|of|the|this|your|our|us|new|open(?:ed)?|closed|printed|issued|sold|placed|created|paid|" +
-            "orders?|reservations?|bookings|enquiries|hotel|sales?|service|support|help|info|office|contact|questions|" +
-            "phone|telephone|tel|fax|call|text|mobile|cell|whatsapp|toll|free|tax|vat|gst|hst|pst|e|electronic|digital|online|simplified|full|pro|forma|proforma|" +
-            "commercial|retail|customer|original|duplicate|final|cash|credit|abbreviated|rental|repair|store)\\b)+[^A-Z]*",
+            "orders?|reservations?|bookings|enquiries|billing|sales?|service|support|help|info|office|contact|questions|" +
+            "phone|telephone|tel|fax|call|text|mobile|cell|whatsapp|toll|free|tax|vat|gst|hst|pst|e|electronic|digital|online|" +
+            "simplified|full|pro|forma|proforma|commercial|retail|customer|original|duplicate|final|cash|credit|abbreviated|" +
+            "standard|company|regular|rental|repair|store|pharmacy)\\b)+[^A-Z]*",
     )
 
     /** What edges and stains are read as; not the signs that can belong to a name ("Yum!", "Bar +"). */
@@ -268,7 +269,7 @@ internal object MerchantRule {
      */
     private val CITY = Regex(
         "^[^A-Za-z]*[A-Za-z][A-Za-z. ]*, ?(?:A[KLRZ]|C[AT]|CO(?!\\.)|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[AEINOST]|N[CDEHJMVY]|O[HKR]|RI|S[CD]|T[NX]|" +
-            "UT|V[AT]|W[AIVY])\\.?(?:[^A-Z]*$| (?:USA?|(?i:tel|phone|store))\\b)",
+            "UT|V[AT]|W[AIVY])\\.?(?:[^A-Z]*$| (?:USA?|(?i:store|fax|t))\\b)",
     )
 
     private const val STREET = "(?:street|st|ave|avenue|road|rd|blvd|hwy|highway|suite|drive|dr)"

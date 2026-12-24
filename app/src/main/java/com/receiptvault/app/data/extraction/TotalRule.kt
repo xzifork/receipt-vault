@@ -89,8 +89,10 @@ internal object TotalRule {
             }
         }
 
-        private val tips = lastAmounts { TIP.containsMatchIn(it) && !TOTAL.containsMatchIn(it) && '%' !in it }.filter { it != 0L }
-        private val taxes = lastAmounts { TAX.containsMatchIn(it) && !TAX_INCLUDED.containsMatchIn(it) }.filter { it != 0L }
+        private val tipRows = rowsWith { TIP.containsMatchIn(it) && !TOTAL.containsMatchIn(it) && '%' !in it }
+        private val taxRows = rowsWith { TAX.containsMatchIn(it) && !TAX_INCLUDED.containsMatchIn(it) }
+        private val tips = tipRows.mapNotNull { near(it).lastOrNull() }.filter { it != 0L }
+        private val taxes = taxRows.mapNotNull { near(it).lastOrNull() }.filter { it != 0L }
 
         /**
          * The rows that name a total. "TOTAL INCL TAX 6.00" is the tax itself beside a total of more than four times that;
@@ -110,7 +112,7 @@ internal object TotalRule {
             val earlier = rowsWith(EARLIER::containsMatchIn).flatMap(::near)
             // Nothing is charged below a payment: "Greeting card 6.00" above another item is one itself.
             fun isCharge(row: Int, payment: Int) = Amounts.hasWords(rows[row]) && near(row).any { it !in near(payment) } &&
-                LABELS.none { it.containsMatchIn(rows[row]) }
+                (LABELS + TIP + FEE_OR_CHECK).none { it.containsMatchIn(rows[row]) }
             fun isLeft(row: Int): Boolean {
                 val left = near(row).maxOrNull() ?: return false
                 val isBelowPayment = paymentRows.any { other ->
@@ -174,22 +176,28 @@ internal object TotalRule {
 
         /**
          * What the total must be when [total] is less than the last subtotal, so misread: that subtotal plus the taxes, tips and
-         * service charges below it. Null when there is none of these, or when [total] is right because the difference stands
-         * below the subtotal as well (a discount, a deposit). It stands on the subtotal's row unless it is printed itself.
+         * service charges below it. Null when there is none of these, or when [total] can be right: something is taken off
+         * below the subtotal (a discount, a deposit), or [total] stands beside two total words. The result stands on the
+         * subtotal's row unless it is printed itself.
          */
         private fun subtotalPlusExtras(total: Long): Candidate? {
-            fun last(row: Int): Amount? = amountRow[row]?.let { amounts[it].lastOrNull() }?.takeIf { it.cents != 0L }
             fun isMinus(amount: Amount) = amount.text.startsWith('-')
-            val row = rowsWith { SUBTOTAL.containsMatchIn(it) }.lastOrNull { last(it) != null } ?: return null
-            val subtotal = last(row)!!
-            if (total >= subtotal.cents) return null
-            val extras = rowsWith { TAX_OR_TIP.containsMatchIn(it) && !TAX_INCLUDED.containsMatchIn(it) && !TOTAL.containsMatchIn(it) }
-                .filter { it > row }.mapNotNull(::last).filter { isMinus(it) == isMinus(subtotal) }
-            val sum = subtotal.cents + extras.sumOf { it.cents }
-            if (extras.isEmpty() || cents.drop(row + 1).any { sum - total in it }) return null
+            val row = rowsWith { SUBTOTAL.containsMatchIn(it) }.lastOrNull { (near(it).lastOrNull() ?: 0L) != 0L } ?: return null
+            val subtotal = amounts[amountRow[row]!!].last()
+            val below = row + 1 until rows.size
+            val isReduced = below.any { DEDUCTION.containsMatchIn(rows[it]) || !isMinus(subtotal) && amounts[it].any(::isMinus) }
+            if (total >= subtotal.cents || isReduced || totalRows.count { total in near(it) } > 1) return null
+            fun extras(named: Collection<Int>) =
+                named.filter { it in below && !TOTAL.containsMatchIn(rows[it]) }.mapNotNull { near(it).lastOrNull() }
+            val taxes = extras(taxRows)
+            // "GST 0.90", "PST 0.54", "TAXES 1.44": the last one is their sum.
+            val tax = if (taxes.size > 2 && taxes.any { it * 2 == taxes.sum() }) taxes.max() else taxes.sum()
+            val extra = tax + extras(tipRows union rowsWith { SERVICE.containsMatchIn(it) } subtract taxRows).sum()
+            val sum = subtotal.cents + extra
+            if (extra == 0L) return null
             if (sum in scores) return candidate(sum)
-            val text = (extras + subtotal).sumOf { BigDecimal(it.text) }.toPlainString()
-            return StoredValues.amount(text)?.let { Candidate(it, row) }
+            val text = StoredValues.amount(BigDecimal.valueOf(sum, 2).toPlainString()) ?: return null
+            return Candidate(if (isMinus(subtotal)) "-$text" else text, row)
         }
 
         /**
@@ -418,12 +426,15 @@ internal object TotalRule {
     private val ONLY_CHANGE = words("\\W*CHANGE ?(?:DUE)?\\W*")
 
     /** HST, PST and QST as well, but not the time zones ("10:31 PST"). */
-    private const val TAXES = "GST|(?<![0-9M] )\\b[HPQ]ST(?![A-Z])|TAX|VAT"
+    private const val TAXES = "GST|(?<![0-9M] )\\b[HPQ]ST(?![A-Z])|TAX(?!ABLE)|VAT"
     private val TAX = words(TAXES)
     private val INCLUDED = words("\\bINC(?:L|\\b)")
     private val TAX_INCLUDED = words("INC?L|EXC?L|SUB")
     private val TAX_OR_TIP = words("$TAXES|TIP|GRAT|SERV")
+    private val SERVICE = words("SERV")
+    private val FEE_OR_CHECK = words("\\b(?:FEES?|CHECK|CHEQUE)\\b")
     private val SUBTOTAL = words("SUB")
+    private val DEDUCTION = words("DISC(?!OVER|RETION)|COUPON|\\bOFF\\b|DEPOSIT")
     private val SAVINGS = words("SAV(?:E|IN)")
     private val OTHER_AMOUNT = words("SAV(?:E|IN)|\\bPOINTS?\\b|BALANCE|PAYMENT DUE")
     private val SUBTOTAL_OR_NET = words("SUB|EXC?L")
