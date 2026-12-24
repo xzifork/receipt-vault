@@ -10,12 +10,26 @@ This describes the recommended version; the owner has not chosen yet. Numbers in
 - **Searching (2, 3)**: a tap opens the keyboard, and the list shrinks with every letter typed. Merchant, note, total and the text read from the receipt are searched together; several words must all match. Words of one to three letters are found only at the start of a word, longer ones anywhere ("mark" finds "Supermarket"). "42" finds totals from 42.00 to 42.99.
 - **Results (3)**, newest first: merchant, note and total matches, then "Found in the text" with the line that matches, the word in bold there and in notes. A few shops spelled almost the same ("FRESH MARKEI") follow under "Similar spelling".
 - **Date (4, 5)**: the "Date" button lies directly on the keyboard, or on the Photos and Scan bar. It shows the months of a year; a tap filters by that month, a second tap on it removes it, and "All of 2026" takes the year. The arrows reach every year that has a receipt, also a wrongly read future one.
-- **Total (6, 7)**: "From" and "To", either of which may stay empty. A total marked "?" counts as shown; currencies are not converted. Words, date and total work together.
-- **Filter buttons**: a chosen filter shows on its button, "Oct 2026 ✕", and ✕ removes it. While its panel is open the button shows "Oct 2026 ⌃" and closes the panel; so does scrolling the results. The empty field says "Search in Oct 2026", so a filtered list does not pass for the whole one.
-- **What a search cannot judge (8, 9)** stands below the results, one line each, which opens in place: "12 with date missing or unsure", "8 with total missing or unsure", "1 couldn't be read", "120 not read yet". "3 with other dates" removes the date. A wrong date or total without a "?" cannot be recognized: "3 with other dates" still leads to a wrong date when words or a total are set too, but nothing does with only a date set, or for a wrong total.
-- **Trash (10)**: with words typed, "1 in the trash" opens the matches there, with the days left. A tap opens the receipt with its Restore button; after restoring, the search is still there and says "Receipt restored".
-- **No match (11, 12, 13)**: "No receipts found" with a tip, with "Remove filters", or with "120 receipts not read yet." The "Update Google Play services" card stays visible during a search.
-- **Leaving**: "←" ends the search and its filters. The phone's Back first closes the keyboard or panel, then ends the search. After opening a result or using another app, the search is still there; removing the app from Recents ends it. Saving a scan or photos started during a search ends it, so the new receipt is seen.
+- **Total (6, 7)**: "From" and "To", either of which may stay empty. A total marked "?" inside the range is a result; one outside it is in the line "with total missing or unsure" below. Currencies are not converted. Words, date and total work together.
+- **Filter buttons**: a chosen filter shows on its button, "Oct 2026 ✕". ✕ removes it; a tap on the text only opens its panel again. While the panel is open the button shows "Oct 2026 ⌃", and a tap closes the panel; so does scrolling the results. In landscape and on small phones the panel has a limited height and scrolls, as in the editor.
+- **Empty field**: it names the filter, so a filtered list does not pass for the whole one:
+
+| Filter set | Button | Empty field |
+|---|---|---|
+| A month | "Oct 2026" | "Search in Oct 2026" |
+| A year | "2026" | "Search in 2026" |
+| From and To | "40 – 60" | "Search totals 40 – 60" |
+| Only From | "From 40" | "Search totals from 40" |
+| Only To | "Up to 60" | "Search totals up to 60" |
+| Date and total | both buttons | "Search with 2 filters" |
+
+- **What a search cannot judge (8, 9)** stands below the results, one line each, which opens in place: "12 with date missing or unsure", "8 with total missing or unsure", "1 couldn't be read", "120 not read yet". "3 with other dates" removes the date.
+  - "Couldn't be read" also counts a receipt with only some pages that couldn't be read.
+  - With a date chosen, the date, "couldn't be read" and "not read yet" lines leave out receipts added before that month or year, since they cannot be from later. The date line lists those added soonest after it first.
+  - A wrong date or total without a "?" can still hide a receipt. "3 with other dates" helps with a wrong date when words or a total are set too.
+- **Trash (10)**: with words typed, "1 in the trash" opens the matches there, with the matching line and the days left. A tap opens the receipt with its Restore button; after restoring, the search is still there and says "Receipt restored".
+- **No match (11, 12, 13)**: "No receipts found", with the lines above below it. With words only, the tip "Try fewer letters, the total or a word on the receipt.", unless receipts are not read yet. With words and a filter, "Remove a filter or change the words." and the button "Remove filters", which keeps the words; with only filters, just the button. The "Update Google Play services" card stays visible during a search.
+- **Leaving**: "←" ends the search and its filters, and the list is where it was. The phone's Back first closes the keyboard or panel, then ends the search. After opening a result or using another app, the search is still there; removing the app from Recents ends it. Saving a scan or photos started during a search ends it, so the new receipt is seen. A result moved to the trash leaves the results.
 - **200 % font size (14)**: the same, with the months in three columns; long filter buttons scroll sideways.
 
 ## Alternatives drawn
@@ -23,7 +37,7 @@ This describes the recommended version; the owner has not chosen yet. Numbers in
 | Drawing | What it does | Cost, and why not recommended |
 |---|---|---|
 | `entry-b` | A 🔍 button beside Photos and Scan; the title stays | Easier to reach with one hand, but Scan gets narrower and a lone icon is easier to overlook than a field |
-| `date-b` | No date filter: a tap on a month header jumps to another month | Replaces the date filter of the 2026-12-24 decision. Serves browsing, but "this shop in October" still means scrolling |
+| `date-b` | No date filter: a tap on a month header jumps to another month | Replaces the date filter of the 2026-12-24 decision, and the total filter goes too. Serves browsing, but "this shop in October" still means scrolling |
 | `date-c` | A second tap makes a span, such as Aug – Oct 2026 | Covers "sometime in autumn", but changing from October to September then takes an extra step, and what a tap does depends on the one before |
 | `total-b` | "Highest total" sorts instead of From and To | Replaces the price filter of that decision. One tap and no typing, but finds a known amount only by scrolling, and misread totals come first |
 
@@ -40,7 +54,7 @@ Differences of the recommended version from the 2026-12-24 decision:
 - **Code**: everything searched is already stored (schema 5); the list does not load the receipt texts today, so a search loads them.
 - **Speed**: searching 5,000 receipts took 2–34 ms per letter on the development machine, after 60–90 ms of preparation. Not measured on a phone.
 - **Similar spelling**, on the 1,136 test photos of `lab/`: "charger" brings 252 unrelated receipts when the text is included and 1 with the merchant alone. With the merchant alone, a shop's name finds 89.7 % of its receipts instead of 87.3 %.
-- **Short words**, same photos: one letter matches the text of about 73 % of receipts, two letters 23 %, three 2 %. These stand below the merchant matches and go as more is typed. Typing a second word that is on the receipt never emptied the list.
+- **Short words**, same photos: one letter matches the text of about 73 % of receipts, two letters 23 %, three 2 %. Numbers are similar: "20" stands at the start of a word in the text of 77 %, "42" of 12 %. All these stand below the merchant, note and total matches and get fewer as more is typed. Typing a second word that is on the receipt never emptied the list.
 - **Missing or unsure**, same photos: about a third of dates (311 of 975) and of totals (377 of 953), hence the lines below the results. Without a "?", 32 dates were in the wrong month and 9 totals wrong.
 - **Usual practice**: Material 3 puts the search field at the top, shows results while typing and allows filter chips with it; Gmail on Android has its filters below the field. Here they are at the bottom, within reach of the thumb.
 
@@ -58,8 +72,8 @@ Docs changed with the step: `README.md` ("A later version adds search"), and `do
 ## Tests
 
 - Matching: each searched field, typed and found values, several words, short and long words, amounts, one letter different.
-- Groups and lines: each receipt appears once; each count equals what its line opens, or what removing the date shows; unread, partly read and unreadable receipts, also with no match.
-- Filters: month, year, total from, to and both, "?" and missing values, with and without words.
+- Groups and lines: each receipt appears once; each count equals what its line opens, or what removing the date shows; unread, partly read and unreadable receipts, also with no match and when added before the chosen month.
+- Filters: month, year, total from, to and both ("From" above "To" while typing never flashes "No receipts found"), "?" and missing values, with and without words.
 - Trash: open, restore, delete permanently, and "Receipt restored" shown once.
 - State: result and back, Back in each state, rotation, killed process, removed from Recents; a save, failed save and cancelled scan started inside and outside a search; a result corrected or deleted.
 - Safety: a search leaves every table and file unchanged; an export during a search holds every receipt; a failing query shows the error screen.
