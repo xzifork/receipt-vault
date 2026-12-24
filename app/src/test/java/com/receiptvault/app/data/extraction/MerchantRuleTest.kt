@@ -355,6 +355,16 @@ class MerchantRuleTest {
     }
 
     @Test
+    fun aPageNumber_isCut_andTheRestOfItsRowJudged() {
+        for (row in listOf("Pier Cafe Page 1 of 2", "Page 1 of 1 . Pier Cafe", "Page No. 1 Pier Cafe", "Pier Cafe Page: 3/12", "Page: l of 2\nPier Cafe", "Page No. 1\nPier Cafe")) {
+            assertEquals(row, "Pier Cafe", name("$row\nHarbour\nTea 5.00"))
+        }
+        for (row in listOf("Springfield, OR Page 1 of 2", "Guest folio Page 2", "Service address: Harbour Lane Page 1")) {
+            assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
+        }
+    }
+
+    @Test
     fun creditCards_areNoName() {
         for (row in listOf("CREDIT CARDS", "Credit card", "CREDIT CARO")) assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
     }

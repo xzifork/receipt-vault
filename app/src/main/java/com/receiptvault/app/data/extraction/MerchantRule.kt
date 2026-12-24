@@ -84,7 +84,8 @@ internal object MerchantRule {
 
     /** The lines that can be a name, top to bottom. */
     private fun lines(rows: List<String>): List<Candidate> =
-        rows.take(maxOf(MIN_LINES, aboveAmounts(rows))).mapIndexedNotNull { i, row ->
+        rows.take(maxOf(MIN_LINES, aboveAmounts(rows))).mapIndexedNotNull { i, printed ->
+            val row = PAGE.replace(printed, " ")
             val line = withoutWelcome(row).trim()
             val cut = listOf(DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END, INVOICE_AT_END)
                 .fold(line) { text, atEnd -> atEnd.replace(text, "") }
@@ -209,6 +210,9 @@ internal object MerchantRule {
     private const val MIN_LINES = 3
     private val LETTER = Regex("[A-Za-z]")
     private val AMOUNT = Regex("[0-9]+[.,]\\s?[0-9]{2}(?![0-9])")
+
+    /** "Page 1 of 2", also beside a name. */
+    private val PAGE = pattern("\\W*\\bpage\\W*(?:no\\b\\W*)?[0-9l]{1,3}\\b(?:\\s*(?:of|/)\\s*[0-9l]{1,3}\\b)?\\W*")
     private val LONG_NUMBER_AT_END = Regex("(?<=[A-Za-z.'])\\s+[0-9]{4,}$")
     private val NUMBER_AT_END = pattern("\\s*[-,]?\\s*(?:store\\s*)?#\\s*[0-9].*$")
     private val PHONE_AT_END = pattern(
@@ -261,8 +265,8 @@ internal object MerchantRule {
             "\\b(?:fare|price|cost|charges?|payment|tax|gst|hst|vat) breakdown\\W*$|\\b(?:account|bill) (?:summary|date)\\b|" +
             // Not "Fashion Statement".
             "^\\W*(?:(?:electronic|billing|account|bank|card|monthly|guest|customer) )?statement\\W*$|" +
-            "^\\W*delivered\\W*(?:$|(?:to|on|by|at|from)\\b)|" +
-            "\\border (?:number|no)\\b|number is|\\bnumber\\W*$|\\bpage (?:[0-9]|l\\b)|[0-9] messages?\\b|" +
+            "^\\W*service address\\b|^\\W*delivered\\W*(?:$|(?:to|on|by|at|from)\\b)|" +
+            "\\border (?:number|no)\\b|number is|\\bnumber\\W*$|[0-9] messages?\\b|" +
             "\\bvouchers?\\W*(?:$|[0-9]|(?:no|number|code)\\b)|boarding pass|" +
             "\\bplease [a-z]|\\bmust be\\b|we are proud|take order|my purchase|thanks for|free trip|up to \\$|^\\W*this (?:card|ticket)|" +
             "items sold|give ?us\\b|place your|your order|^your |w/cheese|be safe|seller:|invoice|receipt|^\\W*duplicate\\b|" +
