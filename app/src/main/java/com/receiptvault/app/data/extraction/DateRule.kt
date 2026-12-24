@@ -40,7 +40,7 @@ internal object DateRule {
         val isOneOfAStay = found.isDeparture || isStay && dates.any { it.date != found.date }
         return Result(
             candidates.distinctBy { it.value },
-            found.isUnsure || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||
+            found.isUnsure || found.date.year < 2000 || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||
                 dates.any { !it.isLater && isMisread(it.date, found.date) },
         )
     }
@@ -125,8 +125,8 @@ internal object DateRule {
         each(NUMBERS) { (_, a, _, b, year) ->
             val monthDay = dateOf(year, a.toInt(), b)
             val dayMonth = dateOf(year, b.toInt(), a)
-            // 26-12-05, the year first.
-            val yearFirst = if (a.length == 2 && year.length == 2) dateOf(a, b.toInt(), year) else null
+            // 26-12-05, the year first; but the 9 of "96/06/24" is a misread 0.
+            val yearFirst = if (a.length == 2 && year.length == 2 && a[0] != '9') dateOf(a, b.toInt(), year) else null
             if (dayFirst) listOf(dayMonth, monthDay, yearFirst) else listOf(monthDay, dayMonth, yearFirst)
         }
         return dates
@@ -180,10 +180,13 @@ internal object DateRule {
         }
 
     private fun dateOf(year: String, month: Int, day: String): LocalDate? = try {
-        LocalDate.of(year.toInt().let { if (it < 100) 2000 + it else it }, month, day.toInt())
+        LocalDate.of(fullYear(year.toInt()), month, day.toInt())
     } catch (e: DateTimeException) {
         null
     }
+
+    /** "97" is 1997, older ones are too rare. */
+    private fun fullYear(year: Int): Int = if (year < 90) 2000 + year else if (year < 100) 1900 + year else year
 
     private fun monthOf(name: String): Int = MONTHS.indexOf(name.take(3).uppercase()) + 1
 

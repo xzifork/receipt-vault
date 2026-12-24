@@ -301,6 +301,15 @@ class DateRuleTest {
     }
 
     @Test
+    fun aYearOfTwoDigits_from90On_isOneOfThe1990s_marked() {
+        for (row in listOf("10/17/97", "10/17/97 16:40", "Oct 17 '97", "17-OCT-97")) assertEquals(row, "1997-10-17?", date("KIOSK\n$row"))
+        assertEquals("1990-10-17?", date("KIOSK\n10/17/90"))
+        assertEquals("2026-10-17", date("KIOSK\nTel 10-12-98\n10/17/2026 16:40"))
+        // Not the year first: a misread 0.
+        assertEquals("2026-06-06?", date("KIOSK\n96/06/26"))
+    }
+
+    @Test
     fun aQuoteBeforeTheYear_andAnArrivalOrDeliveryLater() {
         assertEquals("2013-12-21", date("Dec.21\"13"))
         assertEquals("2013-12-21", date("21 Dec\"13"))
