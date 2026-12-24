@@ -330,6 +330,7 @@ class MerchantRuleTest {
         for (row in listOf(
             "Pier Cafe Oct 17, 2026 14:20", "Pier Cafe October 17 2026", "Pier Cafe (555) 010-4477", "Pier Cafe 555-010-4477", "Pier Cafe Tel: 555 010 4477",
             "Pier Cafe Invoice 1234", "Pier Cafe Invoice No. Page 1", "Pier Cafe INVOICE",
+            "Pier Cafe Cashier# 12", "Pier Cafe Folio ID: 55010", "Pier Cafe Baggage Receipt", "Pier Cafe Bill Ref #: 90-1",
         )) {
             assertEquals(row, "Pier Cafe", name("$row\nTea 5.00"))
         }
@@ -351,7 +352,7 @@ class MerchantRuleTest {
             "Sat Oct 17, 2026 2:20 PM", "Saturday, October 17 2026", "Thu, Oct 15, 2026", "Printed Oct 17, 2026", "Printed on: Oct 17, 2026", "Opened Oct 17, 2026",
             "Fax: 555-010-4477", "Call 555-010-4477", "Call us at 555-010-4477", "Tel/Fax 555-010-4477", "Toll free 555-010-4477", "Phone orders 555-010-4477",
             "Bookings 555-010-4477", "Enquiries: (555) 010-4477",
-            "VAT INVOICE", "GST Invoice 12", "Pro forma invoice", "Retail Invoice", "Simplified Invoice", "Simplified VAT invoice 12", "Standard Invoice 12", "Company invoice", "Regular invoice",
+            "Station 03 1234 Cashier # 14", "VAT INVOICE", "GST Invoice 12", "Pro forma invoice", "Retail Invoice", "Simplified Invoice", "Simplified VAT invoice 12", "Standard Invoice 12", "Company invoice", "Regular invoice",
             "Pharmacy 555-010-4477", "Billing: 555-010-4477",
             "Abbreviated tax invoice",
         )) {

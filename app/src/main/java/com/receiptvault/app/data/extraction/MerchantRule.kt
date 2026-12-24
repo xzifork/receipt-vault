@@ -88,7 +88,7 @@ internal object MerchantRule {
             val row = PAGE.replace(printed, " ")
             WEB_ADDRESS.matchEntire(row)?.let { return@mapIndexedNotNull Candidate(it.groupValues[1], i) }
             val line = withoutWelcome(row).trim()
-            val cut = listOf(DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END, INVOICE_AT_END)
+            val cut = listOf(LABEL_AT_END, DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END)
                 .fold(line) { text, atEnd -> atEnd.replace(text, "") }
             val name = withoutSigns(cut)
             val isLabel = cut != line && ONLY_LABEL.matches(name)
@@ -226,8 +226,8 @@ internal object MerchantRule {
     )
     private val DATE_AT_END = pattern("\\s*(?<![A-Z])${DateRule.MONTH_NAME}\\.? [0-9]{1,2},? 20[0-9]{2}.*$")
 
-    /** "City Hardware Invoice 1234". */
-    private val INVOICE_AT_END = pattern("\\s+(?:tax\\s+)?invoice\\b.*$")
+    /** "City Hardware Invoice 1234", "City Hotel Cashier# 12"; not "Folio No.", which stands behind a guest's name. */
+    private val LABEL_AT_END = pattern("\\s+(?:tax\\s+)?invoice\\b.*$|(?<=[a-z])\\s+(?:cashier ?#|folio id\\b|baggage receipt|bill ref\\b).*$")
 
     /** What stands before a date, phone number or "invoice" that is no name: a weekday, a label or a kind of invoice. */
     private val ONLY_LABEL = pattern(
