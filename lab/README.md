@@ -16,7 +16,7 @@ To compare, run `run.sh` with a checkout of the older code as well and add its o
 
 - `dev` (842 photos): the rules were tuned on these.
 - `mixed` (294): partly seen while tuning step ⑥.
-- `unseen` (901): not used while tuning step ⑥. After 0.2.0 every wrong value of all three was looked at, so no photo is unseen any more and all scores flatter; a fair figure needs new ones.
+- `unseen` (901): not used while tuning step ⑥. The rules after 0.2.0 were tuned on the wrong values of all three, so no photo is unseen any more and all scores flatter; a fair figure needs new ones.
 
 Most answers come with the photos; 171 were read from the photos by an AI model, and the 102 `ee` photos have none. They are not always right: hotel and rental papers name the arrival, departure or print date without a pattern, and only some photos have all three values.
 
@@ -52,7 +52,7 @@ Of 35 unmarked totals that differed from the answer, 22 had a wrong answer. Of 5
 
 ## Results of the round after 0.2.0
 
-On all 3,115 photos, of which 1,078 are not in this pack: 2,631 have a name, 2,687 a total and 2,192 a date. Every wrong value was looked at and the rules changed for what several had in common, so these figures flatter. Counted as in the results of step ⑥ above.
+On all 3,115 photos, of which 1,078 are not in this pack: 2,631 have a name, 2,687 a total and 2,192 a date. The rules were tuned on the wrong values of the same photos, so these figures flatter. Counted as in the results of step ⑥ above.
 
 | | 0.2.0 | After |
 |---|---|---|
@@ -65,7 +65,7 @@ On all 3,115 photos, of which 1,078 are not in this pack: 2,631 have a name, 2,6
 
 The date score drops because hotel and rental papers now show the departure, while most of their answers are the arrival or the day of printing.
 
-Gained, as photos that became right:
+Gained, as photos that became right with each change:
 
 - Names: the kind of shop on the next row 17; a clean copy below a misread logo 17; chains by what only they print about 50; headings and accents 13; "Cashier#" and the like behind the name 6; "Store:" and "Address:" rows skipped 3.
 - Totals: one card's payment on a paper without a total 10; amounts due after a date skipped 8; "Amt. Due" 7; a lost point 6; subtotal plus tax without a total 6; "to pay" in a sentence 4.
