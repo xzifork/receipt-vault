@@ -17,8 +17,8 @@ Each step is one PR. A new session picks up a step in progress from the open PRs
 - [x] **④f Simplify** (PR #15)
 - [x] **Whole-codebase `/simplify`** (PR #20)
 - [x] **⑤ Background OCR + line reconstruction** (PR #21)
+- [x] **⑥ Merchant / date / total extraction + manual correction** (PR #22)
 
 ## Next
 
-- [ ] **⑥ Merchant / date / total extraction + manual correction** — needs a plan
 - [ ] **⑦ FTS full-text search** — needs a plan

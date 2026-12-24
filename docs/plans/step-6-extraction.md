@@ -1,6 +1,6 @@
 # Step ⑥ — Merchant / date / total extraction + manual correction
 
-Numbers in brackets are the drawings in `docs/plans/step-6-extraction/`, light and dark.
+Numbers in brackets are the design drawings, which were deleted when the step was finished (they are in git history).
 
 ## What changes for the owner
 
