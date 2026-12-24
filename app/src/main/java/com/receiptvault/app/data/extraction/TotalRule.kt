@@ -33,7 +33,7 @@ internal object TotalRule {
             repaired,
             rows.mapIndexed { i, row ->
                 val belowTotal = i > 0 && isTotal(rows[i - 1]) && !Amounts.hasWords(row) && Amounts.any(rows[i - 1]).isEmpty()
-                if (isTotal(row) || belowTotal) Amounts.any(row) else Amounts.withDecimals(row)
+                if ((isTotal(row) || belowTotal) && !isSentence(row)) Amounts.any(row) else Amounts.withDecimals(row)
             },
             otherNumbers = rows.flatMap(Amounts::wholeAtEnd),
         )
@@ -397,6 +397,8 @@ internal object TotalRule {
 
     private fun isTotal(row: String): Boolean = TOTAL.containsMatchIn(row) && !NOT_TOTAL.containsMatchIn(row) || isBalance(row)
 
+    private fun isSentence(row: String): Boolean = row.split(' ').count { word -> word.any(Char::isLetter) } >= 6
+
     /** "*** BALANCE 31.15", "BALANCE DUE 31.15", "TAX 0.80 BAL 10.80" or "PAYMENT AMOUNT 31.15"; not with any other word. */
     private fun isBalance(row: String): Boolean = BALANCE.matches(Amounts.withoutAmounts(row))
 
@@ -405,7 +407,9 @@ internal object TotalRule {
     // OCR often reads O as 0.
     private val TOTAL = words(
         "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|^[^A-Z0-9]*DUE AMOUNT|" +
-            "A[MN]T(?: |\\. ?)DUE|AMOUNT PAYABLE|\\bNETT?\\b|BALANCE DUE|PAYABLE|\\bTO ?PAY",
+            "A[MN]T(?: |\\. ?)DUE|AMOUNT PAYABLE|\\bNETT?\\b|BALANCE DUE|PAYABLE|" +
+            // Not in a sentence: "agree to pay for any part".
+            "\\bTO ?PAY\\b(?! (?:FOR|YOUR|US|BY|ANY|ALL)\\b)",
     )
 
     // The first star of "**** BALANCE" can be read as a letter.

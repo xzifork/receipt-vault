@@ -326,6 +326,17 @@ class TotalRuleTest {
     }
 
     @Test
+    fun aTotalWordInASentence_isNoTotal() {
+        for (row in listOf("we charged your card 30.00 to pay for the ride", "If you like to pay by mail add 30.00", "I agree to pay any fee 30.00")) {
+            assertEquals(row, "40.00?", total("CITY CABS\nRide 40.00\n$row"))
+        }
+        // The whole number in it, that is; an amount can stand behind the text of another column.
+        assertEquals("40.00?", total("CITY CABS\nRide 40.00\nThe total is valid for the next 8 days"))
+        assertEquals("40.00?", total("CITY CABS\nRide 45.00\nThank you for riding with us today Total 40.00"))
+        assertEquals("40", total("CITY CABS\nTOTAL TO PAY 40"))
+    }
+
+    @Test
     fun aBalance_withItsFirstStarReadAsALetter_isTheTotal() =
         assertEquals("12.00", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nX** BALANCE 12.00"))
 
