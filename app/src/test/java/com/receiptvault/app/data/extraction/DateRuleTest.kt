@@ -282,6 +282,25 @@ class DateRuleTest {
     }
 
     @Test
+    fun theDateOfAStay_isTheDeparture_markedAlways() {
+        for (label in listOf("Check Out", "CHECK-OUT DATE:", "Checked out", "Departure:", "Depart: Fri,", "Departure Date/Time", "Exited:")) {
+            for (date in listOf("10/14/2026", "Oct 14, 2026")) {
+                assertEquals(label, "2026-10-14?", date("PIER HOTEL\nDate 10/12/2026\nArrival 10/12/2026 $label $date\nPrinted 10/16/2026 10:15"))
+            }
+            assertEquals(label, "2026-10-14?", date("PIER HOTEL\n$label 10/14/2026"))
+        }
+        // Without such a label, or with a date that cannot be read behind it, the latest one that is not known to be another.
+        val nights = "PIER HOTEL\n10/12/26 10:15 Room charge 90.00\n10/13/26 Room charge 90.00\n10/14/26 VISA 180.00"
+        assertEquals("2026-10-14?", date(nights))
+        assertEquals("2026-10-14?", date("$nights\nDeparture 1O/l4/26\nCard expires 10/15/26"))
+        assertEquals("2026-10-14?", date("HARBOUR CARS\nPickup date Oct 12, 2026 Return date Oct 14, 2026"))
+        // Not a word that only starts like one, and not on another paper.
+        assertEquals("2026-10-12", date("PIER BOOKS\nDate 10/12/2026\nDepartment 4 10/14/2026"))
+        assertEquals("2026-10-12", date("PIER BOOKS\nSELF CHECKOUT 10/12/2026"))
+        assertEquals("2026-10-12", date("PIER BOOKS\nDate 10/12/2026\nSelf checkout\n10/14/2026"))
+    }
+
+    @Test
     fun aQuoteBeforeTheYear_andAnArrivalOrDeliveryLater() {
         assertEquals("2013-12-21", date("Dec.21\"13"))
         assertEquals("2013-12-21", date("21 Dec\"13"))

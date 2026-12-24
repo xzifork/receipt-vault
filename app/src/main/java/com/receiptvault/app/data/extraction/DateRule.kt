@@ -7,7 +7,8 @@ import java.time.temporal.ChronoUnit
 /**
  * Finds the date of the purchase. A date beside a time or the word "Date" comes before others, and so does one with the
  * month's name at the top of the paper (a ride's, above the card's charge). A return, expiry or due date is taken only when
- * the paper shows no other. A date after the day of the scan or photo is none.
+ * the paper shows no other. Of a stay or rental it is the departure, or else the latest date (the last night, the payment).
+ * A date after the day of the scan or photo is none.
  */
 internal object DateRule {
 
@@ -23,14 +24,20 @@ internal object DateRule {
         val printed = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, isForeign) }
         val misread = rows.takeIf { printed.all { it.isLater } }.orEmpty()
             .flatMapIndexed { i, row -> misreadDatesOf(row, i, capturedOn, dayFirst) }
-        val dates = (printed + misread).sortedWith(compareBy({ it.isLater }, { !it.comesFirst }, { it.isBeforeAmount }))
+        val isStay = rows.any(STAY::containsMatchIn) || printed.any { it.isDeparture }
+        val order: Comparator<PrintedDate> = if (isStay) {
+            compareBy<PrintedDate>({ !it.isDeparture }, { it.isLater }).thenByDescending { it.date }
+        } else {
+            compareBy({ it.isLater }, { !it.comesFirst }, { it.isBeforeAmount })
+        }
+        val dates = (printed + misread).sortedWith(order)
         val found = dates.firstOrNull() ?: return Result(emptyList(), false)
         val candidates = dates.flatMap { date -> (listOf(date.date) + date.others).map { it to date.row } }
             // 12/05/26 can also be a day in 2012: offered after the other dates on the paper.
             .sortedBy { (date) -> isYearsOlder(date, found.date) }
             .map { (date, row) -> Candidate(date.toString(), row) }
         val isOnlyRepaired = dates.none { it.date == found.date && !it.isRepaired }
-        val isOneOfAStay = rows.any(STAY::containsMatchIn) && dates.any { it.row != found.row && it.date != found.date }
+        val isOneOfAStay = found.isDeparture || isStay && dates.any { it.date != found.date }
         return Result(
             candidates.distinctBy { it.value },
             found.isUnsure || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||
@@ -55,6 +62,8 @@ internal object DateRule {
         val isRepaired: Boolean,
         /** Whether its label is one for a later day than the purchase ("Expires"). */
         val hasLaterLabel: Boolean,
+        /** Whether it stands right behind "Check out", "Departure" or "Exit". */
+        val isDeparture: Boolean,
         /** Whether it is a year-first reading of digits that can also be a day after the scan ("01/09/27"). */
         val isAfterScan: Boolean,
         /** Whether it stands beside a time or the word "Date", or at the top with the month's name. */
@@ -100,6 +109,7 @@ internal object DateRule {
                     (isForeign || isLikelier(otherOrder, inOrder, capturedOn)),
                 isRepaired = match.value !in printed,
                 hasLaterLabel = hasLaterLabel(row, match),
+                isDeparture = isDeparture(row, match),
                 isAfterScan = isYearFirst && isAfterScan,
                 comesFirst = TIME_OR_LABEL.containsMatchIn(row) || index < TOP_ROWS && match.value.any { it.isLetter() },
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
@@ -141,6 +151,7 @@ internal object DateRule {
                 isUnsure = false,
                 isRepaired = true,
                 hasLaterLabel = hasLaterLabel(row, match),
+                isDeparture = isDeparture(row, match),
                 isAfterScan = false,
                 comesFirst = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
@@ -157,6 +168,8 @@ internal object DateRule {
 
     private fun hasLaterLabel(row: String, match: MatchResult): Boolean =
         row.substring(0, match.range.first).let { LATER.find(it, startIndex = maxOf(0, it.length - LABEL_LENGTH)) != null }
+
+    private fun isDeparture(row: String, match: MatchResult): Boolean = DEPARTURE.containsMatchIn(row.substring(0, match.range.first))
 
     /** [row] with misread months ("0ct", "Ju1") and years split by a space put right. */
     private fun readable(row: String, capturedOn: LocalDate): String =
@@ -228,6 +241,10 @@ internal object DateRule {
         "\\b(?:ARRIV|DEPART(?!MENT)|RETURN DATE|FOLIO|NIGHTS\\b|" +
             "(?:(?<!SELF[ -]?)CHECK.?(?:IN|OUT)|PICK.?UP)\\W*(?:DATE|TIME|LOCATION|RETURN|[0-9]{1,2}[/:.-]|$)|" +
             "ROOM\\W*(?:[0-9]|NO\\b|NUMBER|NAME|RATE|TYPE|CHARGE|TAX))|[0-9] NIGHT\\b",
+    )
+
+    private val DEPARTURE = pattern(
+        "\\b(?:(?<!SELF[ -]?)CHECK(?:ED)?.?OUT|DEPART(?:URE|ED)?|EXIT(?:ED)?)(?:\\W*(?:DATE|TIME))*\\W*(?:(?:MON|TUE|WED|THU|FRI|SAT|SUN)[A-Z]*\\W*)?$",
     )
 
     /** The minutes can be misread ("16:A2"). */
