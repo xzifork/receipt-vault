@@ -418,8 +418,11 @@ internal object TotalRule {
         "^[^A-Z]*(?:AMOUNT|PAYMENT)[^A-Z]*$|FUEL (?:SALE|AMOUNT|TOTAL)|SALE AMOUNT|AMOUNT PAID|PAID AMOUNT|TOT(?:AL)? PAID|" +
             "[0-9] ITEMS? TOTAL|TOTAL FOR [0-9]+ ITEM|AUTH(?:ORIZED)? ?(?:AMOUNT|AMT)",
     )
+
+    /** "Amount due after 03/14/2026": asked for once that day has passed; not "TOTAL AFTER MARKDOWN". */
+    private const val LATE_AMOUNT = "\\bTHEREAFTER\\b|\\bAFTER:? +(?:[0-9]{1,2}[/.-][0-9]|${DateRule.MONTH_NAME}\\b)"
     private val NOT_TOTAL = words(
-        "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|$EARLIER_BILL|REMAINING|" +
+        "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|$EARLIER_BILL|$LATE_AMOUNT|REMAINING|" +
             "(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|" +
             "(?<!(?:INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:(?:TAX|VAT|[GHPQ]ST)[^A-Z0-9]{1,3}(?:AND )?)?)(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
             "TOTAL *(?:EFT|GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b|" +
@@ -452,7 +455,7 @@ internal object TotalRule {
     private val DEDUCTION = words(
         "DISC(?!OVER|RETION)|COUPON|\\bOFF\\b|DEPOSIT|$SAVED|\\bREWARDS?\\b|\\bPROMO|VOUCHER|LOYALTY|STORE CREDIT",
     )
-    private val OTHER_AMOUNT = words("$SAVED|\\bPOINTS?\\b|BALANCE|PAYMENT DUE")
+    private val OTHER_AMOUNT = words("$SAVED|\\bPOINTS?\\b|BALANCE|PAYMENT DUE|$LATE_AMOUNT")
     private val SUBTOTAL_OR_NET = words("SUB|EXC?L")
     private val ROUNDING = words("ROUND")
     private val TIP = words("\\bTIPS?\\b|GRATUITY")

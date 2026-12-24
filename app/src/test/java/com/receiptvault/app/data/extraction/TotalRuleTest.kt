@@ -316,6 +316,15 @@ class TotalRuleTest {
     }
 
     @Test
+    fun whatIsDueAfterADate_isNoTotal() {
+        for (label in listOf("AMOUNT DUE AFTER 11/03/2026", "Amount Due After Nov 3, 2026", "Total due thereafter", "If paid after 11/03/26 pay amount")) {
+            assertEquals(label, "40.00", total("CITY WATER\nWater 25.00\nSewer 15.00\nAMOUNT DUE 40.00\n$label 44.00"))
+            assertEquals(label, "40.00?", total("CITY WATER\nUsage 38.00\n40.00\n$label 44.00"))
+        }
+        assertEquals("40.00", total("KIOSK\nLamp 45.00\nTOTAL AFTER MARKDOWN 40.00\nVISA 40.00"))
+    }
+
+    @Test
     fun aBalance_withItsFirstStarReadAsALetter_isTheTotal() =
         assertEquals("12.00", total("FRESH MARKET\nMilk 4.00\nLamp 8.00\nX** BALANCE 12.00"))
 
