@@ -1,5 +1,7 @@
 package com.receiptvault.app.data.extraction
 
+import com.receiptvault.app.data.StoredValues
+import java.math.BigDecimal
 import kotlin.math.abs
 
 /**
@@ -141,9 +143,14 @@ internal object TotalRule {
             val ranked = scores.keys.sortedWith(compareByDescending<Long> { scores.getValue(it) }.thenByDescending { it })
             val total = ranked.firstOrNull() ?: return Result(emptyList(), isFound = false, unsure = false)
             // An amount that was paid and is the subtotal plus tax or the cash minus change comes before a total without proof.
-            val proven = if (evidence(total).any { it in STRONG_EVIDENCE }) null else ranked.drop(1).filter(::isProven).maxOrNull()
+            val isConfirmed = evidence(total).any { it in STRONG_EVIDENCE }
+            val proven = if (isConfirmed) null else ranked.drop(1).filter(::isProven).maxOrNull()
             if (proven != null && (total < proven || !isPaidInParts(total))) {
                 return Result((listOf(proven) + (ranked - proven)).map(::candidate), isFound = true, unsure = true)
+            }
+            val computed = if (isConfirmed) null else subtotalPlusExtras(total)
+            if (computed != null) {
+                return Result(listOf(computed) + ranked.map(::candidate).filter { it.value != computed.value }, isFound = true, unsure = true)
             }
             val rivals = ranked.drop(1).filter { scores.getValue(it) >= LABELLED }
             // Without any total word the largest amount is still filled in, marked; but not one labelled "DUE" alone.
@@ -158,6 +165,26 @@ internal object TotalRule {
         private fun candidate(value: Long): Candidate {
             val row = bestRow.getValue(value)
             return Candidate(amounts[row].first { it.cents == value }.text, row)
+        }
+
+        /**
+         * What the total must be when [total] is less than the last subtotal, so misread: that subtotal plus the taxes, tips and
+         * service charges below it. Null when there is none of these, or when [total] is right because the difference stands
+         * below the subtotal as well (a discount, a deposit). It stands on the subtotal's row unless it is printed itself.
+         */
+        private fun subtotalPlusExtras(total: Long): Candidate? {
+            fun last(row: Int): Amount? = amountRow[row]?.let { amounts[it].lastOrNull() }?.takeIf { it.cents != 0L }
+            fun isMinus(amount: Amount) = amount.text.startsWith('-')
+            val row = rowsWith { SUBTOTAL.containsMatchIn(it) }.lastOrNull { last(it) != null } ?: return null
+            val subtotal = last(row)!!
+            if (total >= subtotal.cents) return null
+            val extras = rowsWith { TAX_OR_TIP.containsMatchIn(it) && !TAX_INCLUDED.containsMatchIn(it) && !TOTAL.containsMatchIn(it) }
+                .filter { it > row }.mapNotNull(::last).filter { isMinus(it) == isMinus(subtotal) }
+            val sum = subtotal.cents + extras.sumOf { it.cents }
+            if (extras.isEmpty() || cents.drop(row + 1).any { sum - total in it }) return null
+            if (sum in scores) return candidate(sum)
+            val text = (extras + subtotal).sumOf { BigDecimal(it.text) }.toPlainString()
+            return StoredValues.amount(text)?.let { Candidate(it, row) }
         }
 
         /**

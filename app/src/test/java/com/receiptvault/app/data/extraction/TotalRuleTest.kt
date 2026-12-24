@@ -611,4 +611,34 @@ class TotalRuleTest {
             assertEquals(row, "234.56", readPaper("KIOSK\n$row").totals.first().value)
         }
     }
+
+    @Test
+    fun aTotalBelowTheSubtotal_becomesTheSubtotalPlusTheExtras_marked() {
+        assertEquals("19.44?", total("KIOSK\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL 9.44"))
+        assertEquals("24.24?", total("PIER CAFE\nSUBTOTAL 18.00\nSERVICE CHARGE 1.80\nTAX 1.44\nTIP 3.00\nTOTAL 2.24"))
+        // The last subtotal with an amount counts, and only what stands below it.
+        assertEquals("19.44?", total("KIOSK\nSUBTOTAL 20.00\nTAX 5.00\nSUBTOTAL 18.00\nTAX 1.44\nSUBTOTAL 0.00\nTOTAL 9.44"))
+        assertEquals("-19.44?", total("KIOSK\nSUBTOTAL -18.00\nTAX -1.44\nTOTAL -9.44"))
+    }
+
+    @Test
+    fun theComputedTotal_standsOnTheSubtotalsRow_beforeTheReadOne() {
+        val computed = readPaper("KIOSK\nSUBTOTAL €18.00\nTAX €1.44\nTOTAL €9.44")
+        assertEquals(Candidate("19.44", 1), computed.totals[0])
+        assertEquals(Candidate("9.44", 3), computed.totals[1])
+        assertEquals("€", computed.sign)
+        // Printed on the paper as well, it stands there, once.
+        val printed = readPaper("KIOSK\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL 9.44\nPoints 19.44")
+        assertEquals(1, printed.totals.count { it.value == "19.44" })
+        assertEquals("19.44", printed.totals[0].value)
+    }
+
+    @Test
+    fun aTotalBelowTheSubtotal_stays_whenThePaperExplainsIt() {
+        // Nothing to add, a payment that confirms it, a discount and a deposit.
+        assertEquals("9.44?", total("KIOSK\nSUBTOTAL 18.00\nTOTAL 9.44"))
+        assertEquals("9.44", total("KIOSK\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL 9.44\nVISA 9.44"))
+        assertEquals("14.44?", total("KIOSK\nSUBTOTAL 18.00\nDISCOUNT -5.00\nTAX 1.44\nTOTAL 14.44"))
+        assertEquals("9.44?", total("KIOSK\nSUBTOTAL 18.00\nTAX 1.44\nDEPOSIT 10.00\nAMOUNT DUE 9.44"))
+    }
 }
