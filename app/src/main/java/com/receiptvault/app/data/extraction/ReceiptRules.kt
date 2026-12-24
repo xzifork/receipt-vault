@@ -127,7 +127,7 @@ object ReceiptRules {
         val labelled = rows.map(Misreadings::withLabels)
         val repaired = labelled.map(Misreadings::withAmounts)
         val totals = TotalRule.find(repaired, rows.indices.filter { repaired[it] != labelled[it] }.toSet())
-        val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(repaired[it.row], it.value) }
+        val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(totals.rows[it.row], it.value) }
         val signs = repaired.flatMap(Amounts::signs)
         val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign) ||
             !region.isDayFirst && rows.any(DAY_FIRST_COUNTRY::containsMatchIn)
