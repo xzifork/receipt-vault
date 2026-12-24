@@ -12,11 +12,11 @@ bash lab/run.sh . /tmp/lab/new.txt /tmp/lab/words
 python3 lab/score.py /tmp/lab/answers.json dev /tmp/lab/new.txt
 ```
 
-To compare, run `run.sh` with a checkout of the older code as well and add its output at the end of the `score.py` line, with `-l 20` to list what changed.
+To compare, run `run.sh` with a checkout of the older code as well and add its output at the end of the `score.py` line, with `-l 20` to list what changed. After every change, list each value that became wrong (`-l`) and look at each one; for a new wide rule also check ordinary made-up receipts, as the photos hold few of them.
 
-- `dev` (842 photos): the rules were tuned on these, so their score flatters. Use only these for tuning.
-- `mixed` (294): partly seen while tuning.
-- `unseen` (901): never used while tuning. Scored once when step ⑥ was finished; then the photos behind 119 wrong results (some of them from another source) were looked at and seven small fixes made, so its score now flatters a little too. Still, score it only once, when a change is finished, and do not look at single photos; a really fair figure needs new ones.
+- `dev` (842 photos): the rules were tuned on these.
+- `mixed` (294): partly seen while tuning step ⑥.
+- `unseen` (901): not used while tuning step ⑥. After 0.2.0 every wrong value of all three was looked at, so no photo is unseen any more and all scores flatter; a fair figure needs new ones.
 
 Most answers come with the photos; 171 were read from the photos by an AI model, and the 102 `ee` photos have none. They are not always right: hotel and rental papers name the arrival, departure or print date without a pattern, and only some photos have all three values.
 
@@ -50,7 +50,34 @@ On 1,099 photos never used for tuning, of which 198 come from sources that are n
 
 Of 35 unmarked totals that differed from the answer, 22 had a wrong answer. Of 56 such dates, 29 were day-first dates from outside the US.
 
-## What was tried
+## Results of the round after 0.2.0
+
+On all 3,115 photos, of which 1,078 are not in this pack: 2,631 have a name, 2,687 a total and 2,192 a date. Every wrong value was looked at and the rules changed for what several had in common, so these figures flatter. Counted as in the results of step ⑥ above.
+
+| | 0.2.0 | After |
+|---|---|---|
+| Totals right | 86 % | 87 % |
+| Unmarked totals right | 99.0 % | 99.0 % |
+| Dates right | 70 % | 68 % |
+| The same, a printed departure counted as right | 75 % | 77 % |
+| Unmarked dates right | 93.4 % | 93.7 % |
+| Names right | 73 % | 77 % |
+
+The date score drops because hotel and rental papers now show the departure, while most of their answers are the arrival or the day of printing.
+
+Gained, as photos that became right:
+
+- Names: the kind of shop on the next row 17; a clean copy below a misread logo 17; chains by what only they print about 50; headings and accents 13; "Cashier#" and the like behind the name 6; "Store:" and "Address:" rows skipped 3.
+- Totals: one card's payment on a paper without a total 10; amounts due after a date skipped 8; "Amt. Due" 7; a lost point 6; subtotal plus tax without a total 6; "to pay" in a sentence 4.
+- Dates: damaged marks 18, years 90 to 99 15, all marked.
+
+Tried and dropped:
+
+- Names: another confidence limit (each lost more than it gained); a web address or the rest of a page-number row before other rows (8 and 4 more right, but wrong on ordinary papers; both now count only when no other row is a name); an e-mail address as proof of a chain (3 right).
+- Totals: "Amount charged" as a word for the total (0 right, 2 wrong); whole amounts on a paper without decimals (5 right, 4 wrong); the payment less a tax or fee (3 right, one with a wrong minus); columns of charges and payments (2 right, 2 wrong).
+- Dates: "Return" as a label for the departure (the latest date covers it); wider patterns for damaged marks (20 right, 21 wrong).
+
+## What was tried in step ⑥
 
 Scores in this part are on 1,374 tuning photos (`dev` and 532 that are not in this pack), of which 1,217 have a total, 915 a date and 1,137 a name.
 
