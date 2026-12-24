@@ -86,6 +86,7 @@ internal object MerchantRule {
     private fun lines(rows: List<String>): List<Candidate> =
         rows.take(maxOf(MIN_LINES, aboveAmounts(rows))).mapIndexedNotNull { i, printed ->
             val row = PAGE.replace(printed, " ")
+            WEB_ADDRESS.matchEntire(row)?.let { return@mapIndexedNotNull Candidate(it.groupValues[1], i) }
             val line = withoutWelcome(row).trim()
             val cut = listOf(DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END, INVOICE_AT_END)
                 .fold(line) { text, atEnd -> atEnd.replace(text, "") }
@@ -241,6 +242,9 @@ internal object MerchantRule {
     /** What edges and stains are read as; not the signs that can belong to a name ("Yum!", "Bar +"). */
     private const val STRAY_SIGNS = "|\\/_~^<>=*•·- "
     private val PHONE = Regex("\\b[0-9]{3}[^0-9]{0,3}[0-9]{3}[^0-9][0-9]{4}")
+
+    /** Alone on its row; its first part names the shop. */
+    private val WEB_ADDRESS = pattern("\\W*(?:www\\. ?)?([a-z0-9-]{3,}) ?\\. ?com\\W*")
 
     /** Not "Food" or "Store", which stand on receipts as well. */
     private val SHOP_TYPE = pattern(

@@ -28,7 +28,7 @@ class MerchantRuleTest {
         val rows = listOf(
             "Tax invoice", "INVOICE", "Duplicate", "Sales receipt", "Customer copy", "Order 12", "Table 4", "Thank you", "Date 11/28/2026",
             "120 Station Road", "12 Harbour Street", "Springfield, XY 12345", "Unit 5 Mill Ave", "(555) 555-0188", "555-555-0188",
-            "www.example.com", "example.com", "Tell us how we did", "Take our survey", "Buy one get one", "Coupon inside",
+            "www.example.org", "Visit example.com", "example.com/survey", "me@example.com", "Tell us how we did", "Take our survey", "Buy one get one", "Coupon inside",
             "Items sold 4", "PURCHASE", "14:26", "***", "12", "Station Road", "Mill Ave 5", "Total due", "Guest check", "Guests: 2",
             "Customer: 42", "Customer service", "Member 1234", "Terminal 12", "Tel. 555", "Time: 14:26", "Ticket no 5", "Take out",
             "Welcome", "Pick up order", "Delivery time 18", "Save 5 today", "Server Anna", "Host: Ben", "Covers 2", "Enjoy your meal",
@@ -370,6 +370,14 @@ class MerchantRuleTest {
             assertEquals(rows, name, name("$rows\nTea 5.00"))
         }
         assertEquals("Whole Foods Market", name("WHOLE FOODS\nMARKET\nTea 5.00"))
+    }
+
+    @Test
+    fun aWebAddressAlone_namesTheShop_whenNoNameStandsAboveIt() {
+        for (row in listOf("harbour-books.com", "www.harbour-books.com", "Www. harbour-books. com |")) {
+            assertEquals(row, "harbour-books", name("Tel 555-010-4477\n$row\nOne Lane 4\nTea 5.00"))
+            assertEquals(row, "Pier Books", name("Pier Books\n$row\nTea 5.00"))
+        }
     }
 
     @Test
