@@ -184,6 +184,17 @@ internal object TotalRule {
             if (computed != null) {
                 return Result(listOf(computed) + ranked.map(::candidate).filter { it.value != computed.value }, isFound = true, unsure = true)
             }
+            // The one card payment of a paper without any total word comes before a larger amount, but not before the same with
+            // its first digits lost ("9.80" for 39.80).
+            // "BALANCE DUE 10.00" below the payment: that was only a part.
+            val isPartlyPaid = rowsWith(::isTotal).flatMap(::near).any { it != 0L }
+            val charged = if (!isGuess || isConfirmed || isPartlyPaid) null else chargedCard()
+            if (charged != null && !"$total".endsWith("$charged")) {
+                // "VISA -45.00" is a payment; on a refund the other amounts have a minus as well.
+                val isRefund = candidate(total).value.startsWith('-')
+                val payment = candidate(charged).let { if (isRefund) it else it.copy(value = it.value.removePrefix("-")) }
+                return Result(listOf(payment) + (ranked - charged).map(::candidate), isFound = true, unsure = true)
+            }
             val rivals = ranked.drop(1).filter { scores.getValue(it) >= LABELLED }
             return Result(
                 amounts = ranked.map(::candidate),
@@ -191,6 +202,9 @@ internal object TotalRule {
                 unsure = !isSure(evidence(total), rivals.isNotEmpty()) || isOnlyRepaired(total),
             )
         }
+
+        /** The amount charged to a card, when there is one such amount only. */
+        private fun chargedCard(): Long? = rowsWith(CARD::containsMatchIn).flatMap(::near).filter { it != 0L }.distinct().singleOrNull()
 
         private fun candidate(value: Long): Candidate {
             val row = bestRow.getValue(value)
@@ -464,6 +478,7 @@ internal object TotalRule {
     /** Not "PAYMENT AMOUNT" or "TOTAL PAYMENT": they can name the total itself, which must not confirm itself. */
     private val PAID = words("$PAYMENTS|TENDER|\\b(?:EBT|SNAP)\\b|(?<!TOTAL )\\bPAYMENTS?\\b(?! AMOUNT)")
     private val PAYMENT = words("$PAYMENTS|PAYMENT|CHARGED|TEND")
+    private val CARD = words("\\b(?:VISA|VS|VI|MC|(?<!T )AX|MASTERCARD|AMEX)\\b")
     private val CHANGE = words("(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])")
     private val ONLY_CHANGE = words("\\W*CHANGE ?(?:DUE)?\\W*")
 

@@ -326,6 +326,19 @@ class TotalRuleTest {
     }
 
     @Test
+    fun withoutATotalWord_theOneCardPayment_comesBeforeALargerAmount_marked() {
+        for (row in listOf("VISA 32.00", "11/04/2026 VS 4321 32.00", "MC *4321 32.00", "AX ****1003 32.00", "Visa -32.00")) {
+            assertEquals(row, "32.00?", total("HARBOUR INN\nRoom 30.00\nTax 2.00\nRate 45.00\n$row"))
+        }
+        assertEquals("-32.00?", total("HARBOUR INN\nRoom -30.00\nRate -45.00\nVISA -32.00"))
+        // Several payments, a word that is no card, and the larger amount with its first digit lost.
+        assertEquals("45.00?", total("HARBOUR INN\nRoom 30.00\nRate 45.00\nVISA 32.00\nVISA 12.00"))
+        assertEquals("45.00?", total("HARBOUR INN\nRoom 30.00\nRate 45.00\nT ax 2.00"))
+        assertEquals("39.80?", total("HARBOUR INN\nLunch 39.80\nVISA 9.80"))
+        assertEquals("45.00", total("HARBOUR INN\nRoom 30.00\nBreakfast 15.00\nTOTAL 45.00\nVISA 32.00")?.removeSuffix("?"))
+    }
+
+    @Test
     fun aTotalWordInASentence_isNoTotal() {
         for (row in listOf("we charged your card 30.00 to pay for the ride", "If you like to pay by mail add 30.00", "I agree to pay any fee 30.00")) {
             assertEquals(row, "40.00?", total("CITY CABS\nRide 40.00\n$row"))
