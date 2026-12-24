@@ -359,6 +359,19 @@ class MerchantRuleTest {
     }
 
     @Test
+    fun aRowThatOnlySaysWhatKindOfShopItIs_belongsToTheNameAbove() {
+        for ((rows, name) in mapOf(
+            "LANTERN.\nSUITES" to "LANTERN SUITES", "Pier\nBar & Grill |" to "Pier Bar & Grill", "HARBOUR\nDRUG MART" to "HARBOUR DRUG MART",
+            "Harbour\nIndian Restaurant" to "Harbour Indian Restaurant",
+            // Another row, and words that are headings as well.
+            "Pier\nHotel Bristol" to "Pier", "Pier\nFood" to "Pier", "Pier\nStore" to "Pier", "Pier\nBarn" to "Pier", "Pier\nHarbour\nHotel" to "Pier",
+        )) {
+            assertEquals(rows, name, name("$rows\nTea 5.00"))
+        }
+        assertEquals("Whole Foods Market", name("WHOLE FOODS\nMARKET\nTea 5.00"))
+    }
+
+    @Test
     fun aPageNumber_isCut_andTheRestOfItsRowJudged() {
         for (row in listOf("Pier Cafe Page 1 of 2", "Page 1 of 1 . Pier Cafe", "Page No. 1 Pier Cafe", "Pier Cafe Page: 3/12", "Page: l of 2\nPier Cafe", "Page No. 1\nPier Cafe")) {
             assertEquals(row, "Pier Cafe", name("$row\nHarbour\nTea 5.00"))

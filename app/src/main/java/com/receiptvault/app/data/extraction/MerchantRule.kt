@@ -95,8 +95,12 @@ internal object MerchantRule {
                 listOf(PHONE, RECEIPT_WORD, NO_NAME, ADDRESS).none { it.containsMatchIn(name) } &&
                 !POSTCODE.containsMatchIn(row) && listOf(row, name).none(CITY::containsMatchIn) &&
                 Amounts.withDecimals(name).isEmpty()
-            if (canBeName) Candidate(name, i) else null
+            if (canBeName) Candidate(withShopType(name, rows.getOrElse(i + 1) { "" }), i) else null
         }
+
+    /** [name] with the [next] row when that holds only what kind of shop it is ("LANTERN" / "SUITES"). */
+    private fun withShopType(name: String, next: String): String =
+        if (SHOP_TYPE.matches(next)) "${name.trimEnd('.', ',')} ${next.trim { !it.isLetterOrDigit() }}" else name
 
     /** Whether [name] is one of the [HEADINGS] with at most one letter misread, two in a long one. */
     private fun isReceiptHeading(name: String): Boolean {
@@ -237,6 +241,12 @@ internal object MerchantRule {
     /** What edges and stains are read as; not the signs that can belong to a name ("Yum!", "Bar +"). */
     private const val STRAY_SIGNS = "|\\/_~^<>=*•·- "
     private val PHONE = Regex("\\b[0-9]{3}[^0-9]{0,3}[0-9]{3}[^0-9][0-9]{4}")
+
+    /** Not "Food" or "Store", which stand on receipts as well. */
+    private val SHOP_TYPE = pattern(
+        "\\W*(?:(?:hotel|inn|suites|foods|stores|market|drug ?mart|pharmacy|bookshop|indian|restaurant|cafe|bar|grill|kitchen|pizza|deli|" +
+            "cleaners|printing|cabs?|taxi|army)\\b\\W*)+",
+    )
 
     private val HEADINGS = listOf(
         "RECEIPT", "INVOICE", "WELCOME", "TRANSACTIONRECORD", "SALESDRAFT", "SALESORDER", "PRINTBILL", "TABLEACCOUNT", "SETTLEMENTREPORT",
