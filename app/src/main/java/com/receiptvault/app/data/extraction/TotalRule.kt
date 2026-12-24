@@ -92,6 +92,10 @@ internal object TotalRule {
         private val tipRows = rowsWith { TIP.containsMatchIn(it) && !TOTAL.containsMatchIn(it) && '%' !in it }
         private val taxRows = rowsWith { TAX.containsMatchIn(it) && !TAX_INCLUDED.containsMatchIn(it) }
         private val tips = tipRows.mapNotNull { near(it).lastOrNull() }.filter { it != 0L }
+
+        /** The one tip that was given, not suggested; null when there are several, which can be a list to choose from. */
+        private val givenTip = tipRows.filterNot { SUGGESTED.containsMatchIn(rows[it]) }.flatMap(::near).filter { it != 0L }
+            .distinct().singleOrNull()
         private val taxes = taxRows.mapNotNull { near(it).lastOrNull() }.filter { it != 0L }
 
         /**
@@ -328,7 +332,8 @@ internal object TotalRule {
             val change = changeRows.mapNotNull { near(it).lastOrNull() }
             val all = cents.flatten()
             if (total == 0L) add(Evidence.AGAINST)
-            if (totalRows.any { total in near(it) }) add(Evidence.WORD)
+            val hasWord = totalRows.any { total in near(it) }
+            if (hasWord) add(Evidence.WORD)
             // "CARD TOTAL 23.80" does not confirm itself.
             if (paymentRows.any { it !in totalRows && total in near(it) }) {
                 add(Evidence.PAID)
@@ -339,6 +344,8 @@ internal object TotalRule {
             val subtotals = lastAmounts { SUBTOTAL.containsMatchIn(it) }.filter { it != 0L }
             val taxes = lastAmounts { TAX_OR_TIP.containsMatchIn(it) && !SUBTOTAL.containsMatchIn(it) }.filter { it != 0L }
             if (subtotals.any { s -> (taxes + taxes.sum()).any { it != 0L && abs(s + it - total) <= 1 } }) add(Evidence.SUBTOTAL_PLUS_TAX)
+            // The bill's total and the tip make the card slip's.
+            if (hasWord && givenTip != null && totalRows.any { total - givenTip in near(it) }) add(Evidence.SUBTOTAL_PLUS_TAX)
             if (isSumOfItems(total)) add(Evidence.ITEMS)
             // Not enough beside a larger total or subtotal, unless both stand beside a total word.
             val totals = rowsWith { TOTAL.containsMatchIn(it) && !SAVINGS.containsMatchIn(it) }.flatMap(::near)
@@ -449,5 +456,6 @@ internal object TotalRule {
     private val SUBTOTAL_OR_NET = words("SUB|EXC?L")
     private val ROUNDING = words("ROUND")
     private val TIP = words("\\bTIPS?\\b|GRATUITY")
+    private val SUGGESTED = words("SUGGEST|RECOMMEND|GUIDE|OPTION")
     private val LABELS = listOf(PAID, CHANGE, TAX, SUBTOTAL, OTHER_AMOUNT, WEAK)
 }

@@ -471,7 +471,7 @@ class TotalRuleTest {
         assertEquals("90.00?", total("PIER HOTEL\nRoom 1 night\nPAYMENT 90.00\nBALANCE DUE 0.00"))
         // Alone, or with the tip or tax, it is the total.
         assertEquals("45.00", total("CITY GARAGE\nBrakes 30.00\nOil 15.00\nBALANCE DUE 45.00"))
-        assertEquals("50.00?", total("PIER CAFE\nTOTAL 45.00\nTIP 5.00\nBALANCE DUE 50.00\nVISA 50.00"))
+        assertEquals("50.00", total("PIER CAFE\nTOTAL 45.00\nTIP 5.00\nBALANCE DUE 50.00\nVISA 50.00"))
         assertEquals("45.00", total("CITY GARAGE\nBrakes 30.00\nOil 15.00\nBALANCE DUE 45.00\nAMERICAN EXPRESS 45.00"))
     }
 
@@ -724,5 +724,32 @@ class TotalRuleTest {
     fun aSubtotalWithAnEightForItsB_isNoTotal() {
         assertEquals("19.44", total("KIOSK\nSU8TOTAL 18.00\nTAX 1.44\nBALANCE 19.44"))
         assertEquals("18.00", total("KIOSK\nTea 6.00\nTOTAL18.00\nVISA 18.00"))
+    }
+
+    @Test
+    fun theBillsTotalPlusTheTip_provesTheCardSlipsTotal() {
+        val bill = "CAFE\nAmount: 60.00\nTAX: 4.80\nTOTAL : 64.80"
+        val slip = "CAFE\nAMOUNT $64.80\nTIP $11.00\nTOTAL $75.80"
+        assertEquals("75.80", total(bill, slip))
+        assertEquals("75.80", total(slip, bill))
+        assertEquals("75.80", total("$bill\nSUGGESTED TIP\n18% 11.66\n20% 12.96", slip))
+        // No such sum.
+        assertEquals("73.80?", total(bill, "CAFE\nAMOUNT $64.80\nTIP $11.00\nTOTAL $73.80"))
+    }
+
+    @Test
+    fun suggestedTips_proveNoTotal() {
+        val bill = "CAFE\nTOTAL 64.80"
+        for (tips in listOf(
+            "Tip 18% 11.66\nTotal 76.46\nTip 20% 12.96\nTotal 77.76",
+            "18%\nTip 11.66\nTotal 76.46\n20%\nTip 12.96\nTotal 77.76",
+            "Tip 11.66 12.96\nTotal 76.46 77.76",
+            "SUGGESTED TIP\n18% 11.66\nTotal 76.46",
+            "TIP\n18% 11.66\nTotal 76.46",
+            "Suggested tip 11.66\nTotal 76.46",
+        )) {
+            assertEquals(tips, "?", total("$bill\n$tips")?.takeLast(1))
+        }
+        assertEquals("64.80", total("CAFE\nAmount: 60.00\nTAX: 4.80\nTOTAL : 64.80\nSUGGESTED TIP\n18% 11.66\n20% 12.96"))
     }
 }
