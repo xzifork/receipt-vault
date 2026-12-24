@@ -24,6 +24,24 @@ internal object TotalRule {
 
     /** @param repaired the rows whose amounts were put right ([Misreadings.withAmounts]). */
     fun find(rows: List<String>, repaired: Set<Int>): Result {
+        val result = read(rows, repaired)
+        val amounts = rows.map(Amounts::withDecimals).filter { it.isNotEmpty() }
+        if (!result.unsure || amounts.size < 2) return result
+        val largest = amounts.flatten().maxOf { it.cents }
+        val pointed = rows.map { withLostPoint(it, largest) }
+        return if (pointed == rows) result else read(pointed, repaired + rows.indices.filter { pointed[it] != rows[it] })
+    }
+
+    /** [row] with the point put back in "TOTAL 2150" or "TAX 1.20 BAL 2150", when that is about as much as the [largest] amount. */
+    private fun withLostPoint(row: String, largest: Long): String {
+        if (!isTotal(row) || Amounts.withDecimals(row).isNotEmpty() && !isBalance(row)) return row
+        return POINTLESS.replace(row) {
+            val number = it.value
+            if (number.toLong() in largest / 10..largest * 10) "${number.dropLast(2)}.${number.takeLast(2)}" else number
+        }
+    }
+
+    private fun read(rows: List<String>, repaired: Set<Int>): Result {
         val exact = Paper(rows, repaired, rows.map(Amounts::withDecimals))
         if (exact.hasLabelledTotal) return exact.result()
         // No amount with two decimals stands beside a total word: "¥1200", "1,234" and "12.5" count there as well.
@@ -416,6 +434,8 @@ internal object TotalRule {
     private val BALANCE = words("(?:[A-Z]\\*)?[^A-Z]*(?:(?:TAX[^A-Z]*)?BAL(?:ANCE)?(?:\\.? ?DUE)?|PAYMENT (?:AMOUNT|DUE))[^A-Z]*(?:USD[^A-Z]*)?")
 
     private val PAYMENT_AMOUNT = words("PAYMENT AMOUNT")
+    /** A whole number at the end of its row, also before a tax letter. */
+    private val POINTLESS = words("(?<![0-9.,/:#-]|, )[1-9][0-9]{2,5}(?=(?: ?[A-Z])?\\W*$)")
     private const val EARLIER_BILL = "PREVIOUS|\\b(?:LAST|PRIOR) (?:BILL|PAYMENT|BALANCE|STATEMENT|INVOICE)"
     private val EARLIER = words(EARLIER_BILL)
 

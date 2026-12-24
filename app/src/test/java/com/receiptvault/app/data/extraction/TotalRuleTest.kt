@@ -651,6 +651,24 @@ class TotalRuleTest {
     }
 
     @Test
+    fun aLostPoint_isPutRight_whenTheAmountThenFitsTheOthers() {
+        val items = "KIOSK\nLamp 12.50\nMug 9.00"
+        for (row in listOf("TOTAL 2150", "TOTAL: $2150", "Balance Due 2150", "TAX 1.20 BAL 2150", "TOTAL 2150 T")) {
+            assertEquals(row, "21.50?", total("$items\nPens 3.00\n$row"))
+        }
+        // Confirmed.
+        assertEquals("21.50", total("$items\nTOTAL 2150"))
+        assertEquals("22.80", total("KIOSK\nSUBTOTAL 21.50\nTAX 1.30\nTOTAL 2280"))
+        assertEquals("21.50", total("$items\nPens 3.00\nTOTAL 2150\nVISA 21.50"))
+        // Of another size, no other amount, a number of something else, or a total that was read.
+        assertEquals("215?", total("KIOSK\nLamp 88.00\nMug 45.00\nTOTAL 215"))
+        assertEquals("215000?", total("$items\nTOTAL 215000"))
+        assertEquals("2150?", total("KIOSK\nLamp 12.50\nTOTAL 2150"))
+        assertEquals("12.50?", total("$items\nTOTAL #2150"))
+        assertEquals("24.50?", total("$items\nTOTAL 24.50\nGRAND TOTAL ITEMS 2150"))
+    }
+
+    @Test
     fun aSpaceInTheThousands_isPutRight_besideATotalWord() {
         for (row in listOf("TOTAL 1, 234.56", "TOTAL: \$1, 234.56", "Total due 1, 234.56", "BALANCE 1, 234.56", "AMOUNT DUE $ 1, 234.56", "TOTAL 1. 234,56")) {
             assertEquals(row, "1234.56?", total("KIOSK\n$row"))
