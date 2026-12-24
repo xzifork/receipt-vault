@@ -129,7 +129,8 @@ object ReceiptRules {
         val totals = TotalRule.find(repaired, rows.indices.filter { repaired[it] != labelled[it] }.toSet())
         val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(repaired[it.row], it.value) }
         val signs = repaired.flatMap(Amounts::signs)
-        val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign)
+        val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign) ||
+            !region.isDayFirst && rows.any(DAY_FIRST_COUNTRY::containsMatchIn)
         val dates = DateRule.find(rows, capturedOn, region.isDayFirst, isForeign)
         val guessed = paper.indices.filter { i -> paper[i].confidence?.let { it < MIN_CONFIDENCE } == true }.toSet()
         return Reading(
@@ -148,5 +149,8 @@ object ReceiptRules {
 
     /** Longer than any printed row; keeps the rules fast on a page that is no receipt. */
     private const val MAX_ROW_LENGTH = 200
+
+    /** What only countries that write the day first print. */
+    private val DAY_FIRST_COUNTRY = Regex("\\b(?:VAT|ABN|GBP|EUR|AUD)\\b|[£€]", RegexOption.IGNORE_CASE)
     private val DASHES = Regex("[‐‑‒–—−]")
 }

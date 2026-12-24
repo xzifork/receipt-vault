@@ -5,8 +5,9 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /**
- * Finds the date of the purchase. A date beside a time or the word "Date" comes before others, and a return, expiry or
- * due date is taken only when the paper shows no other. A date after the day of the scan or photo is none.
+ * Finds the date of the purchase. A date beside a time or the word "Date" comes before others, and so does one with the
+ * month's name at the top of the paper (a ride's, above the card's charge). A return, expiry or due date is taken only when
+ * the paper shows no other. A date after the day of the scan or photo is none.
  */
 internal object DateRule {
 
@@ -16,13 +17,13 @@ internal object DateRule {
     /**
      * @param capturedOn the day of the scan or photo.
      * @param dayFirst whether 03/04 is the third of April where the phone's region is.
-     * @param foreignCurrency whether the paper shows another currency than the region's.
+     * @param isForeign whether the paper shows another currency than the region's, or comes from a day-first country.
      */
-    fun find(rows: List<String>, capturedOn: LocalDate, dayFirst: Boolean, foreignCurrency: Boolean): Result {
-        val printed = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, foreignCurrency) }
+    fun find(rows: List<String>, capturedOn: LocalDate, dayFirst: Boolean, isForeign: Boolean): Result {
+        val printed = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, isForeign) }
         val misread = rows.takeIf { printed.all { it.isLater } }.orEmpty()
             .flatMapIndexed { i, row -> misreadDatesOf(row, i, capturedOn, dayFirst) }
-        val dates = (printed + misread).sortedWith(compareBy({ it.isLater }, { !it.isBesideTimeOrLabel }, { it.isBeforeAmount }))
+        val dates = (printed + misread).sortedWith(compareBy({ it.isLater }, { !it.comesFirst }, { it.isBeforeAmount }))
         val found = dates.firstOrNull() ?: return Result(emptyList(), false)
         val candidates = dates.flatMap { date -> (listOf(date.date) + date.others).map { it to date.row } }
             // 12/05/26 can also be a day in 2012: offered after the other dates on the paper.
@@ -56,7 +57,8 @@ internal object DateRule {
         val hasLaterLabel: Boolean,
         /** Whether it is a year-first reading of digits that can also be a day after the scan ("01/09/27"). */
         val isAfterScan: Boolean,
-        val isBesideTimeOrLabel: Boolean,
+        /** Whether it stands beside a time or the word "Date", or at the top with the month's name. */
+        val comesFirst: Boolean,
         val isBeforeAmount: Boolean,
     ) {
         /** Whether it comes after the paper's other dates. */
@@ -69,7 +71,7 @@ internal object DateRule {
 
     private fun isYearsOlder(date: LocalDate, than: LocalDate): Boolean = date < than.minusYears(YEARS)
 
-    private fun datesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean, foreignCurrency: Boolean): List<PrintedDate> {
+    private fun datesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean, isForeign: Boolean): List<PrintedDate> {
         val row = readable(printed, capturedOn)
         val used = mutableListOf<IntRange>()
         val dates = mutableListOf<PrintedDate>()
@@ -95,11 +97,11 @@ internal object DateRule {
                 // Read in the region's order it is a day after the scan, or another reading is as likely.
                 isUnsure = readings[0] != null && inOrder == null || mayBeYearFirst ||
                     inOrder != null && otherOrder != null && otherOrder != inOrder &&
-                    (foreignCurrency || isLikelier(otherOrder, inOrder, capturedOn)),
+                    (isForeign || isLikelier(otherOrder, inOrder, capturedOn)),
                 isRepaired = match.value !in printed,
                 hasLaterLabel = hasLaterLabel(row, match),
                 isAfterScan = isYearFirst && isAfterScan,
-                isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
+                comesFirst = TIME_OR_LABEL.containsMatchIn(row) || index < TOP_ROWS && match.value.any { it.isLetter() },
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
             )
         }
@@ -140,7 +142,7 @@ internal object DateRule {
                 isRepaired = true,
                 hasLaterLabel = hasLaterLabel(row, match),
                 isAfterScan = false,
-                isBesideTimeOrLabel = TIME_OR_LABEL.containsMatchIn(row),
+                comesFirst = TIME_OR_LABEL.containsMatchIn(row),
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
             )
         }.toList()
@@ -181,6 +183,7 @@ internal object DateRule {
     /** From this many years on, an older reading is the less likely one. */
     private const val YEARS = 2L
     private const val LABEL_LENGTH = 22
+    private const val TOP_ROWS = 3
     private val FIRST_DAY = LocalDate.of(1990, 1, 1)
 
     private val MONTHS = listOf("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")

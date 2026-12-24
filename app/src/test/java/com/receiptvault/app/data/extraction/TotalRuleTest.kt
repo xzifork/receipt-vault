@@ -694,4 +694,35 @@ class TotalRuleTest {
         // The subtotal is the misread one.
         assertEquals("19.46", total("KIOSK\nSUBTOTAL 78.00\nTAX 1.46\nTOTAL 19.46\nAMOUNT DUE 19.46"))
     }
+
+    @Test
+    fun aRowThatIsTotalAndPayment_doesNotConfirmItself() {
+        assertEquals("23.80?", total("KIOSK\nLamp 21.00\nTOTAL: 23.80 CARD TYPE: VISA"))
+        assertEquals("23.80?", total("KIOSK\nRent 21.00\nPAYMENTS PAYABLE TO KIOSK 23.80"))
+        assertEquals("80.00?", total("CITY WATER\nUsage 45.00\nAUTO PAYMENT 80.00"))
+        assertEquals("80.00?", total("CITY WATER\nUsage 45.00\nAUTOPAYMENT 80.00"))
+        assertEquals("23.80", total("KIOSK\nLamp 21.00\nTOTAL: 23.80 CARD TYPE: VISA\nMASTERCARD 23.80"))
+        assertEquals("23.80", total("KIOSK\nLamp 21.00\nTO PAY 23.80\nVISA 23.80"))
+    }
+
+    @Test
+    fun anAmountPrintedTwice_isMarkedBesideALargerTotalOrSubtotal() {
+        assertEquals("12.00?", total("KIOSK\nTea 12.00\nSUBTOTAL 45.00\nTOTAL 12.00"))
+        assertEquals("12.00", total("KIOSK\nTea 12.00\nMug 30.00\nTOTAL 12.00"))
+        assertEquals("12.00", total("KIOSK\nTea 12.00\nMug 30.00\nTOTAL 12.00\nTOTAL SAVINGS 45.00"))
+        assertEquals("12.00", total("KIOSK\nTea 3.00\nSUBTOTAL 45.00\nTOTAL 12.00\nAMOUNT DUE 12.00"))
+    }
+
+    @Test
+    fun aTipBelowThePayment_belongsToTheTotal_whenTheirSumIsPrinted() {
+        assertEquals("20.90?", total("CAFE\nTOTAL 19.00\nVISA 19.00\nTIP AMOUNT 1.90\nAUTHORIZED AMOUNT 20.90"))
+        // An item can cost as much as the sum.
+        assertEquals("18.00", total("CAFE\nSoup 21.00\nTOTAL 18.00\nVISA 18.00\nTIP 3.00"))
+    }
+
+    @Test
+    fun aSubtotalWithAnEightForItsB_isNoTotal() {
+        assertEquals("19.44", total("KIOSK\nSU8TOTAL 18.00\nTAX 1.44\nBALANCE 19.44"))
+        assertEquals("18.00", total("KIOSK\nTea 6.00\nTOTAL18.00\nVISA 18.00"))
+    }
 }

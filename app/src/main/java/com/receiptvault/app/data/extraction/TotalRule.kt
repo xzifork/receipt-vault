@@ -186,7 +186,7 @@ internal object TotalRule {
             val subtotal = amounts[amountRow[row]!!].last()
             val below = row + 1 until rows.size
             val isReduced = below.any { DEDUCTION.containsMatchIn(rows[it]) || !isMinus(subtotal) && amounts[it].any(::isMinus) }
-            if (total >= subtotal.cents || isReduced || totalRows.count { total in near(it) } > 1) return null
+            if (total >= subtotal.cents || isReduced || isNamedTwice(total)) return null
             fun extras(named: Collection<Int>) =
                 named.filter { it in below && !TOTAL.containsMatchIn(rows[it]) }.mapNotNull { near(it).lastOrNull() }
             val taxes = extras(taxRows)
@@ -200,6 +200,8 @@ internal object TotalRule {
             val text = StoredValues.amount(BigDecimal.valueOf(sum, 2).toPlainString()) ?: return null
             return Candidate(if (isMinus(subtotal)) "-$text" else text, row)
         }
+
+        private fun isNamedTwice(total: Long): Boolean = totalRows.count { total in near(it) } > 1
 
         /**
          * Whether [total] was found only where the number was put right, and neither the subtotal plus tax, the cash minus
@@ -264,12 +266,12 @@ internal object TotalRule {
             addTips(paid)
         }
 
-        /** The total before the tip, plus the tip, is the total when that amount was paid or stands beside a total word. */
+        /** The total before the tip, plus the tip, is the total when that amount was paid or stands beside a total or weak word. */
         private fun addTips(paid: List<Long>) {
+            val named = totalRows + rowsWith(WEAK::containsMatchIn)
             scores.keys.toList().filter { scores.getValue(it) >= LABELLED }.forEach { value ->
                 tips.map { value + it }.filter { it in scores }.forEach { withTip ->
-                    val confirmed = withTip in paid ||
-                        totalRows.any { near(it).toSet() == setOf(withTip) }
+                    val confirmed = withTip in paid || named.any { near(it).toSet() == setOf(withTip) }
                     if (confirmed) scores[withTip] = maxOf(scores.getValue(withTip), scores.getValue(value) + 3)
                 }
             }
@@ -327,7 +329,8 @@ internal object TotalRule {
             val all = cents.flatten()
             if (total == 0L) add(Evidence.AGAINST)
             if (totalRows.any { total in near(it) }) add(Evidence.WORD)
-            if (total in payments) {
+            // "CARD TOTAL 23.80" does not confirm itself.
+            if (paymentRows.any { it !in totalRows && total in near(it) }) {
                 add(Evidence.PAID)
                 if (tips.any { total - it in all }) add(Evidence.TIP)
             }
@@ -337,7 +340,9 @@ internal object TotalRule {
             val taxes = lastAmounts { TAX_OR_TIP.containsMatchIn(it) && !SUBTOTAL.containsMatchIn(it) }.filter { it != 0L }
             if (subtotals.any { s -> (taxes + taxes.sum()).any { it != 0L && abs(s + it - total) <= 1 } }) add(Evidence.SUBTOTAL_PLUS_TAX)
             if (isSumOfItems(total)) add(Evidence.ITEMS)
-            if (all.count { it == total } >= 2) add(Evidence.TWICE)
+            // Not enough beside a larger total or subtotal, unless both stand beside a total word.
+            val totals = rowsWith { TOTAL.containsMatchIn(it) && !SAVINGS.containsMatchIn(it) }.flatMap(::near)
+            if (all.count { it == total } >= 2 && (isNamedTwice(total) || totals.none { it > total })) add(Evidence.TWICE)
             if (Evidence.CASH_MINUS_CHANGE !in this) {
                 val charged = rowsWith { row ->
                     PAYMENT.containsMatchIn(row) && listOf(CHANGE, NOT_TOTAL, OTHER_AMOUNT).none { it.containsMatchIn(row) }
@@ -391,7 +396,7 @@ internal object TotalRule {
     // OCR often reads O as 0.
     private val TOTAL = words(
         "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|^[^A-Z0-9]*DUE AMOUNT|A[MN]T DUE|AMOUNT PAYABLE|" +
-            "\\bNETT?\\b|BALANCE DUE|PAYABLE|TO ?PAY",
+            "\\bNETT?\\b|BALANCE DUE|PAYABLE|\\bTO ?PAY",
     )
 
     // The first star of "**** BALANCE" can be read as a letter.

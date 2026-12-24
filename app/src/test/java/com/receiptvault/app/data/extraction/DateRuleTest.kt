@@ -304,4 +304,26 @@ class DateRuleTest {
             assertEquals(label, "2026-10-17?", date("$label 10/17/26"))
         }
     }
+
+    @Test
+    fun aDateWithTheMonthsNameAtTheTop_comesBeforeALaterNumericOneWithATime() {
+        assertEquals("2026-10-17", date("Ride October 17, 2026\nTotal $18.40\nThanks for riding\nVisa 10/18/26 6:16 AM"))
+        assertEquals("2026-10-17", date("Ride\nTotal $18.40\nOct 17, 2026\nVisa 10/18/26 6:16 AM"))
+        // Not further down, nor as numbers, nor a due date.
+        assertEquals("2026-10-18", date("Ride\nTotal $18.40\nThanks for riding\nOct 17, 2026\nVisa 10/18/26 6:16 AM"))
+        assertEquals("2026-10-18", date("Ride 10/17/2026\nTotal $18.40\nVisa 10/18/26 6:16 AM"))
+        assertEquals("2026-10-18", date("Due October 27, 2026\nTotal $18.40\nVisa 10/18/26 6:16 AM"))
+    }
+
+    @Test
+    fun aSignOfADayFirstCountry_marksAnAmbiguousDate() {
+        for (sign in listOf("VAT 1.20", "ABN 12 345 678 901", "Paid in GBP", "EUR", "AUD", "£", "€")) {
+            assertEquals(sign, "2026-11-03?", date("11/03/2026\n$sign\nTOTAL 5.00"))
+            assertEquals(sign, "2026-10-25", date("10/25/2026\n$sign\nTOTAL 5.00"))
+            assertEquals(sign, "2026-03-11", date("11/03/2026\n$sign\nTOTAL 5.00", dayFirst.copy(currency = null)))
+        }
+        for (other in listOf("GST 0.25", "HST 0.65", "Total $5.00", "PRIVATE CLUB")) {
+            assertEquals(other, "2026-11-03", date("11/03/2026\n$other\nTOTAL 5.00"))
+        }
+    }
 }
