@@ -15,14 +15,19 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.receiptvault.app.AppContainer
 import com.receiptvault.app.R
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptFiles
+import com.receiptvault.app.data.ReceiptListItem
 import com.receiptvault.app.data.ReceiptRepository
-import com.receiptvault.app.data.TrashListItem
 import com.receiptvault.app.data.TrashRetention
 import com.receiptvault.app.data.TrashedRef
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.pageFileOrNull
+import com.receiptvault.app.ui.rowStatus
 import com.receiptvault.app.ui.runInWriteScope
 import com.receiptvault.app.ui.savedState
+import com.receiptvault.app.ui.shown
 import java.io.File
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
@@ -30,11 +35,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -44,7 +50,12 @@ import kotlinx.coroutines.withContext
 @Immutable
 data class TrashRow(
     val id: Long,
-    val capturedAtMillis: Long,
+    val addedAtMillis: Long,
+    val values: ShownValues,
+    /** Shown instead of [values] while they are all empty: why there are none; null: they are shown. */
+    val status: ReadStatus?,
+    /** Every page was read, so a missing date is "No date". */
+    val isRead: Boolean,
     val pageCount: Int,
     /** First page's image file, decoded on the fly for the thumbnail; null if there is none. */
     val thumbnail: File?,
@@ -112,6 +123,8 @@ class TrashViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val writeScope: CoroutineScope,
     private val onLoadFailed: () -> Unit,
+    /** What unread pages wait for ([com.receiptvault.app.data.PageRecognition.state]). */
+    reading: StateFlow<ReadingState> = MutableStateFlow(ReadingState.READING),
 ) : ViewModel() {
 
     /**
@@ -121,11 +134,10 @@ class TrashViewModel(
     private val shownUuids = ConcurrentHashMap<Long, String>()
 
     /** The rows, or null while loading (and after a failed query). */
-    val rows: StateFlow<List<TrashRow>?> = repository.observeTrash()
-        .map<List<TrashListItem>, List<TrashRow>?> { items ->
-            val now = clock.millis()
-            items.map { item -> item.toRow(now).also { shownUuids[it.id] = it.uuid } }
-        }
+    val rows: StateFlow<List<TrashRow>?> = combine(repository.observeTrash(), reading) { items, state ->
+        val now = clock.millis()
+        items.map { item -> item.toRow(now, state).also { shownUuids[it.id] = it.uuid } }
+    }
         .flowOn(Dispatchers.IO)
         .catch { e ->
             Log.e(LOAD_TAG, "Trash query failed after the database opened; showing the database-error screen", e)
@@ -220,16 +232,24 @@ class TrashViewModel(
         }
     }
 
-    private fun TrashListItem.toRow(now: Long): TrashRow = TrashRow(
-        id = id,
-        capturedAtMillis = capturedAt,
-        pageCount = pageCount,
-        thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG, id) },
-        note = note,
-        deletedAtMillis = deletedAt,
-        daysLeft = TrashRetention.daysLeft(deletedAt, now),
-        uuid = uuid,
-    )
+    private fun ReceiptListItem.toRow(now: Long, reading: ReadingState): TrashRow {
+        val shown = values.shown()
+        // The query returns only receipts in the trash.
+        val movedAt = requireNotNull(deletedAt)
+        return TrashRow(
+            id = id,
+            addedAtMillis = addedAt,
+            values = shown,
+            status = rowStatus(shown, reading),
+            isRead = pendingCount == 0 && values.isExtracted,
+            pageCount = pageCount,
+            thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG, id) },
+            note = note,
+            deletedAtMillis = movedAt,
+            daysLeft = TrashRetention.daysLeft(movedAt, now),
+            uuid = uuid,
+        )
+    }
 
     companion object {
         private const val TAG = "TrashViewModel"
@@ -244,6 +264,7 @@ class TrashViewModel(
             clock = container.clock,
             writeScope = container.appScope,
             onLoadFailed = container::markDatabaseFailed,
+            reading = container.pageRecognition.state,
         )
 
         /** The SavedStateHandle comes from the navigation entry (its saveable state), so it survives process death. */
@@ -253,6 +274,7 @@ class TrashViewModel(
             clock: Clock,
             writeScope: CoroutineScope,
             onLoadFailed: () -> Unit,
+            reading: StateFlow<ReadingState> = MutableStateFlow(ReadingState.READING),
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 TrashViewModel(
@@ -262,6 +284,7 @@ class TrashViewModel(
                     savedStateHandle = createSavedStateHandle(),
                     writeScope = writeScope,
                     onLoadFailed = onLoadFailed,
+                    reading = reading,
                 )
             }
         }

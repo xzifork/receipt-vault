@@ -232,6 +232,7 @@ class ArchiveExporter(
                         if (it != note) Log.w(TAG, "Receipt ${r.uuid}: its note has an unpaired surrogate; exported with U+FFFD")
                     }
                 },
+                values = exportedValues(r.values),
                 pages = emptyList(),
             )
             if (!ArchiveJson.isWritable(base)) {

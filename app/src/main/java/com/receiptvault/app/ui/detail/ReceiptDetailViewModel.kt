@@ -12,29 +12,46 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.savedstate.SavedState
+import androidx.savedstate.serialization.decodeFromSavedState
+import androidx.savedstate.serialization.encodeToSavedState
 import com.receiptvault.app.AppContainer
 import com.receiptvault.app.data.GalleryPage
 import com.receiptvault.app.data.GallerySaveResult
+import com.receiptvault.app.data.OcrStatus
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptFiles
+import com.receiptvault.app.data.ReceiptPageEntity
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.ReceiptWithPages
+import com.receiptvault.app.data.ShownCurrency
 import com.receiptvault.app.data.TrashRetention
 import com.receiptvault.app.data.TrashedRef
+import com.receiptvault.app.data.extraction.Region
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.pageFileOrNull
+import com.receiptvault.app.ui.readStatus
 import com.receiptvault.app.ui.runInWriteScope
 import com.receiptvault.app.ui.savedState
+import com.receiptvault.app.ui.shown
 import java.io.File
 import java.time.Clock
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,7 +70,7 @@ data class DetailPage(
     val storedFile: File? = file,
 )
 
-/** One time line in the receipt's info strip, for example "Photo taken" and "Tue, Nov 3, 2026, 6:22 PM". */
+/** One time line in the receipt's expanded panel, for example "Photo taken" and "Tue, Nov 3, 2026, 6:22 PM". */
 @Immutable
 data class TimeLine(val kind: Kind, val millis: Long) {
     enum class Kind {
@@ -63,25 +80,25 @@ data class TimeLine(val kind: Kind, val millis: Long) {
         /** "Photo taken" with <captured_at>: an imported photo's own capture time. */
         PHOTO_TAKEN,
 
-        /** "Imported" with <added_at>. */
-        IMPORTED,
+        /** "Added" with <added_at>. */
+        ADDED,
     }
 }
 
 /**
  * The time lines a receipt shows. The only place that decides them (the screen never compares timestamps):
  * - a scan: "Scanned <captured_at>";
- * - an import whose `captured_at != added_at`: "Photo taken <captured_at>" and "Imported <added_at>";
- * - an import whose `captured_at == added_at`: only "Imported <added_at>", because that means no photo time was
+ * - an import whose `captured_at != added_at`: "Photo taken <captured_at>" and "Added <added_at>";
+ * - an import whose `captured_at == added_at`: only "Added <added_at>", because that means no photo time was
  *   found (the import time was used).
  */
 fun receiptTimeLines(source: String, capturedAtMillis: Long, addedAtMillis: Long): List<TimeLine> = when {
     source != ReceiptSource.IMPORT -> listOf(TimeLine(TimeLine.Kind.SCANNED, capturedAtMillis))
     capturedAtMillis != addedAtMillis -> listOf(
         TimeLine(TimeLine.Kind.PHOTO_TAKEN, capturedAtMillis),
-        TimeLine(TimeLine.Kind.IMPORTED, addedAtMillis),
+        TimeLine(TimeLine.Kind.ADDED, addedAtMillis),
     )
-    else -> listOf(TimeLine(TimeLine.Kind.IMPORTED, addedAtMillis))
+    else -> listOf(TimeLine(TimeLine.Kind.ADDED, addedAtMillis))
 }
 
 /** A receipt, ready to display. */
@@ -94,14 +111,38 @@ data class ReceiptDetail(
     val source: String,
     val capturedAtMillis: Long,
     val addedAtMillis: Long,
-    /** What the info strip shows, from [receiptTimeLines]; the collapsed strip shows the first. */
+    /** What the expanded panel shows, from [receiptTimeLines]. */
     val timeLines: List<TimeLine>,
+    val values: ShownValues,
+    /** Why a value is missing or marked, or null. */
+    val status: DetailStatus?,
     val note: String?,
     /** The pages in page order; never empty (one placeholder page when the receipt has no stored pages). */
     val pages: List<DetailPage>,
     /** The number of stored pages (0 when the receipt has none), for the delete question. */
     val storedPageCount: Int,
+) {
+    /** Whether any page can be shown, and so shared or saved. */
+    val hasImage: Boolean get() = pages.any { it.file != null }
+}
+
+/**
+ * Why a value of the receipt is missing or marked.
+ *
+ * @param reading what unread pages wait for, while [status] is [ReadStatus.WAITING].
+ * @param failedPages the numbers of the pages that could not be read, when only some could not; empty otherwise.
+ * @param canReadAgain whether "Read again" is offered.
+ */
+@Immutable
+data class DetailStatus(
+    val status: ReadStatus,
+    val reading: ReadingState = ReadingState.READING,
+    val failedPages: List<Int> = emptyList(),
+    val canReadAgain: Boolean = false,
 )
+
+/** The user changed the receipt's date to [date], or emptied it (null). */
+data class CorrectedDate(val date: LocalDate?)
 
 /** How the receipt screen was opened: from the list, or from the trash. */
 enum class DetailMode {
@@ -201,18 +242,18 @@ enum class ShareSheetOutcome {
  *   screen was recreated. The screen never closes on the initial [DetailContent.Loading] or on a query failure: a
  *   failing query calls [onLoadFailed], which sets the database status to FAILED, so the database-error screen replaces
  *   everything.
- * - Note writes, moves to the trash, restores and permanent deletes run in [writeScope] (application scope), so
+ * - The editor's writes, moves to the trash, restores and permanent deletes run in [writeScope] (application scope), so
  *   leaving the screen never cancels them; their outcome updates this view model's state directly (no one-shot event
  *   a rotation could lose).
- * - Whether a dialog or the note editor is open, the typed note draft, the note's text when the editor opened and
- *   whether "Discard changes?" is asking are kept in [savedStateHandle], so they survive rotation and process death.
- *   Whether a write is running, and whether it failed, live in memory only (a write cannot survive process death). None
- *   of it is stored data: the stored note changes only through Save.
+ * - Whether a dialog is open, the editor with everything typed in it and whether "Discard changes?" is asking are kept
+ *   in [savedStateHandle], so they survive rotation and process death. Whether a write is running, and whether it
+ *   failed, live in memory only (a write cannot survive process death). None of it is stored data: the stored values
+ *   change only through Save.
  * - Share (opened from the list): [onShareClick] checks every page file off the main thread, then hands the pages that
  *   can be read to the screen ([pendingShare]), which starts Android's share sheet and reports back
  *   ([onShareSheetResult]), or says "No images to share." when none can. The "Can't share" dialog is saved state. A
  *   "share starting" flag ignores further taps until the activity resumes ([onResumed]) or the attempt failed. A check
- *   that finishes after the screen moved on (a move, restore or delete is running, the note editor or the move-to-trash
+ *   that finishes after the screen moved on (a move, restore or delete is running, the editor or the move-to-trash
  *   question is open, or the receipt is no longer shown here) is dropped. Nothing is written: no file, no row.
  * - Save to gallery (opened from the list): [onSaveToGalleryClick] checks the page files the same way, then always asks
  *   first ([saveQuestion], saved state; "No images to save." when none can be read). Its Save checks again (asking
@@ -235,6 +276,10 @@ class ReceiptDetailViewModel(
     private val onLoadFailed: () -> Unit,
     /** Copies pages to the gallery, all or nothing ([com.receiptvault.app.data.GallerySaver.save]). */
     private val saveToGallery: suspend (List<GalleryPage>) -> GallerySaveResult,
+    /** What unread pages wait for ([com.receiptvault.app.data.PageRecognition.state]). */
+    reading: StateFlow<ReadingState> = MutableStateFlow(ReadingState.READING),
+    /** The phone's region now, for the likely values the editor offers. */
+    private val region: () -> Region = { Region.current() },
     /**
      * Checks the page files for Share and Save to gallery ([ShareRequest.checkPages]); replaced only by tests. Runs off
      * the main thread.
@@ -251,26 +296,44 @@ class ReceiptDetailViewModel(
     var receiptUuid: String? = null
         private set
 
-    val content: StateFlow<DetailContent> = repository.observeReceipt(receiptId)
-        .map { row -> contentFor(row) }
+    /** The receipt as last shown, with the values the editor offers; behind a write until Room reports it. Set off the main thread. */
+    @Volatile
+    private var loaded: LoadedReceipt? = null
+
+    private class LoadedReceipt(val row: ReceiptWithPages, val suggestions: Suggestions)
+
+    private fun load(row: ReceiptWithPages) =
+        LoadedReceipt(row, if (mode == DetailMode.ACTIVE) Suggestions.of(row, region()) else Suggestions())
+
+    private val receipt: Flow<ReceiptWithPages?> = repository.observeReceipt(receiptId).onEach { row -> loaded = row?.let(::load) }
+
+    val content: StateFlow<DetailContent> = combine(receipt, reading, repository.pagesReadAgain, ::contentFor)
         .flowOn(Dispatchers.IO)
         .catch { e ->
-            Log.e(LOAD_TAG, "Receipt query failed after the database opened; showing the database-error screen", e)
             // Emits nothing: the state stays Loading, so the screen is never closed because of a failure.
-            onLoadFailed()
+            onQueryFailed(e)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DetailContent.Loading)
 
-    /** Whether the full-screen note editor is open. Saved state. */
-    var isNoteDialogOpen: Boolean by savedStateHandle.savedState(KEY_NOTE_DIALOG_OPEN, false)
-        private set
+    private fun onQueryFailed(e: Throwable) {
+        Log.e(LOAD_TAG, "Receipt query failed after the database opened; showing the database-error screen", e)
+        onLoadFailed()
+    }
 
-    /** The text in the note editor, updated on every keystroke. Saved state. */
-    var noteDraft: String by savedStateHandle.savedState(KEY_NOTE_DRAFT, "")
-        private set
+    private var editorState by mutableStateOf(
+        savedStateHandle.get<SavedState>(KEY_EDITOR)?.let { decodeFromSavedState(ReceiptEditor.serializer(), it) },
+    )
 
-    /** The note's text when the editor opened, to tell whether the draft was changed. Saved state. */
-    var noteOriginal: String by savedStateHandle.savedState(KEY_NOTE_ORIGINAL, "")
+    /** The editor with everything typed in it, or null while it is closed. Saved state. */
+    var editor: ReceiptEditor?
+        get() = editorState
+        private set(value) {
+            editorState = value
+            savedStateHandle[KEY_EDITOR] = value?.let { encodeToSavedState(ReceiptEditor.serializer(), it) }
+        }
+
+    /** Whether the full list of currencies is open over the editor. Saved state. */
+    var isCurrencyListOpen: Boolean by savedStateHandle.savedState(KEY_CURRENCY_LIST_OPEN, false)
         private set
 
     /** Whether "Discard changes?" is asking. Saved state. */
@@ -285,12 +348,12 @@ class ReceiptDetailViewModel(
     var isDeletePermanentlyDialogOpen: Boolean by savedStateHandle.savedState(KEY_DELETE_PERMANENTLY_DIALOG_OPEN, false)
         private set
 
-    /** A note write is running: the editor's ✕, Save and Back are disabled. */
-    var isNoteSaving: Boolean by mutableStateOf(false)
+    /** The editor's Save is running: its ✕, fields, Save and Back are disabled. */
+    var isEditSaving: Boolean by mutableStateOf(false)
         private set
 
-    /** The last note write failed: the editor stays open with the draft and shows an error. */
-    var noteSaveFailed: Boolean by mutableStateOf(false)
+    /** The last Save failed: the editor stays open with everything typed and shows an error. */
+    var editSaveFailed: Boolean by mutableStateOf(false)
         private set
 
     /**
@@ -375,78 +438,155 @@ class ReceiptDetailViewModel(
     /** Whether Save to gallery's page check or save is running (tests wait for it to finish). */
     internal val isSaveRunning: Boolean get() = saveJob?.isActive == true
 
-    /** "Add note" / "Edit note": opens the editor with the current note. */
-    fun onEditNoteClick() {
-        // A note cannot change in the trash, nor while the receipt is being saved to the gallery.
-        if (mode != DetailMode.ACTIVE || isSavingToGallery) return
-        val receipt = (content.value as? DetailContent.Loaded)?.receipt ?: return
-        if (isNoteDialogOpen) return
-        val text = receipt.note.orEmpty()
-        noteOriginal = text
-        noteDraft = text
-        noteSaveFailed = false
-        isDiscardDialogOpen = false
-        isNoteDialogOpen = true
-    }
-
-    fun onNoteDraftChange(text: String) {
-        if (!isNoteDialogOpen || isNoteSaving) return
-        noteDraft = text
-        noteSaveFailed = false
-    }
+    /** "Edit" was tapped and the editor opens as soon as the receipt is read. */
+    private var editorOpening: Job? = null
+    private val isEditorOpening: Boolean get() = editorOpening?.isActive == true
 
     /**
-     * ✕ or Back in the editor: with a changed draft ([noteHasChanges]) asks "Discard changes?" first; otherwise closes
-     * the editor. Ignored while a write is running.
+     * "Edit" ([tab] null: the first missing value, else the first marked one, else the total), or the link beside the date:
+     * opens the editor on the values the database holds now. The shown ones may still be those from before the last Save,
+     * and another Save would write them back.
      */
-    fun onNoteCancel() {
-        if (!isNoteDialogOpen || isNoteSaving) return
-        if (noteHasChanges(original = noteOriginal, draft = noteDraft)) {
-            isDiscardDialogOpen = true
-        } else {
-            closeNoteEditor()
+    fun onEditClick(tab: EditorTab? = null) {
+        if (isEditorOpening || !canEdit()) return
+        editorOpening = viewModelScope.launch {
+            val row = repository.observeReceipt(receiptId).catch { onQueryFailed(it) }.firstOrNull() ?: return@launch
+            val receipt = loaded?.takeIf { it.row == row } ?: withContext(Dispatchers.IO) { load(row) }
+            if (!canEdit() || row.receipt.deletedAt != null) return@launch
+            editSaveFailed = false
+            isDiscardDialogOpen = false
+            isCurrencyListOpen = false
+            editor = ReceiptEditor.of(row.receipt.values, row.receipt.note, receipt.suggestions, tab)
         }
     }
 
-    /** "Keep editing" (or Back or a tap outside the question): closes the question; the draft stays. */
+    /** Nothing can change in the trash, nor while the receipt is being saved to the gallery or moved to the trash. */
+    private fun canEdit(): Boolean = mode == DetailMode.ACTIVE && !isSavingToGallery && !isWriting && !isMoveToTrashDialogOpen &&
+        editor == null && content.value is DetailContent.Loaded
+
+    /** Today, the last day the calendar offers. */
+    val today: LocalDate get() = LocalDate.now(clock)
+
+    /** Changes the open editor; nothing changes while a Save runs. */
+    private fun edit(change: (ReceiptEditor) -> ReceiptEditor) {
+        val now = editor ?: return
+        if (isEditSaving) return
+        val changed = change(now)
+        if (changed == now) return
+        editor = changed
+        editSaveFailed = false
+    }
+
+    fun onEditorTabClick(tab: EditorTab) = edit { it.copy(tab = tab) }
+
+    /** The current tab's field holds [text] (a date in its stored form). */
+    fun onEditorTextChange(text: String) = edit { it.typed(text) }
+
+    /** One of the current tab's buttons, holding [value]. */
+    fun onSuggestionClick(value: String) = edit { it.suggestionTapped(value) }
+
+    /** The keyboard's key: the current value is right; goes to the next missing or marked value, else saves. */
+    fun onEditorKey() {
+        edit { it.checked() }
+        val next = editor?.nextTab
+        if (next != null) edit { it.copy(tab = next) } else onEditSave()
+    }
+
+    /** "More…" in the currency menu. */
+    fun onCurrencyListOpen() {
+        if (editor != null && !isEditSaving) isCurrencyListOpen = true
+    }
+
+    fun onCurrencyListDismiss() {
+        isCurrencyListOpen = false
+    }
+
+    /** A currency was picked, in the menu or the list. */
+    fun onCurrencyPicked(currency: ShownCurrency) {
+        isCurrencyListOpen = false
+        edit { it.copy(currency = currency) }
+    }
+
+    /** ✕ or Back in the editor: with changes, asks "Discard changes?" first. Ignored while a Save runs. */
+    fun onEditCancel() {
+        val now = editor ?: return
+        if (isEditSaving) return
+        if (now.hasChanges) isDiscardDialogOpen = true else closeEditor()
+    }
+
+    /** "Keep editing" (or Back or a tap outside the question): closes the question; everything typed stays. */
     fun onDiscardKeepEditing() {
         isDiscardDialogOpen = false
     }
 
-    /** "Discard": closes the editor and drops the draft. The stored note is never touched. */
+    /** "Discard": closes the editor. Nothing stored is touched. */
     fun onDiscardConfirm() {
-        if (!isDiscardDialogOpen || isNoteSaving) return
-        closeNoteEditor()
+        if (!isDiscardDialogOpen || isEditSaving) return
+        closeEditor()
     }
 
-    private fun closeNoteEditor() {
+    private fun closeEditor() {
         isDiscardDialogOpen = false
-        isNoteDialogOpen = false
-        noteDraft = ""
-        noteOriginal = ""
-        noteSaveFailed = false
+        isCurrencyListOpen = false
+        editor = null
+        editSaveFailed = false
     }
 
     /**
-     * Save: stores the draft (trimmed; blank removes the note). The editor stays open until the write finished:
-     * on success it closes; on failure it stays open with the draft and shows an error. If the receipt no longer
-     * exists or is in the trash (0 rows), the editor closes and the screen closes through what Room reports.
+     * Save: stores what the user changed or checked on every tab, the value of the tab that is showing included. A total
+     * that is no amount opens its tab instead. The editor stays open until the write finished: on success it closes
+     * ([correctedDate] then says a new date); on failure it stays open with everything typed and shows an error. If the
+     * receipt no longer exists or is in the trash (0 rows), the editor closes and the screen closes through what Room
+     * reports.
      */
-    fun onNoteSave() {
-        if (!isNoteDialogOpen || isNoteSaving || isDiscardDialogOpen) return
-        val text = noteDraft
-        isNoteSaving = true
-        noteSaveFailed = false
+    fun onEditSave() {
+        if (isEditSaving || isDiscardDialogOpen) return
+        edit { it.checked() }
+        val now = editor ?: return
+        val values = now.toEdit()
+        if (values == null) {
+            editor = now.copy(tab = EditorTab.TOTAL, isAmountInvalid = true)
+            return
+        }
+        if (values.isEmpty) {
+            closeEditor()
+            return
+        }
+        isEditSaving = true
+        editSaveFailed = false
+        val isDateChanged = now.date.text != now.date.original
         viewModelScope.launch {
-            val saved = runInWriteScope(writeScope, TAG, "Could not save the note") {
-                repository.updateNote(receiptId, text)
+            val saved = runInWriteScope(writeScope, TAG, "Could not save the receipt's values") {
+                repository.saveEdit(receiptId, values)
             }
-            isNoteSaving = false
+            isEditSaving = false
             if (saved != null) {
-                closeNoteEditor()
+                if (saved > 0 && isDateChanged) correctedDate = CorrectedDate(now.pickedDate)
+                closeEditor()
             } else {
-                noteSaveFailed = true
+                editSaveFailed = true
             }
+        }
+    }
+
+    /** A saved change of the date the list has not heard of yet; then [onDateCorrectionReported]. In memory only. */
+    var correctedDate: CorrectedDate? by mutableStateOf(null)
+        private set
+
+    fun onDateCorrectionReported() {
+        correctedDate = null
+    }
+
+    /**
+     * "Read again": puts the failed pages back in the queue. Offered once per page and start of the app
+     * ([ReceiptRepository.readAgain]).
+     */
+    fun onReadAgainClick() {
+        if (mode != DetailMode.ACTIVE) return
+        val pages = loaded?.let { pagesToReadAgain(it.row, repository.pagesReadAgain.value) }.orEmpty()
+        if (pages.isEmpty()) return
+        viewModelScope.launch {
+            runInWriteScope(writeScope, TAG, "Could not put the pages back in the queue") { repository.readAgain(pages) }
         }
     }
 
@@ -583,7 +723,7 @@ class ReceiptDetailViewModel(
         saveMessage = null
         saveJob = viewModelScope.launch {
             val plan = checkPagesForSaving(receipt) ?: return@launch
-            // Not over a write, the note editor or another question that came up meanwhile.
+            // Not over a write, the editor or another question that came up meanwhile.
             if (!saveQuestionStillWanted()) return@launch
             saveQuestion = SaveQuestion(plan.pages.size)
         }
@@ -613,7 +753,7 @@ class ReceiptDetailViewModel(
                     saveQuestion = SaveQuestion(plan.pages.size)
                     return@launch
                 }
-                // The screen may have moved on while the files were checked (a write, the note editor, another
+                // The screen may have moved on while the files were checked (a write, the editor, another
                 // question): then nothing is saved.
                 if (!saveStillWanted()) return@launch
                 val pages = plan.pages.map { GalleryPage(it.number, it.file, it.displayName, it.mimeType) }
@@ -675,13 +815,13 @@ class ReceiptDetailViewModel(
 
     /**
      * Whether a checked share may still go ahead: the receipt is shown here outside the trash, no move, restore or
-     * delete is running, and neither the note editor, the move-to-trash question nor a Save to gallery question or
+     * delete is running, and neither the editor, the move-to-trash question nor a Save to gallery question or
      * dialog is open.
      */
     private fun shareStillWanted(): Boolean {
         val loaded = content.value as? DetailContent.Loaded ?: return false
-        return mode == DetailMode.ACTIVE && loaded.trash == null && !isWriting && !isNoteDialogOpen &&
-            !isMoveToTrashDialogOpen && saveQuestion == null && saveNoSpace == null
+        return mode == DetailMode.ACTIVE && loaded.trash == null && !isWriting && editor == null &&
+            !isEditorOpening && !isMoveToTrashDialogOpen && saveQuestion == null && saveNoSpace == null
     }
 
     /** The same for Save to gallery's question: also not while Share starts or says it can't share. */
@@ -753,26 +893,30 @@ class ReceiptDetailViewModel(
     }
 
     /** The one place that decides what Room's answer means for this screen. */
-    private fun contentFor(row: ReceiptWithPages?): DetailContent {
+    private fun contentFor(row: ReceiptWithPages?, reading: ReadingState, readAgain: Set<Long>): DetailContent {
         if (row == null) return DetailContent.Closed(CloseReason.GONE)
         receiptUuid = row.receipt.uuid
         val deletedAt = row.receipt.deletedAt
         return when (mode) {
             DetailMode.ACTIVE ->
-                if (deletedAt != null) DetailContent.Closed(CloseReason.MOVED_TO_TRASH) else DetailContent.Loaded(row.toDetail())
+                if (deletedAt != null) {
+                    DetailContent.Closed(CloseReason.MOVED_TO_TRASH)
+                } else {
+                    DetailContent.Loaded(row.toDetail(reading, readAgain))
+                }
             DetailMode.TRASHED ->
                 if (deletedAt == null) {
                     DetailContent.Closed(CloseReason.RESTORED)
                 } else {
                     DetailContent.Loaded(
-                        row.toDetail(),
+                        row.toDetail(reading, readAgain),
                         TrashedReceiptInfo(deletedAt, TrashRetention.daysLeft(deletedAt, clock.millis())),
                     )
                 }
         }
     }
 
-    private fun ReceiptWithPages.toDetail(): ReceiptDetail {
+    private fun ReceiptWithPages.toDetail(reading: ReadingState, readAgain: Set<Long>): ReceiptDetail {
         // @Relation does not guarantee an order.
         val stored = pages.sortedBy { it.pageIndex }
         val shown = if (stored.isEmpty()) {
@@ -795,20 +939,45 @@ class ReceiptDetailViewModel(
             capturedAtMillis = receipt.capturedAt,
             addedAtMillis = receipt.addedAt,
             timeLines = receiptTimeLines(receipt.source, receipt.capturedAt, receipt.addedAt),
+            values = receipt.values.shown(),
+            status = statusOf(this, stored, reading, readAgain),
             note = receipt.note,
             pages = shown,
             storedPageCount = stored.size,
         )
     }
 
+    private fun statusOf(
+        row: ReceiptWithPages,
+        pages: List<ReceiptPageEntity>,
+        reading: ReadingState,
+        readAgain: Set<Long>,
+    ): DetailStatus? {
+        val failed = pages.withIndex().filter { it.value.ocrStatus == OcrStatus.FAILED }.map { it.index + 1 }
+        val pending = pages.count { it.ocrStatus == OcrStatus.PENDING }
+        val status = readStatus(row.receipt.values, pending, failed.isNotEmpty(), reading) ?: return null
+        val isUnreadable = status == ReadStatus.UNREADABLE
+        return DetailStatus(
+            status = status,
+            reading = reading,
+            failedPages = failed.takeIf { isUnreadable && it.size < pages.size }.orEmpty(),
+            canReadAgain = isUnreadable && mode == DetailMode.ACTIVE && pagesToReadAgain(row, readAgain).isNotEmpty(),
+        )
+    }
+
+    /** The failed pages "Read again" can help: their image is there, and it was not used on them since the app started. */
+    private fun pagesToReadAgain(row: ReceiptWithPages, readAgain: Set<Long>): List<Long> = row.pages
+        .filter { it.ocrStatus == OcrStatus.FAILED && it.id !in readAgain }
+        .filter { receiptFiles.pageFileOrNull(row.receipt.uuid, it.fileName, TAG, receiptId)?.isFile == true }
+        .map { it.id }
+
     companion object {
         private const val TAG = "ReceiptDetailViewModel"
         private const val LOAD_TAG = "ReceiptDetailLoad"
         private const val STOP_TIMEOUT_MS = 5_000L
 
-        internal const val KEY_NOTE_DIALOG_OPEN = "note_dialog_open"
-        internal const val KEY_NOTE_DRAFT = "note_draft"
-        internal const val KEY_NOTE_ORIGINAL = "note_original"
+        internal const val KEY_EDITOR = "editor"
+        internal const val KEY_CURRENCY_LIST_OPEN = "currency_list_open"
         internal const val KEY_DISCARD_DIALOG_OPEN = "discard_dialog_open"
         internal const val KEY_MOVE_TO_TRASH_DIALOG_OPEN = "move_to_trash_dialog_open"
         internal const val KEY_DELETE_PERMANENTLY_DIALOG_OPEN = "delete_permanently_dialog_open"
@@ -826,6 +995,7 @@ class ReceiptDetailViewModel(
             writeScope = container.appScope,
             onLoadFailed = container::markDatabaseFailed,
             saveToGallery = container.gallerySaver::save,
+            reading = container.pageRecognition.state,
         )
 
         /** The SavedStateHandle comes from the navigation entry (its saveable state), so it survives process death. */
@@ -838,6 +1008,7 @@ class ReceiptDetailViewModel(
             writeScope: CoroutineScope,
             onLoadFailed: () -> Unit,
             saveToGallery: suspend (List<GalleryPage>) -> GallerySaveResult,
+            reading: StateFlow<ReadingState> = MutableStateFlow(ReadingState.READING),
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 ReceiptDetailViewModel(
@@ -850,6 +1021,7 @@ class ReceiptDetailViewModel(
                     writeScope = writeScope,
                     onLoadFailed = onLoadFailed,
                     saveToGallery = saveToGallery,
+                    reading = reading,
                 )
             }
         }

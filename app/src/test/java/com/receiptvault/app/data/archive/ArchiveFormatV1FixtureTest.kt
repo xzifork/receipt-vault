@@ -157,7 +157,7 @@ class ArchiveFormatV1FixtureTest {
         // An import without a photo time keeps captured_at == added_at.
         assertEquals(rows[2].addedAt, rows[2].capturedAt)
         assertEquals(25, TrashRetention.daysLeft(rows[3].deletedAt!!, clock.millis()))
-        assertEquals(listOf(pageLost, plainImport, scan, photoImport), vault.listUuids())
+        assertEquals(listOf(pageLost, plainImport, photoImport, scan), vault.listUuids())
         assertEquals(listOf(trashed), vault.trashUuids())
     }
 }

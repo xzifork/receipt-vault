@@ -147,17 +147,7 @@ fun AppButton(
     ) {
         val iconSize = if (size == AppButtonSize.Small) 18.dp else 20.dp
         if (busy) {
-            CircularProgressIndicator(
-                color = colors.accent,
-                strokeWidth = 2.dp,
-                trackColor = Color.Transparent,
-                // TalkBack hears the caller's state description instead of a separate progress item.
-                modifier = Modifier
-                    .testTag(AppButtonTestTags.BUSY)
-                    .clearAndSetSemantics {}
-                    .size(iconSize)
-                    .padding(1.dp),
-            )
+            BusyRing(iconSize)
             Spacer(Modifier.width(8.dp))
         } else if (icon != null) {
             Icon(
@@ -208,4 +198,19 @@ fun AppIconButton(
     ) {
         Icon(painter = painterResource(icon), contentDescription = contentDescription)
     }
+}
+
+/** The turning ring in an icon's place while something runs. TalkBack hears the text or state beside it instead. */
+@Composable
+fun BusyRing(size: Dp) {
+    CircularProgressIndicator(
+        color = ReceiptVaultTheme.colors.accent,
+        strokeWidth = 2.dp,
+        trackColor = Color.Transparent,
+        modifier = Modifier
+            .testTag(AppButtonTestTags.BUSY)
+            .clearAndSetSemantics {}
+            .size(size)
+            .padding(1.dp),
+    )
 }

@@ -1,6 +1,7 @@
 package com.receiptvault.app.data.archive
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.ReceiptValues
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -30,6 +31,13 @@ class ArchiveJsonTest {
             updatedAtMillis = millis("2026-11-28T13:05:40.002Z"),
             deletedAtMillis = null,
             note = "Hardware store\nwarranty 2 years · Café \"Ünïcode\" 🧾\t\\",
+            values = ReceiptValues(
+                manualMerchant = "Café \"Ünïcode\"",
+                manualDate = "2026-11-19",
+                manualTotal = "-1200.50",
+                manualSign = "$",
+                assumedCurrency = "USD",
+            ),
             pages = listOf(
                 ArchivePage("a71e44d2-0c35-4f5b-8e0e-6d1f2b9c3e10", "jpg", 1834221, "9b74c9897bac770ffc029102a200c5de9b74c9897bac770ffc029102a200c5de"),
                 ArchivePage("0c35a71e-44d2-4f5b-8e0e-6d1f2b9c3e11", "png", 12, "00000000000000000000000000000000000000000000000000000000000000ff"),
@@ -44,12 +52,13 @@ class ArchiveJsonTest {
             updatedAtMillis = millis("2026-10-01T09:00:00.001Z"),
             deletedAtMillis = millis("2026-11-25T08:00:00Z"),
             note = null,
+            values = ReceiptValues(),
             pages = emptyList(),
         ),
     )
 
     private val manifest = ArchiveManifest(
-        formatVersion = 1,
+        formatVersion = 2,
         exportedAt = TimeCodec.ParsedTime(millis("2026-12-02T13:03:12.345Z"), 60),
         appVersionName = "0.1.0-run61-1a2b3c4",
         appVersionCode = 61,
@@ -69,7 +78,7 @@ class ArchiveJsonTest {
     private fun writtenManifest(): String =
         ByteArrayOutputStream().also { ArchiveJson.writeManifest(it, manifest) }.toString("UTF-8")
 
-    private fun readReceipts(text: String) = ArchiveJson.readReceipts(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
+    private fun readReceipts(text: String) = ArchiveJson.readReceipts(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)), ArchiveFormat.CURRENT_VERSION)
 
     private fun readManifest(text: String) = ArchiveJson.readManifest(text.toByteArray(Charsets.UTF_8))
 
@@ -171,6 +180,12 @@ class ArchiveJsonTest {
             "updated_at" to "\"2026-11-20T23:41:07.000Z\"",
             "deleted_at" to "null",
             "note" to "null",
+            "manual_merchant" to "null",
+            "manual_date" to "null",
+            "manual_total" to "null",
+            "manual_sign" to "null",
+            "manual_currency" to "null",
+            "assumed_currency" to "null",
             "pages" to "[${page.entries.joinToString(", ", "{", "}") { "\"${it.key}\": ${it.value}" }}]",
         ).apply { drop?.let(::remove) }
         return """{"receipts": [${receipt.entries.joinToString(", ", "{", "}") { "\"${it.key}\": ${it.value}" }}]}"""
@@ -179,7 +194,7 @@ class ArchiveJsonTest {
     @Test
     fun receipts_refusesAMissingKey() {
         assertEquals(1, readReceipts(oneReceipt()).size)
-        ArchiveFormat.RECEIPT_KEYS.forEach { assertReceiptsDamaged(oneReceipt(drop = it)) }
+        ArchiveFormat.receiptKeys(2).forEach { assertReceiptsDamaged(oneReceipt(drop = it)) }
         ArchiveFormat.PAGE_KEYS.forEach { assertReceiptsDamaged(oneReceipt(dropPage = it)) }
     }
 
@@ -215,11 +230,67 @@ class ArchiveJsonTest {
         assertReceiptsDamaged(valid.replaceFirst("\"deleted_at\": null", "\"deleted_at\": 0"))
     }
 
+    private fun withValue(key: String, json: String) = oneReceipt().replaceFirst("\"$key\": null", "\"$key\": $json")
+
     @Test
-    fun receipts_nullIsAllowedOnlyForNoteAndDeletedAt() {
+    fun receipts_takeEveryValueInItsStoredForm_andRefuseAnyOther() {
+        val valid = mapOf(
+            "manual_merchant" to listOf("\"\"", "\"City Hardware\"", "\"Größe 5 · 🧾\""),
+            "manual_date" to listOf("\"\"", "\"2024-02-29\"", "\"2099-12-31\""),
+            "manual_total" to listOf("\"\"", "\"0\"", "\"-42.85\"", "\"999999999.99\""),
+            "manual_sign" to listOf("\"$\"", "\"kr\"", "\"CA$\""),
+            // A code the phone does not know is kept.
+            "manual_currency" to listOf("\"CAD\"", "\"QQQ\""),
+            "assumed_currency" to listOf("\"USD\"", "\"QQQ\""),
+        )
+        val invalid = mapOf(
+            "manual_merchant" to listOf("5", "\" padded \"", "\"two\\nlines\"", "\"\\ud83e\""),
+            "manual_date" to listOf("\"2026-02-30\"", "\"11/28/2026\"", "\" \"", "20261128"),
+            "manual_total" to listOf("\"12.5\"", "\"1,234\"", "\"-0\"", "\"1234567890\"", "\"abc\"", "42.85"),
+            "manual_sign" to listOf("\"\"", "\"$ \"", "\"5\"", "\"123456789\"", "\"dollarsss\""),
+            "manual_currency" to listOf("\"\"", "\"cad\"", "\"CA\"", "\"CADS\"", "7"),
+            "assumed_currency" to listOf("\"\"", "\"usd\"", "[]"),
+        )
+        for ((key, values) in valid) values.forEach { assertEquals("$key $it", 1, readReceipts(withValue(key, it)).size) }
+        for ((key, values) in invalid) values.forEach { assertReceiptsDamaged(withValue(key, it)) }
+        assertEquals(ArchiveFormat.VALUE_KEYS.toSet(), invalid.keys)
+        assertEquals("QQQ", readReceipts(withValue("manual_currency", "\"QQQ\"")).single().values.manualCurrency)
+    }
+
+    @Test
+    fun receiptsOfVersion1_haveNoValues() {
+        fun readVersion1(json: String) = ArchiveJson.readReceipts(ByteArrayInputStream(json.toByteArray()), 1)
+        val version1 = ArchiveFormat.VALUE_KEYS.fold(oneReceipt()) { json, key -> json.replaceFirst("\"$key\": null, ", "") }
+        assertEquals(ReceiptValues(), readVersion1(version1).single().values)
+        // Neither version takes the other's receipts.
+        assertRefused(RestoreRefusal.DAMAGED) { readVersion1(oneReceipt()) }
+        assertReceiptsDamaged(version1)
+    }
+
+    @Test
+    fun whatIsExportedOfDamagedValues_isAlwaysReadAgain() {
+        val exported = exportedValues(
+            ReceiptValues(
+                extractedMerchant = "Found",
+                manualMerchant = " two\nlines \uD83E",
+                manualDate = "28.11.2026",
+                manualTotal = "abc",
+                manualSign = "5",
+                manualCurrency = "cad",
+                assumedCurrency = "CAD",
+            ),
+        )
+        assertEquals(ReceiptValues(manualMerchant = "two lines \uFFFD", assumedCurrency = "CAD"), exported)
+        val receipt = receipts[0].copy(values = exported)
+        assertEquals(listOf(receipt), readReceipts(writtenReceipts(listOf(receipt))))
+    }
+
+    @Test
+    fun receipts_nullIsAllowedForNoteDeletedAtAndValues() {
         val parsed = readReceipts(valid)
         assertEquals(null, parsed[1].note)
         assertEquals(null, parsed[0].deletedAtMillis)
+        assertEquals(ReceiptValues(), parsed[1].values)
     }
 
     @Test
@@ -280,10 +351,10 @@ class ArchiveJsonTest {
             it[index] = 0xA9.toByte()
             it[index + 1] = ' '.code.toByte()
         }
-        assertRefused(RestoreRefusal.DAMAGED) { ArchiveJson.readReceipts(ByteArrayInputStream(damaged)) }
+        assertRefused(RestoreRefusal.DAMAGED) { ArchiveJson.readReceipts(ByteArrayInputStream(damaged), 2) }
         // A byte order mark is not allowed either.
         val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + bytes
-        assertRefused(RestoreRefusal.DAMAGED) { ArchiveJson.readReceipts(ByteArrayInputStream(bom)) }
+        assertRefused(RestoreRefusal.DAMAGED) { ArchiveJson.readReceipts(ByteArrayInputStream(bom), 2) }
     }
 
     // ---- Size caps (enforced while reading the entries) ----
@@ -329,19 +400,21 @@ class ArchiveJsonTest {
 
     @Test
     fun manifest_formatVersion() {
-        assertManifestDamaged(validManifest.replace("\"format_version\": 1", "\"format_version\": 0"))
-        assertManifestDamaged(validManifest.replace("\"format_version\": 1", "\"format_version\": -1"))
-        assertManifestDamaged(validManifest.replace("\"format_version\": 1", "\"format_version\": \"1\""))
-        assertManifestDamaged(validManifest.replace("\"format_version\": 1", "\"format_version\": 1.0"))
-        assertManifestDamaged(validManifest.replace("\"format_version\": 1,", ""))
-        assertRefused(RestoreRefusal.NEWER) { readManifest(validManifest.replace("\"format_version\": 1", "\"format_version\": 2")) }
+        // The older version is read as such.
+        assertEquals(1, readManifest(validManifest.replace("\"format_version\": 2", "\"format_version\": 1")).formatVersion)
+        assertManifestDamaged(validManifest.replace("\"format_version\": 2", "\"format_version\": 0"))
+        assertManifestDamaged(validManifest.replace("\"format_version\": 2", "\"format_version\": -1"))
+        assertManifestDamaged(validManifest.replace("\"format_version\": 2", "\"format_version\": \"2\""))
+        assertManifestDamaged(validManifest.replace("\"format_version\": 2", "\"format_version\": 2.0"))
+        assertManifestDamaged(validManifest.replace("\"format_version\": 2,", ""))
+        assertRefused(RestoreRefusal.NEWER) { readManifest(validManifest.replace("\"format_version\": 2", "\"format_version\": 3")) }
         assertRefused(RestoreRefusal.NEWER) {
-            readManifest(validManifest.replace("\"format_version\": 1", "\"format_version\": 99999999999999"))
+            readManifest(validManifest.replace("\"format_version\": 2", "\"format_version\": 99999999999999"))
         }
         // A newer manifest with new fields (in any order, nested) is "made by a newer version", never damaged.
         assertRefused(RestoreRefusal.NEWER) {
             readManifest(
-                """{"encryption": {"kind": ["aes", 1, null, true]}, "format_version": 2, "format": "receipt-vault-archive"}""",
+                """{"encryption": {"kind": ["aes", 1, null, true]}, "format_version": 3, "format": "receipt-vault-archive"}""",
             )
         }
     }
@@ -358,7 +431,7 @@ class ArchiveJsonTest {
         assertManifestDamaged(validManifest.replace("2026-12-02T14:03:12.345+01:00", "2026-12-02T14:03:12.345"))
         assertManifestDamaged(validManifest + "x")
         assertManifestDamaged("[" + validManifest + "]")
-        assertManifestDamaged("{\"format\": \"receipt-vault-archive\", \"format_version\": 1")
+        assertManifestDamaged("{\"format\": \"receipt-vault-archive\", \"format_version\": 2")
         assertManifestDamaged("[".repeat(1000) + "]".repeat(1000))
     }
 }

@@ -10,7 +10,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.R
 import com.receiptvault.app.data.AppPreferences
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptDatabase
+import com.receiptvault.app.data.ReceiptEdit
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
@@ -24,6 +26,8 @@ import com.receiptvault.app.testutil.pngBytes
 import com.receiptvault.app.testutil.pngSignatureWithGarbage
 import com.receiptvault.app.testutil.registerContentUri
 import com.receiptvault.app.testutil.scannerOutputFile
+import com.receiptvault.app.testutil.updateNote
+import com.receiptvault.app.ui.ReadStatus
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -40,6 +44,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -166,7 +171,7 @@ class HomeViewModelTest {
 
         assertEquals(
             listOf(Instant.parse("2026-11-27T18:30:00Z"), Instant.parse("2026-11-20T09:00:00Z")).map { it.toEpochMilli() },
-            rows.map { it.capturedAtMillis },
+            rows.map { it.addedAtMillis },
         )
         assertEquals(listOf(3, 1), rows.map { it.pageCount })
         val newerFirstPage = runBlocking {
@@ -571,14 +576,21 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun importedSome_carriesBothCounts_andIsShownWithThePluralAndTheFailedCount() {
+    fun importedSome_carriesBothCounts_andIsShownWithThePlural() {
         val message = HomeMessage.ImportedSome(imported = 2, total = 5)
         assertEquals(2, message.imported)
         assertEquals(5, message.total)
-        assertEquals(3, message.failed)
         assertEquals(
-            "2 of 5 photos added. 3 couldn't be read or aren't JPEG, PNG, WebP or HEIC.",
+            "2 of 5 photos added. The rest couldn't be opened or aren't JPEG, PNG, WebP or HEIC.",
             message.text(context.resources),
+        )
+        assertEquals(
+            "0 of 2 photos added. They couldn't be opened or aren't JPEG, PNG, WebP or HEIC.",
+            HomeMessage.ImportedSome(imported = 0, total = 2).text(context.resources),
+        )
+        assertEquals(
+            "0 of 1 photo added. It couldn't be opened or isn't JPEG, PNG, WebP or HEIC.",
+            HomeMessage.ImportedSome(imported = 0, total = 1).text(context.resources),
         )
         assertEquals(context.getString(R.string.import_failed), HomeMessage.ImportFailed.text(context.resources))
     }
@@ -786,6 +798,9 @@ class HomeViewModelTest {
         val items = state.listItems!!.filterIsInstance<HomeListItem.Receipt>()
         assertTrue(items.single { it.row.uuid == uuid }.row.isNew)
         assertEquals(state.receipts, items.map { it.row })
+        // The scan stands under "Last added", above the older one's month.
+        assertEquals(HomeListItem.LastAddedHeader, state.listItems!!.first())
+        assertEquals(uuid, items.first().row.uuid)
     }
 
     @Test
@@ -929,6 +944,107 @@ class HomeViewModelTest {
         val items = vm.awaitState { it.receipts?.size == 1 }.listItems!!
 
         assertEquals(java.time.YearMonth.of(2026, 11), (items.first() as HomeListItem.MonthHeader).yearMonth)
-        assertEquals(1, (items[1] as HomeListItem.Receipt).dayOfMonth)
+        assertEquals(java.time.LocalDate.of(2026, 11, 1), (items[1] as HomeListItem.Receipt).addedOn)
+    }
+
+    // --- "Last added" ---
+
+    /** The uuids under "Last added", as the screen shows them. */
+    private fun HomeUiState.lastAdded(): List<String> {
+        val items = listItems.orEmpty()
+        if (items.firstOrNull() != HomeListItem.LastAddedHeader) return emptyList()
+        return items.drop(1).takeWhile { it is HomeListItem.Receipt }.map { (it as HomeListItem.Receipt).row.uuid }
+    }
+
+    @Test
+    fun lastAdded_holdsTheLatestSaveInItsOrder_untilTheNextSave() {
+        preferences.scanHintShown = true
+        val repo = repository()
+        val handle = SavedStateHandle()
+        val vm = viewModel(repo, handle)
+        vm.awaitState { it.receipts != null }
+        vm.onImagesPicked(listOf(photo("last-a"), photo("last-b")))
+        vm.awaitState { it.importChoiceCount == 2 }
+        vm.onImportSeparatelyChosen()
+        vm.awaitState { it.lastAdded().size == 2 }
+        val (a, b) = receiptsInCreationOrder()
+        assertEquals(listOf(a, b), vm.currentState().lastAdded())
+
+        // Opening one, correcting its date and restoring another receipt change nothing.
+        vm.onReceiptOpened(a)
+        runBlocking { repo.saveEdit(database.findReceiptByUuid(a)!!.id, ReceiptEdit(date = "2020-02-02")) }
+        vm.onDateCorrected(a, java.time.LocalDate.of(2020, 2, 2))
+        val restored = runBlocking { repo.createReceipt(listOf(page("restored-later.jpg")), ReceiptSource.SCAN) }
+        vm.onRestoredFromTrash(restored)
+        val state = vm.awaitState { it.receipts?.size == 3 && it.receipts.orEmpty().any { r -> r.values.date != null } }
+        assertEquals(listOf(a, b), state.lastAdded())
+        assertEquals("The save's own target; correcting set none", a, state.scrollToReceiptUuid)
+        vm.onScrolledToReceipt(a)
+
+        // Killed in the background: it is still there.
+        assertEquals(listOf(a, b), viewModel(repo, handle).awaitState { it.receipts?.size == 3 }.lastAdded())
+
+        // In the trash it leaves; restored, it stands there again.
+        val bId = database.findReceiptByUuid(b)!!.id
+        runBlocking { check(repo.moveToTrash(bId)) }
+        assertEquals(listOf(a), vm.awaitState { it.receipts?.size == 2 }.lastAdded())
+        runBlocking { repo.restoreFromTrash(bId) }
+        assertEquals(listOf(a, b), vm.awaitState { it.receipts?.size == 3 }.lastAdded())
+
+        val scanned = vm.scan("last-c")
+        assertEquals(listOf(scanned), vm.awaitState { it.lastAdded() != listOf(a, b) }.lastAdded())
+    }
+
+    @Test
+    fun aCorrectedDate_scrollsToTheReceipt_onceItsRowHasTheNewDate() {
+        val repo = repository()
+        val uuid = runBlocking { repo.createReceipt(listOf(page("corrected.jpg")), ReceiptSource.SCAN) }
+        val vm = viewModel(repo)
+        vm.awaitState { it.receipts?.size == 1 }
+        val date = java.time.LocalDate.of(2026, 3, 4)
+
+        vm.onDateCorrected(uuid, date)
+        assertNull("The row still has its old date", vm.currentState().scrollToReceiptUuid)
+        runBlocking { repo.saveEdit(database.findReceiptByUuid(uuid)!!.id, ReceiptEdit(date = "2026-03-04")) }
+
+        val state = vm.awaitState { it.scrollToReceiptUuid != null }
+        assertEquals(uuid, state.scrollToReceiptUuid)
+        assertEquals(date, state.receipts!!.single().values.date)
+        assertEquals(java.time.YearMonth.of(2026, 3), (state.listItems!!.first() as HomeListItem.MonthHeader).yearMonth)
+    }
+
+    // --- What the rows and the notice say while nothing can be read ---
+
+    @Test
+    fun unreadReceipts_sayWhatTheyWaitFor() {
+        val reading = MutableStateFlow(ReadingState.READING)
+        val repo = repository()
+        val uuid = runBlocking { repo.createReceipt(listOf(page("unread.jpg")), ReceiptSource.SCAN) }
+        val vm = observe(HomeViewModel(repo, files, preferences, saveScope, onListLoadFailed = {}, reading = reading))
+
+        fun statusIn(state: ReadingState): Pair<ReadStatus?, ReadingState?> {
+            reading.value = state
+            mainLooper.idle()
+            val expected = when (state) {
+                ReadingState.READING -> ReadStatus.READING
+                ReadingState.PLAY_SERVICES_MISSING -> ReadStatus.NEEDS_PLAY_SERVICES
+                else -> ReadStatus.WAITING
+            }
+            val shown = vm.awaitState { s -> s.receipts?.singleOrNull()?.status == expected && (s.readingNotice == null || s.readingNotice == state) }
+            return shown.receipts!!.single().status to shown.readingNotice
+        }
+        assertEquals(ReadStatus.READING to null, statusIn(ReadingState.READING))
+        assertEquals(ReadStatus.NEEDS_PLAY_SERVICES to null, statusIn(ReadingState.PLAY_SERVICES_MISSING))
+        assertEquals(ReadStatus.WAITING to null, statusIn(ReadingState.STOPPED))
+        reading.value = ReadingState.NEEDS_INTERNET
+        assertEquals(ReadingState.NEEDS_INTERNET, vm.awaitState { it.readingNotice != null }.readingNotice)
+        reading.value = ReadingState.PLAY_SERVICES_OUTDATED
+        assertEquals(ReadingState.PLAY_SERVICES_OUTDATED, vm.awaitState { it.readingNotice == ReadingState.PLAY_SERVICES_OUTDATED }.readingNotice)
+
+        // Nothing left to read: no notice.
+        runBlocking {
+            database.pagesOfReceipt(database.findReceiptByUuid(uuid)!!.id).forEach { database.receiptDao().finishOcr(it.id, "failed", null) }
+        }
+        assertNull(vm.awaitState { it.receipts?.single()?.status == ReadStatus.READING }.readingNotice)
     }
 }

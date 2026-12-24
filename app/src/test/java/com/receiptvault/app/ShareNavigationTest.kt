@@ -17,11 +17,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptSource
-import com.receiptvault.app.testutil.tapMenuEntry
 import com.receiptvault.app.testutil.clearFileProviderRootCache
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
 import com.receiptvault.app.testutil.scannerOutputFile
+import com.receiptvault.app.testutil.tapMenuEntry
 import com.receiptvault.app.ui.detail.ReceiptDetailTestTags
 import com.receiptvault.app.ui.home.HomeTestTags
 import com.receiptvault.app.ui.trash.TrashTestTags
@@ -181,6 +181,6 @@ class ShareNavigationTest {
 
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SHARE).assertCountEquals(0)
         composeRule.onAllNodesWithTag(ReceiptDetailTestTags.SAVE_TO_GALLERY).assertCountEquals(0)
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT_NOTE).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDIT).assertCountEquals(0)
     }
 }

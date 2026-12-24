@@ -1,13 +1,14 @@
 package com.receiptvault.app.data
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * One receipt (schema version 1; version 2 added [updatedAt] and [deletedAt]).
+ * One receipt (schema version 1; version 2 added [updatedAt] and [deletedAt], version 4 [values]).
  *
  * Once a schema version is installed on the owner's phone its shape is frozen: any change to these classes
  * needs a new database version, a Migration and a migration test (docs/CONSTRAINTS.md, rule 8).
@@ -49,7 +50,7 @@ data class ReceiptEntity(
     val note: String? = null,
     /**
      * Epoch milliseconds (UTC) of the last change the user made to the receipt's own content: [addedAt] when it is
-     * saved, then the time of every note save (and of every manual correction, once those exist). Moving to the trash
+     * saved, then the time of every Save in the editor. Reading the pages, finding values, moving to the trash
      * and restoring do not change it. Rows from schema version 1 were backfilled with [addedAt]. No Kotlin default, so
      * every caller sets it; the column default exists only because SQLite's `ADD COLUMN … NOT NULL` needs one, and
      * keeps a fresh table and a migrated one identical.
@@ -63,9 +64,15 @@ data class ReceiptEntity(
      */
     @ColumnInfo(name = "deleted_at")
     val deletedAt: Long? = null,
+    /** The shop name, date and total: found on the paper, and typed or checked by the user. */
+    @Embedded
+    val values: ReceiptValues = ReceiptValues(),
 )
 
-/** One page (one scanner page or one imported image) of a receipt; schema version 3 added the OCR columns. */
+/**
+ * One page (one scanner page or one imported image) of a receipt; schema version 3 added the OCR columns, version 5
+ * [ocrVersion] and [ocrConfidences].
+ */
 @Entity(
     tableName = "receipt_pages",
     foreignKeys = [
@@ -107,11 +114,25 @@ data class ReceiptPageEntity(
     @ColumnInfo(name = "ocr_text")
     val ocrText: String? = null,
     /**
-     * How often reading this page started. Raised and committed before the page is decoded, so a page that crashes the
-     * app is given up after [PageRecognition.MAX_ATTEMPTS] instead of crashing every launch.
+     * How often reading this page started since its last result. Raised and committed before the page is decoded, so a
+     * page that crashes the app is given up after [PageRecognition.MAX_ATTEMPTS] instead of crashing every launch.
      */
     @ColumnInfo(name = "ocr_attempts", defaultValue = "0")
     val ocrAttempts: Int = 0,
+    /**
+     * The [PageRecognition.READING_VERSION] that read this page last, written together with its result; 0 before the
+     * first, and for every page read before schema version 5. A page that is [OcrStatus.DONE] or
+     * [OcrStatus.FAILED] in an older version is read again, and stays so with its text until then. Independent of the version
+     * of the rules ([ReceiptValues.extractionVersion]).
+     */
+    @ColumnInfo(name = "ocr_version", defaultValue = "0")
+    val ocrVersion: Int = 0,
+    /**
+     * How sure the recognizer is of each line of [ocrText] ([LineReconstruction.PageRows.confidences]), written together
+     * with it. NULL when that is not known.
+     */
+    @ColumnInfo(name = "ocr_confidences")
+    val ocrConfidences: String? = null,
 )
 
 /**
@@ -121,10 +142,10 @@ object OcrStatus {
     /** Not read yet, or to be read again after an interrupted attempt. */
     const val PENDING = "pending"
 
-    /** Read; `ocr_text` holds the text (empty when there was none). */
+    /** Read; `ocr_text` holds the text (empty when there was none). It stays so while a newer version reads it again. */
     const val DONE = "done"
 
-    /** Could not be read: a missing or broken image, or every attempt failed. */
+    /** Could not be read: a missing or broken image, or every attempt failed. It stays so while a newer version tries again. */
     const val FAILED = "failed"
 }
 

@@ -16,13 +16,20 @@ import com.receiptvault.app.AppContainer
 import com.receiptvault.app.R
 import com.receiptvault.app.data.AppPreferences
 import com.receiptvault.app.data.DatabaseFailedException
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptListItem
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
 import com.receiptvault.app.data.UnsupportedImageException
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
+import com.receiptvault.app.ui.detail.CorrectedDate
 import com.receiptvault.app.ui.pageFileOrNull
+import com.receiptvault.app.ui.rowStatus
+import com.receiptvault.app.ui.shown
 import java.io.File
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +42,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -49,10 +55,15 @@ data class ReceiptRow(
     val id: Long,
     /** The receipt's permanent identity, so the list can scroll to a newly saved receipt. */
     val uuid: String,
-    val capturedAtMillis: Long,
+    val addedAtMillis: Long,
     val pageCount: Int,
     /** First page's image file, decoded on the fly for the thumbnail; null if there is none. */
     val thumbnail: File?,
+    val values: ShownValues = ShownValues(),
+    /** Shown instead of [values] while they are all empty: why there are none; null: they are shown. */
+    val status: ReadStatus? = null,
+    /** Every page was read, so a missing date is "No date". */
+    val isRead: Boolean = true,
     /** The user's note, or null when there is none. */
     val note: String? = null,
     /** The receipt came with the latest arrival and has not been opened since ("New"). */
@@ -62,15 +73,17 @@ data class ReceiptRow(
 data class HomeUiState(
     /** Null while the list is loading. */
     val receipts: List<ReceiptRow>? = null,
-    /** [receipts] grouped for display: month headers and day stubs ([receiptListItems]); null while loading. */
+    /** [receipts] grouped for display: headers and day stubs ([receiptListItems]); null while loading. */
     val listItems: List<HomeListItem>? = null,
+    /** What the receipts that are not read yet wait for, when the user can do something about it; else null. */
+    val readingNotice: ReadingState? = null,
     val isSaving: Boolean = false,
     val showScanHint: Boolean = false,
     /** The list could not be read from the database. */
     val loadFailed: Boolean = false,
     /** Several photos were picked: the "Combine / Import as N" question is shown for this many; null: no question. */
     val importChoiceCount: Int? = null,
-    /** A newly saved receipt the list scrolls to once its row is there; null: nothing to scroll to. */
+    /** A receipt the list scrolls to once its row is there: newly saved, or its date was corrected; null: none. */
     val scrollToReceiptUuid: String? = null,
     /** A failure whose fix lies outside the app, shown as a dialog with OK; null: none. */
     val blockingProblem: HomeBlockingProblem? = null,
@@ -127,25 +140,26 @@ sealed interface HomeMessage {
     data object MovedToTrash : Fixed(R.string.moved_to_trash)
 
     /** "Import as N receipts": only [imported] of [total] photos became receipts. */
-    data class ImportedSome(val imported: Int, val total: Int) : HomeMessage {
-        /** The photos that could not be imported. */
-        val failed: Int get() = total - imported
-    }
+    data class ImportedSome(val imported: Int, val total: Int) : HomeMessage
 }
 
 /** The text of [message] as the snackbar shows it. */
 fun HomeMessage.text(resources: Resources): String = when (this) {
     is HomeMessage.Fixed -> resources.getString(text)
-    is HomeMessage.ImportedSome -> resources.getQuantityString(R.plurals.import_partial, total, imported, total, failed)
+    is HomeMessage.ImportedSome -> {
+        val text = if (imported == 0) R.plurals.import_none_added else R.plurals.import_partial
+        resources.getQuantityString(text, total, imported, total)
+    }
 }
 
 /**
  * Home screen logic. Saves run in [saveScope] (application scope, not viewModelScope), so leaving the screen
  * never cancels a save. All functions are called on the main thread.
  *
- * [savedStateHandle] (the activity's saved state) keeps the "New" marks ([KEY_NEW_MARKS]) and the blocking problem
- * ([KEY_BLOCKING_PROBLEM]), so both survive rotation and a process killed in the background. [zone] is the time zone
- * the list is grouped in (the phone's current one).
+ * [savedStateHandle] (the activity's saved state) keeps the "New" marks ([KEY_NEW_MARKS]), "Last added"
+ * ([KEY_LAST_ADDED]) and the blocking problem ([KEY_BLOCKING_PROBLEM]), so they survive rotation and a process killed in
+ * the background. [reading] is what unread pages wait for ([com.receiptvault.app.data.PageRecognition.state]). [zone] is
+ * the time zone the list is grouped in (the phone's current one).
  *
  * [onListLoadFailed] is called when the list query fails after the database opened. In the app it sets the
  * database status to FAILED ([AppContainer.markDatabaseFailed]), so the error screen is shown and no save
@@ -157,6 +171,7 @@ class HomeViewModel(
     private val preferences: AppPreferences,
     private val saveScope: CoroutineScope,
     private val onListLoadFailed: () -> Unit,
+    reading: StateFlow<ReadingState> = MutableStateFlow(ReadingState.READING),
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : ViewModel() {
@@ -172,8 +187,14 @@ class HomeViewModel(
      */
     private val pendingImport = MutableStateFlow<List<Uri>?>(null)
 
-    /** The receipt the list scrolls to next; cleared only by [onScrolledToReceipt] or replaced by a newer save. */
-    private val scrollTarget = MutableStateFlow<String?>(null)
+    /** The receipt the list scrolls to next; cleared only by [onScrolledToReceipt] or replaced by a newer one. */
+    private val scrollTarget = MutableStateFlow<ScrollTarget?>(null)
+
+    /**
+     * The receipts of the latest save, in their saved order ("Last added"). Mirrors [KEY_LAST_ADDED]; written on the main
+     * thread only.
+     */
+    private val lastAdded = MutableStateFlow<List<String>>(savedStateHandle.get<ArrayList<String>>(KEY_LAST_ADDED).orEmpty())
 
     /** The latest arrival's receipts. Mirrors [KEY_NEW_MARKS]; written on the main thread only. */
     private val newMarks = MutableStateFlow(NewMarks(savedStateHandle.get<ArrayList<String>>(KEY_NEW_MARKS).orEmpty()))
@@ -194,8 +215,14 @@ class HomeViewModel(
     /** One-shot messages for the UI; each is delivered once. */
     val messages: Flow<HomeMessage> = messageChannel.receiveAsFlow()
 
-    private val receipts: Flow<ListState> = repository.observeReceiptList()
-        .map<List<ReceiptListItem>, ListState> { items -> ListState.Loaded(items.map { it.toRow() }) }
+    private val receipts: Flow<ListState> = combine<_, _, ListState>(repository.observeReceiptList(), reading) { items, state ->
+        ListState.Loaded(
+            rows = items.map { it.toRow(state) },
+            readingNotice = state.takeIf {
+                (it == ReadingState.NEEDS_INTERNET || it == ReadingState.PLAY_SERVICES_OUTDATED) && items.any { r -> r.pendingCount > 0 }
+            },
+        )
+    }
         .flowOn(Dispatchers.IO)
         .onStart { emit(ListState.Loading) }
         .catch { e ->
@@ -212,22 +239,27 @@ class HomeViewModel(
         }
 
     private val baseState = combine(receipts, savesInProgress, scanHintVisible, pendingImport, scrollTarget) { list, saves, hint, pending, scroll ->
+        val rows = (list as? ListState.Loaded)?.rows
         HomeUiState(
-            receipts = (list as? ListState.Loaded)?.rows,
+            receipts = rows,
             isSaving = saves > 0,
             showScanHint = hint,
             loadFailed = list is ListState.Failed,
             importChoiceCount = pending?.size,
-            scrollToReceiptUuid = scroll,
+            readingNotice = (list as? ListState.Loaded)?.readingNotice,
+            // A corrected receipt only once its row has the new date, so the list never scrolls to its old place.
+            scrollToReceiptUuid = scroll?.takeIf { target ->
+                target.date == null || rows?.any { it.uuid == target.uuid && it.values.date == target.date.date } == true
+            }?.uuid,
         )
     }
 
     val uiState: StateFlow<HomeUiState> =
-        combine(baseState, newMarks, blockingProblem) { base, marks, problem ->
+        combine(baseState, newMarks, lastAdded, blockingProblem) { base, marks, latest, problem ->
             val rows = base.receipts?.map { row -> if (row.uuid in marks) row.copy(isNew = true) else row }
             base.copy(
                 receipts = rows,
-                listItems = rows?.let { receiptListItems(it, zone()) },
+                listItems = rows?.let { receiptListItems(it, latest, zone()) },
                 blockingProblem = problem,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HomeUiState())
@@ -367,9 +399,17 @@ class HomeViewModel(
         setNewMarks(newMarks.value.replace(listOf(uuid)))
     }
 
+    /**
+     * The user changed the date of receipt [uuid] to [date] (null: emptied it): the list scrolls to its new place. In
+     * "Last added" it stays where it is.
+     */
+    fun onDateCorrected(uuid: String, date: LocalDate?) {
+        if (uuid !in lastAdded.value) scrollTarget.value = ScrollTarget(uuid, CorrectedDate(date))
+    }
+
     /** The list scrolled to [uuid]. Clears the target only if it is still [uuid] (a newer save keeps its own). */
     fun onScrolledToReceipt(uuid: String) {
-        scrollTarget.compareAndSet(uuid, null)
+        scrollTarget.update { if (it?.uuid == uuid) null else it }
     }
 
     private fun takePendingImport(): List<Uri>? {
@@ -435,14 +475,16 @@ class HomeViewModel(
 
     /**
      * A save ended having created [created] (in tap order): the list scrolls to the first one and they become the
-     * batch, together and on the main thread, because [SavedStateHandle.set] must run there. Nothing created: neither
-     * changes.
+     * batch and "Last added", together and on the main thread, because [SavedStateHandle.set] must run there. Nothing
+     * created: neither changes.
      */
     private suspend fun arrived(created: List<String>) {
         if (created.isEmpty()) return
         withContext(Dispatchers.Main) {
             setNewMarks(newMarks.value.replace(created))
-            scrollTarget.value = created.first()
+            savedStateHandle[KEY_LAST_ADDED] = ArrayList(created)
+            lastAdded.value = created.toList()
+            scrollTarget.value = ScrollTarget(created.first())
         }
     }
 
@@ -465,18 +507,27 @@ class HomeViewModel(
         else -> HomeMessage.ImportFailed
     }
 
-    private fun ReceiptListItem.toRow(): ReceiptRow = ReceiptRow(
-        id = id,
-        uuid = uuid,
-        capturedAtMillis = capturedAt,
-        pageCount = pageCount,
-        note = note,
-        thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG, id) },
-    )
+    private fun ReceiptListItem.toRow(reading: ReadingState): ReceiptRow {
+        val shown = values.shown()
+        return ReceiptRow(
+            id = id,
+            uuid = uuid,
+            addedAtMillis = addedAt,
+            pageCount = pageCount,
+            values = shown,
+            status = rowStatus(shown, reading),
+            isRead = pendingCount == 0 && values.isExtracted,
+            note = note,
+            thumbnail = thumbnailFileName?.let { receiptFiles.pageFileOrNull(uuid, it, TAG, id) },
+        )
+    }
+
+    /** Where the list scrolls to; a [date] means only once the row has it. */
+    private data class ScrollTarget(val uuid: String, val date: CorrectedDate? = null)
 
     private sealed interface ListState {
         data object Loading : ListState
-        data class Loaded(val rows: List<ReceiptRow>) : ListState
+        data class Loaded(val rows: List<ReceiptRow>, val readingNotice: ReadingState?) : ListState
         data object Failed : ListState
     }
 
@@ -487,6 +538,9 @@ class HomeViewModel(
 
         /** Saved-state key of the "New" marks' batch: the uuids of the latest arrival. */
         internal const val KEY_NEW_MARKS = "new_marks"
+
+        /** Saved-state key of "Last added": the uuids of the latest save. */
+        internal const val KEY_LAST_ADDED = "last_added"
 
         /** Saved-state key of the blocking problem (a [HomeBlockingProblem] name). */
         internal const val KEY_BLOCKING_PROBLEM = "blocking_problem"
@@ -499,6 +553,7 @@ class HomeViewModel(
                     preferences = container.preferences,
                     saveScope = container.appScope,
                     onListLoadFailed = container::markDatabaseFailed,
+                    reading = container.pageRecognition.state,
                     savedStateHandle = createSavedStateHandle(),
                 )
             }

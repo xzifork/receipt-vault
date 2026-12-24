@@ -184,6 +184,7 @@ fun AppContent(
                                 onBack = { backStack.close(key) },
                                 onClose = { backStack.close(key) },
                                 onMovedToTrash = homeViewModel::onMovedToTrash,
+                                onDateCorrected = homeViewModel::onDateCorrected,
                                 infoStripExpanded = infoStripExpanded,
                                 onInfoStripExpandedChange = { infoStripExpanded = it },
                             )

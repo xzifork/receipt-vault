@@ -5,6 +5,7 @@ import android.util.JsonToken
 import android.util.JsonWriter
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.data.ReceiptValues
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -87,6 +88,10 @@ object ArchiveJson {
         if (receipt.deletedAtMillis == null) json.nullValue() else json.value(TimeCodec.formatUtc(receipt.deletedAtMillis))
         json.name(ArchiveFormat.KEY_NOTE)
         if (receipt.note == null) json.nullValue() else json.value(receipt.note)
+        for ((key, value) in receipt.values.byKey()) {
+            json.name(key)
+            if (value == null) json.nullValue() else json.value(value)
+        }
         json.name(ArchiveFormat.KEY_PAGES)
         json.beginArray()
         receipt.pages.forEachIndexed { position, page ->
@@ -101,10 +106,16 @@ object ArchiveJson {
         json.endObject()
     }
 
+    /** The values of a receipt in the order of [ArchiveFormat.VALUE_KEYS]. */
+    private fun ReceiptValues.byKey(): List<Pair<String, String?>> = ArchiveFormat.VALUE_KEYS.zip(
+        listOf(manualMerchant, manualDate, manualTotal, manualSign, manualCurrency, assumedCurrency),
+    )
+
     /**
      * Whether [receipt] can be written so that restore accepts it: a canonical uuid, a known source, times the format
      * can hold, a note that is valid UTF-16 (no lone surrogate, which UTF-8 cannot encode), and pages with canonical,
-     * unique ids, known extensions, a size above zero and a SHA-256.
+     * unique ids, known extensions, a size above zero and a SHA-256. Its values are not checked, because an invalid one
+     * must never leave out the whole receipt: the exporter takes them from [exportedValues].
      */
     fun isWritable(receipt: ArchiveReceipt): Boolean =
         ReceiptFiles.isCanonicalUuid(receipt.uuid) &&
@@ -274,9 +285,10 @@ object ArchiveJson {
      * Parses receipts.json from [input] (already capped by the caller) and checks every index rule that concerns it:
      * required keys, exact types, canonical and unique uuids, known sources, valid times, page ids canonical and unique
      * within their receipt, page `file` names exactly `receipts/<uuid>/<position + 1>.<ext>` with a known extension,
-     * `bytes` > 0 and `sha256` as 64 lowercase hex digits.
+     * `bytes` > 0 and `sha256` as 64 lowercase hex digits; and every value in its stored form. [version] is the
+     * manifest's `format_version`: a receipt has exactly the keys of that version.
      */
-    fun readReceipts(input: InputStream): List<ArchiveReceipt> = try {
+    fun readReceipts(input: InputStream, version: Int): List<ArchiveReceipt> = try {
         val json = jsonReader(input)
         json.expect(JsonToken.BEGIN_OBJECT)
         json.beginObject()
@@ -285,7 +297,7 @@ object ArchiveJson {
             val name = json.nextName()
             if (name != ArchiveFormat.KEY_RECEIPTS) throw damaged("Unknown key in receipts.json: $name")
             if (receipts != null) throw damaged("Duplicate key in receipts.json: $name")
-            receipts = readReceiptArray(json)
+            receipts = readReceiptArray(json, ArchiveFormat.receiptKeys(version))
         }
         json.endObject()
         requireEnd(json)
@@ -304,13 +316,13 @@ object ArchiveJson {
         throw damaged("receipts.json is not valid JSON", e)
     }
 
-    private fun readReceiptArray(json: JsonReader): List<ArchiveReceipt> {
+    private fun readReceiptArray(json: JsonReader, keys: List<String>): List<ArchiveReceipt> {
         json.expect(JsonToken.BEGIN_ARRAY)
         json.beginArray()
         val receipts = mutableListOf<ArchiveReceipt>()
         val uuids = HashSet<String>()
         while (json.hasNext()) {
-            val receipt = readReceipt(json)
+            val receipt = readReceipt(json, keys)
             if (!uuids.add(receipt.uuid)) throw damaged("Duplicate receipt uuid ${receipt.uuid}")
             receipts += receipt
         }
@@ -318,7 +330,7 @@ object ArchiveJson {
         return receipts
     }
 
-    private fun readReceipt(json: JsonReader): ArchiveReceipt {
+    private fun readReceipt(json: JsonReader, keys: List<String>): ArchiveReceipt {
         json.expect(JsonToken.BEGIN_OBJECT)
         json.beginObject()
         val seen = HashSet<String>()
@@ -329,10 +341,12 @@ object ArchiveJson {
         var updatedAt: Long? = null
         var deletedAt: Long? = null
         var note: String? = null
+        val values = HashMap<String, String?>()
         var rawPages: List<RawPage>? = null
         while (json.hasNext()) {
             val name = json.nextName()
             if (!seen.add(name)) throw damaged("Duplicate key in a receipt: $name")
+            if (name !in keys) throw damaged("Unknown key in a receipt: $name")
             when (name) {
                 ArchiveFormat.KEY_UUID -> uuid = json.string()
                 ArchiveFormat.KEY_SOURCE -> source = json.string()
@@ -342,11 +356,11 @@ object ArchiveJson {
                 ArchiveFormat.KEY_DELETED_AT -> deletedAt = json.nullOr { json.time().epochMillis }
                 ArchiveFormat.KEY_NOTE -> note = json.nullOr { json.string() }
                 ArchiveFormat.KEY_PAGES -> rawPages = readPages(json)
-                else -> throw damaged("Unknown key in a receipt: $name")
+                else -> values[name] = json.nullOr { json.string() }
             }
         }
         json.endObject()
-        val missing = ArchiveFormat.RECEIPT_KEYS - seen
+        val missing = keys - seen
         if (missing.isNotEmpty()) throw damaged("Missing keys in a receipt: $missing")
         val receiptUuid = uuid!!
         if (!ReceiptFiles.isCanonicalUuid(receiptUuid)) throw damaged("Not a canonical receipt uuid: '$receiptUuid'")
@@ -362,8 +376,23 @@ object ArchiveJson {
             updatedAtMillis = updatedAt!!,
             deletedAtMillis = deletedAt,
             note = note,
+            values = values.toReceiptValues(receiptUuid),
             pages = pages,
         )
+    }
+
+    /** The values read by key; refuses the file when one is not in its stored form, before anything is added. */
+    private fun Map<String, String?>.toReceiptValues(receiptUuid: String): ReceiptValues {
+        val values = ReceiptValues(
+            manualMerchant = get(ArchiveFormat.KEY_MANUAL_MERCHANT),
+            manualDate = get(ArchiveFormat.KEY_MANUAL_DATE),
+            manualTotal = get(ArchiveFormat.KEY_MANUAL_TOTAL),
+            manualSign = get(ArchiveFormat.KEY_MANUAL_SIGN),
+            manualCurrency = get(ArchiveFormat.KEY_MANUAL_CURRENCY),
+            assumedCurrency = get(ArchiveFormat.KEY_ASSUMED_CURRENCY),
+        )
+        if (exportedValues(values) != values) throw damaged("Invalid value in receipt $receiptUuid")
+        return values
     }
 
     private class RawPage(val id: String, val file: String, val bytes: Long, val sha256: String) {

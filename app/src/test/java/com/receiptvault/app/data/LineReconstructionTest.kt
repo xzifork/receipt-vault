@@ -4,6 +4,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -122,7 +123,9 @@ class LineReconstructionTest {
     private fun identity() = Transform { x, y -> x to y }
 
     private fun rebuild(placed: List<Placed>, transform: Transform = identity()) =
-        LineReconstruction.rebuild(words(placed, transform), imageWidth, imageHeight)
+        rebuild(words(placed, transform))
+
+    private fun rebuild(words: List<LineReconstruction.Word>) = LineReconstruction.rebuild(words, imageWidth, imageHeight).text
 
     private fun Transform.then(next: Transform) = Transform { x, y -> map(x, y).let { (a, b) -> next.map(a, b) } }
 
@@ -174,7 +177,7 @@ class LineReconstructionTest {
         val twisted = rotation(-7.0, cx = 130.0, cy = 250.0)
         for (photo in listOf(identity(), rotation(10.0), perspective(-8.0))) {
             val page = words(layout(receipt) + right, photo) + words(left, twisted.then(photo), seed = 2)
-            assertEquals(expected, LineReconstruction.rebuild(page.shuffled(Random(3)), imageWidth, imageHeight))
+            assertEquals(expected, rebuild(page.shuffled(Random(3))))
         }
     }
 
@@ -188,17 +191,115 @@ class LineReconstructionTest {
     }
 
     @Test
+    fun largerAmountsFarFromTheirTexts_stillJoinTheirRows() {
+        val rows = listOf("Harbour Rides" to "", "Fare" to "18.40", "Booking fee" to "2.10", "Tip" to "3.00", "Total" to "23.50")
+        val texts = layout(rows.map { it.first to "" })
+        // The amounts stand in another size, a little lower than their texts.
+        val amounts = layout(rows.map { "" to it.second }, y0 = cy - 6 * pitch + 0.1 * h, rowPitch = pitch, height = 1.4 * h)
+        assertEquals("Harbour Rides\nFare\t18.40\nBooking fee\t2.10\nTip\t3.00\nTotal\t23.50", rebuild(texts + amounts))
+    }
+
+    @Test
+    fun theAmountsOfAnotherReceipt_areKeptOut() {
+        // A receipt to the left, its amounts beside this one's texts and half a row lower.
+        val other = layout(
+            listOf("Soap" to "9.10", "Towels" to "9.20", "Paint" to "9.30", "Lamp" to "9.40", "Tape" to "9.50", "Hooks" to "9.60"),
+            x0 = 20.0, y0 = cy - 6 * pitch + 0.4 * pitch, widthChars = 20,
+        )
+        assertEquals(expected, rebuild(layout(receipt, x0 = 20.0 + 24 * charWidth) + other))
+    }
+
+    @Test
+    fun ofTwoColumnsOfAmounts_theOneThatLinesUpBest_joins() {
+        val rows = listOf("Harbour Rides" to "", "Fare" to "18.40", "Booking fee" to "2.10", "Tip" to "3.00", "Total" to "23.50")
+        val left = 20.0 + 24 * charWidth
+        val top = cy - 6 * pitch
+        val texts = layout(rows.map { it.first to "" }, x0 = left)
+        val expected = listOf("Fare\t18.40", "Booking fee\t2.10", "Tip\t3.00", "Total\t23.50")
+        for (offset in listOf(0.2, 0.3, 0.4)) {
+            // Another receipt to the left, nearer than this one's larger amounts, and a part of a row lower.
+            val other = layout(
+                listOf("Soap" to "9.10", "Towels" to "9.20", "Paint" to "9.30", "Lamp" to "9.40", "Tape" to "9.50"),
+                x0 = 20.0, y0 = top + offset * pitch, widthChars = 20,
+            )
+            for (height in listOf(1.0, 1.4)) {
+                val amounts = layout(rows.map { "" to it.second }, x0 = left, y0 = top + 0.05 * h, rowPitch = pitch, height = height * h)
+                val withAmounts = rebuild(texts + amounts + other).lines().filter { '.' in it }
+                // The other's words can join (the same print, nearly in line), its amounts not.
+                assertEquals(
+                    "$offset of a row lower, amounts of $height", expected,
+                    withAmounts.map { line -> expected.find(line::endsWith) ?: line },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun aFewAmountsInLine_comeBeforeTheManyOfAnotherReceipt() {
+        val rows = List(12) { "Item ${'a' + it}" to "" }
+        val top = cy - 6 * pitch
+        val left = 20.0 + 24 * charWidth
+        val own = listOf("18.40", "2.10", "20.50")
+        for (offset in listOf(0.2, 0.3)) for (height in listOf(1.0, 1.4)) {
+            val texts = layout(rows, x0 = left)
+            val amounts = layout(own.map { "" to it }, x0 = left, y0 = top - (height - 1) * h / 2, rowPitch = pitch, height = height * h)
+            val other = layout(List(12) { "" to "9.%02d".format(it) }, x0 = 20.0, y0 = top + offset * pitch, widthChars = 20)
+            val text = rebuild(texts + amounts + other)
+            assertEquals("$offset, $height: $text", own, text.lines().filter { '.' in it }.map { it.substringAfter('\t') })
+        }
+    }
+
+    @Test
+    fun aStrayAmountInLineWithARow_doesNotTakeThePlaceOfTheAmounts() {
+        val rows = listOf("Harbour Rides" to "", "Fare" to "18.40", "Booking fee" to "2.10", "Tip" to "3.00", "Total" to "23.50")
+        val top = cy - 6 * pitch
+        val texts = layout(rows.map { it.first to "" })
+        val amounts = layout(rows.map { "" to it.second }, y0 = top + 0.1 * h, rowPitch = pitch, height = 1.4 * h)
+        // Beyond the amounts and exactly on a row's level.
+        val stray = layout(listOf("7.77" to ""), x0 = cx + 33 * charWidth, y0 = top + 2 * pitch)
+        assertEquals("Harbour Rides\nFare\t18.40\nBooking fee\t2.10\nTip\t3.00\nTotal\t23.50", rebuild(texts + amounts + stray))
+    }
+
+    @Test
+    fun amountsOfAMuchLargerPrint_orAtAnotherAngle_areAnotherPapers() {
+        val rows = listOf("Harbour Rides", "Fare", "Booking fee", "Tip", "Total")
+        val texts = layout(rows.map { it to "" })
+        val amounts = listOf("", "18.40 18.40", "2.10 2.10", "3.00 3.00", "23.50 23.50")
+        fun rebuild(amounts: List<Placed>, transform: Transform) = rebuild(words(texts, identity()) + words(amounts, transform))
+        val top = cy - 6 * pitch
+        val twice = layout(amounts.map { "" to it }, y0 = top - 0.5 * h, rowPitch = pitch, height = 2.0 * h)
+        assertEquals(rows.joinToString("\n"), rebuild(twice, identity()))
+        val sameSize = layout(amounts.map { "" to it }, x0 = cx - 4 * charWidth)
+        assertEquals(rows.joinToString("\n"), rebuild(sameSize, rotation(8.0, cx = cx + 22 * charWidth, cy = top + 2.5 * pitch)))
+    }
+
+    @Test
     fun anEmptyPage_givesNoText() {
-        assertEquals("", LineReconstruction.rebuild(emptyList(), imageWidth, imageHeight))
-        assertEquals("", LineReconstruction.rebuild(listOf(LineReconstruction.Word("  ", FloatArray(8))), imageWidth, imageHeight))
+        assertEquals("", rebuild(emptyList<LineReconstruction.Word>()))
+        assertEquals("", rebuild(listOf(LineReconstruction.Word("  ", FloatArray(8)))))
     }
 
     @Test
     fun wordsInRandomOrder_giveTheSameText() {
         val placed = layout(receipt)
         val results = (1..5).map { seed ->
-            LineReconstruction.rebuild(words(placed, rotation(7.0), seed = seed), imageWidth, imageHeight)
+            rebuild(words(placed, rotation(7.0), seed = seed))
         }
         results.forEach { assertEquals(expected, it) }
+    }
+
+    @Test
+    fun aRowsConfidence_isTheMeanOfItsWords_byTheirLettersAndDigits() {
+        fun confidences(vararg sure: Pair<String, Float>): String? {
+            val rows = listOf("City ***" to "", "Paint" to "12.50", "---" to "")
+            val words = words(layout(rows), rotation(7.0)).map { LineReconstruction.Word(it.text, it.corners, sure.toMap()[it.text] ?: 0f) }
+            val page = LineReconstruction.rebuild(words, imageWidth, imageHeight)
+            assertEquals("City ***\nPaint\t12.50\n---", page.text)
+            return page.confidences
+        }
+        assertEquals("80 56 0", confidences("City" to 0.8f, "***" to 0.1f, "Paint" to 0.2f, "12.50" to 1f, "---" to 0.9f))
+        // A recognizer that says it for no word.
+        assertNull(confidences())
+        assertNull(LineReconstruction.rebuild(emptyList(), imageWidth, imageHeight).confidences)
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -53,19 +55,25 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.receiptvault.app.R
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.ui.components.AppBar
 import com.receiptvault.app.ui.components.AppButton
+import com.receiptvault.app.ui.components.AppButtonSize
 import com.receiptvault.app.ui.components.AppButtonStyle
 import com.receiptvault.app.ui.components.AppIconButton
 import com.receiptvault.app.ui.components.AppSnackbarHost
@@ -76,9 +84,17 @@ import com.receiptvault.app.ui.components.CaptureSheet
 import com.receiptvault.app.ui.components.ChoiceTile
 import com.receiptvault.app.ui.components.LocalScreenInert
 import com.receiptvault.app.ui.components.ReceiptImage
+import com.receiptvault.app.ui.components.ReceiptValueTestTags
+import com.receiptvault.app.ui.components.RowHeadline
 import com.receiptvault.app.ui.components.SheetButtons
 import com.receiptvault.app.ui.components.SheetText
 import com.receiptvault.app.ui.components.SheetTitle
+import com.receiptvault.app.ui.components.UNSURE_MARK
+import com.receiptvault.app.ui.components.isLargeFont
+import com.receiptvault.app.ui.components.spokenValues
+import com.receiptvault.app.ui.formatDay
+import com.receiptvault.app.ui.fullDay
+import com.receiptvault.app.ui.shortDay
 import com.receiptvault.app.ui.theme.ReceiptVaultShapes
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import java.time.ZoneId
@@ -106,7 +122,9 @@ object HomeTestTags {
     const val DAY_STUB = "home_day_stub"
     const val RECEIPT_THUMBNAIL = "home_receipt_thumbnail"
     const val RECEIPT_NOTE = "home_receipt_note"
-    const val RECEIPT_NEW = "home_receipt_new"
+    const val RECEIPT_NEW = ReceiptValueTestTags.NEW
+    const val READING_NOTICE = "home_reading_notice"
+    const val READING_UPDATE = "home_reading_update"
     const val SCAN_HINT = "home_scan_hint"
     const val SCAN_HINT_OK = "home_scan_hint_ok"
     const val SCAN_HINT_NOT_NOW = "home_scan_hint_not_now"
@@ -114,22 +132,24 @@ object HomeTestTags {
     const val PICKER_UNAVAILABLE = "home_picker_unavailable"
 }
 
-/** The lazy list's content type of a month header (also used to find its height). */
-private const val MONTH_HEADER_TYPE = "month"
+/** The lazy list's content type of a header (also used to find its height). */
+private const val HEADER_TYPE = "header"
 private const val RECEIPT_TYPE = "receipt"
 
 /**
  * The list: the app bar "Receipt Vault" with one ⋮ button whose menu has Export ([onExportClick]), Import
- * ([onRestoreClick]) and Trash ([onTrashClick]); the receipts (none in the trash), newest capture first, under sticky
- * month headers, with day stubs; the capture bar at the bottom (Photos, Scan, the saving line) and short messages just
- * above it. Tapping a row opens the receipt. Stateless apart from whether the menu is open (saveable); every event goes
- * to the caller.
+ * ([onRestoreClick]) and Trash ([onTrashClick]); the receipts (none in the trash) under sticky headers, "Last added"
+ * and the months, with day stubs ([receiptListItems]); the capture bar at the bottom (Photos, Scan, the saving line)
+ * and short messages just above it. Tapping a row opens the receipt. Stateless apart from whether the menu is open
+ * (saveable); every event goes to the caller.
  *
  * @param items the list's items ([receiptListItems]), or null while they are loading (nothing is shown then).
  * @param importChoiceCount when not null, the "N photos picked" question is shown for that many photos; it closes only
  *   through Cancel or Back ([onImportChoiceDismiss]).
- * @param scrollToReceiptUuid a newly saved receipt: once its row is in [items], the list scrolls to it (below its pinned
- *   month header) and then calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
+ * @param readingNotice what unread receipts wait for, as a card above the list: internet once, or an update of Google Play
+ *   services ([onUpdatePlayServicesClick]).
+ * @param scrollToReceiptUuid a newly saved or corrected receipt: once its row is in [items], the list scrolls to it
+ *   (below its pinned header) and then calls [onScrolledToReceipt] with its uuid. While the row is not there yet, nothing happens.
  * @param backupEnabled false while an export or import job is not idle (running or its result is showing): the menu's Export and Import are off.
  * @param blockingProblem a dialog with OK ([onBlockingProblemOk]) for a failure whose fix lies outside the app.
  * @param initialMenuOpen whether the ⋮ menu starts open (it is saveable state); used by screenshots.
@@ -149,6 +169,8 @@ fun HomeScreen(
     onCombine: () -> Unit = {},
     onImportSeparately: () -> Unit = {},
     onImportChoiceDismiss: () -> Unit = {},
+    readingNotice: ReadingState? = null,
+    onUpdatePlayServicesClick: () -> Unit = {},
     scrollToReceiptUuid: String? = null,
     onScrolledToReceipt: (uuid: String) -> Unit = {},
     onTrashClick: () -> Unit = {},
@@ -163,21 +185,22 @@ fun HomeScreen(
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(initialMenuOpen) }
     val colors = ReceiptVaultTheme.colors
-    var monthHeaderHeight by remember { mutableIntStateOf(0) }
+    var headerHeight by remember { mutableIntStateOf(0) }
+    StayInPlaceWhenReceiptsMove(items, listState)
     val currentOnScrolledToReceipt by rememberUpdatedState(onScrolledToReceipt)
     LaunchedEffect(scrollToReceiptUuid, items) {
         val target = scrollToReceiptUuid ?: return@LaunchedEffect
         // Room's update with the new row arrives after the save returns: until then, the target just waits.
         val index = items?.indexOfFirst { it is HomeListItem.Receipt && it.row.uuid == target } ?: -1
         if (index < 0) return@LaunchedEffect
-        if (items?.getOrNull(index - 1) is HomeListItem.MonthHeader) {
-            // The first row of its month: its own header goes to the top, the row right below it.
+        if (items?.getOrNull(index - 1).let { it != null && it !is HomeListItem.Receipt }) {
+            // The first row under its header: its own header goes to the top, the row right below it.
             listState.animateScrollToItem(index - 1)
         } else {
-            // Leave the row below the month header that will be pinned over the top of the list.
-            val headerHeight = listState.layoutInfo.visibleItemsInfo
-                .firstOrNull { it.contentType == MONTH_HEADER_TYPE }?.size ?: monthHeaderHeight
-            listState.animateScrollToItem(index, scrollOffset = -headerHeight)
+            // Leave the row below the header that will be pinned over the top of the list.
+            val pinnedHeight = listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.contentType == HEADER_TYPE }?.size ?: headerHeight
+            listState.animateScrollToItem(index, scrollOffset = -pinnedHeight)
         }
         currentOnScrolledToReceipt(target)
     }
@@ -199,6 +222,9 @@ fun HomeScreen(
                 )
             },
         )
+        if (readingNotice != null && !items.isNullOrEmpty()) {
+            ReadingNotice(readingNotice, onUpdatePlayServicesClick)
+        }
         Box(
             Modifier
                 .weight(1f)
@@ -212,7 +238,7 @@ fun HomeScreen(
                     items = items,
                     listState = listState,
                     onReceiptClick = onReceiptClick,
-                    onMonthHeaderMeasured = { monthHeaderHeight = it },
+                    onHeaderMeasured = { headerHeight = it },
                 )
             }
             AppSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
@@ -283,12 +309,77 @@ private fun EmptyList(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * When receipts moved because they were read, the list stays where it is instead of following the topmost visible one to
+ * its new place.
+ */
+@Composable
+private fun StayInPlaceWhenReceiptsMove(items: List<HomeListItem>?, listState: LazyListState) {
+    val shown = remember(listState) { arrayOfNulls<List<HomeListItem>>(1) }
+    val before = shown[0]
+    if (before !== items) {
+        shown[0] = items
+        val top = listState.firstVisibleItemIndex
+        if (before != null && items != null && before.getOrNull(top)?.key != items.getOrNull(top)?.key &&
+            before.receiptIds() == items.receiptIds()
+        ) {
+            SideEffect { listState.requestScrollToItem(top, listState.firstVisibleItemScrollOffset) }
+        }
+    }
+}
+
+private fun List<HomeListItem>.receiptIds(): Set<Long> = mapNotNullTo(HashSet()) { (it as? HomeListItem.Receipt)?.row?.id }
+
+/** The card above the list: why receipts are not read yet, and "Update" when Google Play services are too old. */
+@Composable
+private fun ReadingNotice(reading: ReadingState, onUpdateClick: () -> Unit) {
+    val colors = ReceiptVaultTheme.colors
+    val outdated = reading == ReadingState.PLAY_SERVICES_OUTDATED
+    val update = @Composable {
+        AppButton(
+            text = stringResource(R.string.reading_update),
+            onClick = onUpdateClick,
+            style = AppButtonStyle.Tonal,
+            size = AppButtonSize.Small,
+            modifier = Modifier.testTag(HomeTestTags.READING_UPDATE),
+        )
+    }
+    val beside = !isLargeFont()
+    Row(
+        Modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .background(colors.surface, ReceiptVaultShapes.card)
+            .testTag(HomeTestTags.READING_NOTICE)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = colors.ink)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(if (outdated) R.string.reading_update_title else R.string.reading_internet_title),
+                style = ReceiptVaultTheme.type.body.copy(fontWeight = FontWeight.Bold),
+                color = colors.ink,
+            )
+            Text(
+                text = stringResource(if (outdated) R.string.reading_update_message else R.string.reading_internet_message),
+                style = ReceiptVaultTheme.type.meta,
+                color = colors.fadedInk,
+            )
+            if (outdated && !beside) update()
+        }
+        if (outdated && beside) update()
+    }
+}
+
 @Composable
 private fun ReceiptList(
     items: List<HomeListItem>,
     listState: LazyListState,
     onReceiptClick: (Long) -> Unit,
-    onMonthHeaderMeasured: (heightPx: Int) -> Unit,
+    onHeaderMeasured: (heightPx: Int) -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier
@@ -299,11 +390,11 @@ private fun ReceiptList(
     ) {
         for (item in items) {
             when (item) {
-                is HomeListItem.MonthHeader -> stickyHeader(key = item.key, contentType = MONTH_HEADER_TYPE) {
-                    MonthHeader(item, Modifier.onSizeChanged { onMonthHeaderMeasured(it.height) })
-                }
                 is HomeListItem.Receipt -> item(key = item.key, contentType = RECEIPT_TYPE) {
                     ReceiptListRow(item, onClick = { onReceiptClick(item.row.id) })
+                }
+                else -> stickyHeader(key = item.key, contentType = HEADER_TYPE) {
+                    ListHeader(item, Modifier.onSizeChanged { onHeaderMeasured(it.height) })
                 }
             }
         }
@@ -311,21 +402,37 @@ private fun ReceiptList(
 }
 
 /**
- * "November 2026" in the phone's own month-and-year format, month in 700 and the year in 400. Hidden from TalkBack:
- * every row's label already says its full date.
+ * "Last added", or "November 2026" in the phone's own month-and-year format, month in 700 and the year in 400. A month
+ * is hidden from TalkBack: every row's label already says its full date.
  */
 @Composable
-private fun MonthHeader(item: HomeListItem.MonthHeader, modifier: Modifier = Modifier) {
+private fun ListHeader(item: HomeListItem, modifier: Modifier = Modifier) {
     val colors = ReceiptVaultTheme.colors
-    val context = LocalContext.current
+    val month = item as? HomeListItem.MonthHeader
+    Text(
+        text = if (month == null) AnnotatedString(stringResource(R.string.home_last_added)) else monthLabel(month),
+        style = ReceiptVaultTheme.type.rowTime,
+        color = colors.ink,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(HomeTestTags.MONTH_HEADER)
+            .then(if (month == null) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics {})
+            .background(colors.bg)
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun monthLabel(item: HomeListItem.MonthHeader): AnnotatedString {
+    val colors = ReceiptVaultTheme.colors
     val label = DateUtils.formatDateTime(
-        context,
+        LocalContext.current,
         item.labelMillis,
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_SHOW_YEAR,
     )
     val year = String.format(Locale.getDefault(), "%d", item.yearMonth.year)
     val yearStart = label.lastIndexOf(year)
-    val text = buildAnnotatedString {
+    return buildAnnotatedString {
         if (yearStart < 0) {
             append(label)
         } else {
@@ -334,23 +441,13 @@ private fun MonthHeader(item: HomeListItem.MonthHeader, modifier: Modifier = Mod
             append(label.substring(yearStart + year.length))
         }
     }
-    Text(
-        text = text,
-        style = ReceiptVaultTheme.type.rowTime,
-        color = colors.ink,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(HomeTestTags.MONTH_HEADER)
-            .clearAndSetSemantics {}
-            .background(colors.bg)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-    )
 }
 
 /**
- * One receipt: the day stub, the 80 × 106 dp thumbnail (from the top), then the time (and "New" when marked), the page
- * count and up to two lines of the note. One click target, labelled for TalkBack "Receipt, ‹date, time›, ‹n pages›
- * [, note: …][, new]"; the stub and the thumbnail are hidden from TalkBack.
+ * One receipt, at least 76 dp high: the day stub, the 48 × 64 dp thumbnail (from the top), then the shop name and the
+ * total ([RowHeadline]), the day it was added when it has no date, up to two lines of the note and the page count when
+ * there are several. One click target, labelled for TalkBack "‹values›, ‹date›, ‹n pages›[, note: …][, new]"; the stub
+ * and the thumbnail are hidden from TalkBack.
  */
 @Composable
 private fun ReceiptListRow(item: HomeListItem.Receipt, onClick: () -> Unit) {
@@ -358,18 +455,12 @@ private fun ReceiptListRow(item: HomeListItem.Receipt, onClick: () -> Unit) {
     val colors = ReceiptVaultTheme.colors
     val type = ReceiptVaultTheme.type
     val context = LocalContext.current
-    // The phone's own date and time formats (including its 12/24-hour setting), in the current time zone.
-    val time = DateUtils.formatDateTime(context, row.capturedAtMillis, DateUtils.FORMAT_SHOW_TIME)
-    val fullDate = DateUtils.formatDateTime(
-        context,
-        row.capturedAtMillis,
-        DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or
-            DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
-    )
     val pages = pluralStringResource(R.plurals.receipt_page_count, row.pageCount, row.pageCount)
+    val added = item.addedOn?.let { stringResource(R.string.added_on, shortDay(context, it)) }
     // Line breaks become spaces, so a note's first line is never cut short just because a second line follows.
     val note = row.note?.asOneLine()?.takeIf { it.isNotEmpty() }
-    var label = stringResource(R.string.home_row_description, fullDate, pages)
+    val spoken = spokenValues(context.resources, row.values, row.status, row.values.date?.let { fullDay(context, it) }, added)
+    var label = stringResource(R.string.home_row_description, spoken, pages)
     if (note != null) label = stringResource(R.string.home_row_description_note, label, note)
     if (row.isNew) label = stringResource(R.string.home_row_description_new, label)
     Row(
@@ -387,97 +478,136 @@ private fun ReceiptListRow(item: HomeListItem.Receipt, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .semantics { contentDescription = label }
             .testTag(HomeTestTags.RECEIPT_ROW)
-            .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 8.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        DayStubColumn(item)
-        Spacer(Modifier.width(8.dp))
+        DayStubColumn(item.dayStub)
         ReceiptImage(
             file = row.thumbnail,
             modifier = Modifier
-                .size(width = 80.dp, height = 106.dp)
+                .size(RowThumbnailSize)
                 .testTag(HomeTestTags.RECEIPT_THUMBNAIL)
                 .clearAndSetSemantics {},
         )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = time, style = type.rowTime, color = colors.ink)
-                if (row.isNew) {
-                    Spacer(Modifier.width(8.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(top = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(RowLineSpacing),
+        ) {
+            RowHeadline(row.values, row.status, row.isNew)
+            val details = @Composable {
+                if (added != null) Text(text = added, style = type.meta, color = colors.fadedInk)
+                if (note != null) {
                     Text(
-                        text = stringResource(R.string.home_new_mark),
-                        style = type.tag,
-                        color = colors.onAccent,
-                        modifier = Modifier
-                            .background(colors.accent, ReceiptVaultShapes.tag)
-                            .padding(horizontal = 6.dp, vertical = 1.dp)
-                            .testTag(HomeTestTags.RECEIPT_NEW),
+                        text = note,
+                        style = type.meta,
+                        color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(HomeTestTags.RECEIPT_NOTE),
                     )
                 }
             }
-            Text(text = pages, style = type.meta, color = colors.fadedInk)
-            if (note != null) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = note,
-                    style = type.meta,
-                    color = colors.ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag(HomeTestTags.RECEIPT_NOTE),
-                )
+            when {
+                row.pageCount <= 1 -> details()
+                isLargeFont() -> {
+                    details()
+                    Text(text = pages, style = type.meta, color = colors.fadedInk)
+                }
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RowLineSpacing)) { details() }
+                    Text(text = pages, style = type.meta, color = colors.fadedInk)
+                }
             }
         }
     }
 }
 
 /**
- * The first receipt of a day: the day number (22/24 700) with the weekday under it. A later receipt of the same day:
- * the day number again, light, so the date stays in view when the first row has scrolled away. At least 48 dp wide,
- * wider with a large font. Hidden from TalkBack (the row's label has the date).
+ * The receipt's day: the number (22/24 700, lighter and with "?" when it may be wrong) and the weekday, or the month and
+ * year; nothing when the row above shows the same day; "–" without a date. At least 48 dp wide, and with a large font
+ * wide enough for a year and for a "?" that ends before the thumbnail. Hidden from TalkBack (the row's label has the date).
  */
 @Composable
-private fun DayStubColumn(item: HomeListItem.Receipt) {
+private fun DayStubColumn(stub: DayStub) {
     val colors = ReceiptVaultTheme.colors
     val type = ReceiptVaultTheme.type
-    val day = String.format(Locale.getDefault(), "%d", item.dayOfMonth)
-    // Every row's stub has the width of the widest day number, at least 48 dp, so the thumbnails line up at any
-    // font size.
     val textMeasurer = rememberTextMeasurer()
-    val widest = String.format(Locale.getDefault(), "%d", WIDEST_DAY)
+    val markStyle = type.rowTime.copy(fontWeight = FontWeight.Medium)
+    // Every row's stub has the same width, so the thumbnails line up at any font size.
     val stubWidth = with(LocalDensity.current) {
-        maxOf(48.dp, textMeasurer.measure(widest, type.dayStub, maxLines = 1).size.width.toDp() + 4.dp)
+        val day = textMeasurer.measure(number(WIDEST_DAY), type.dayStub, maxLines = 1).size.width.toDp()
+        val mark = textMeasurer.measure(UNSURE_MARK, markStyle, maxLines = 1).size.width.toDp()
+        // The "?" stands beside the centred number and may use 10 dp of the gap before the thumbnail.
+        // "Oct 2026" may take two lines, but neither word is ever broken.
+        val year = textMeasurer.measure(WIDEST_YEAR, type.smallLabel, maxLines = 1).size.width.toDp()
+        maxOf(48.dp, year + 1.dp, day + (mark + 1.dp - 10.dp) * 2)
     }
     Column(
         Modifier
             .width(stubWidth)
-            .padding(top = 2.dp)
+            .padding(top = 3.dp)
             .testTag(HomeTestTags.DAY_STUB)
             .clearAndSetSemantics {},
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        when (item.dayStub) {
-            DayStub.FIRST -> {
-                val weekday = DateUtils.formatDateTime(
+        val label = when (stub) {
+            is DayStub.Day -> {
+                Row {
+                    Text(
+                        text = number(stub.date.dayOfMonth),
+                        style = if (stub.isUnsure) type.dayStub.copy(fontWeight = FontWeight.Normal) else type.dayStub,
+                        color = colors.ink,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    if (stub.isUnsure) {
+                        Text(
+                            text = UNSURE_MARK,
+                            style = markStyle,
+                            color = colors.fadedInk,
+                            modifier = Modifier
+                                .alignByBaseline()
+                                // Beside the number, so the number stays centred over the weekday.
+                                .layout { measurable, _ ->
+                                    val mark = measurable.measure(Constraints())
+                                    layout(0, mark.height) { mark.place(1.dp.roundToPx(), 0) }
+                                },
+                        )
+                    }
+                }
+                formatDay(
                     LocalContext.current,
-                    item.row.capturedAtMillis,
-                    DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY,
+                    stub.date,
+                    if (stub.withMonth) {
+                        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_MONTH_DAY or DateUtils.FORMAT_ABBREV_MONTH or
+                            DateUtils.FORMAT_SHOW_YEAR
+                    } else {
+                        DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY
+                    },
                 )
-                Text(text = day, style = type.dayStub, color = colors.ink)
-                Text(text = weekday, style = type.smallLabel, color = colors.fadedInk)
             }
-            DayStub.CONTINUATION -> Text(
-                text = day,
-                style = type.rowTime.copy(fontWeight = FontWeight.Normal),
-                color = colors.fadedInk,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            is DayStub.NoDate -> {
+                Text(text = "–", style = type.dayStub.copy(fontWeight = FontWeight.Normal), color = colors.fadedInk)
+                if (stub.isRead) stringResource(R.string.value_no_date) else null
+            }
+            DayStub.SameDay -> null
         }
+        if (label != null) Text(text = label, style = type.smallLabel, color = colors.fadedInk, textAlign = TextAlign.Center)
     }
 }
 
+private fun number(day: Int): String = String.format(Locale.getDefault(), "%d", day)
+
 /** The widest day number in tabular figures: any two digits. */
 private const val WIDEST_DAY = 28
+private const val WIDEST_YEAR = "2028"
+
+/** Between the lines of a row, in the list and the trash. */
+val RowLineSpacing = 3.dp
+
+/** A row's thumbnail, in the list and the trash. */
+val RowThumbnailSize = DpSize(48.dp, 64.dp)
 
 /** The note's lines joined with single spaces, for a short preview. */
 internal fun String.asOneLine(): String =
@@ -624,9 +754,10 @@ private fun HomeScreenPreview() {
         HomeScreen(
             items = receiptListItems(
                 listOf(
-                    ReceiptRow(id = 2, uuid = "b", capturedAtMillis = 1_795_000_000_000, pageCount = 1, thumbnail = null, note = "Note", isNew = true),
-                    ReceiptRow(id = 1, uuid = "a", capturedAtMillis = 1_794_900_000_000, pageCount = 3, thumbnail = null),
+                    ReceiptRow(id = 2, uuid = "b", addedAtMillis = 1_795_000_000_000, pageCount = 1, thumbnail = null, note = "Note", isNew = true),
+                    ReceiptRow(id = 1, uuid = "a", addedAtMillis = 1_794_900_000_000, pageCount = 3, thumbnail = null),
                 ),
+                emptyList(),
                 ZoneId.systemDefault(),
             ),
             isSaving = true,

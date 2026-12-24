@@ -44,10 +44,11 @@ class ReceiptPersistenceTest {
         try {
             val item = reopened.receiptDao().observeReceiptList().first().single()
             assertEquals(uuid, item.uuid)
-            assertEquals(capturedAt.toEpochMilli(), item.capturedAt)
-            assertEquals(120, item.capturedUtcOffsetMin)
+            assertEquals(capturedAt.toEpochMilli(), item.addedAt)
             assertEquals(2, item.pageCount)
-            assertEquals(capturedAt.toEpochMilli(), reopened.findReceiptByUuid(uuid)!!.addedAt)
+            val row = reopened.findReceiptByUuid(uuid)!!
+            assertEquals(capturedAt.toEpochMilli(), row.capturedAt)
+            assertEquals(120, row.capturedUtcOffsetMin)
             reopened.pagesOfReceipt(item.id).forEach { page ->
                 assertTrue(files.pageFile(uuid, page.fileName).isFile)
             }

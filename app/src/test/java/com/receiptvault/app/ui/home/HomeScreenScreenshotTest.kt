@@ -21,6 +21,7 @@ import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.receiptvault.app.R
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.testutil.ScreenshotSamples
 import com.receiptvault.app.testutil.captureNotBlank
 import com.receiptvault.app.testutil.fakeReceiptBitmap
@@ -73,6 +74,8 @@ class HomeScreenScreenshotTest {
     @OptIn(ExperimentalCoilApi::class)
     private fun setScreen(content: @Composable () -> Unit) {
         val receiptImage = fakeReceiptBitmap().asImage()
+        // The ring of "Reading…" turns forever, and only while the clock is paused.
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalInspectionMode provides true,
@@ -81,7 +84,7 @@ class HomeScreenScreenshotTest {
                 ReceiptVaultTheme(content = content)
             }
         }
-        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(1_000)
     }
 
     private fun capture(name: String) = captureNotBlank(name) { composeRule.onRoot().captureRoboImage(it) }
@@ -99,7 +102,7 @@ class HomeScreenScreenshotTest {
         capture("home_list" + suffix(night))
     }
 
-    /** Two months, a first and a continuation day, a two-line note, a "No image" row with "0 pages". */
+    /** "Last added" with two new rows, two months, a day with two receipts, a missing name, no date, one not readable. */
     @Test
     fun home_list_light() = list(night = false)
 
@@ -122,15 +125,15 @@ class HomeScreenScreenshotTest {
     @Config(qualifiers = "+night")
     fun home_saving_dark() = saving(night = true)
 
-    /** After "5 receipts" with two failures: three marked rows in October, and the partial-import message with its ✕. */
+    /** Right after "2 receipts" with one failure: the two new rows on top, and the partial-import message with its ✕. */
     private fun newMarks(night: Boolean) {
         val snackbarHostState = SnackbarHostState()
-        val message = HomeMessage.ImportedSome(imported = 3, total = 5)
+        val message = HomeMessage.ImportedSome(imported = 2, total = 3)
         val resources = composeRule.activity.resources
         composeRule.mainClock.autoAdvance = false
         setScreen {
             HomeScreen(
-                items = receiptListItems(ScreenshotSamples.homeRowsWithMarks, ZoneId.of(SAMPLE_ZONE)),
+                items = receiptListItems(ScreenshotSamples.homeRows, ScreenshotSamples.lastAdded, ZoneId.of(SAMPLE_ZONE)),
                 isSaving = false,
                 showScanHint = false,
                 onScanClick = {},
@@ -138,10 +141,6 @@ class HomeScreenScreenshotTest {
                 onScanHintConfirm = {},
                 onScanHintDismiss = {},
                 snackbarHostState = snackbarHostState,
-                // Scrolled to the first new receipt, as after the save: October's header pinned at the top.
-                listState = remember {
-                    LazyListState(firstVisibleItemIndex = ScreenshotSamples.homeRows.indexOfFirst { it.id == 5L } + 1)
-                },
             )
             // As HomeRoute shows it: it stays until its ✕ is tapped.
             LaunchedEffect(Unit) { snackbarHostState.showHomeMessage(message, resources) }
@@ -157,9 +156,42 @@ class HomeScreenScreenshotTest {
     @Config(qualifiers = "+night")
     fun home_new_marks_dark() = newMarks(night = true)
 
+    /** Every "?" and every missing value. */
+    private fun marks(night: Boolean) {
+        homeScreen(ScreenshotSamples.markedRows)
+        capture("home_marks" + suffix(night))
+    }
+
+    @Test
+    fun home_marks_light() = marks(night = false)
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_marks_dark() = marks(night = true)
+
+    /** Nothing can be read: the notice above the list, and what each receipt says. */
+    private fun waiting(night: Boolean, notice: ReadingState, name: String) {
+        homeScreen(ScreenshotSamples.waitingRows, readingNotice = notice, lastAdded = listOf("uuid-32"))
+        capture(name + suffix(night))
+    }
+
+    @Test
+    fun home_waiting_for_internet_light() = waiting(night = false, ReadingState.NEEDS_INTERNET, "home_waiting_for_internet")
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_waiting_for_internet_dark() = waiting(night = true, ReadingState.NEEDS_INTERNET, "home_waiting_for_internet")
+
+    @Test
+    fun home_play_services_outdated_light() = waiting(night = false, ReadingState.PLAY_SERVICES_OUTDATED, "home_play_services_outdated")
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun home_play_services_outdated_dark() = waiting(night = true, ReadingState.PLAY_SERVICES_OUTDATED, "home_play_services_outdated")
+
     /** Scrolled partway: November's header is pinned over the rows, and the first row is cut by it. */
     private fun scrolled(night: Boolean) {
-        homeScreen(ScreenshotSamples.homeRows, listState = LazyListState(firstVisibleItemIndex = 2, firstVisibleItemScrollOffset = 160))
+        homeScreen(ScreenshotSamples.homeRows, listState = LazyListState(firstVisibleItemIndex = 5, firstVisibleItemScrollOffset = 60))
         capture("home_list_scrolled" + suffix(night))
     }
 
@@ -279,7 +311,7 @@ class HomeScreenScreenshotTest {
         composeRule.mainClock.autoAdvance = false
         setScreen {
             HomeScreen(
-                items = receiptListItems(ScreenshotSamples.homeRows.drop(1), ZoneId.of(SAMPLE_ZONE)),
+                items = receiptListItems(ScreenshotSamples.homeRows, emptyList(), ZoneId.of(SAMPLE_ZONE)),
                 isSaving = false,
                 showScanHint = false,
                 onScanClick = {},
@@ -322,9 +354,11 @@ class HomeScreenScreenshotTest {
         menuOpen: Boolean = false,
         blockingProblem: HomeBlockingProblem? = null,
         listState: LazyListState? = null,
+        readingNotice: ReadingState? = null,
+        lastAdded: List<String> = ScreenshotSamples.lastAdded,
     ) = setScreen {
         HomeScreen(
-            items = receiptListItems(receipts, ZoneId.of(SAMPLE_ZONE)),
+            items = receiptListItems(receipts, lastAdded, ZoneId.of(SAMPLE_ZONE)),
             isSaving = isSaving,
             showScanHint = showScanHint,
             onScanClick = {},
@@ -334,6 +368,7 @@ class HomeScreenScreenshotTest {
             importChoiceCount = importChoiceCount,
             blockingProblem = blockingProblem,
             initialMenuOpen = menuOpen,
+            readingNotice = readingNotice,
             listState = remember { listState ?: LazyListState() },
         )
     }

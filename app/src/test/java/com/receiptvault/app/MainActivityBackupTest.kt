@@ -250,7 +250,7 @@ class MainActivityBackupTest {
             val row = repo.observeReceiptList().first().single { it.uuid == deleted }
             repo.moveToTrash(row.id)
             val trashed = repo.observeTrash().first().single()
-            repo.deletePermanently(listOf(com.receiptvault.app.data.TrashedRef(trashed.id, trashed.deletedAt)))
+            repo.deletePermanently(listOf(com.receiptvault.app.data.TrashedRef(trashed.id, trashed.deletedAt!!)))
         }
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().size == 1
@@ -306,7 +306,7 @@ class MainActivityBackupTest {
             val row = repo.observeReceiptList().first().single()
             repo.moveToTrash(row.id)
             val trashed = repo.observeTrash().first().single()
-            repo.deletePermanently(listOf(com.receiptvault.app.data.TrashedRef(trashed.id, trashed.deletedAt)))
+            repo.deletePermanently(listOf(com.receiptvault.app.data.TrashedRef(trashed.id, trashed.deletedAt!!)))
         }
         composeRule.waitUntil(10_000) {
             composeRule.onAllNodesWithTag(HomeTestTags.RECEIPT_ROW).fetchSemanticsNodes().isEmpty()

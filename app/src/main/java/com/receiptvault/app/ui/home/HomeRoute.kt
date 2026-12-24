@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.receiptvault.app.R
 import com.receiptvault.app.ui.backup.BackupUi
 import com.receiptvault.app.ui.error.DatabaseErrorScreen
+import com.receiptvault.app.ui.openPlayServicesUpdate
 
 /**
  * Connects [HomeViewModel], the document scanner and the photo picker to the stateless [HomeScreen]. The [scanLauncher]
@@ -71,6 +72,8 @@ fun HomeRoute(
         onCombine = viewModel::onCombineChosen,
         onImportSeparately = viewModel::onImportSeparatelyChosen,
         onImportChoiceDismiss = viewModel::onImportChoiceDismissed,
+        readingNotice = state.readingNotice,
+        onUpdatePlayServicesClick = { openPlayServicesUpdate(context) },
         scrollToReceiptUuid = state.scrollToReceiptUuid,
         onScrolledToReceipt = viewModel::onScrolledToReceipt,
         onTrashClick = onTrashClick,

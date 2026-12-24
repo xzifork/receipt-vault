@@ -2,6 +2,7 @@ package com.receiptvault.app.testutil
 
 import android.net.Uri
 import com.receiptvault.app.data.FileTrees
+import com.receiptvault.app.data.ReceiptValues
 import com.receiptvault.app.data.archive.ArchiveDocuments
 import com.receiptvault.app.data.archive.ArchiveFormat
 import com.receiptvault.app.data.archive.ArchiveJson
@@ -152,6 +153,7 @@ fun testArchiveReceipt(
     updatedAtMillis: Long = addedAtMillis,
     deletedAtMillis: Long? = null,
     note: String? = null,
+    values: ReceiptValues = ReceiptValues(),
     pageIds: List<String> = images.map { randomUuid() },
 ) = TestArchiveReceipt(
     ArchiveReceipt(
@@ -163,6 +165,7 @@ fun testArchiveReceipt(
         updatedAtMillis = updatedAtMillis,
         deletedAtMillis = deletedAtMillis,
         note = note,
+        values = values,
         pages = images.mapIndexed { i, (ext, bytes) -> ArchivePage(pageIds[i], ext, bytes.size.toLong(), sha256Hex(bytes)) },
     ),
     images.map { it.second },

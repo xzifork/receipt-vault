@@ -7,10 +7,6 @@ Nothing here is decided. Entries are the owner's ideas. Do not implement any of 
 - Receipts in languages other than English: OCR models, extraction rules and search (including CJK search, moved here from step ⑦). More languages than CJK may be needed later.
 - Chinese is the first additional language to implement when multi-language work starts.
 
-## Standard build without Google Play services (for step ⑥; not decided)
-
-- When the standard build finds no Google Play services, its text recognition can never run; where ⑥ shows recognition results, say so and point to the build without Google Play services. The scanner needs Google Play services in both builds, so the scanner message keeps pointing to Photos.
-
 ## Stitching long receipts (not decided)
 
 - Stitch overlapping parts of a long receipt into one image. Today a long receipt photographed in several overlapping parts is stored as several pages, with no de-duplication.
@@ -70,22 +66,21 @@ Ways to view receipts on a computer:
 
 Option 3 needs network access, which would require lifting the no-network rule (`docs/CONSTRAINTS.md`) at that time.
 
-## Transaction date and list order (not decided; for step ⑥'s plan)
+## Reusing a corrected shop name (not decided)
 
-- Capture time (`captured_at`) and transaction date (`transaction_date`) as separate fields, the list sorted by transaction date.
-- When a receipt has no transaction date, fall back to the time it entered the app (`added_at`) instead of its capture time (`captured_at`), so a receipt just added appears at the top, because that is what the owner intuitively expects: this is a receipt vault, not a photo gallery. The photo's own metadata (`captured_at`, the original file with its EXIF) stays stored as before.
+- The owner's version: names the user typed are added to the app's list of known shop names and matched just as strictly. The owner left it out of step ⑥.
 
-## Storing manual corrections (not decided; for step ⑥'s plan)
+## Default currency symbol (not decided)
 
-- Extracted values and manual corrections stored separately (e.g. `extracted_total` and `manual_total`); manual values win when displaying; re-running OCR only overwrites extracted values, never manual ones.
+- The user can set a default currency symbol, for receipts on which the currency cannot be seen.
 
-## Real OCR samples for extraction tests (not decided; for step ⑥'s plan)
+## Diagnostics button (not decided)
 
-- Extraction rules regression-tested against real OCR text samples the owner provides (`app/src/test/resources/receipts/*.txt`), all samples passing after any rule change.
+- When the user finds a receipt with a wrong value, a button sends that receipt's data to the developer over the internet, like the usual diagnostics button. This would require lifting the no-network rule (`docs/CONSTRAINTS.md`) at that time.
 
-## Re-running OCR (not decided; for step ⑥'s plan)
+## Re-running OCR (not decided)
 
-- Re-run text recognition (OCR) on any saved receipt, beyond "Read again" after a failed reading.
+- A button that reads any saved receipt again by hand.
 
 ## Page editing and version history (not decided)
 
@@ -111,3 +106,11 @@ Option 3 needs network access, which would require lifting the no-network rule (
 ## Lasting rules and implementation notes in CONSTRAINTS (not decided)
 
 - `docs/CONSTRAINTS.md` mixes lasting rules with temporary implementation notes; tell them apart and sort them out later.
+
+## Codex in reviews (not decided)
+
+- OpenAI's Codex takes part in reviews, because the owner has heard that ChatGPT is more rigorous. Best if Claude can call it directly; how that would work is still open.
+
+## A small model of our own for the values (not decided)
+
+- Train a very small model that picks the shop name (perhaps later the total and date) from the rows the text recognition read, on the device and offline, instead of rules.

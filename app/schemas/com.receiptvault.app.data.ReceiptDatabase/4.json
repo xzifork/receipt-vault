@@ -1,0 +1,240 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "75810d719630d89246fa3596f35b556e",
+    "entities": [
+      {
+        "tableName": "receipts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL, `captured_at` INTEGER NOT NULL, `captured_utc_offset_min` INTEGER NOT NULL, `added_at` INTEGER NOT NULL, `source` TEXT NOT NULL, `note` TEXT, `updated_at` INTEGER NOT NULL DEFAULT 0, `deleted_at` INTEGER, `extracted_merchant` TEXT, `extracted_date` TEXT, `extracted_total` TEXT, `extracted_sign` TEXT, `extracted_date_unsure` INTEGER NOT NULL DEFAULT 0, `extracted_total_unsure` INTEGER NOT NULL DEFAULT 0, `extraction_version` INTEGER NOT NULL DEFAULT 0, `manual_merchant` TEXT, `manual_date` TEXT, `manual_total` TEXT, `manual_sign` TEXT, `manual_currency` TEXT, `assumed_currency` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "capturedAt",
+            "columnName": "captured_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "capturedUtcOffsetMin",
+            "columnName": "captured_utc_offset_min",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "addedAt",
+            "columnName": "added_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deleted_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "values.extractedMerchant",
+            "columnName": "extracted_merchant",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.extractedDate",
+            "columnName": "extracted_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.extractedTotal",
+            "columnName": "extracted_total",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.extractedSign",
+            "columnName": "extracted_sign",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.extractedDateUnsure",
+            "columnName": "extracted_date_unsure",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "values.extractedTotalUnsure",
+            "columnName": "extracted_total_unsure",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "values.extractionVersion",
+            "columnName": "extraction_version",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "values.manualMerchant",
+            "columnName": "manual_merchant",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.manualDate",
+            "columnName": "manual_date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.manualTotal",
+            "columnName": "manual_total",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.manualSign",
+            "columnName": "manual_sign",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.manualCurrency",
+            "columnName": "manual_currency",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "values.assumedCurrency",
+            "columnName": "assumed_currency",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_receipts_uuid",
+            "unique": true,
+            "columnNames": [
+              "uuid"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_receipts_uuid` ON `${TABLE_NAME}` (`uuid`)"
+          }
+        ]
+      },
+      {
+        "tableName": "receipt_pages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `receipt_id` INTEGER NOT NULL, `page_index` INTEGER NOT NULL, `file_name` TEXT NOT NULL, `ocr_status` TEXT NOT NULL DEFAULT 'pending', `ocr_text` TEXT, `ocr_attempts` INTEGER NOT NULL DEFAULT 0, FOREIGN KEY(`receipt_id`) REFERENCES `receipts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receiptId",
+            "columnName": "receipt_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pageIndex",
+            "columnName": "page_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileName",
+            "columnName": "file_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ocrStatus",
+            "columnName": "ocr_status",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'pending'"
+          },
+          {
+            "fieldPath": "ocrText",
+            "columnName": "ocr_text",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ocrAttempts",
+            "columnName": "ocr_attempts",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_receipt_pages_receipt_id_page_index",
+            "unique": true,
+            "columnNames": [
+              "receipt_id",
+              "page_index"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_receipt_pages_receipt_id_page_index` ON `${TABLE_NAME}` (`receipt_id`, `page_index`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "receipts",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "receipt_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '75810d719630d89246fa3596f35b556e')"
+    ]
+  }
+}

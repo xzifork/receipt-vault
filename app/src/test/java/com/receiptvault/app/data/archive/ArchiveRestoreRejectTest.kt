@@ -129,17 +129,19 @@ class ArchiveRestoreRejectTest {
     }
 
     @Test
-    fun formatVersion_zeroIsDamaged_twoIsNewer_aStringIsDamaged() {
+    fun formatVersion_zeroIsDamaged_threeIsNewer_aStringIsDamaged() {
         val manifest = manifestText()
-        refused("v0.zip", withManifest(manifest.replace("\"format_version\": 1", "\"format_version\": 0")), RestoreRefusal.DAMAGED)
-        refused("v2.zip", withManifest(manifest.replace("\"format_version\": 1", "\"format_version\": 2")), RestoreRefusal.NEWER)
+        refused("v0.zip", withManifest(manifest.replace("\"format_version\": 2", "\"format_version\": 0")), RestoreRefusal.DAMAGED)
+        refused("v3.zip", withManifest(manifest.replace("\"format_version\": 2", "\"format_version\": 3")), RestoreRefusal.NEWER)
         refused(
-            "v2-fields.zip",
-            withManifest(manifest.replace("\"format_version\": 1", "\"format_version\": 2, \"encrypted\": true, \"merchants\": []")),
+            "v3-fields.zip",
+            withManifest(manifest.replace("\"format_version\": 2", "\"format_version\": 3, \"encrypted\": true, \"merchants\": []")),
             RestoreRefusal.NEWER,
         )
-        refused("v-string.zip", withManifest(manifest.replace("\"format_version\": 1", "\"format_version\": \"1\"")), RestoreRefusal.DAMAGED)
+        refused("v-string.zip", withManifest(manifest.replace("\"format_version\": 2", "\"format_version\": \"2\"")), RestoreRefusal.DAMAGED)
     }
+
+    private fun String.replaceLast(old: String, new: String) = lastIndexOf(old).let { replaceRange(it, it + old.length, new) }
 
     @Test
     fun anInvalidReceiptsJson_isDamaged() {
@@ -152,6 +154,10 @@ class ArchiveRestoreRejectTest {
             text.replace(uuid, uuid.uppercase()),
             text.replaceFirst("receipts/$uuid/1.jpg", "receipts/$uuid/../../1.jpg"),
             text.replaceFirst("\"note\": null,", ""),
+            // The last receipt's value, with a good one before it.
+            text.replaceLast("\"manual_date\": null", "\"manual_date\": \"2026-02-30\""),
+            text.replaceLast("\"manual_total\": null", "\"manual_total\": \"12.5\""),
+            text.replaceLast("\"manual_currency\": null", "\"manual_currency\": \"dollar\""),
             text.dropLast(5),
             text + "{}",
         ).forEachIndexed { i, damaged ->

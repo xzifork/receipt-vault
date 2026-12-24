@@ -47,6 +47,27 @@ class ZoomMathTest {
     }
 
     @Test
+    fun aPageTooLongForTheContainer_hasItsFullWidth_andScrolls() {
+        // Whole: three quarters of the width is still readable.
+        assertEquals(Size(1000f, 1500f), ZoomMath.pageSize(Size(2000f, 3000f), container))
+        assertEquals(Size(750f, 2000f), ZoomMath.pageSize(Size(750f, 2000f), container))
+        // Longer: the full width.
+        assertEquals(Size(1000f, 4000f), ZoomMath.pageSize(Size(500f, 2000f), container))
+        assertEquals(container, ZoomMath.pageSize(Size.Unspecified, container))
+        assertEquals(Size.Zero, ZoomMath.pageSize(Size.Zero, Size.Zero))
+    }
+
+    @Test
+    fun aPlaceOnALongPage_isShownInTheMiddle_asFarAsThePageReaches() {
+        val long = Size(1000f, 6000f)
+        assertOffset(Offset(0f, 2000f), ZoomMath.offsetShowing(0f, long, container))
+        assertOffset(Offset(0f, 600f), ZoomMath.offsetShowing(0.4f, long, container))
+        assertOffset(Offset(0f, -2000f), ZoomMath.offsetShowing(1f, long, container))
+        // A page that fits does not move.
+        assertOffset(Offset.Zero, ZoomMath.offsetShowing(1f, content, container))
+    }
+
+    @Test
     fun atOneTimesThePageCannotMove() {
         val zoom = ZoomMath.transform(Zoom.NONE, center, 1f, Offset(300f, -400f), content, container)
         assertEquals(1f, zoom.scale)

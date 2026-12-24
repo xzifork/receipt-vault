@@ -407,6 +407,7 @@ class ArchiveRestorer(
         note = archive.note?.let(ReceiptRepository::normalizeNote),
         updatedAt = archive.updatedAtMillis,
         deletedAt = archive.deletedAtMillis,
+        values = archive.values,
     )
 
     private fun openArchive(uri: Uri, cancel: CancelSignal): InputStream {

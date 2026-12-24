@@ -1,6 +1,7 @@
 package com.receiptvault.app.ui.detail
 
 import android.text.format.DateUtils
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,8 +9,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,11 +38,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -51,27 +54,40 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.receiptvault.app.R
+import com.receiptvault.app.data.ReadingState
+import com.receiptvault.app.ui.ReadStatus
+import com.receiptvault.app.ui.ShownValues
 import com.receiptvault.app.ui.components.AppButton
 import com.receiptvault.app.ui.components.AppButtonSize
 import com.receiptvault.app.ui.components.AppButtonStyle
+import com.receiptvault.app.ui.components.MerchantText
+import com.receiptvault.app.ui.components.ReadStatusLine
+import com.receiptvault.app.ui.components.TotalText
+import com.receiptvault.app.ui.components.isLargeFont
+import com.receiptvault.app.ui.components.markedValue
 import com.receiptvault.app.ui.components.scrollEdgeFades
+import com.receiptvault.app.ui.components.spokenValue
+import com.receiptvault.app.ui.components.text
+import com.receiptvault.app.ui.dayAdded
+import com.receiptvault.app.ui.fullDay
+import com.receiptvault.app.ui.home.asOneLine
 import com.receiptvault.app.ui.theme.ReceiptVaultTheme
 import com.receiptvault.app.ui.theme.TABULAR_NUMBERS
 
 /**
- * The info strip below the viewer, never over the image, so it cannot clash with pan gestures. Tapping it outside its
- * button toggles [expanded] (200 ms height animation; instant when the phone's animations are off); TalkBack names the
- * tap "Show details" / "Show less". Expanded, it takes at most [maxHeight] (60 % of the screen) and its text scrolls
- * inside (fading at an edge with more beyond it), while its button stays at the bottom, in thumb reach.
+ * The panel below the viewer, never over the image, so it cannot clash with pan gestures: the shop name and the total,
+ * the date, and one link beside it: "Check total", else "Check date", else "Add note". Above them, why a value is missing
+ * or marked ([DetailStatus]), with what helps. While every value is empty, only that and the day it was added.
  *
- * - Active mode ([trash] null): collapsed, the first time line, the note's first line, and "Edit note" / "Add note"
- *   (one tap) with "To gallery" and "Share" at the other end of the same row ([StripButtons]; neither for a receipt
- *   without stored pages); expanded, every time line and the whole note, with the same buttons.
- * - Trashed mode: collapsed, the red banner ("In the trash, 12 days left", "Moved …") and a full-width Restore, so
- *   the page stays fully visible; expanded, also the time lines and the note (read only).
+ * Tapping it outside its buttons toggles [expanded] (200 ms height animation; instant when the phone's animations are
+ * off), which shows the whole note and the time lines; TalkBack names the tap "Show details" / "Show less". It takes at
+ * most [maxHeight] (60 % of the screen) and its text scrolls inside (fading at an edge with more beyond it), while its
+ * buttons stay at the bottom, in thumb reach: "Edit", "To gallery" and "Share" (the last two only with an image). In the
+ * trash ([trash] set) nothing can be edited: the red banner and Restore instead.
  *
- * The strip draws under the navigation bar and pads its content by it.
+ * The panel draws under the navigation bar and pads its content by it.
  */
 @Composable
 internal fun InfoStrip(
@@ -80,14 +96,18 @@ internal fun InfoStrip(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     isWriting: Boolean,
-    onEditNoteClick: () -> Unit,
+    onEditClick: (EditorTab?) -> Unit,
     onRestoreClick: () -> Unit,
     maxHeight: Dp,
     modifier: Modifier = Modifier,
     onShareClick: () -> Unit = {},
     onSaveToGalleryClick: () -> Unit = {},
+    onReadAgainClick: () -> Unit = {},
+    onUpdatePlayServicesClick: () -> Unit = {},
+    onOpenDownloadPageClick: () -> Unit = {},
 ) {
     val colors = ReceiptVaultTheme.colors
+    val type = ReceiptVaultTheme.type
     val currentExpanded by rememberUpdatedState(expanded)
     val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
     val toggleLabel = stringResource(if (expanded) R.string.detail_show_less else R.string.detail_show_details)
@@ -100,8 +120,8 @@ internal fun InfoStrip(
                 val line = 1.dp.toPx()
                 drawLine(colors.hairline, Offset(0f, line / 2), Offset(size.width, line / 2), strokeWidth = line)
             }
-            // A tap anywhere outside the button toggles; the button's own tap is consumed before it gets here. Not a
-            // `clickable`, so the strip's texts stay separate nodes (time lines, note, banner) instead of being merged.
+            // A tap anywhere outside a button toggles; a button's own tap is consumed before it gets here. Not a
+            // `clickable`, so the panel's texts stay separate nodes instead of being merged.
             .pointerInput(Unit) { detectTapGestures(onTap = { currentOnExpandedChange(!currentExpanded) }) }
             .semantics {
                 role = Role.Button
@@ -116,68 +136,88 @@ internal fun InfoStrip(
                 WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                     .union(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             )
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
+            .padding(horizontal = 16.dp),
     ) {
         GrabHandle()
         val textScroll = rememberScrollState()
         Column(
             Modifier
                 .weight(1f, fill = false)
-                // When the capped strip cuts its text, the cut edge fades, so it reads as "scroll for more".
+                // When the capped panel cuts its text, the cut edge fades, so it reads as "scroll for more".
                 .scrollEdgeFades(textScroll, colors.surface)
                 .verticalScroll(textScroll),
         ) {
+            receipt.status?.let { status ->
+                StatusBlock(status, trash != null, onReadAgainClick, onUpdatePlayServicesClick, onOpenDownloadPageClick)
+            }
+            val values = receipt.values
+            val showsValues = !values.isEmpty || receipt.status == null
+            if (showsValues) ValuesLine(values)
+            DateLine(
+                text = when {
+                    values.date != null -> fullDay(LocalContext.current, values.date)
+                    showsValues -> stringResource(R.string.value_no_date)
+                    else -> stringResource(R.string.added_on, fullDay(LocalContext.current, dayAdded(receipt.addedAtMillis)))
+                },
+                isUnsure = values.isDateUnsure,
+                link = when {
+                    trash != null -> null
+                    values.isTotalUnsure -> EditorTab.TOTAL
+                    values.isDateUnsure -> EditorTab.DATE
+                    receipt.note == null -> EditorTab.NOTE
+                    else -> null
+                },
+                onLinkClick = onEditClick,
+                isAboveNote = receipt.note != null,
+            )
+            if (receipt.note != null) {
+                Text(
+                    text = if (expanded) receipt.note else receipt.note.asOneLine(),
+                    style = type.body,
+                    color = colors.ink,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = LineSpacing)
+                        .testTag(ReceiptDetailTestTags.NOTE),
+                )
+            }
+            if (expanded) {
+                Box(
+                    Modifier
+                        .padding(top = if (receipt.note != null) 10.dp else 0.dp, bottom = 6.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colors.hairline),
+                )
+                receipt.timeLines.forEach { TimeLineRow(it) }
+            }
             if (trash != null) TrashBanner(trash)
-            val lines = when {
-                expanded -> receipt.timeLines
-                trash == null -> receipt.timeLines.take(1)
-                else -> emptyList()
-            }
-            lines.forEach { TimeLineRow(it) }
-            val note = receipt.note
-            if (note != null && (expanded || trash == null)) {
-                if (expanded) {
-                    Box(
-                        Modifier
-                            .padding(top = 8.dp)
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(colors.hairline),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = note,
-                        style = ReceiptVaultTheme.type.body,
-                        color = colors.ink,
-                        modifier = Modifier.testTag(ReceiptDetailTestTags.NOTE),
-                    )
-                } else {
-                    Text(
-                        text = note,
-                        style = ReceiptVaultTheme.type.body,
-                        color = colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .testTag(ReceiptDetailTestTags.NOTE),
-                    )
-                }
-            }
         }
-        if (trash == null && receipt.storedPageCount == 0) {
-            // No stored pages, nothing to share or save: "Add note" / "Edit note" alone.
-            EditNoteButton(
-                receipt = receipt,
-                onClick = onEditNoteClick,
+        if (trash != null) {
+            AppButton(
+                text = stringResource(R.string.trash_restore),
+                onClick = onRestoreClick,
+                style = AppButtonStyle.Accent,
+                icon = R.drawable.ic_restore,
+                enabled = !isWriting,
                 modifier = Modifier
-                    .padding(top = 4.dp)
+                    .padding(top = 10.dp, bottom = 8.dp)
+                    .fillMaxWidth()
+                    .testTag(ReceiptDetailTestTags.RESTORE),
+            )
+        } else if (!receipt.hasImage) {
+            // Without its image, nothing to share or save: "Edit" alone.
+            EditButton(
+                onClick = { onEditClick(null) },
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
                     // The text button's own padding is pulled back, so its icon lines up with the text above.
                     .offset(x = (-12).dp),
             )
-        } else if (trash == null) {
+        } else {
             StripButtons(
-                editNote = { EditNoteButton(receipt = receipt, onClick = onEditNoteClick) },
+                edit = { EditButton(onClick = { onEditClick(null) }) },
                 saveToGallery = {
                     AppButton(
                         text = stringResource(R.string.detail_save_to_gallery),
@@ -193,66 +233,196 @@ internal fun InfoStrip(
                     AppButton(
                         text = stringResource(R.string.detail_share),
                         onClick = onShareClick,
-                        // Secondary to "Edit note": ink, not the accent.
+                        // Secondary to "Edit": ink, not the accent.
                         style = AppButtonStyle.InkText,
                         size = AppButtonSize.Small,
                         icon = R.drawable.ic_share,
                         modifier = Modifier.testTag(ReceiptDetailTestTags.SHARE),
                     )
                 },
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        } else {
-            AppButton(
-                text = stringResource(R.string.trash_restore),
-                onClick = onRestoreClick,
-                style = AppButtonStyle.Accent,
-                icon = R.drawable.ic_restore,
-                enabled = !isWriting,
-                modifier = Modifier
-                    .padding(top = 8.dp)
-                    .fillMaxWidth()
-                    .testTag(ReceiptDetailTestTags.RESTORE),
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         }
     }
 }
 
-/** "Add note" / "Edit note". */
 @Composable
-private fun EditNoteButton(
-    receipt: ReceiptDetail,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
+private fun EditButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     AppButton(
-        text = stringResource(if (receipt.note == null) R.string.detail_add_note else R.string.detail_edit_note),
+        text = stringResource(R.string.detail_edit),
         onClick = onClick,
         style = AppButtonStyle.AccentText,
         size = AppButtonSize.Small,
         icon = R.drawable.ic_pen,
-        enabled = enabled,
-        modifier = modifier.testTag(ReceiptDetailTestTags.EDIT_NOTE),
+        modifier = modifier.testTag(ReceiptDetailTestTags.EDIT),
+    )
+}
+
+/** Between the panel's lines of text. */
+private val LineSpacing = 4.dp
+
+/** The shop name and the total, 19 sp; the total below the name with a large font. */
+@Composable
+private fun ValuesLine(values: ShownValues) {
+    val style = ReceiptVaultTheme.type.dialogTitle
+    if (isLargeFont()) {
+        MerchantText(values, style, Modifier.padding(top = 4.dp))
+        TotalText(values, style)
+    } else {
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MerchantText(values, style, Modifier.weight(1f))
+            TotalText(values, style)
+        }
+    }
+}
+
+/**
+ * The date in lighter colour, and the one [link] at the end of its row (on its own row when it does not fit). Above a note
+ * the row is only as high as its text; the link then reaches over the rows around it.
+ */
+@Composable
+private fun DateLine(text: String, isUnsure: Boolean, link: EditorTab?, onLinkClick: (EditorTab) -> Unit, isAboveNote: Boolean) {
+    val type = ReceiptVaultTheme.type
+    val spoken = spokenValue(text, isUnsure)
+    val date = @Composable { modifier: Modifier ->
+        Text(
+            text = markedValue(text, isUnsure),
+            style = type.body.copy(fontFeatureSettings = TABULAR_NUMBERS),
+            color = ReceiptVaultTheme.colors.fadedInk,
+            modifier = modifier
+                .testTag(ReceiptDetailTestTags.DATE)
+                .semantics { contentDescription = spoken },
+        )
+    }
+    if (link == null) {
+        date(Modifier.padding(top = LineSpacing))
+        return
+    }
+    FlowRow(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = if (isAboveNote) LineSpacing else 0.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        date(Modifier)
+        AppButton(
+            text = stringResource(
+                when (link) {
+                    EditorTab.TOTAL -> R.string.detail_check_total
+                    EditorTab.DATE -> R.string.detail_check_date
+                    else -> R.string.detail_add_note
+                },
+            ),
+            onClick = { onLinkClick(link) },
+            style = AppButtonStyle.AccentText,
+            size = AppButtonSize.Small,
+            modifier = Modifier
+                // Its label ends where the total ends, or starts where the date starts, beside the button's own padding.
+                .layout { measurable, constraints ->
+                    val padding = 12.dp.roundToPx()
+                    val button = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + 2 * padding))
+                    val height = if (isAboveNote) minOf(button.height, 21.sp.roundToPx()) else button.height
+                    layout((button.width - 2 * padding).coerceAtLeast(0), height) {
+                        button.placeRelative(-padding, (height - button.height) / 2)
+                    }
+                }
+                .testTag(ReceiptDetailTestTags.LINK),
+        )
+    }
+}
+
+/** Why a value is missing or marked, one line on what helps, and the button for it (none in the trash). */
+@Composable
+private fun StatusBlock(
+    status: DetailStatus,
+    isInTrash: Boolean,
+    onReadAgainClick: () -> Unit,
+    onUpdatePlayServicesClick: () -> Unit,
+    onOpenDownloadPageClick: () -> Unit,
+) {
+    val type = ReceiptVaultTheme.type
+    val isWaiting = status.status == ReadStatus.WAITING
+    val isOutdated = isWaiting && status.reading == ReadingState.PLAY_SERVICES_OUTDATED
+    val button: (@Composable () -> Unit)? = when {
+        isInTrash -> null
+        status.canReadAgain -> { -> StatusButton(R.string.reading_again, onReadAgainClick) }
+        isOutdated -> { -> StatusButton(R.string.reading_update, onUpdatePlayServicesClick) }
+        else -> null
+    }
+    FlowRow(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = if (button == null) 4.dp else 0.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        ReadStatusLine(
+            status = status.status,
+            style = type.dialogTitle,
+            iconSize = 22.dp,
+            modifier = Modifier
+                .heightIn(min = if (button == null) 36.dp else 48.dp)
+                .padding(end = 8.dp),
+            text = if (status.failedPages.isEmpty()) {
+                stringResource(status.status.text)
+            } else {
+                pluralStringResource(
+                    R.plurals.reading_failed_pages,
+                    status.failedPages.size,
+                    status.failedPages.joinToString(", ") { "%d".format(it) },
+                )
+            },
+        )
+        button?.invoke()
+    }
+    val line = when {
+        status.status == ReadStatus.NEEDS_PLAY_SERVICES -> R.string.reading_no_play_services_line
+        !isWaiting -> null
+        isOutdated -> R.string.reading_update_line
+        status.reading == ReadingState.NEEDS_INTERNET -> R.string.reading_internet_line
+        else -> R.string.reading_stopped_line
+    }
+    if (line != null) {
+        Text(
+            text = stringResource(line),
+            style = type.body,
+            color = ReceiptVaultTheme.colors.ink,
+            modifier = Modifier.testTag(ReceiptDetailTestTags.STATUS_LINE),
+        )
+    }
+    if (status.status == ReadStatus.NEEDS_PLAY_SERVICES && !isInTrash) {
+        StatusButton(R.string.reading_open_download_page, onOpenDownloadPageClick, Modifier.padding(top = 8.dp, bottom = 6.dp))
+    }
+}
+
+@Composable
+private fun StatusButton(@StringRes text: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    AppButton(
+        text = stringResource(text),
+        onClick = onClick,
+        style = AppButtonStyle.Tonal,
+        size = AppButtonSize.Small,
+        modifier = modifier.testTag(ReceiptDetailTestTags.STATUS_BUTTON),
     )
 }
 
 /**
- * The active strip's buttons: [editNote] at the start, [saveToGallery] and [share] together at the end of one row, each
+ * The active panel's buttons: [edit] at the start, [saveToGallery] and [share] together at the end of one row, each
  * text button's own 12 dp padding pulled back on the row's outer edges so its icon and text line up with the strip's
- * text (the time line's date ends where Share's label ends). Where they do not fit on one row (large font sizes,
- * narrow screens), "Edit note" stays alone at the start and "To gallery" and Share move to a second row at the end, in
+ * text (the total ends where Share's label ends). Where they do not fit on one row (large font sizes,
+ * narrow screens), "Edit" stays alone at the start and "To gallery" and Share move to a second row at the end, in
  * thumb reach; only where those two do not fit side by side either do all three stack in the row's order, at the start,
  * instead of clipping. The busy spinner takes the icon's place and width, so a running save never changes the layout.
  */
 @Composable
 private fun StripButtons(
-    editNote: @Composable () -> Unit,
+    edit: @Composable () -> Unit,
     saveToGallery: @Composable () -> Unit,
     share: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Layout(contents = listOf(editNote, saveToGallery, share), modifier = modifier.fillMaxWidth()) { lists, constraints ->
+    Layout(contents = listOf(edit, saveToGallery, share), modifier = modifier.fillMaxWidth()) { lists, constraints ->
         val (editMeasurable, galleryMeasurable, shareMeasurable) = lists.map { it.single() }
         val width = constraints.maxWidth
         val pullBack = 12.dp.roundToPx()
@@ -263,7 +433,7 @@ private fun StripButtons(
         val galleryWidth = galleryMeasurable.maxIntrinsicWidth(Constraints.Infinity)
         val shareWidth = shareMeasurable.maxIntrinsicWidth(Constraints.Infinity)
         when {
-            // One row: "Edit note" … "To gallery" Share.
+            // One row: "Edit" … "To gallery" Share.
             editWidth + gap + galleryWidth + shareWidth <= available -> {
                 val edit = editMeasurable.measure(Constraints.fixedWidth(editWidth))
                 val gallery = galleryMeasurable.measure(Constraints.fixedWidth(galleryWidth))
@@ -276,7 +446,7 @@ private fun StripButtons(
                     gallery.placeRelative(shareX - galleryWidth, (height - gallery.height) / 2)
                 }
             }
-            // Two rows: "Edit note" at the start; "To gallery" Share at the end of the second row.
+            // Two rows: "Edit" at the start; "To gallery" Share at the end of the second row.
             galleryWidth + shareWidth <= available -> {
                 val edit = editMeasurable.measure(Constraints(maxWidth = available))
                 val gallery = galleryMeasurable.measure(Constraints.fixedWidth(galleryWidth))
@@ -308,7 +478,7 @@ private fun StripButtons(
 
 @Composable
 private fun GrabHandle() {
-    Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(top = 5.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .size(width = 32.dp, height = 4.dp)
@@ -335,7 +505,7 @@ private fun TimeLineRow(line: TimeLine) {
     val label = when (line.kind) {
         TimeLine.Kind.SCANNED -> R.string.detail_scanned
         TimeLine.Kind.PHOTO_TAKEN -> R.string.detail_photo_taken
-        TimeLine.Kind.IMPORTED -> R.string.detail_imported
+        TimeLine.Kind.ADDED -> R.string.detail_added
     }
     Row(
         Modifier
@@ -363,6 +533,7 @@ private fun TrashBanner(trash: TrashedReceiptInfo) {
     val type = ReceiptVaultTheme.type
     Column(
         Modifier
+            .padding(top = 10.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(colors.redWash)
@@ -385,5 +556,4 @@ private fun TrashBanner(trash: TrashedReceiptInfo) {
             modifier = Modifier.testTag(ReceiptDetailTestTags.MOVED_TO_TRASH_LINE),
         )
     }
-    Spacer(Modifier.height(8.dp))
 }

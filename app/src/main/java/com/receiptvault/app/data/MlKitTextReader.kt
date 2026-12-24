@@ -17,7 +17,7 @@ import kotlin.coroutines.resumeWithException
 /**
  * ML Kit Text Recognition (Latin script) on the phone. In the standard build its model comes from Google Play services;
  * in the build without them it is bundled in the APK. The client is created on first use, never in a process that only
- * starts.
+ * starts. A change that can change what it finds raises [PageRecognition.READING_VERSION].
  */
 class MlKitTextReader {
 
@@ -44,7 +44,7 @@ class MlKitTextReader {
                     listOf(box.left, box.top, box.right, box.top, box.right, box.bottom, box.left, box.bottom).map { it.toFloat() }
                 }
                 ?: return@mapNotNull null
-            LineReconstruction.Word(element.text, corners.toFloatArray())
+            LineReconstruction.Word(element.text, corners.toFloatArray(), element.confidence)
         }
     }
 

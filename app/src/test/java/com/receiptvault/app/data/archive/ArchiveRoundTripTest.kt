@@ -6,8 +6,12 @@ import android.graphics.Color
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.receiptvault.app.data.EditedTotal
 import com.receiptvault.app.data.OcrStatus
+import com.receiptvault.app.data.ReceiptEdit
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.data.ReceiptValues
+import com.receiptvault.app.data.ShownCurrency
 import com.receiptvault.app.data.TrashRetention
 import com.receiptvault.app.testutil.ArchiveTestVault
 import com.receiptvault.app.testutil.MutableClock
@@ -21,6 +25,7 @@ import com.receiptvault.app.testutil.webpBytes
 import com.receiptvault.app.testutil.withExif
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -40,7 +45,7 @@ import org.robolectric.annotation.Config
  * differ), every page file is byte-identical and in the same order, `captured_at == added_at` stays exactly true where
  * it was, a receipt in the trash comes back into the trash with its days left, one whose 30 days are over is not
  * restored and is counted, and the list order is identical. Text recognition results are not exported: every restored
- * page is pending again.
+ * page is pending again, and the rules run again on it.
  *
  * Every schema change extends this test (docs/CONSTRAINTS.md, rule 13; ArchiveColumnCoverageTest).
  */
@@ -99,18 +104,30 @@ class ArchiveRoundTripTest {
         at(Duration.ofDays(40))
         // Pages already read, one that failed and one still pending: text recognition results are not exported.
         vault.database.openHelper.writableDatabase.apply {
-            execSQL("UPDATE receipt_pages SET ocr_status = 'done', ocr_text = 'Milk\t2.50', ocr_attempts = 1 WHERE id % 2 = 0")
+            execSQL("UPDATE receipt_pages SET ocr_status = 'done', ocr_text = 'Milk\t2.50', ocr_confidences = '90', ocr_attempts = 1 WHERE id % 2 = 0")
             execSQL("UPDATE receipt_pages SET ocr_status = 'failed', ocr_attempts = 3 WHERE id = 1")
         }
 
-        val original = vault.snapshot()
+        // What the rules found, by a phone in Canada; the user's own values on top of it.
+        vault.database.openHelper.writableDatabase.execSQL(
+            "UPDATE receipts SET extracted_merchant = 'FOUND SHOP', extracted_date = '2026-09-30', extracted_total = '7.20', " +
+                "extracted_total_unsure = 1, extraction_version = 1, assumed_currency = 'CAD'",
+        )
+        // Every value, the date after today; an amount with a minus and a sign.
+        vault.edit(threePages, ReceiptEdit("Café \"Ünïcode\"", "2030-01-02", EditedTotal("-1234.50", ShownCurrency.Printed("kr"))))
+        // Emptied values, and a currency without an amount that no phone knows.
+        vault.edit(photoTime, ReceiptEdit(merchant = "", date = "", total = EditedTotal("", ShownCurrency.Code("QQQ"))))
+        // Only a total, in the assumed currency.
+        vault.edit(noPhotoTime, ReceiptEdit(total = EditedTotal("1200", ShownCurrency.Code("CAD"))))
+
+        val original = vault.snapshot().map { it.copy(entity = it.entity.copy(values = exportedValues(it.entity.values))) }
         val originalList = vault.listUuids()
         val originalTrash = vault.trashUuids()
         val originalBytes = original.associate { it.entity.uuid to vault.pageFiles(it.entity.uuid).map { f -> f.readBytes() } }
         assertEquals(listOf(trashed, expired), originalTrash)
         val noPhotoRow = vault.row(noPhotoTime)
         assertEquals(noPhotoRow.addedAt, noPhotoRow.capturedAt)
-        val photoRow = vault.row(photoTime)
+        val photoRow = original.single { it.entity.uuid == photoTime }.entity
         assertNotEquals(photoRow.addedAt, photoRow.capturedAt)
         assertEquals(-300, photoRow.capturedUtcOffsetMin)
         assertEquals("Trash me", vault.row(trashed).note)
@@ -133,6 +150,8 @@ class ArchiveRoundTripTest {
             val receiptsJson = zip.getInputStream(zip.getEntry("receipts.json")).readBytes().decodeToString()
             assertFalse(receiptsJson, receiptsJson.contains("ocr"))
             assertFalse(receiptsJson.contains("Milk"))
+            // Nor anything the rules found.
+            assertFalse(receiptsJson, receiptsJson.contains("extract") || receiptsJson.contains("FOUND"))
         }
 
         vault.wipe()
@@ -155,7 +174,14 @@ class ArchiveRoundTripTest {
         }
         // captured_at == added_at exactly where it was, and a photo time stays different.
         assertEquals(vault.row(noPhotoTime).addedAt, vault.row(noPhotoTime).capturedAt)
-        assertEquals(photoRow, vault.row(photoTime).copy(id = photoRow.id))
+        assertEquals(photoRow, vault.row(photoTime).copy(id = 0))
+        // The user's values, spelled out.
+        val typed = vault.row(threePages).values
+        assertEquals("Café \"Ünïcode\"", typed.merchant)
+        assertEquals(LocalDate.of(2030, 1, 2), typed.date)
+        assertEquals("-1234.50" to ShownCurrency.Printed("kr"), typed.total to typed.currency)
+        assertEquals(ReceiptValues(manualMerchant = "", manualDate = "", manualTotal = "", manualCurrency = "QQQ", assumedCurrency = "CAD"), photoRow.values)
+        assertEquals(ReceiptValues(manualTotal = "1200", manualCurrency = "CAD", assumedCurrency = "CAD"), vault.row(noPhotoTime).values)
         // The trashed receipt is in the trash with its days left.
         val trashedRow = vault.row(trashed)
         assertEquals(25, TrashRetention.daysLeft(trashedRow.deletedAt!!, clock.millis()))
@@ -173,6 +199,7 @@ class ArchiveRoundTripTest {
         vault.database.allPages().forEach { page ->
             assertEquals(OcrStatus.PENDING, page.ocrStatus)
             assertNull(page.ocrText)
+            assertNull(page.ocrConfidences)
             assertEquals(0, page.ocrAttempts)
         }
     }

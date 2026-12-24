@@ -11,6 +11,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import com.receiptvault.app.data.DatabaseBackup
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.OcrStatus
+import com.receiptvault.app.data.ReadingState
 import com.receiptvault.app.data.ReceiptDao
 import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
@@ -89,7 +90,7 @@ class ShareBackgroundStartTest {
                 recognized.incrementAndGet()
                 emptyList()
             },
-            ensureRecognizerModel = { true },
+            ensureRecognizerModel = { ReadingState.READING },
             enqueueRecognition = { recognitionRequests.incrementAndGet() },
         )
     }

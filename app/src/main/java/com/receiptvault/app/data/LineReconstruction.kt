@@ -7,12 +7,14 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.tan
 
 /**
  * Rebuilds a page's recognized words into its printed rows: the words of one row become one line, the text on the left
  * and whatever stands at the far right (usually the amount) after a tab. Lines are in reading order, top to bottom.
+ * A change that can change a page's rows raises [PageRecognition.READING_VERSION].
  *
  * Built for receipts photographed or scanned at an angle: the whole page may be tilted (about ±15°), the tilt may differ
  * across the page (perspective), and text in the background beside the receipt is kept out of its rows.
@@ -26,7 +28,10 @@ import kotlin.math.tan
  * 5. Every other column (nearest first) belongs to the receipt only when it is printed in the receipt's size, runs at
  *    the receipt's angle, and its groups continue the receipt's rows exactly (a column of amounts does; text on
  *    another paper beside the receipt rarely does); otherwise it is dropped. Text on another paper of the same print,
- *    at the same angle and with rows that line up with the receipt's cannot be told apart and is kept.
+ *    at the same angle and with rows that line up with the receipt's cannot be told apart and is kept. A column that is
+ *    mostly amounts, beside a receipt that has fewer of them, may differ more in size and angle and needs to line up less
+ *    exactly, because the total is among them (receipts sent by e-mail often print it larger); of several such columns
+ *    only the one that lines up best.
  *
  * Pure Kotlin, no Android classes, so it is tested with plain JUnit.
  */
@@ -34,21 +39,28 @@ object LineReconstruction {
 
     /**
      * One recognized word: its text and its four corners in image pixels (y pointing down), in reading order: top-left,
-     * top-right, bottom-right, bottom-left, as `[x0, y0, x1, y1, x2, y2, x3, y3]`.
+     * top-right, bottom-right, bottom-left, as `[x0, y0, x1, y1, x2, y2, x3, y3]`. [confidence] says how sure the
+     * recognizer is of it, from 0 to 1; 0 when it does not say.
      */
-    class Word(val text: String, val corners: FloatArray) {
+    class Word(val text: String, val corners: FloatArray, val confidence: Float = 0f) {
         init {
             require(corners.size == 8) { "A word has four corners" }
         }
     }
 
     /**
-     * The page's text: one line per row, `left` or `left\tright`; empty when there are no words. [imageWidth] and
-     * [imageHeight] are the size of the image the words' corners refer to.
+     * A page's rows.
+     *
+     * @param text one line per row, `left` or `left\tright`; empty when there are no words.
+     * @param confidences how sure the recognizer is of each row, in percent and separated by spaces: the mean of its
+     * words, by their letters and digits. Null when it says so for no word.
      */
-    fun rebuild(words: List<Word>, imageWidth: Int, imageHeight: Int): String {
+    class PageRows(val text: String, val confidences: String?)
+
+    /** The page's rows. [imageWidth] and [imageHeight] are the size of the image the words' corners refer to. */
+    fun rebuild(words: List<Word>, imageWidth: Int, imageHeight: Int): PageRows {
         val usable = words.filter { word -> word.text.isNotBlank() && word.corners.all { it.isFinite() } }
-        if (usable.isEmpty()) return ""
+        if (usable.isEmpty()) return PageRows("", null)
         val angle = pageAngle(usable)
         val boxes = usable.map { Box.of(it, angle) }
         val pageUnit = median(boxes.map { it.height }).takeIf { it > 0.0 } ?: 1.0
@@ -69,13 +81,17 @@ object LineReconstruction {
             attach(group, rows, slopes, unit, ROW_TOLERANCE) ?: rows.add(Row(group))
         }
         addToRows(main)
+        val amounts = amountsColumn(columns.filter { it !== main }, main, rows, slopes, unit)
         columns.filter { it !== main }
             .sortedBy { column -> distance(column, receipt) }
             .forEach { column ->
-                if (!sameKindOfText(column, slopes, unit)) return@forEach
+                val isAmounts = column === amounts
+                if (!isAmounts && !sameKindOfText(column, slopes, unit, SAME_SIZE, SAME_SLOPE)) return@forEach
+                val tolerance = if (isAmounts) ROW_TOLERANCE else ALIGNED_TOLERANCE
+                val share = if (isAmounts) ALIGNED_AMOUNTS_SHARE else ALIGNED_SHARE
                 val trial = SlopeField(receipt + column, unit)
-                val aligned = column.count { group -> attach(group, rows, trial, unit, ALIGNED_TOLERANCE, dryRun = true) != null }
-                if (aligned < ALIGNED_SHARE * min(column.size, rows.size)) return@forEach
+                val aligned = column.count { group -> attach(group, rows, trial, unit, tolerance, dryRun = true) != null }
+                if (aligned < share * min(column.size, rows.size)) return@forEach
                 receipt += column
                 slopes = trial
                 addToRows(column)
@@ -84,9 +100,11 @@ object LineReconstruction {
         val left = receipt.minOf { it.left }
         val right = receipt.maxOf { it.right }
         val middle = (left + right) / 2
-        return rows
-            .sortedBy { row -> row.yAt(middle, slopes) }
-            .joinToString("\n") { row -> row.text(middle) }
+        val sorted = rows.sortedBy { row -> row.yAt(middle, slopes) }
+        return PageRows(
+            text = sorted.joinToString("\n") { row -> row.text(middle) },
+            confidences = sorted.map { it.confidence }.takeIf { all -> all.any { it > 0 } }?.joinToString(" "),
+        )
     }
 
     /** Rows that continue within this share of a word's height join; columns must align within the stricter one. */
@@ -99,11 +117,51 @@ object LineReconstruction {
      */
     private const val ALIGNED_SHARE = 0.75
 
+    /** The same for a column of amounts beside a receipt with fewer of them. */
+    private const val ALIGNED_AMOUNTS_SHARE = 0.5
+    private val AMOUNT = Regex("[0-9][.,][0-9]{2}(?![0-9])")
+
+    private fun isAmount(group: Group): Boolean = AMOUNT.containsMatchIn(group.text)
+
+    /**
+     * The column that holds the amounts of a receipt with none, or few, in its [main] column: mostly amounts, of a size and
+     * angle that can still be the receipt's, and of several such columns the one that continues its [rows] best (the others
+     * are those of a receipt lying beside it); one that continues a single row, such as a number that happens to stand in
+     * line, only when no other continues more.
+     */
+    private fun amountsColumn(
+        others: List<List<Group>>,
+        main: List<Group>,
+        rows: List<Row>,
+        slopes: SlopeField,
+        unit: Double,
+    ): List<Group>? {
+        // How far each group of a column is from its row, in word heights; one far from any row counts as one.
+        val distances = others
+            .filter { column ->
+                val amounts = column.count(::isAmount)
+                amounts * 2 > column.size && amounts > main.count(::isAmount) &&
+                    sameKindOfText(column, slopes, unit, AMOUNTS_SIZE, AMOUNTS_SLOPE)
+            }
+            .associateWith { column ->
+                val trial = SlopeField(main + column, unit)
+                column.map { group ->
+                    nearestRow(group, rows, trial, unit)?.let { min(it.second / max(unit, group.height), 1.0) } ?: 1.0
+                }
+            }
+        return distances.filterValues { column -> column.count { it <= ROW_TOLERANCE } > 1 }.ifEmpty { distances }
+            .minByOrNull { it.value.average() }?.key
+    }
+
     /** A column whose median word height relative to the receipt's is outside this range is printed in another size. */
     private val SAME_SIZE = 0.8..1.25
 
     /** A column whose long groups run at more than this slope (about 3°) to the receipt's rows lies on another paper. */
     private const val SAME_SLOPE = 0.05
+
+    /** The same two for the receipt's column of amounts. */
+    private val AMOUNTS_SIZE = 0.6..1.8
+    private const val AMOUNTS_SLOPE = 0.1
 
     private fun wordHeight(groups: List<Group>): Double = median(groups.flatMap { group -> group.words.map { it.height } })
 
@@ -111,10 +169,16 @@ object LineReconstruction {
      * False for text that cannot be the receipt's: printed in another size, or running at another angle than the
      * receipt's rows at the same height (another paper lying beside it).
      */
-    private fun sameKindOfText(column: List<Group>, slopes: SlopeField, unit: Double): Boolean {
-        if (wordHeight(column) / unit !in SAME_SIZE) return false
+    private fun sameKindOfText(
+        column: List<Group>,
+        slopes: SlopeField,
+        unit: Double,
+        sizes: ClosedRange<Double>,
+        maxSlope: Double,
+    ): Boolean {
+        if (wordHeight(column) / unit !in sizes) return false
         val long = column.filter { it.isLong(unit) }
-        return long.isEmpty() || median(long.map { abs(it.slope - slopes.at(it.centerY)) }) <= SAME_SLOPE
+        return long.isEmpty() || median(long.map { abs(it.slope - slopes.at(it.centerY)) }) <= maxSlope
     }
 
     /** Words at most this many word heights apart (about three spaces) on one level form a group. */
@@ -171,6 +235,7 @@ object LineReconstruction {
         val height: Double,
         /** The word's own slope (dy/dx) in the level frame. */
         val slope: Double,
+        val confidence: Float,
     ) {
         companion object {
             fun of(word: Word, pageAngle: Double): Box {
@@ -190,6 +255,7 @@ object LineReconstruction {
                     centerY = ys.average(),
                     height = height,
                     slope = tan(angle.coerceIn(-MAX_TILT, MAX_TILT)),
+                    confidence = word.confidence,
                 )
             }
 
@@ -325,6 +391,14 @@ object LineReconstruction {
         val left: Double get() = groups.minOf { it.left }
         val right: Double get() = groups.maxOf { it.right }
 
+        /** In percent; 0 for a row without letters and digits. */
+        val confidence: Int
+            get() {
+                val words = groups.flatMap { it.words }
+                fun weight(word: Box): Int = word.text.count(Char::isLetterOrDigit)
+                return (100 * words.sumOf { it.confidence.toDouble() * weight(it) } / max(1, words.sumOf(::weight))).roundToInt()
+            }
+
         /** The row's level at [x], continued from its nearest end along the local slope. */
         fun yAt(x: Double, slopes: SlopeField): Double {
             val last = groups.maxBy { it.right }
@@ -358,20 +432,20 @@ object LineReconstruction {
         tolerance: Double,
         dryRun: Boolean = false,
     ): Row? {
-        val limit = tolerance * max(unit, group.height)
-        val row = rows
-            .mapNotNull { row ->
-                val x = when {
-                    group.left >= row.right - 0.5 * unit -> group.left
-                    group.right <= row.left + 0.5 * unit -> group.right
-                    else -> return@mapNotNull null
-                }
-                row to abs(group.yAt(x) - row.yAt(x, slopes))
-            }
-            .filter { it.second <= limit }
-            .minByOrNull { it.second }
-            ?.first
+        val row = nearestRow(group, rows, slopes, unit)?.takeIf { it.second <= tolerance * max(unit, group.height) }?.first
         if (row != null && !dryRun) row.groups += group
         return row
     }
+
+    /** The row [group] lies beside whose continued level is nearest its own, and how far that is. */
+    private fun nearestRow(group: Group, rows: List<Row>, slopes: SlopeField, unit: Double): Pair<Row, Double>? = rows
+        .mapNotNull { row ->
+            val x = when {
+                group.left >= row.right - 0.5 * unit -> group.left
+                group.right <= row.left + 0.5 * unit -> group.right
+                else -> return@mapNotNull null
+            }
+            row to abs(group.yAt(x) - row.yAt(x, slopes))
+        }
+        .minByOrNull { it.second }
 }

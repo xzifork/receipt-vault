@@ -20,6 +20,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,9 +59,9 @@ class ReceiptRepository(
      */
     val isDatabaseFailed: () -> Boolean = { false },
     /**
-     * Called after a save inserted a receipt's rows, so text recognition reads its pages. A failure here never fails the
-     * save (docs/CONSTRAINTS.md, rule 18). Not called for an import of a backup, which pauses recognition; the app starts
-     * a run when the import ends.
+     * Called after a save inserted a receipt's rows, or "Read again" put pages back in the queue, so text recognition
+     * reads them. A failure here never fails the save (docs/CONSTRAINTS.md, rule 18). Not called for an import of a
+     * backup, which pauses recognition; the app starts a run when the import ends.
      */
     private val onPagesAdded: () -> Unit = {},
     /**
@@ -100,7 +104,7 @@ class ReceiptRepository(
     fun observeReceiptList(): Flow<List<ReceiptListItem>> = dao.observeReceiptList()
 
     /** The trash, most recently moved to the trash first. */
-    fun observeTrash(): Flow<List<TrashListItem>> = dao.observeTrash()
+    fun observeTrash(): Flow<List<ReceiptListItem>> = dao.observeTrash()
 
     /**
      * One receipt with its pages (in no particular order), or null once the row does not exist. The row says whether
@@ -435,19 +439,49 @@ class ReceiptRepository(
     }
 
     /**
-     * Sets the note of receipt [id]: [text] is trimmed, and blank text is stored as NULL (no note). No length limit.
-     * Also sets `updated_at` to now: a note save is a change to the receipt's own content. A note cannot change in the
-     * trash.
+     * The editor's Save: stores [edit] (the user's own values and the note, only those that were changed or checked) and
+     * sets `updated_at` to now, in one statement. Every value is brought into its stored form first; one that has none
+     * throws [IllegalArgumentException] and nothing is written. The note is trimmed, and a blank one is stored as NULL.
+     * Nothing can change in the trash.
      *
-     * Does not take the storage mutex: it writes one row and no files, and Room serializes database writes, so a note
-     * write never waits behind a long save. Throws [DatabaseFailedException] without writing once the database is
-     * failed.
+     * Does not take the storage mutex: it writes one row and no files, and Room serializes database writes, so it never
+     * waits behind a long save. Throws [DatabaseFailedException] without writing once the database is failed.
      *
      * @return the number of updated rows: 1, or 0 when the receipt no longer exists or is in the trash.
      */
-    suspend fun updateNote(id: Long, text: String): Int = withContext(ioDispatcher) {
+    suspend fun saveEdit(id: Long, edit: ReceiptEdit): Int = withContext(ioDispatcher) {
+        require(edit.date.isNullOrEmpty() || StoredValues.date(edit.date) != null) { "Not a stored date" }
+        require(edit.total == null || edit.total.amount.isEmpty() || StoredValues.isAmount(edit.total.amount)) { "Not a stored amount" }
+        val currency = edit.total?.currency ?: edit.currency
+        require(
+            when (currency) {
+                is ShownCurrency.Printed -> StoredValues.isSign(currency.sign)
+                is ShownCurrency.Code -> StoredValues.isCurrency(currency.code)
+                null -> true
+            },
+        ) { "Not a stored currency" }
         if (isDatabaseFailed()) throw DatabaseFailedException()
-        dao.updateNote(id, normalizeNote(text), clock.instant().toEpochMilli())
+        val stored = edit.copy(
+            merchant = edit.merchant?.let(StoredValues::merchant),
+            note = edit.note?.let { normalizeNote(it).orEmpty() },
+        )
+        dao.saveEdit(id, stored, clock.instant().toEpochMilli())
+    }
+
+    private val _pagesReadAgain = MutableStateFlow<Set<Long>>(emptySet())
+
+    /** The pages "Read again" was used on in this process; it is not offered on them a second time. */
+    val pagesReadAgain: StateFlow<Set<Long>> = _pagesReadAgain.asStateFlow()
+
+    /**
+     * "Read again": puts the failed pages [pageIds] back in the queue, each with one attempt, and starts a run. The
+     * user's values stay; what was found on the paper may change. Throws [DatabaseFailedException] without writing once
+     * the database is failed.
+     */
+    suspend fun readAgain(pageIds: List<Long>): Unit = withContext(ioDispatcher) {
+        if (isDatabaseFailed()) throw DatabaseFailedException()
+        pageIds.forEach { id -> if (dao.readAgain(id) > 0) _pagesReadAgain.update { it + id } }
+        onPagesAdded()
     }
 
     /**

@@ -10,10 +10,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,11 +21,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -36,20 +35,21 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.receiptvault.app.data.DatabaseStatus
 import com.receiptvault.app.data.ReceiptSource
-import com.receiptvault.app.testutil.tapMenuEntry
 import com.receiptvault.app.testutil.jpegBytes
 import com.receiptvault.app.testutil.scannerOutputFile
+import com.receiptvault.app.testutil.tapMenuEntry
 import com.receiptvault.app.ui.HomeKey
 import com.receiptvault.app.ui.ReceiptDetailKey
 import com.receiptvault.app.ui.TrashKey
 import com.receiptvault.app.ui.TrashedReceiptKey
 import com.receiptvault.app.ui.close
-import com.receiptvault.app.ui.openReceipt
-import com.receiptvault.app.ui.openTrash
-import com.receiptvault.app.ui.openTrashedReceipt
+import com.receiptvault.app.ui.detail.EditorTab
 import com.receiptvault.app.ui.detail.ReceiptDetailTestTags
 import com.receiptvault.app.ui.home.HomeTestTags
 import com.receiptvault.app.ui.home.HomeViewModel
+import com.receiptvault.app.ui.openReceipt
+import com.receiptvault.app.ui.openTrash
+import com.receiptvault.app.ui.openTrashedReceipt
 import com.receiptvault.app.ui.trash.TrashTestTags
 import java.io.IOException
 import java.io.InputStream
@@ -204,18 +204,20 @@ class NavigationTest {
     fun recreation_keepsAnOpenNoteDialogWithItsTypedDraft() {
         listWithOneReceipt(pages = 1)
         openTheReceipt()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).performTextInput("Typed before rotation")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(EditorTab.NOTE)).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).performTextInput("Typed before rotation")
 
         recreate()
 
-        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.NOTE_DIALOG), timeoutMillis = 10_000)
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Typed before rotation"))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).assert(hasText("Typed before rotation"))
 
         // Saving still works after the recreation, and the note shows in the list after going back.
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_SAVE).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_SAVE).performClick()
         composeRule.waitUntil(10_000) {
-            composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDITOR).fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE).assertTextEquals("Typed before rotation")
         Espresso.pressBack()
@@ -225,25 +227,27 @@ class NavigationTest {
     }
 
     @Test
-    fun systemBackInTheNoteEditor_withAChange_asksDiscardChanges_andNeverLeavesTheReceipt() {
+    fun systemBackInTheEditor_withAChange_asksDiscardChanges_andNeverLeavesTheReceipt() {
         listWithOneReceipt(pages = 1)
         openTheReceipt()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_NOTE).performClick()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).performTextInput("Typed")
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.EDITOR), timeoutMillis = 10_000)
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.editorTab(EditorTab.NOTE)).performClick()
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).performTextInput("Typed")
 
         Espresso.pressBack()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_KEEP).performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ReceiptDetailTestTags.NOTE_FIELD).assert(hasText("Typed"))
+        composeRule.onNodeWithTag(ReceiptDetailTestTags.EDIT_FIELD).assert(hasText("Typed"))
 
         Espresso.pressBack()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ReceiptDetailTestTags.DISCARD_DIALOG), timeoutMillis = 10_000)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.DISCARD_CONFIRM).performClick()
         composeRule.waitForIdle()
         // Discard closed the editor only: the receipt screen is still there, its note untouched.
-        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.NOTE_DIALOG).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(ReceiptDetailTestTags.EDITOR).assertCountEquals(0)
         composeRule.onNodeWithTag(ReceiptDetailTestTags.SCREEN).assertIsDisplayed()
         assertEquals(null, runBlocking { container.receiptRepository.observeReceiptList().first() }.single().note)
 

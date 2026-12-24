@@ -1,12 +1,11 @@
 package com.receiptvault.app.data
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.android.gms.common.ConnectionResult
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -20,7 +19,10 @@ class RecognizerModelTest {
     private var finish: ((Boolean) -> Unit)? = null
     private var requestFails = false
 
+    private var playServices = ConnectionResult.SUCCESS
+
     private val model = RecognizerModel(
+        playServices = { RecognizerModel.readingState(playServices) },
         isAvailable = { available.get() },
         requestInstall = { onFinished ->
             requests.incrementAndGet()
@@ -35,15 +37,26 @@ class RecognizerModelTest {
     @Test
     fun aModelOnThePhone_isUsed_andNothingIsRequested() {
         available.set(true)
-        assertTrue(ensure())
+        assertEquals(ReadingState.READING, ensure())
+        assertEquals(0, requests.get())
+    }
+
+    @Test
+    fun withoutUsableGooglePlayServices_nothingIsRequested() {
+        playServices = ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED
+        assertEquals(ReadingState.PLAY_SERVICES_OUTDATED, ensure())
+        listOf(ConnectionResult.SERVICE_MISSING, ConnectionResult.SERVICE_DISABLED, ConnectionResult.SERVICE_INVALID).forEach {
+            playServices = it
+            assertEquals(ReadingState.PLAY_SERVICES_MISSING, ensure())
+        }
         assertEquals(0, requests.get())
     }
 
     @Test
     fun aMissingModel_isRequestedOnce_andItsArrivalStartsARun() {
-        assertFalse(ensure())
-        assertFalse(ensure())
-        assertFalse(ensure())
+        assertEquals(ReadingState.NEEDS_INTERNET, ensure())
+        assertEquals(ReadingState.NEEDS_INTERNET, ensure())
+        assertEquals(ReadingState.NEEDS_INTERNET, ensure())
         assertEquals("Requested once while the download runs", 1, requests.get())
         assertEquals(0, runs.get())
 
@@ -51,25 +64,25 @@ class RecognizerModelTest {
         finish!!(true)
 
         assertEquals(1, runs.get())
-        assertTrue(ensure())
+        assertEquals(ReadingState.READING, ensure())
         assertEquals(1, requests.get())
     }
 
     @Test
     fun aDownloadThatEndsWithoutTheModel_isRequestedAgainByTheNextRun() {
-        assertFalse(ensure())
+        assertEquals(ReadingState.NEEDS_INTERNET, ensure())
         finish!!(false)
         assertEquals(0, runs.get())
 
-        assertFalse(ensure())
+        assertEquals(ReadingState.NEEDS_INTERNET, ensure())
         assertEquals(2, requests.get())
     }
 
     @Test
     fun aRequestThatFails_isMadeAgainByTheNextRun() {
         requestFails = true
-        assertFalse(ensure())
-        assertFalse(ensure())
+        assertEquals(ReadingState.NEEDS_INTERNET, ensure())
+        assertEquals(ReadingState.NEEDS_INTERNET, ensure())
         assertEquals(2, requests.get())
         assertEquals(0, runs.get())
     }

@@ -11,6 +11,7 @@ import com.receiptvault.app.data.ReceiptDatabase
 import com.receiptvault.app.data.ReceiptFiles
 import com.receiptvault.app.data.ReceiptRepository
 import com.receiptvault.app.data.ReceiptSource
+import com.receiptvault.app.data.ReceiptValues
 import com.receiptvault.app.data.ReceiptWithPages
 import com.receiptvault.app.data.TrashedRef
 import com.receiptvault.app.testutil.DelegatingReceiptDao
@@ -23,6 +24,7 @@ import com.receiptvault.app.testutil.noisyJpegBytes
 import com.receiptvault.app.testutil.pagesOfReceipt
 import com.receiptvault.app.testutil.scannerOutputFile
 import com.receiptvault.app.testutil.sha256Hex
+import com.receiptvault.app.testutil.updateNote
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -170,7 +172,7 @@ class ArchiveExportTest {
         val session = ArchiveReader().open(FileInputStream(file), strict = true)
         session.use {
             val manifest = it.index.manifest
-            assertEquals(1, manifest.formatVersion)
+            assertEquals(2, manifest.formatVersion)
             assertEquals(TimeCodec.ParsedTime(clock.millis(), 60), manifest.exportedAt)
             assertEquals("0.1.0-test", manifest.appVersionName)
             assertEquals(7L, manifest.appVersionCode)
@@ -183,6 +185,25 @@ class ArchiveExportTest {
         }
         // An export never writes to the database or filesDir.
         assertEquals(before, appFiles())
+    }
+
+    /** Values no app version writes, put into the database by hand: the receipt is exported all the same, and imports. */
+    @Test
+    fun aValueThatCannotBeExported_neverLeavesOutItsReceipt() = runTest {
+        val uuid = save(listOf(jpegBytes()))
+        database.openHelper.writableDatabase.execSQL(
+            "UPDATE receipts SET manual_merchant = ' two' || char(10) || 'lines ', manual_date = 'yesterday', manual_total = '12.5', " +
+                "manual_sign = ' ', manual_currency = 'dollar', assumed_currency = 'cad'",
+        )
+        val result = export()
+        assertTrue(result.toString(), result is ExportResult.Saved)
+        assertEquals(0, (result as ExportResult.Saved).skippedReceipts)
+        ArchiveReader().open(FileInputStream(docs.file(docs.uri("backup.zip"))), strict = true).use {
+            val receipt = it.index.receipts.single()
+            assertEquals(uuid, receipt.uuid)
+            assertEquals(1, receipt.pages.size)
+            assertEquals(ReceiptValues(manualMerchant = "two lines"), receipt.values)
+        }
     }
 
     @Test
