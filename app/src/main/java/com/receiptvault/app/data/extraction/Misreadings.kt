@@ -73,10 +73,12 @@ internal object Misreadings {
 
     /**
      * A space or dash for the point at the end of a label's row: right after a word for the total, its parts or the tax, or
-     * after a currency sign ("$" is also read as an S). Not "VISA 12-27", "TAX ID 12-34" or a card's digits.
+     * after a currency sign ("$" is also read as an S). Not "VISA 12-27", "TAX ID 12-34" or a card's digits, and behind
+     * "DUE" no dash: it can be a date's.
      */
     private val SPACED = pattern(
         "(\\b(?:$SUM)\\b(?:[^a-z0-9]{0,3}[0-9]{1,3}|.{0,40}\\bS ?[0-9]{1,4})|" +
+            "\\b(?:$TOTAL) DUE\\b[^a-z0-9]{0,3}[0-9]{1,3}(?= )|" +
             "\\b(?:$SUM|VISA|MASTERCARD|CREDIT|DEBIT|CARD|CASH|CHANGE|TENDERED|PAID|DUE)\\b" +
             ".{0,40}\\p{Sc} ?[0-9]{1,4})[ -]([0-9]{2})$",
     )

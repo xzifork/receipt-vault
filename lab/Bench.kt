@@ -10,8 +10,8 @@ import java.util.Locale
  * OUT DIR...: rebuilds the rows of every DIR/<photo>.words and reads them with the app's rules, as a phone in the US would.
  * Writes one line per photo, its fields separated by \u0001 (score.py reads them).
  *
- * A .words file starts with "#V <variant> <width> <height> <ms>"; then one word per line: text, its four corners, and the
- * confidence of the word and of its line, separated by \u0001.
+ * A .words file starts with "#V <variant> <width> <height> <ms>"; then one word per line: text, its four corners, and its
+ * confidence, separated by \u0001.
  */
 fun main(args: Array<String>) {
     val photos = args.drop(1).flatMap { File(it).listFiles()!!.filter { file -> file.extension == "words" } }

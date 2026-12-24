@@ -126,7 +126,8 @@ object LineReconstruction {
     /**
      * The column that holds the amounts of a receipt with none, or few, in its [main] column: mostly amounts, of a size and
      * angle that can still be the receipt's, and of several such columns the one that continues its [rows] best (the others
-     * are those of a receipt lying beside it).
+     * are those of a receipt lying beside it); not one that continues only half as many rows as another, or fewer, such as
+     * a single number that happens to stand in line.
      */
     private fun amountsColumn(
         others: List<List<Group>>,
@@ -134,19 +135,24 @@ object LineReconstruction {
         rows: List<Row>,
         slopes: SlopeField,
         unit: Double,
-    ): List<Group>? = others
-        .filter { column ->
-            val amounts = column.count(::isAmount)
-            amounts * 2 > column.size && amounts > main.count(::isAmount) &&
-                sameKindOfText(column, slopes, unit, AMOUNTS_SIZE, AMOUNTS_SLOPE)
-        }
-        .minByOrNull { column ->
-            val trial = SlopeField(main + column, unit)
-            // How far each group is from its row, in word heights; one far from any row counts as one.
-            column.map { group ->
-                nearestRow(group, rows, trial, unit)?.let { min(it.second / max(unit, group.height), 1.0) } ?: 1.0
-            }.average()
-        }
+    ): List<Group>? {
+        // How far each group of a column is from its row, in word heights; one far from any row counts as one.
+        val distances = others
+            .filter { column ->
+                val amounts = column.count(::isAmount)
+                amounts * 2 > column.size && amounts > main.count(::isAmount) &&
+                    sameKindOfText(column, slopes, unit, AMOUNTS_SIZE, AMOUNTS_SLOPE)
+            }
+            .associateWith { column ->
+                val trial = SlopeField(main + column, unit)
+                column.map { group ->
+                    nearestRow(group, rows, trial, unit)?.let { min(it.second / max(unit, group.height), 1.0) } ?: 1.0
+                }
+            }
+        fun continued(distances: List<Double>) = distances.count { it <= ROW_TOLERANCE }
+        val most = distances.values.maxOfOrNull(::continued) ?: return null
+        return distances.filterValues { continued(it) * 2 > most }.minByOrNull { it.value.average() }?.key
+    }
 
     /** A column whose median word height relative to the receipt's is outside this range is printed in another size. */
     private val SAME_SIZE = 0.8..1.25

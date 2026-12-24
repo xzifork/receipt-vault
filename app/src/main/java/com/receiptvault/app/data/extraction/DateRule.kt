@@ -216,7 +216,8 @@ internal object DateRule {
     private val EIGHT_OR_NINE = Regex("[89]")
 
     private val LATER = pattern(
-        "ARRIV|CHECK.?IN(?![A-Z])|PICK.?UP|DELIVER|EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|\\bBY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
+        "ARRIV|CHECK.?IN(?![A-Z])|PICK.?UP|DELIVER|EXPIR|RETURN|VALID|UNTIL|THRU|THROUGH|" +
+            "\\b(?:PAY|USE|BEST|SELL) BY\\b|DUE|BIRTH|DOB|SINCE|WARRANT|EFFECTIVE",
     )
 
     /** Words of a stay or rental; not "DEPARTMENT", "SELF CHECK OUT", "PICK-UP IN STORE", "Tea Room" or "Late Night". */

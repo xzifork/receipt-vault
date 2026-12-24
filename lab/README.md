@@ -1,6 +1,6 @@
 # Testing how receipts are read
 
-Real photos, read by the app itself, with the answers: a change to the rules is scored in seconds. Not part of the app or of its checks.
+Real photos, read by the app itself, most of them with the answers: a change to the rules is scored in seconds. Not part of the app or of its checks.
 
 ## Scoring a change to the rules
 
@@ -18,7 +18,7 @@ To compare, run `run.sh` with a checkout of the older code as well and add its o
 - `mixed` (294): partly seen while tuning.
 - `unseen` (901): never looked at. Score them once, when a change is finished, and do not look at single photos. Once rules were tuned on them, they are used up.
 
-The answers come with the photos and are not always right: hotel and rental papers name the arrival, departure or print date without a pattern, and only some photos have all three values.
+Most answers come with the photos; 171 were read from the photos by an AI model, and the 102 `ee` photos have none. They are not always right: hotel and rental papers name the arrival, departure or print date without a pattern, and only some photos have all three values.
 
 ## Reading the photos again
 

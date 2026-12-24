@@ -34,7 +34,7 @@ jobs:
           "$S" "platforms;android-37.2" "build-tools;37.0.0" "platform-tools" "emulator" "system-images;android-30;aosp_atd;x86_64" > /dev/null
       - name: Photos and build
         run: |
-          pip install -q pyarrow
+          sudo apt-get install -y -q poppler-utils > /dev/null; pip install -q pyarrow pillow
           (python3 lab/fetch.py ${{ matrix.shard }} 12 "$RUNNER_TEMP/photos" > fetch.log 2>&1; echo "fetched" >> fetch.log) &
           mkdir -p app/src/noGooglePlayDebug/java/com/receiptvault/app
           cp lab/android/AndroidManifest.xml app/src/noGooglePlayDebug/

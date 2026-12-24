@@ -82,11 +82,10 @@ internal object MerchantRule {
     private fun lines(rows: List<String>): List<Candidate> =
         rows.take(maxOf(MIN_LINES, aboveAmounts(rows))).mapIndexedNotNull { i, row ->
             val line = withoutWelcome(row).trim()
-            val named = listOf(DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END).fold(line) { text, atEnd -> atEnd.replace(text, "") }
-            val cut = listOf(PHONE_AT_END, INVOICE_AT_END).fold(named) { text, atEnd -> atEnd.replace(text, "") }
+            val cut = listOf(DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END, INVOICE_AT_END)
+                .fold(line) { text, atEnd -> atEnd.replace(text, "") }
             val name = withoutSigns(cut)
-            // One word before a phone number or "invoice" says whose number or what kind of invoice it is ("Bookings").
-            val isLabel = cut != line && ONLY_LABEL.matches(name) || cut != named && ' ' !in name
+            val isLabel = cut != line && ONLY_LABEL.matches(name)
             val canBeName = !isLabel && !isReceiptHeading(name) && LETTER.findAll(name).count() >= 3 &&
                 listOf(PHONE, RECEIPT_WORD, NO_NAME, ADDRESS).none { it.containsMatchIn(name) } &&
                 !POSTCODE.containsMatchIn(row) && !CITY.containsMatchIn(row) &&
@@ -209,9 +208,9 @@ internal object MerchantRule {
     private val ONLY_LABEL = pattern(
         "(?:[^A-Z]*\\b(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|" +
             "date|time|on|at|by|or|and|to|for|of|the|this|your|our|us|new|open(?:ed)?|closed|printed|issued|sold|placed|created|paid|" +
-            "orders?|reservations?|sales?|service|support|help|info|office|contact|questions|phone|telephone|tel|fax|call|text|" +
-            "mobile|cell|whatsapp|toll|free|tax|vat|gst|hst|pst|e|electronic|digital|online|simplified|full|pro|forma|proforma|" +
-            "commercial|retail|customer|original|duplicate|final|cash|credit|rental|repair|store)\\b)+[^A-Z]*",
+            "orders?|reservations?|bookings|enquiries|hotel|sales?|service|support|help|info|office|contact|questions|" +
+            "phone|telephone|tel|fax|call|text|mobile|cell|whatsapp|toll|free|tax|vat|gst|hst|pst|e|electronic|digital|online|simplified|full|pro|forma|proforma|" +
+            "commercial|retail|customer|original|duplicate|final|cash|credit|abbreviated|rental|repair|store)\\b)+[^A-Z]*",
     )
 
     /** What edges and stains are read as; not the signs that can belong to a name ("Yum!", "Bar +"). */
@@ -251,7 +250,7 @@ internal object MerchantRule {
             "items sold|give ?us\\b|place your|your order|^your |w/cheese|be safe|seller:|invoice|receipt|^\\W*duplicate\\b|" +
             "\\bcopy\\W*$|(?:customer|merchant|guest|store) copy|reprint|re-print|sub.?total|" +
             "\\btotal\\b\\W*(?:$|[0-9]|(?:due|amount|items?|tax|gst|vat|sav\\w*|disc\\w*|paid|qty|number|sales?|to pay|for)\\b)|" +
-            "credit car[a-z]?\\b|\\bdebit\\b|^order\\b|transaction|\\bcashier\\b|\\bserver\\b|^\\W*host\\b|operated by|" +
+            "credit car[a-z]{0,2}\\b|\\bdebit\\b|^order\\b|transaction|\\bcashier\\b|\\bserver\\b|^\\W*host\\b|operated by|" +
             "\\bwelcome\\W*$|welcomes? you|welcome (?:back|to)\\b|thank you|^\\W*thanks?\\b|see back|" +
             "^sav(?:e|ings?) (?:[0-9$%]|up|money|time|big|more|today|now|your|this|with|on your)|^savings?\\W*$|^more (?:sav|doing)|" +
             "blogspot|www|\\.com|gift cert|give the gift|^visa\\b|^hms(?: ?host\\b|\\W*$)|store #|\\bchk\\b|^tb[l1]\\b|" +
@@ -263,10 +262,13 @@ internal object MerchantRule {
     /** "Springfield, XY 12345"; looked for before a long number at the end is dropped. */
     private val POSTCODE = pattern("\\b[A-Z]{2}\\s+[0-9]{5}")
 
-    /** "Springfield, OR"; without MD, PA and "CO.", which end names as well ("Anna Hill, MD"). */
+    /**
+     * "Springfield, OR", also with a phone or store number behind it; without MD, PA and "CO.", which end names as well
+     * ("Anna Hill, MD").
+     */
     private val CITY = Regex(
         "^[^A-Za-z]*[A-Za-z][A-Za-z. ]*, ?(?:A[KLRZ]|C[AT]|CO(?!\\.)|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[AEINOST]|N[CDEHJMVY]|O[HKR]|RI|S[CD]|T[NX]|" +
-            "UT|V[AT]|W[AIVY])\\.?(?:[^A-Z]*$| USA?\\b)",
+            "UT|V[AT]|W[AIVY])\\.?(?:[^A-Z]*$| (?:USA?|(?i:tel|phone|store))\\b)",
     )
 
     private const val STREET = "(?:street|st|ave|avenue|road|rd|blvd|hwy|highway|suite|drive|dr)"

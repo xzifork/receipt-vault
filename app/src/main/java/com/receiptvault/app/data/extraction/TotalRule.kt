@@ -1,5 +1,7 @@
 package com.receiptvault.app.data.extraction
 
+import com.receiptvault.app.data.StoredValues
+import java.math.BigDecimal
 import kotlin.math.abs
 
 /**
@@ -104,11 +106,16 @@ internal object TotalRule {
                 near(row).let { it.isNotEmpty() && it.max() * 4 < most }
             val totals = named.filterNot { isTax(it) || isSavings(it) }
             fun isRepeated(row: Int, other: Int) = amountRow[row] != amountRow[other] && near(row).any { it != 0L && it in near(other) }
-            // What an earlier bill left; its payment is not this one's.
-            val earlier = rowsWith(PREVIOUS::containsMatchIn).flatMap(::near)
+            // An earlier bill; its payment is not this one's.
+            val earlier = rowsWith(EARLIER::containsMatchIn).flatMap(::near)
+            // Nothing is charged below a payment: "Greeting card 6.00" above another item is one itself.
+            fun isCharge(row: Int, payment: Int) = Amounts.hasWords(rows[row]) && near(row).any { it !in near(payment) } &&
+                LABELS.none { it.containsMatchIn(rows[row]) }
             fun isLeft(row: Int): Boolean {
                 val left = near(row).maxOrNull() ?: return false
-                val isBelowPayment = paymentRows.any { other -> other < row && near(other).any { it > left && it !in earlier } }
+                val isBelowPayment = paymentRows.any { other ->
+                    other < row && near(other).any { it > left && it !in earlier } && (other + 1 until row).none { isCharge(it, other) }
+                }
                 return isBelowPayment || totals.any { other ->
                     val isTotalWord = !isBalance(rows[other])
                     val isBelow = other < row && (isTotalWord || (other..row).any { it in paymentRows || it !in totals && isRepeated(it, other) })
@@ -141,9 +148,14 @@ internal object TotalRule {
             val ranked = scores.keys.sortedWith(compareByDescending<Long> { scores.getValue(it) }.thenByDescending { it })
             val total = ranked.firstOrNull() ?: return Result(emptyList(), isFound = false, unsure = false)
             // An amount that was paid and is the subtotal plus tax or the cash minus change comes before a total without proof.
-            val proven = if (evidence(total).any { it in STRONG_EVIDENCE }) null else ranked.drop(1).filter(::isProven).maxOrNull()
+            val isConfirmed = evidence(total).any { it in STRONG_EVIDENCE }
+            val proven = if (isConfirmed) null else ranked.drop(1).filter(::isProven).maxOrNull()
             if (proven != null && (total < proven || !isPaidInParts(total))) {
                 return Result((listOf(proven) + (ranked - proven)).map(::candidate), isFound = true, unsure = true)
+            }
+            val computed = if (isConfirmed) null else subtotalPlusExtras(total)
+            if (computed != null) {
+                return Result(listOf(computed) + ranked.map(::candidate).filter { it.value != computed.value }, isFound = true, unsure = true)
             }
             val rivals = ranked.drop(1).filter { scores.getValue(it) >= LABELLED }
             // Without any total word the largest amount is still filled in, marked; but not one labelled "DUE" alone.
@@ -158,6 +170,26 @@ internal object TotalRule {
         private fun candidate(value: Long): Candidate {
             val row = bestRow.getValue(value)
             return Candidate(amounts[row].first { it.cents == value }.text, row)
+        }
+
+        /**
+         * What the total must be when [total] is less than the last subtotal, so misread: that subtotal plus the taxes, tips and
+         * service charges below it. Null when there is none of these, or when [total] is right because the difference stands
+         * below the subtotal as well (a discount, a deposit). It stands on the subtotal's row unless it is printed itself.
+         */
+        private fun subtotalPlusExtras(total: Long): Candidate? {
+            fun last(row: Int): Amount? = amountRow[row]?.let { amounts[it].lastOrNull() }?.takeIf { it.cents != 0L }
+            fun isMinus(amount: Amount) = amount.text.startsWith('-')
+            val row = rowsWith { SUBTOTAL.containsMatchIn(it) }.lastOrNull { last(it) != null } ?: return null
+            val subtotal = last(row)!!
+            if (total >= subtotal.cents) return null
+            val extras = rowsWith { TAX_OR_TIP.containsMatchIn(it) && !TAX_INCLUDED.containsMatchIn(it) && !TOTAL.containsMatchIn(it) }
+                .filter { it > row }.mapNotNull(::last).filter { isMinus(it) == isMinus(subtotal) }
+            val sum = subtotal.cents + extras.sumOf { it.cents }
+            if (extras.isEmpty() || cents.drop(row + 1).any { sum - total in it }) return null
+            if (sum in scores) return candidate(sum)
+            val text = (extras + subtotal).sumOf { BigDecimal(it.text) }.toPlainString()
+            return StoredValues.amount(text)?.let { Candidate(it, row) }
         }
 
         /**
@@ -357,7 +389,8 @@ internal object TotalRule {
     private val BALANCE = words("(?:[A-Z]\\*)?[^A-Z]*(?:(?:TAX[^A-Z]*)?BAL(?:ANCE)?(?:\\.? ?DUE)?|PAYMENT (?:AMOUNT|DUE))[^A-Z]*(?:USD[^A-Z]*)?")
 
     private val PAYMENT_AMOUNT = words("PAYMENT AMOUNT")
-    private val PREVIOUS = words("PREVIOUS")
+    private const val EARLIER_BILL = "PREVIOUS|\\b(?:LAST|PRIOR) (?:BILL|PAYMENT|BALANCE|STATEMENT|INVOICE)"
+    private val EARLIER = words(EARLIER_BILL)
 
     /** Can also name something else, such as a part of the total or cash handed over. */
     private val WEAK = words(
@@ -365,7 +398,7 @@ internal object TotalRule {
             "[0-9] ITEMS? TOTAL|TOTAL FOR [0-9]+ ITEM|AUTH(?:ORIZED)? ?(?:AMOUNT|AMT)",
     )
     private val NOT_TOTAL = words(
-        "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|PREVIOUS|REMAINING|" +
+        "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|$EARLIER_BILL|REMAINING|" +
             "(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|" +
             "(?<!(?:INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:(?:TAX|VAT|[GHPQ]ST)[^A-Z0-9]{1,3}(?:AND )?)?)(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
             "TOTAL *(?:EFT|GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b|" +

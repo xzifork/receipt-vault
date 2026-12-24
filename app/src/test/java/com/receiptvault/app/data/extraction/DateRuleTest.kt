@@ -293,4 +293,14 @@ class DateRuleTest {
             assertEquals(label, "2026-10-17", date("$label 10/17/2026\nPosted 10/11/2026")?.removeSuffix("?"))
         }
     }
+
+    @Test
+    fun aDateBehindBy_isLater_onlyWhenSomethingMustBeDoneByThen() {
+        for (label in listOf("Served by Anna", "Sold by", "Printed by", "Paid by card")) {
+            assertEquals(label, "2026-10-17", date("$label 10/17/26 14:33"))
+        }
+        for (label in listOf("Return by", "Pay by", "Use by", "Best by", "Sell by")) {
+            assertEquals(label, "2026-10-17?", date("$label 10/17/26"))
+        }
+    }
 }

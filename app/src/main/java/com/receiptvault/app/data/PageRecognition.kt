@@ -1,14 +1,7 @@
 package com.receiptvault.app.data
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.util.Log
-import androidx.exifinterface.media.ExifInterface
-import java.io.File
-import java.io.IOException
-import kotlin.math.min
-import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +53,8 @@ enum class ReadingState {
  * - Export and import: no page is decoded while one runs (a crash during an export over an earlier backup would leave
  *   neither); the run stops, and the app starts a new one when the job ends. Each page is decoded and recognized under
  *   one lock, together with that check; an export takes the lock before it opens its document and an import before its
- *   first write ([awaitNoPageInFlight]), so the page being read when the job started is finished first.
+ *   first write ([awaitNoPageInFlight]), so the recognition that ran when the job started is finished first. A page that
+ *   needs another one (a long page is read in pieces, see [readWords]) gets its attempt back and is read after the job.
  * - Crash marker: before a page is decoded its `ocr_attempts` is raised and committed. A page still `'pending'` with
  *   [MAX_ATTEMPTS] attempts (the app died while reading it each time) becomes `'failed'` without being decoded again.
  * - A missing image, or one that cannot be decoded although its header was read, is `'failed'` at once. A missing
@@ -76,7 +70,9 @@ enum class ReadingState {
  *   when the next recognized page fails too, the recognizer is at fault: both get their attempt back and the run stops.
  *   When the recognizer reads the next page, or no page is left after it, the error counts as the page's own, so a
  *   recognizer that keeps failing still uses up the attempts of a page that is the only one left to read (for example
- *   the only pending page).
+ *   the only pending page). A page that is read again keeps its attempt also when the recognizer is at fault, so that two
+ *   of them that always fail cannot keep the pages after them from being read; one that an older version gave up is not
+ *   counted as the recognizer's failure at all.
  * - A page whose recognition times out keeps its attempt and the run stops, because the recognizer is still busy with it.
  *   Before every page the run waits until the recognizer is idle, and stops when that takes too long, so no page is
  *   charged for an earlier one.
@@ -97,7 +93,7 @@ class PageRecognition(
      */
     private val ensureModel: suspend () -> ReadingState,
     /**
-     * The words of one decoded page, its corners in the upright image (turned by the rotation). Throws
+     * The words of one decoded page or piece of a page, their corners in it turned upright by the rotation. Throws
      * [RecognitionModelMissingException] when the model is missing, [RecognitionTimeoutException] when it takes too long.
      */
     private val recognize: suspend (bitmap: Bitmap, rotationDegrees: Int) -> List<LineReconstruction.Word>,
@@ -212,7 +208,8 @@ class PageRecognition(
                 write { dao.addOcrAttempts(page.id, 1) }
                 try {
                     page to read(page)
-                } catch (e: CancellationException) {
+                } catch (e: Exception) {
+                    // Cancelled, or an export or import started.
                     withContext(NonCancellable) { giveBackAttempt(page) }
                     throw e
                 }
@@ -223,7 +220,7 @@ class PageRecognition(
                     unconfirmed?.let { failedOnItsOwn(it) }
                     unconfirmed = null
                     val rows = try {
-                        rebuildRows(outcome.words, outcome.width, outcome.height)
+                        rebuildRows(outcome.page.words, outcome.page.width, outcome.page.height)
                     } catch (e: Throwable) {
                         // For example too little memory.
                         Log.w(TAG, "Could not rebuild the rows of page ${page.id}", e)
@@ -251,14 +248,18 @@ class PageRecognition(
                     throw StopRun("the recognition of page ${page.id} timed out")
                 }
                 Outcome.RecognizerError -> {
+                    skipped += page.id
                     val earlier = unconfirmed
-                    if (earlier == null) {
-                        unconfirmed = page
-                        skipped += page.id
-                    } else {
-                        giveBackAttempt(page)
-                        giveBackAttempt(earlier)
-                        throw StopRun("the recognizer failed on two pages in a row")
+                    when {
+                        // An older version could not read it either, so it says nothing about the recognizer.
+                        page.ocrStatus == OcrStatus.FAILED -> failedOnItsOwn(page)
+                        earlier == null -> unconfirmed = page
+                        else -> {
+                            listOf(earlier, page).forEach {
+                                if (it.ocrStatus == OcrStatus.PENDING) giveBackAttempt(it) else failedOnItsOwn(it)
+                            }
+                            throw StopRun("the recognizer failed on two pages in a row")
+                        }
                     }
                 }
             }
@@ -292,8 +293,7 @@ class PageRecognition(
     }
 
     private sealed interface Outcome {
-        /** The words the recognizer found, in the upright image of [width] × [height]. */
-        class Recognized(val words: List<LineReconstruction.Word>, val width: Int, val height: Int) : Outcome
+        class Recognized(val page: PageWords) : Outcome
 
         /** `'failed'` without another attempt: the image is missing or cannot be decoded, or every attempt is used. */
         data object Failed : Outcome
@@ -317,66 +317,37 @@ class PageRecognition(
     }
 
     /** With [enlarge], too little memory is thrown; otherwise it is an [Outcome] like every other error. */
-    private suspend fun read(page: PageToRead, enlarge: Boolean): Outcome {
-        val decoded = try {
-            decode(files.pageFile(page.receiptUuid, page.fileName), enlarge)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            if (enlarge && e is OutOfMemoryError) throw e
-            // For example a header that cannot be read now, or too little memory for a very large image.
-            Log.w(TAG, "Could not decode page ${page.id}", e)
-            return Outcome.DecodeError
-        } ?: return Outcome.Failed
-        return try {
-            Outcome.Recognized(recognize(decoded.bitmap, decoded.rotationDegrees), decoded.uprightWidth, decoded.uprightHeight)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: RecognitionModelMissingException) {
-            Outcome.ModelMissing
-        } catch (e: RecognitionTimeoutException) {
-            Outcome.TimedOut
-        } catch (e: Throwable) {
-            if (enlarge && e is OutOfMemoryError) throw e
-            Log.w(TAG, "Could not read page ${page.id}", e)
-            Outcome.RecognizerError
-        }
+    private suspend fun read(page: PageToRead, enlarge: Boolean): Outcome = try {
+        readWords(files.pageFile(page.receiptUuid, page.fileName), enlarge, maxPixels) { bitmap, rotationDegrees ->
+            // A page can take several recognitions; an export or import waits only for the one that runs.
+            if (isArchiveJobActive()) throw StopRun("an export or import runs")
+            try {
+                recognize(bitmap, rotationDegrees)
+            } catch (e: Throwable) {
+                val isKnown = e is CancellationException || e is RecognitionModelMissingException || e is RecognitionTimeoutException
+                throw if (isKnown || enlarge && e is OutOfMemoryError) e else RecognizerException(e)
+            }
+        }?.let { Outcome.Recognized(it) } ?: Outcome.Failed
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: StopRun) {
+        throw e
+    } catch (e: RecognitionModelMissingException) {
+        Outcome.ModelMissing
+    } catch (e: RecognitionTimeoutException) {
+        Outcome.TimedOut
+    } catch (e: RecognizerException) {
+        Log.w(TAG, "Could not read page ${page.id}", e)
+        Outcome.RecognizerError
+    } catch (e: Throwable) {
+        if (enlarge && e is OutOfMemoryError) throw e
+        // For example a header that cannot be read now, or too little memory for a very large image.
+        Log.w(TAG, "Could not decode page ${page.id}", e)
+        Outcome.DecodeError
     }
 
-    /** A page decoded in memory (already enlarged, and mirrored when its EXIF orientation is), and how far it must be turned. */
-    private class DecodedPage(val bitmap: Bitmap, val rotationDegrees: Int) {
-        val uprightWidth: Int get() = if (rotationDegrees % 180 == 0) bitmap.width else bitmap.height
-        val uprightHeight: Int get() = if (rotationDegrees % 180 == 0) bitmap.height else bitmap.width
-    }
-
-    /**
-     * Decodes [file] in memory, scaled down by powers of two to at most [maxPixels], and with [enlarge] then up to
-     * [ENLARGEMENT] times as large within them: small print is read better. Null when it is missing or cannot be decoded
-     * although its header was read. Throws when its header cannot be read. Nothing is written.
-     */
-    private fun decode(file: File, enlarge: Boolean): DecodedPage? {
-        if (!file.isFile) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Could not read the image header")
-        var sample = 1
-        while (bounds.outWidth.toLong() / sample * (bounds.outHeight.toLong() / sample) > maxPixels) sample *= 2
-        val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return null
-        val exif = try {
-            ExifInterface(file)
-        } catch (e: Exception) {
-            null
-        }
-        // A mirrored orientation (2, 4, 5, 7) is a horizontal flip followed by its rotation.
-        val flip = if (exif?.isFlipped == true) -1f else 1f
-        val scale = if (enlarge) min(ENLARGEMENT, sqrt(maxPixels.toFloat() / bitmap.width / bitmap.height)).coerceAtLeast(1f) else 1f
-        val page = Bitmap.createBitmap(
-            bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { setScale(flip * scale, scale) }, true,
-        )
-        if (page !== bitmap) bitmap.recycle()
-        return DecodedPage(page, exif?.rotationDegrees ?: 0)
-    }
+    /** The recognizer failed, not the decoding of the page. */
+    private class RecognizerException(cause: Throwable) : Exception(cause)
 
     /** Ends a run early; the pages left stay `'pending'` for a later run. */
     private class StopRun(message: String) : Exception(message)
@@ -397,15 +368,13 @@ class PageRecognition(
         /** A page is decoded and enlarged to at most this large (12 megapixels, about 48 MB in memory). */
         const val MAX_PIXELS = 12_000_000L
 
-        /** How many times larger than it is an image is read. */
-        const val ENLARGEMENT = 2f
-
         /** How long a run waits for a recognition that timed out earlier in this process to finish. */
         const val IDLE_WAIT_MS = 60_000L
 
         /**
-         * How long an export or import waits for the page being read ([awaitNoPageInFlight]): longer than a page takes
-         * (its recognition times out after 60 seconds). After that the job fails before it writes anything.
+         * How long an export or import waits for the page being read ([awaitNoPageInFlight]): longer than the one
+         * recognition that may still run then (it times out after 60 seconds). After that the job fails before it writes
+         * anything.
          */
         const val ARCHIVE_JOB_WAIT_MS = 90_000L
     }
