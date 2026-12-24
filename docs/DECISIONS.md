@@ -77,6 +77,7 @@ All approved by the owner with step ⑥'s plan and drawings (2026-12-23), unless
 - One editor for merchant, total, date and note, with the receipt in view above it, replaces the note editor, so a value can be compared with the paper while it is typed. Save stores all tabs and reads "Save all" while a tab other than the one showing holds a change, because a user may otherwise believe that only the open tab is saved (owner decision, 2026-12-23).
 - The export holds the user's values and the assumed currency, not the found values and the recognized text, because those can be made again from the images (owner decision, 2026-12-23).
 - Where a receipt could not be read, the list and the receipt say why and what helps; the standard build without Google Play services points to the build without them, and "Read again" reads a failed page once more.
+- The text ML Kit reads from 2,037 public receipt photos under the MIT license, their right answers and the scoring scripts are kept in `lab/`, so that a later rule change can be measured; the photos are only downloaded by a script, and photos without that license and the owner's own receipts stay out (owner decision, 2026-12-23).
 - Reusing shop names the user typed is left out of ⑥ (owner decision, 2026-12-23; kept in `docs/IDEAS.md`).
 
 ## Trash, export and import
