@@ -104,7 +104,14 @@ class MerchantRuleTest {
         )) {
             assertEquals(repeat.first, "Lantern", name("Lantern" to 60, repeat))
         }
-        assertEquals("Pia", name("Pia" to 60, "Pie and Tea" to 85))
+        assertEquals("LANTERN CABS", name("LANTRN" to 60, "LANTERN CABS" to 85))
+        // A short logo only gets a missing letter back; the repeat ends where a word does.
+        for ((logo, repeat) in listOf(
+            "Pia" to "Pie and Tea", "Tony" to "Tonight only free dessert", "Theo" to "The best coffee in town", "LaNE'S" to "LAVE'S HOME CENTERS. LLC",
+            "Harbou" to "Harborside parking is free",
+        )) {
+            assertEquals(repeat, logo, name(logo to 60, repeat to 85))
+        }
         // Not further below, and not without confidences.
         assertEquals("GLANTERN", readRows("GLANTERN" to 60, *Array(5) { "One Lane 4" to 90 }, "Lantern City Lights" to 85, "Tea 5.00" to 90).merchant)
         assertEquals("GLANTERN", name("GLANTERN\nLantern City Lights\nTea 5.00"))
@@ -189,10 +196,8 @@ class MerchantRuleTest {
             "Download the Yoshinoya App" to "Yoshinoya",
             "Call 555-555-0188 or Albertsons.com/offers" to "Albertsons",
             "www.AVIS.COM" to "Avis",
-            "Ben <me@e.avis.com>" to "Avis",
             "www.embassysuites.com or 1 555 0188" to "Embassy Suites",
             "www.hm.com/XY" to "H&M",
-            "Email: 77@stores.mcd.com" to "McDonald's",
             "Visit mcdonalds.ca/careers" to "McDonald's",
             "Go to mcdonalds-survey.ca" to "McDonald's",
             "VISIT MYWALGREENS.COM." to "Walgreens",
@@ -218,7 +223,7 @@ class MerchantRuleTest {
     @Test
     fun homeDepotsLongSlogan_canHaveOneLetterMisread() {
         for (read in listOf(
-            "How doers\na get more done.", "H0w doers get more done", "How doers get more dore.", "How doer get\nmore done", "How doers get more done.™",
+            "How doers\na get more done.", "H0w doers get more done", "How doers get more dore.", "How doer get\nmore done", "How doers get more done.™", "How d0ers\nget more done",
         )) {
             assertEquals(read, "Home Depot", name("Corner Shop\nTea 5.00\n$read"))
         }
@@ -227,7 +232,7 @@ class MerchantRuleTest {
     @Test
     fun homeDepotsSlogans_countWithPiecesOfTheLogoBesideThem() {
         for (read in listOf(
-            "THE\nDEPO How doers\nget more done.", "How doers\nDEPO\nget more done", "o How doers |\n® get more d", "How do\nDE get more done. o",
+            "THE\nDEPO How doers\nget more done.", "How doers\nDEPO\nget more done", "o How doers |\n® get more d",
             "DE More saving.\no More doing\"", "More saving. DE\nHOME\no More doing", "More saving.\nR More doing.",
         )) {
             assertEquals(read, "Home Depot", name("HOME\n$read\nTea 5.00"))
@@ -324,6 +329,7 @@ class MerchantRuleTest {
     @Test
     fun anotherSlogan_namesNoChain() {
         for (other in listOf(
+            "How makers get more done", "How movers get more done", "Doers get more done", "Get more done", "Pros\nget more done",
             "How does it get done", "How doors get more doors", "Get more", "Get more doner kebab", "Get more\nDonuts", "More saving. More living.",
             "More savings\nGet more", "More doing", "More saving\nPier 1\nPier 2\nMore doing",
             "Saving you money every day", "Shopping at ASDA House", "Carl's junior menu", "Hertz", "Kroger", "Lyft driver", "Uber", "Uber Eats", "Thanks for choosing Uber Eats",
@@ -338,7 +344,7 @@ class MerchantRuleTest {
     @Test
     fun aLongerDomain_aPartOfASlogan_orASoldGiftCard_namesNoChain() {
         for (row in listOf(
-            "www.myhomedepot.com", "homedepot.com.example.org", "me@homedepot.com", "walmart.com",
+            "www.myhomedepot.com", "homedepot.com.example.org", "me@homedepot.com", "walmart.com", "jane@uk.tesco.com", "Ben <me@e.avis.com>", "From: Avis <me@avis.com>",
             "We expect more and pay less", "Save money", "More saving",
         )) {
             assertEquals(row, "Corner Shop", name("Corner Shop\nTea 5.00\n$row"))
@@ -418,24 +424,38 @@ class MerchantRuleTest {
             assertEquals(rows, name, name("$rows\nTea 5.00"))
         }
         assertEquals("Whole Foods Market", name("WHOLE FOODS\nMARKET\nTea 5.00"))
+        // An item above its price, and a row the recognizer is not sure of.
+        assertEquals("Corner Shop", name("Corner Shop\nPizza\n5.00"))
+        assertEquals("Harbour", name("Harbour\nGrill\n12.00"))
+        assertEquals("Harbour", readRows("Harbour" to 90, "Grill" to 40, "Tea 5.00" to 90).merchant)
     }
 
     @Test
-    fun aWebAddressAlone_namesTheShop_whenNoNameStandsAboveIt() {
+    fun aWebAddressAlone_namesTheShop_whenNoOtherRowDoes() {
         for (row in listOf("harbour-books.com", "www.harbour-books.com", "Www. harbour-books. com |")) {
-            assertEquals(row, "harbour-books", name("Tel 555-010-4477\n$row\nOne Lane 4\nTea 5.00"))
-            assertEquals(row, "Pier Books", name("Pier Books\n$row\nTea 5.00"))
+            assertEquals(row, "harbour-books", name("Tel 555-010-4477\n$row\n12 Harbour Street\nTea 5.00"))
+            for (rows in listOf("Pier Books\n$row", "$row\nPier Books")) assertEquals(rows, "Pier Books", name("$rows\nTea 5.00"))
         }
+        assertEquals("HARBOUR", name("www.tellharbour.com\nHARBOUR\nTea 5.00"))
+        assertEquals("Harbour Cafe", name("gmail.com\nHarbour Cafe\nTea 5.00"))
+        assertNull(name("pier-survey.com\nTea 5.00"))
     }
 
     @Test
-    fun aPageNumber_isCut_andTheRestOfItsRowJudged() {
-        for (row in listOf("Pier Cafe Page 1 of 2", "Page 1 of 1 . Pier Cafe", "Page No. 1 Pier Cafe", "Pier Cafe Page: 3/12", "Page: l of 2\nPier Cafe", "Page No. 1\nPier Cafe")) {
-            assertEquals(row, "Pier Cafe", name("$row\nHarbour\nTea 5.00"))
-        }
-        for (row in listOf("Springfield, OR Page 1 of 2", "Guest folio Page 2", "Service address: Harbour Lane Page 1")) {
+    fun whatStandsBesideAPageNumber_orBehindStore_isTheName_whenNoOtherRowIs() {
+        for (row in listOf("Pier Cafe Page 1 of 2", "Page 1 of 1 . Pier Cafe", "Page No. 1 Pier Cafe", "Pier Cafe Page: 3/12", "Store: Pier Cafe")) {
+            assertEquals(row, "Pier Cafe", name("$row\n12 Harbour Street\nTea 5.00"))
             assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
         }
+        assertEquals("Pier Cafe", name("Sales Report Page 1 of 2\nPier Cafe\nTea 5.00"))
+        assertEquals("Harbour Books", name("Store: Harbour Books\nTea 5.00"))
+        for (row in listOf(
+            "Springfield, OR Page 1 of 2", "Guest folio Page 2", "Service address: Harbour Lane Page 1", "Page 2 continued", "Page: l of 2", "Page No. 1",
+            "Store: 1234", "Store: Online", "Store: Online Store", "Store:",
+        )) {
+            assertNull(row, name("$row\nTea 5.00"))
+        }
+        assertEquals("Pier Cafe", name("Pier Cafe Invoice No. Page 1\nHarbour\nTea 5.00"))
     }
 
     @Test

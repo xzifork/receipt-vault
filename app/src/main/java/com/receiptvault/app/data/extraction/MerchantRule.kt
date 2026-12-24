@@ -18,7 +18,7 @@ internal object MerchantRule {
      */
     fun find(paper: List<PaperRow>): List<Candidate> {
         val rows = paper.map { it.text }
-        val lines = lines(rows).filter { (paper[it.row].confidence ?: 100) >= MIN_CONFIDENCE }
+        val lines = lines(paper)
         val name = byName(rows) ?: byOwnText(rows) ?: lines.find { isCleanerCopy(it, lines[0], paper) }
         return (listOfNotNull(name) + lines).distinctBy { letters(it.value) }
     }
@@ -31,9 +31,10 @@ internal object MerchantRule {
     private fun isCleanerCopy(line: Candidate, first: Candidate, paper: List<PaperRow>): Boolean {
         val logo = letters(first.value)
         val text = letters(line.value.substringBefore(','))
+        val starts = line.value.split(' ').runningReduce { start, word -> start + word }.map(::letters)
         return line.row - first.row in 1..5 && (paper[line.row].confidence ?: 0) > (paper[first.row].confidence ?: 100) &&
-            ' ' in line.value && line.value.none { it in ":@" } &&
-            logo.length >= 4 && text.length > logo.length && logo !in text && startsLike(text, logo)
+            ' ' in line.value && line.value.none { it in ":@" } && text.length > logo.length && logo !in text &&
+            starts.any { Misreadings.differences(it, logo) <= 1 && (logo.length > SHORT_LOGO || logo.length == SHORT_LOGO && it.length > logo.length) }
     }
 
     /**
@@ -74,7 +75,10 @@ internal object MerchantRule {
         val withNext = text + letters(rows.getOrElse(1) { "" })
         return SLOGANS[text] ?: SLOGANS[withNext]
             ?: "Walmart".takeIf { text.endsWith(WALMART_SLOGAN) }
-            ?: "Home Depot".takeIf { HOME_DEPOT_SLOGANS.find(rows.joinToString(" "))?.let { it.range.first < rows[0].length } == true }
+            ?: "Home Depot".takeIf {
+                startsLike(withNext, HOME_DEPOT_SLOGAN) ||
+                    HOME_DEPOT_PARTS.find(rows.joinToString(" "))?.let { it.range.first < rows[0].length } == true
+            }
             ?: "Yoshinoya".takeIf { startsLike(withNext, YOSHINOYA_SLOGAN) }
     }
 
@@ -102,22 +106,40 @@ internal object MerchantRule {
     private fun isPrice(rows: List<String>, i: Int): Boolean =
         i < rows.size && Amounts.withDecimals(rows[i]).isNotEmpty() && !Amounts.hasWords(rows[i])
 
-    /** The lines that can be a name, top to bottom. */
-    private fun lines(rows: List<String>): List<Candidate> =
-        rows.take(maxOf(MIN_LINES, aboveAmounts(rows))).mapIndexedNotNull { i, printed ->
-            val row = PAGE.replace(printed, " ")
-            WEB_ADDRESS.matchEntire(row)?.let { return@mapIndexedNotNull Candidate(it.groupValues[1], i) }
-            val line = withoutWelcome(row).trim()
-            val cut = listOf(LABEL_AT_END, DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END)
-                .fold(line) { text, atEnd -> atEnd.replace(text, "") }
-            val name = withoutSigns(cut)
-            val isLabel = cut != line && ONLY_LABEL.matches(name)
-            val canBeName = !isLabel && !isReceiptHeading(name) && LETTER.findAll(name).count() >= 3 &&
-                listOf(PHONE, RECEIPT_WORD, NO_NAME, ADDRESS).none { it.containsMatchIn(name) } &&
-                !POSTCODE.containsMatchIn(row) && listOf(row, name).none(CITY::containsMatchIn) &&
-                Amounts.withDecimals(name).isEmpty()
-            if (canBeName) Candidate(withShopType(name, rows.getOrElse(i + 1) { "" }), i) else null
+    /**
+     * The lines that can be a name, top to bottom: first those that are printed as one, then what is left of a row beside a page
+     * number or behind "Store:", then the first part of a web address.
+     */
+    private fun lines(paper: List<PaperRow>): List<Candidate> {
+        val rows = paper.map { it.text }
+        val top = rows.indices.take(maxOf(MIN_LINES, aboveAmounts(rows))).filter { isRead(paper[it]) }
+        fun names(nameOf: (Int) -> String?) = top.mapNotNull { i -> nameOf(i)?.let { Candidate(it, i) } }
+        val printed = names { i ->
+            // "Grill" above a price is an item.
+            val hasNext = i + 1 < rows.size && isRead(paper[i + 1]) && !isPrice(rows, i + 2)
+            nameOn(rows[i])?.let { if (hasNext) withShopType(it, rows[i + 1]) else it }
         }
+        val parts = names { i -> STORE.replace(PAGE.replace(rows[i], " "), "").takeIf { it != rows[i] && !ONLY_LABEL.matches(it) }?.let(::nameOn) }
+        val addresses = names { i -> WEB_ADDRESS.matchEntire(rows[i])?.let { nameOn(it.groupValues[1]) } }
+        return printed + parts + addresses
+    }
+
+    /** Whether the recognizer is sure enough of [row]. */
+    private fun isRead(row: PaperRow): Boolean = (row.confidence ?: 100) >= MIN_CONFIDENCE
+
+    /** The name [row] is, without a greeting, date, number or label beside it; null when it can be none. */
+    private fun nameOn(row: String): String? {
+        val line = withoutWelcome(row).trim()
+        val cut = listOf(LABEL_AT_END, DATE_AT_END, LONG_NUMBER_AT_END, NUMBER_AT_END, PHONE_AT_END)
+            .fold(line) { text, atEnd -> atEnd.replace(text, "") }
+        val name = withoutSigns(cut)
+        val isLabel = cut != line && ONLY_LABEL.matches(name)
+        val canBeName = !isLabel && !isReceiptHeading(name) && LETTER.findAll(name).count() >= 3 &&
+            listOf(PHONE, RECEIPT_WORD, NO_NAME, ADDRESS).none { it.containsMatchIn(name) } &&
+            !POSTCODE.containsMatchIn(row) && listOf(row, name).none(CITY::containsMatchIn) &&
+            !PAGE.containsMatchIn(name) && Amounts.withDecimals(name).isEmpty()
+        return name.takeIf { canBeName }
+    }
 
     /** [name] with the [next] row when that holds only what kind of shop it is ("LANTERN" / "SUITES"). */
     private fun withShopType(name: String, next: String): String =
@@ -195,12 +217,15 @@ internal object MerchantRule {
     /** One letter may be misread: it is long, and nothing else reads like it. More text may follow. */
     private const val YOSHINOYA_SLOGAN = "DOWNLOADTHEYOSHINOYAAPP"
 
+    /** One letter may be misread. "How doers" alone is enough, another shop can print "get more done" ([HOME_DEPOT_PARTS]). */
+    private const val HOME_DEPOT_SLOGAN = "HOWDOERSGETMOREDONE"
+
     /**
-     * "How doers get more done", either half enough, and "More saving. More doing.", with at most a row between them; pieces of
-     * the logo can stand before, between and behind. Not "Get more doner".
+     * "How doers", and "More saving. More doing." with at most a row between them; pieces of the logo can stand before,
+     * between and behind.
      */
-    private val HOME_DEPOT_SLOGANS = listOf("HOWDOERS", "GETMOREDONE", "MORESAVING", "MOREDOING").map { it.toList().joinToString("\\W*") }
-        .let { (doers, done, saving, doing) -> pattern("$doers|$done(?![a-z])|$saving.*$doing") }
+    private val HOME_DEPOT_PARTS = listOf("HOWDOERS", "MORESAVING", "MOREDOING").map { it.toList().joinToString("\\W*") }
+        .let { (doers, saving, doing) -> pattern("$doers|$saving.*$doing") }
 
     /** Exact, as with one other letter they can be another's; "www." before and a path after an address are fine. */
     private val ADDRESSES = mapOf(
@@ -215,7 +240,6 @@ internal object MerchantRule {
         "avis.com" to "Avis",
         "embassysuites.com" to "Embassy Suites",
         "hm.com" to "H&M",
-        "mcd.com" to "McDonald's",
         "mcdonalds.ca" to "McDonald's",
         "mcdonalds-survey.ca" to "McDonald's",
         "mywalgreens.com" to "Walgreens",
@@ -226,7 +250,7 @@ internal object MerchantRule {
 
     /** No other word is near this name, so a few letters may be misread, and spaces read into it. */
     private const val YOSHINOYA_ADDRESS = "YOSHINOYAAMERICACOM"
-    private val ADDRESS_START = pattern("(?<![a-z0-9@-])[a-z0-9]")
+    private val ADDRESS_START = pattern("(?<![a-z0-9@-])(?<!@[a-z0-9.-]{1,$LONGEST_ADDRESS})[a-z0-9]")
     private val ADDRESS_END = pattern("[a-z0-9](?![a-z0-9-]|\\.[a-z])")
 
     /** No address is longer, spaces that were read into it included; keeps the search fast on a long row. */
@@ -254,6 +278,9 @@ internal object MerchantRule {
     private val ARTICLE = pattern("^\\s*the\\s+")
     private val BRANCH = pattern("[\\s,]*(?:store|no\\.?|#|st#)?\\s*[#:]?\\s*[0-9]+\\s*$")
 
+    /** A shorter logo with a letter changed is another word ("Theo", "The"); one as long only gets a letter back ("MASTR"). */
+    private const val SHORT_LOGO = 5
+
     /** Below it a row's letters are mostly guessed. */
     private const val MIN_CONFIDENCE = 45
 
@@ -261,6 +288,8 @@ internal object MerchantRule {
     private const val MIN_LINES = 3
     private val LETTER = Regex("[A-Za-z]")
     private val AMOUNT = Regex("[0-9]+[.,]\\s?[0-9]{2}(?![0-9])")
+
+    private val STORE = pattern("^\\W*store\\s*:\\s*")
 
     /** "Page 1 of 2", also beside a name. */
     private val PAGE = pattern("\\W*\\bpage\\W*(?:no\\b\\W*)?[0-9l]{1,3}\\b(?:\\s*(?:of|/)\\s*[0-9l]{1,3}\\b)?\\W*")
@@ -278,10 +307,10 @@ internal object MerchantRule {
     private val ONLY_LABEL = pattern(
         "(?:[^A-Z]*\\b(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|" +
             "date|time|on|at|by|or|and|to|for|of|the|this|your|our|us|new|open(?:ed)?|closed|printed|issued|sold|placed|created|paid|" +
-            "orders?|reservations?|bookings|enquiries|billing|sales?|service|support|help|info|office|contact|questions|" +
+            "orders?|reservations?|bookings|enquiries|billing|sales?|shop|service|support|help|info|office|contact|questions|" +
             "phone|telephone|tel|fax|call|text|mobile|cell|whatsapp|toll|free|tax|vat|gst|hst|pst|e|electronic|digital|online|" +
             "simplified|full|pro|forma|proforma|commercial|retail|customer|original|duplicate|final|cash|credit|abbreviated|" +
-            "standard|company|regular|rental|repair|store|pharmacy)\\b)+[^A-Z]*",
+            "standard|continued|company|regular|rental|repair|store|pharmacy)\\b)+[^A-Z]*",
     )
 
     /** What edges and stains are read as; not the signs that can belong to a name ("Yum!", "Bar +"). */
