@@ -2,62 +2,73 @@ Draft — not approved
 
 # Step ⑦ — Search and filters
 
-Part 1 describes the recommended version; the owner has not chosen yet. Numbers in brackets are its drawings in `docs/plans/step-7-search/` (each light and dark). The alternatives drawn beside it are `entry-b-…`, `date-b-…` and `price-b-…`.
+This describes the recommended version; the owner has not chosen yet. Numbers in brackets are its drawings in `docs/plans/step-7-search/`, each light and dark; the alternatives are drawn as `entry-b-…`, `date-b-…`, `date-c-…` and `total-b-…`.
 
 ## What changes for the owner
 
-- **Search field (1)**: "Search receipts" stands where the title "Receipt Vault" was, beside ⋮. Without any receipt the title stays and there is no field.
-- **Searching (2, 3)**: a tap opens the keyboard. The list stays as it is until the first letter, then shows only what matches, with every letter. "←" ends the search; ⋮ is hidden meanwhile.
-- **What is searched**: merchant, note, total and the text read from the receipt. Several words must all match. Capitals and accents do not matter.
-  - "mark" also finds "Supermarket". Fewer than four letters are looked for only at the start of a word in the receipt's text, and one or two letters not in the text at all.
-  - "42" finds totals from 42.00 to 42.99, and "42.85" exactly that. A short number is found in the text only as a whole number.
-- **Order of the results (3)**, the newest first in each group, with month and year under the day:
-  1. merchant, note or total matches, without a header;
-  2. "Found in the text", with the line of the receipt that matches;
-  3. "Similar spelling", for words of five letters or more with one letter different ("FRESH MARKEI").
-  - When the match in a note lies below the two lines a row shows, the row shows the part that matches.
-- **Date (4)**: a "Date" button lies on top of the keyboard, or of the Photos and Scan bar when the keyboard is closed. It puts the twelve months of a year where the keyboard was.
-  - One tap on a month filters by it at once, a second month makes it a span, and "All of 2026" takes the year. The button then reads "Oct 2026 ✕"; ✕ removes the date.
-  - With words typed, a line such as "3 more with other dates" removes the date, because a date can be read wrongly without a "?".
-  - Without words, the results stand under their months, as in the list.
-- **Price (5)**: a "Price" button beside it, with "From" and "To"; one of them may stay empty. The button reads "40 – 60 ✕", "From 100 ✕" or "Up to 60 ✕". A total marked "?" counts as shown, a refund by its size, and currencies are not converted. Date, price and words work together (6).
-- **Nothing is left out silently (6, 7)**: after the results come
-  - "Date missing or unsure", when a date is chosen: receipts without a date, or with a marked one outside the chosen months. Not those added before the first chosen month, because they cannot be from later;
-  - "Total missing", when a price is set;
-  - one line such as "120 receipts not read yet" while receipts wait to be read; it replaces the card above the list during a search.
-- **Trash (8)**: matching receipts in the trash stand last, under "In the trash". A tap opens the receipt with "Restore"; after that the search is still there, says "Receipt restored" and shows the receipt among the others.
-- **No match (9)**: "No receipts found" / "Try fewer letters, the total or a word on the receipt.", or with a filter "Remove a filter or change the words." and the button "Remove filters". Receipts that could not be read follow under "Couldn't be searched", as one of them may be the one.
-- **Coming back**: after a result was opened, or another app used, words, filters and place in the list are still there. The search ends when a new scan or import was saved, so the new receipt is seen, and when the app is removed from Recents, like the "New" marks. A receipt corrected during a search keeps its place until the words or filters change.
-- **200 % font size (10)**: the same groups; rows as in the list today, and the months in three columns.
+- **Search field (1)**: "Search receipts" stands where the title "Receipt Vault" was, beside ⋮. With no receipts yet, the title stays and there is no field.
+- **Searching (2, 3)**: a tap opens the keyboard, and the list shrinks with every letter typed. Merchant, note, total and the text read from the receipt are searched together; several words must all match. Words of one to three letters are found only at the start of a word, longer ones anywhere ("mark" finds "Supermarket"). "42" finds totals from 42.00 to 42.99.
+- **Results (3)**, newest first: merchant, note and total matches, then "Found in the text" with the line that matches, the word in bold there and in notes. A few shops spelled almost the same ("FRESH MARKEI") follow under "Similar spelling".
+- **Date (4, 5)**: the "Date" button lies directly on the keyboard, or on the Photos and Scan bar. It shows the months of a year; a tap filters by that month, a second tap on it removes it, and "All of 2026" takes the year. The arrows reach every year that has a receipt, also a wrongly read future one.
+- **Total (6, 7)**: "From" and "To", either of which may stay empty. A total marked "?" counts as shown; currencies are not converted. Words, date and total work together.
+- **Filter buttons**: a chosen filter shows on its button, "Oct 2026 ✕", and ✕ removes it. While its panel is open the button shows "Oct 2026 ⌃" and closes the panel; so does scrolling the results. The empty field says "Search in Oct 2026", so a filtered list does not pass for the whole one.
+- **What a search cannot judge (8, 9)** stands below the results, one line each, which opens in place: "12 with date missing or unsure", "8 with total missing or unsure", "1 couldn't be read", "120 not read yet". "3 with other dates" removes the date. A wrong date or total without a "?" cannot be recognized: with words typed, "3 with other dates" still leads to a wrong date; with only a filter set, nothing does.
+- **Trash (10)**: with words typed, "1 in the trash" opens the matches there, with the days left. A tap opens the receipt with its Restore button; after restoring, the search is still there and says "Receipt restored".
+- **No match (11, 12, 13)**: "No receipts found" with a tip, with "Remove filters", or with "120 receipts not read yet." The "Update Google Play services" card stays visible during a search.
+- **Leaving**: "←" ends the search and its filters. The phone's Back first closes the keyboard or panel, then ends the search. After opening a result or using another app, the search is still there; removing the app from Recents ends it. Saving a scan or photos started during a search ends it, so the new receipt is seen.
+- **200 % font size (14)**: the same, with the months in three columns; long filter buttons scroll sideways.
+
+## Alternatives drawn
+
+| Drawing | What it does | Cost, and why not recommended |
+|---|---|---|
+| `entry-b` | A 🔍 button beside Photos and Scan; the title stays | Easier to reach with one hand, but Scan gets narrower and a lone icon is easier to overlook than a field |
+| `date-b` | No date filter: a tap on a month header jumps to another month | Replaces the date filter of the 2026-12-24 decision. Serves browsing, but "this shop in October" still means scrolling |
+| `date-c` | A second tap makes a span, such as Aug – Oct 2026 | Covers "sometime in autumn", but changing from October to September then takes an extra step, and what a tap does depends on the one before |
+| `total-b` | "Highest total" sorts instead of From and To | Replaces the price filter of that decision. One tap and no typing, but finds a known amount only by scrolling, and misread totals come first |
+
+Differences of the recommended version from the 2026-12-24 decision:
+
+- Dates are chosen by month or year, not by day.
+- The price filter is called "Total", the app's word.
+- Note and total matches stand together with the merchant's, before the text.
+- Added: "Similar spelling", the lines below the results, and matches in the trash.
+- It also changes the top bar: the field takes the title's place, and ⋮ is hidden during a search.
+
+## Facts checked
+
+- **Code**: everything searched is already stored (schema 5); the list does not load the receipt texts today, so a search loads them.
+- **Speed**: searching 5,000 receipts took 2–34 ms per letter on the development machine, after 60–90 ms of preparation. Not measured on a phone.
+- **Similar spelling**, on the 1,136 test photos of `lab/`: "charger" brings 252 unrelated receipts when the text is included and 1 with the merchant alone. With the merchant alone, a shop's name finds 89.7 % of its receipts instead of 87.3 %.
+- **Short words**, same photos: one letter matches the text of about 73 % of receipts, two letters 23 %, three 2 %. These stand below the merchant matches and go as more is typed. Typing a second word that is on the receipt never emptied the list.
+- **Missing or unsure**, same photos: about a third of dates (311 of 975) and of totals (377 of 953), hence the lines below the results. Without a "?", 32 dates were in the wrong month and 9 totals wrong.
+- **Usual practice**: Material 3 puts the search field at the top, shows results while typing and allows filter chips with it; Gmail on Android has its filters below the field. Here they are at the bottom, within reach of the thumb.
 
 ## Data safety
 
-- **No change to the database or the backup**: merchant, date, total, note, the page texts, `added_at` and `deleted_at` are stored since schema 5. No new column, index or migration; schema 5, `format_version` 2 and the export stay as they are.
-- **Searching only reads.** It writes nothing, changes no `updated_at` and starts no reading of pages. The page texts and the trash are loaded only while a search is open, so only when the database is READY and the screen was opened (rules 6 and 10); a failing query is treated like a failing list query today.
-- **A search never narrows an action**: Export always holds every receipt, and "Empty trash" stays on the trash screen, which has no search.
-- **The receipt opened from "In the trash" is the trash's own screen**, "Delete permanently" with its question included. It still deletes only a receipt that is in the trash with the `deleted_at` shown (rule 7).
-- **A saved receipt never looks lost**: the search ends only after the save; what a search cannot judge (unread, undated, without a total) is shown or counted, never silently missing; "No receipts found" appears only once the texts are loaded and searched.
-- The words and filters are kept only in saved UI state, like the "New" marks: not in the database, the preferences, an export or the log.
-- Docs: `README.md` ("A later version adds search"); `docs/DECISIONS.md` once the owner has chosen; the idea "Jumping to an older month" leaves `docs/IDEAS.md` if the owner agrees.
+- **No change to the database or the backup**: no new column, index or migration; schema 5, `format_version` 2 and the export stay as they are.
+- **Searching only reads.** It writes nothing, changes no `updated_at` and starts no reading of pages. Texts and trash are loaded only while a search is open, so only when the database is READY and the screen was opened.
+- **A search never narrows an action**: Export always holds every receipt, and "Empty trash" exists only on the trash screen, which has no search.
+- **A receipt opened from "in the trash" is the trash's own screen**: "Delete permanently" keeps its question and deletes only a receipt still in the trash with the `deleted_at` shown.
+- **A saved receipt never looks lost**: the search ends only after the save succeeded. While the texts load, merchant, note and total matches show at once; "No receipts found" appears only after the texts were searched too.
+- Words and filters are kept only in saved UI state: not in the database, the preferences, an export or the log.
+
+Docs changed with the step: `README.md` ("A later version adds search"), and `docs/DECISIONS.md` and `docs/IDEAS.md` as the owner chooses.
 
 ## Tests
 
-- Matching (JUnit): merchant, note, total and text, typed and found values; the user's value wins over the found one, and an emptied one is not found; several words across fields; capitals, accents, punctuation; word starts and inside words at each length; one letter wrong, missing or extra, and words that must not match; "42", "42.85", "42,85", "1,234", a minus, "365" and "7-Eleven".
-- Groups: each receipt once, in its first group; the order in each; the matching line, also on a second page and in a long note.
-- Date: a month, a span across years, a year, "?" inside and outside it, no date, the limit by the day added (time zones included); "more with other dates" counts what removing the date shows.
-- Price: each field alone, both, marked, missing, refund, whole amounts; an amount half typed.
-- Unread, partly unread and unreadable receipts, with words, with filters only and with no match; pages that get read while the search is open.
-- Trash: a match opens there; restored, "Receipt restored" shows once on the list and not at the next visit to the trash; permanently deleted; a double tap.
-- State: opened result and back, rotation, killed process, removed from Recents; a scan saved, failed and cancelled; a result corrected, moved to the trash; no scroll to a corrected receipt after the search ended.
-- Safety: a search leaves every table and file unchanged; an export during a search holds everything; a failing query shows the error screen.
-- Speed: 5,000 receipts with texts as long as those in `lab/`, searched off the main thread; a letter typed meanwhile replaces the search that runs.
-- Matching measured on `lab/` in the PR: how many receipts the first letters of their real shop name find, and how many others.
-- Screenshots, light and dark: every drawing of the chosen version, first use without receipts, and each at 200 % font size.
+- Matching: each searched field, typed and found values, several words, short and long words, amounts, one letter different.
+- Groups and lines: each receipt appears once; each count equals what its line opens, or what removing the date shows; unread, partly read and unreadable receipts, also with no match.
+- Filters: month, year, total from, to and both, "?" and missing values, with and without words.
+- Trash: open, restore, delete permanently, and "Receipt restored" shown once.
+- State: result and back, Back in each state, rotation, killed process, removed from Recents; a save, failed save and cancelled scan started inside and outside a search; a result corrected or deleted.
+- Safety: a search leaves every table and file unchanged; an export during a search holds every receipt; a failing query shows the error screen.
+- Speed: 5,000 receipts with texts as long as those in `lab/`: prepared within 2 seconds, each search under 300 ms on CI, off the main thread.
+- Screenshots, light and dark: every drawing of the chosen version, each also at 200 % font size.
 
 ## Manual test on device
 
 In "Receipt Vault Debug" with your receipts:
 
-1. Search for a shop and then for a word printed on another receipt. The list keeps up with your typing.
-2. With one hand, choose a month and then a price from 20 to 50: the buttons lie directly on the keyboard, and the results stay readable above it.
-3. Open a result, switch to another app for a moment, and come back: the search is still there.
+1. Search for a shop, then for a word printed on another receipt. The list keeps up with your typing.
+2. With one hand, choose a month and then a total from 20 to 50. The buttons lie directly on the keyboard, and the results stay readable above it.
