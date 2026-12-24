@@ -153,19 +153,20 @@ internal object TotalRule {
         fun result(): Result {
             val ranked = scores.keys.sortedWith(compareByDescending<Long> { scores.getValue(it) }.thenByDescending { it })
             val total = ranked.firstOrNull() ?: return Result(emptyList(), isFound = false, unsure = false)
+            // Without any total word the largest amount is still filled in, marked; but not one labelled "DUE" alone.
+            val isGuess = scores.getValue(total) <= 0.0
             // An amount that was paid and is the subtotal plus tax or the cash minus change comes before a total without proof.
-            val isConfirmed = evidence(total).any { it in STRONG_EVIDENCE }
+            // The items add up to a subtotal as well: their sum does not confirm a guess.
+            val isConfirmed = evidence(total).any { it in if (isGuess) PROOFS else STRONG_EVIDENCE }
             val proven = if (isConfirmed) null else ranked.drop(1).filter(::isProven).maxOrNull()
             if (proven != null && (total < proven || !isPaidInParts(total))) {
                 return Result((listOf(proven) + (ranked - proven)).map(::candidate), isFound = true, unsure = true)
             }
-            val computed = if (isConfirmed) null else subtotalPlusExtras(total)
+            val computed = if (isConfirmed) null else subtotalPlusExtras(total, isGuess)
             if (computed != null) {
                 return Result(listOf(computed) + ranked.map(::candidate).filter { it.value != computed.value }, isFound = true, unsure = true)
             }
             val rivals = ranked.drop(1).filter { scores.getValue(it) >= LABELLED }
-            // Without any total word the largest amount is still filled in, marked; but not one labelled "DUE" alone.
-            val isGuess = scores.getValue(total) <= 0.0
             return Result(
                 amounts = ranked.map(::candidate),
                 isFound = !isGuess || rows.indices.any { total in cents[it] && !DUE.containsMatchIn(rows[it]) },
@@ -179,18 +180,19 @@ internal object TotalRule {
         }
 
         /**
-         * What the total must be when [total] is less than the last subtotal, so misread: that subtotal plus the taxes, tips and
-         * service charges below it. Null when there is none of these, or when [total] can be right: something is taken off
-         * below the subtotal (a discount, a deposit), or [total] stands beside two total words. The result stands on the
-         * subtotal's row unless it is printed itself.
+         * What the total must be when [total] is less than the last subtotal, so misread, or a guess that is that
+         * subtotal itself: the subtotal plus the taxes, tips and service charges below it. Null when there is none of these, or
+         * when [total] can be right: something is taken off below the subtotal (a discount, a deposit), or [total] stands beside
+         * two total words. The result stands on the subtotal's row unless it is printed itself.
          */
-        private fun subtotalPlusExtras(total: Long): Candidate? {
+        private fun subtotalPlusExtras(total: Long, isGuess: Boolean): Candidate? {
             fun isMinus(amount: Amount) = amount.text.startsWith('-')
             val row = rowsWith { SUBTOTAL.containsMatchIn(it) }.lastOrNull { (near(it).lastOrNull() ?: 0L) != 0L } ?: return null
             val subtotal = amounts[amountRow[row]!!].last()
             val below = row + 1 until rows.size
             val isReduced = below.any { DEDUCTION.containsMatchIn(rows[it]) || !isMinus(subtotal) && amounts[it].any(::isMinus) }
-            if (total >= subtotal.cents || isReduced || isNamedTwice(total)) return null
+            val isSubtotal = isGuess && total == subtotal.cents
+            if (total >= subtotal.cents && !isSubtotal || isReduced || isNamedTwice(total)) return null
             fun extras(named: Collection<Int>) =
                 named.filter { it in below && !TOTAL.containsMatchIn(rows[it]) }.mapNotNull { near(it).lastOrNull() }
             val taxes = extras(taxRows)
@@ -199,7 +201,7 @@ internal object TotalRule {
             val extra = tax + extras(tipRows union rowsWith { SERVICE.containsMatchIn(it) } subtract taxRows).sum()
             val sum = subtotal.cents + extra
             // What is taken off can also have a name the rules do not know.
-            if (extra == 0L || below.any { sum - total in cents[it] }) return null
+            if (extra == 0L || !isSubtotal && below.any { sum - total in cents[it] }) return null
             if (sum in scores) return candidate(sum)
             val text = StoredValues.amount(BigDecimal.valueOf(sum, 2).toPlainString()) ?: return null
             return Candidate(if (isMinus(subtotal)) "-$text" else text, row)

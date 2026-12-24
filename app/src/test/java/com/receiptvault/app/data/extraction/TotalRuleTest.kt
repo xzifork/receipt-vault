@@ -662,6 +662,17 @@ class TotalRuleTest {
     }
 
     @Test
+    fun withoutAReadableTotal_theSubtotalPlusTheExtras_isTaken_marked() {
+        assertEquals("19.44?", total("KIOSK\nMug 18.00\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL"))
+        assertEquals("19.44?", total("KIOSK\nMug 12.00\nTea 6.00\nSUBTOTAL 18.00\nTAX 1.44"))
+        assertEquals("21.24?", total("PIER CAFE\nSoup 12.00\nTea 6.00\nSUBTOTAL 18.00\n10% SERVICE 1.80\nTAX 1.44"))
+        // Paid as it is, taken off, or a larger amount that can be the total.
+        assertEquals("18.00?", total("KIOSK\nMug 18.00\nSUBTOTAL 18.00\nTAX 1.44\nVISA 18.00"))
+        assertEquals("18.00?", total("KIOSK\nMug 18.00\nSUBTOTAL 18.00\nTAX 1.44\nCOUPON 2.00"))
+        assertEquals("20.00?", total("KIOSK\nMug 18.00\nSUBTOTAL 18.00\nTAX 1.44\n20.00"))
+    }
+
+    @Test
     fun suggestedTips_taxableSales_andTheSumOfTheTaxes_areNotAdded() {
         assertEquals("19.44?", total("PIER CAFE\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL 9.44\nTip 18% 3.24\nTip 20% 3.60"))
         assertEquals("19.44?", total("KIOSK\nSUBTOTAL 18.00\nTAXABLE SALES 18.00\nTAX 1.44\nTOTAL 9.44"))
