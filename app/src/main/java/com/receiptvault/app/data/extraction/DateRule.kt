@@ -22,15 +22,17 @@ internal object DateRule {
      */
     fun find(rows: List<String>, capturedOn: LocalDate, dayFirst: Boolean, isForeign: Boolean): Result {
         val printed = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, isForeign) }
-        val misread = rows.takeIf { printed.all { it.isLater } }.orEmpty()
-            .flatMapIndexed { i, row -> misreadDatesOf(row, i, capturedOn, dayFirst) + damagedDatesOf(row, i, capturedOn, dayFirst) }
+        val misread = rows.takeIf { printed.all { it.isLater || it.isOld } }.orEmpty()
+            .flatMapIndexed { i, row -> misreadDatesOf(row, i, capturedOn, dayFirst) }
+        val damaged = rows.takeIf { (printed + misread).all { it.isOld } }.orEmpty()
+            .flatMapIndexed { i, row -> damagedDatesOf(row, i, capturedOn, dayFirst) }
         val isStay = rows.any(STAY::containsMatchIn) || printed.any { it.isDeparture }
         val order: Comparator<PrintedDate> = if (isStay) {
-            compareBy<PrintedDate>({ !it.isDeparture }, { it.isLater }).thenByDescending { it.date }
+            compareBy<PrintedDate>({ it.isOld }, { !it.isDeparture }, { it.isLater }).thenByDescending { it.date }
         } else {
-            compareBy({ it.isLater }, { !it.comesFirst }, { it.isBeforeAmount })
+            compareBy({ it.isOld }, { it.isLater }, { !it.comesFirst }, { it.isBeforeAmount })
         }
-        val dates = (printed + misread).sortedWith(order)
+        val dates = (printed + misread + damaged).sortedWith(order)
         val found = dates.firstOrNull() ?: return Result(emptyList(), false)
         val candidates = dates.flatMap { date -> (listOf(date.date) + date.others).map { it to date.row } }
             // 12/05/26 can also be a day in 2012: offered after the other dates on the paper.
@@ -40,7 +42,7 @@ internal object DateRule {
         val isOneOfAStay = found.isDeparture || isStay && dates.any { it.date != found.date }
         return Result(
             candidates.distinctBy { it.value },
-            found.isUnsure || found.date.year < 2000 || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||
+            found.isUnsure || found.isOld || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||
                 dates.any { !it.isLater && isMisread(it.date, found.date) },
         )
     }
@@ -60,9 +62,9 @@ internal object DateRule {
         val isUnsure: Boolean,
         /** Whether it was not printed as it was read here ([readable], [withZeros]). */
         val isRepaired: Boolean,
-        /** Whether its label is one for a later day than the purchase ("Expires"). */
+        /** Whether its label is one for a later day than the purchase ("Expires", also a departure after the scan). */
         val hasLaterLabel: Boolean,
-        /** Whether it stands right behind "Check out", "Departure" or "Exit". */
+        /** Whether it stands right behind "Check out", "Departure" or "Exit", and is no later than the scan as it is printed. */
         val isDeparture: Boolean,
         /** Whether it is a year-first reading of digits that can also be a day after the scan ("01/09/27"). */
         val isAfterScan: Boolean,
@@ -72,6 +74,9 @@ internal object DateRule {
     ) {
         /** Whether it comes after the paper's other dates. */
         val isLater: Boolean get() = hasLaterLabel || isAfterScan
+
+        /** Whether its two digits are read as a year of the 1990s: rare, so any other date comes first. */
+        val isOld: Boolean get() = date.year < 2000
     }
 
     /** Whether [other] lies only days before the scan and [date] months. */
@@ -99,6 +104,8 @@ internal object DateRule {
                 (yearFirst > lastYear || inOrder == null && isYearsOlder(yearLast, yearFirst))
             val date = (if (isYearFirst) yearFirst else yearLast) ?: return
             used += match.range
+            val isDeparture = isDeparture(row, match)
+            val isAhead = readings[0].let { it != null && it > capturedOn }
             dates += PrintedDate(
                 row = index,
                 date = date,
@@ -108,8 +115,8 @@ internal object DateRule {
                     inOrder != null && otherOrder != null && otherOrder != inOrder &&
                     (isForeign || isLikelier(otherOrder, inOrder, capturedOn)),
                 isRepaired = match.value !in printed,
-                hasLaterLabel = hasLaterLabel(row, match),
-                isDeparture = isDeparture(row, match),
+                hasLaterLabel = hasLaterLabel(row, match) || isDeparture && isAhead,
+                isDeparture = isDeparture && !isAhead,
                 isAfterScan = isYearFirst && isAfterScan,
                 comesFirst = TIME_OR_LABEL.containsMatchIn(row) || index < TOP_ROWS && match.value.any { it.isLetter() },
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
@@ -148,13 +155,17 @@ internal object DateRule {
 
     /**
      * The dates on a row whose marks are misread or lost ("10 18:2026", "2026-10--18", "1018/2026", "1)--08-2026"): with a
-     * year of four digits, or beside a time or the word "Date". Only for a paper without another date of the purchase, and
-     * as every date that is put right unsure.
+     * year of four digits, or right beside a time or the word "Date". Only for a paper without any other date, and as every date
+     * that is put right unsure.
      */
     private fun damagedDatesOf(printed: String, index: Int, capturedOn: LocalDate, dayFirst: Boolean): List<PrintedDate> {
         val row = BRACKET.replace(readable(printed, capturedOn), "1")
-        val short = if (TIME_OR_LABEL.containsMatchIn(row)) DAMAGED_SHORT.findAll(row) else emptySequence()
-        val readings = (DAMAGED.findAll(row) + short).map { match ->
+        fun isBesideTimeOrLabel(match: MatchResult) = TIME_OR_LABEL_BEFORE.containsMatchIn(row.substring(0, match.range.first)) ||
+            TIME_BEHIND.containsMatchIn(row.substring(match.range.last + 1))
+        // "Trans 1018 2026": with spaces alone it can be other numbers.
+        val withYear = DAMAGED.findAll(row).filter { match -> match.value.any { it != ' ' && !it.isDigit() } || isBesideTimeOrLabel(match) }
+        val short = DAMAGED_SHORT.findAll(row).filter(::isBesideTimeOrLabel)
+        val readings = (withYear + short).map { match ->
             val (_, a, b, year) = match.groupValues
             match to bothOrders(a, b, year, dayFirst)
         } + DAMAGED_YEAR_FIRST.findAll(row).map { match ->
@@ -191,7 +202,12 @@ internal object DateRule {
     private fun hasLaterLabel(row: String, match: MatchResult): Boolean =
         row.substring(0, match.range.first).let { LATER.find(it, startIndex = maxOf(0, it.length - LABEL_LENGTH)) != null }
 
-    private fun isDeparture(row: String, match: MatchResult): Boolean = DEPARTURE.containsMatchIn(row.substring(0, match.range.first))
+    private fun isDeparture(row: String, match: MatchResult): Boolean {
+        val before = row.substring(0, match.range.first)
+        // "Arrival/Departure: 10/12/2026 - 10/14/2026": the second one.
+        val both = ARRIVAL_AND_DEPARTURE.find(before) ?: return DEPARTURE.containsMatchIn(before)
+        return before.substring(both.range.last + 1).any(Char::isDigit)
+    }
 
     /** [row] with misread months ("0ct", "Ju1") and years split by a space put right. */
     private fun readable(row: String, capturedOn: LocalDate): String =
@@ -299,7 +315,14 @@ internal object DateRule {
         "\\b(?:(?<!SELF[ -]?)CHECK(?:ED)?.?OUT|DEPART(?:URE|ED)?|EXIT(?:ED)?)(?:\\W*(?:DATE|TIME))*\\W*(?:(?:MON|TUE|WED|THU|FRI|SAT|SUN)[A-Z]*\\W*)?$",
     )
 
+    private val ARRIVAL_AND_DEPARTURE = pattern(
+        "\\b(?:ARRIV(?:AL|E|ED)?|CHECK.?IN)(?: DATE)?\\W{1,3}(?:(?:AND|TO) )?(?:DEPART(?:URE|ED)?|(?:CHECK.?)?OUT)\\b",
+    )
+
     /** The minutes can be misread ("16:A2"). */
-    private val TIME_OR_LABEL = pattern("[0-9]:[0-9][0-9A-Z]|[0-9]{2}:[A-Z][0-9]|DATE")
+    private const val TIME = "(?:[0-9]:[0-9][0-9A-Z]|[0-9]{2}:[A-Z][0-9])"
+    private val TIME_OR_LABEL = pattern("$TIME|DATE")
+    private val TIME_OR_LABEL_BEFORE = pattern("(?:$TIME(?: ?[AP]M)?|DATE)\\W*$")
+    private val TIME_BEHIND = pattern("^\\W*[0-9]{1,2}:[0-9]{2}")
     private val AMOUNT_AT_END = Regex("[0-9][.,][0-9]{2}\\s*$")
 }

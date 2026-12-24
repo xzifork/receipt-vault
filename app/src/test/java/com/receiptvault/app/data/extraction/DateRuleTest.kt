@@ -287,6 +287,17 @@ class DateRuleTest {
             }
             assertEquals(label, "2026-10-14?", date("PIER HOTEL\n$label 10/14/2026"))
         }
+        // Arrival and departure behind one label: the second date.
+        for (dates in listOf(
+            "Arrival/Departure: 10/12/2026 - 10/14/2026", "Check-in/Check-out: 10/12/2026 - 10/14/2026", "Arrival Date / Departure Date 10/12/26 10/14/26",
+            "Check In/Out: Oct 12, 2026 - Oct 14, 2026",
+        )) {
+            assertEquals(dates, "2026-10-14?", date("PIER HOTEL\n$dates\nPrinted 10/16/2026 10:15"))
+        }
+        // A departure that is still ahead is not the date, nor its digits in the other order.
+        assertEquals("2026-09-30?", date("Paid 09/30/2026 10:15\nDepart 12/05/2026"))
+        assertEquals("2026-02-10?", date("Paid 02/10/2026 10:15\nDepart 12/05/2026"))
+        assertEquals("2026-02-10?", date("Paid 10/02/2026 10:15\nDepart 05/12/2026", dayFirst))
         // Without such a label, or with a date that cannot be read behind it, the latest one that is not known to be another.
         val nights = "PIER HOTEL\n10/12/26 10:15 Room charge 90.00\n10/13/26 Room charge 90.00\n10/14/26 VISA 180.00"
         assertEquals("2026-10-14?", date(nights))
@@ -302,7 +313,7 @@ class DateRuleTest {
     fun aDateWithDamagedMarks_isPutRight_marked() {
         for (row in listOf(
             "10 18:2026 16:40", "10/ 18,2026", "Date: 1018/2026", "10/182026", "Date.10/18/2026", "Till 4,10/18/2026", "2026-10--18", "2026/ 10/ 18", "2026 10-18",
-            "Date 10/1826", "Date: 1018/26", "10/18-26 16:40", "DATE 10.18.\"26", "10/18-2026",
+            "Date 10/1826", "Date: 1018/26", "10/18-26 16:40", "4:40 PM 10/1826", "16:40 1018 2026", "DATE 10.18.\"26", "10/18-2026",
         )) {
             assertEquals(row, "2026-10-18?", date("KIOSK\n$row"))
         }
@@ -313,10 +324,12 @@ class DateRuleTest {
         // Only without another date.
         assertEquals("2026-10-17", date("KIOSK\n10 08:2026 16:40\n10/17/2026"))
         assertEquals(listOf("2026-10-17"), readPaper("KIOSK\n10 08:2026 16:40\n10/17/2026").dates.map { it.value })
+        // Nor before a return date that is printed as one.
+        assertEquals("2026-11-25?", date("KIOSK\nReturn by 11/25/2026\nDate: 1018/2026"))
         // Other numbers: without a mark, a season, a month, an amount, a phone number, a time, no time or "Date" beside it.
         for (row in listOf(
             "Ref 10182026", "Season 2025-2026", "10/2026 16:40", "10:18 PM 1018.26", "Tel 10-1826 16:40", "16:40 10:18:26", "Ref 1018/26", "Ref 18-2026 10-7",
-            "Lane 2026 10:18 AM", "Ref 77-10/18-2026-4",
+            "11:20 Store 0412/21", "16:40 Table 12/1024", "Trans 1018 2026", "Table 4 12 2026", "Lane 2026 10:18 AM", "Ref 77-10/18-2026-4",
         )) {
             assertNull(row, date("KIOSK\n$row"))
         }
@@ -327,6 +340,12 @@ class DateRuleTest {
         for (row in listOf("10/17/97", "10/17/97 16:40", "Oct 17 '97", "17-OCT-97")) assertEquals(row, "1997-10-17?", date("KIOSK\n$row"))
         assertEquals("1990-10-17?", date("KIOSK\n10/17/90"))
         assertEquals("2026-10-17", date("KIOSK\nTel 10-12-98\n10/17/2026 16:40"))
+        // Any other date comes first, also one that expires or has to be put right.
+        assertEquals("2026-10-17", date("Rev 10-12-98\nHARBOUR CARS\n10/17/2026"))
+        for (row in listOf("88/14/2026" to "2026-08-14?", "Date: 1018/2026" to "2026-10-18?", "Return by 11/20/2026" to "2026-11-20?")) {
+            assertEquals(row.first, row.second, date("Rev 10-12-98\nHARBOUR CARS\n${row.first}"))
+        }
+        assertEquals("2026-10-14?", date("Exit 10-12-98\nPIER HOTEL\nRoom 12\n10/14/2026"))
         // Not the year first: a misread 0.
         assertEquals("2026-06-06?", date("KIOSK\n96/06/26"))
     }
