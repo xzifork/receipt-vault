@@ -80,7 +80,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 
 ## Re-running OCR (not decided)
 
-- Re-run text recognition (OCR) on any saved receipt, beyond "Read again" after a failed reading.
+- A button that reads any saved receipt again by hand.
 
 ## Page editing and version history (not decided)
 

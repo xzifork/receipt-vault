@@ -48,6 +48,7 @@ Only what the owner decided, one line each, with the reason and its origin: "(ow
 - Step ⑤ keeps its line reconstruction for camera photos (tilt, skew, background) instead of leaving it to ⑥, because ⑥ would otherwise grow too big; problems found later are fixed after ⑥ (owner decision, 2026-12-08).
 - The required checks build both builds (standard and without Google Play services) from step ⑤ on (owner decision, 2026-12-08).
 - Step ⑥ adds schema version 4 and leaves version 3 frozen, because changing version 3 would have forced an uninstall of the debug app on the phone (approved by the owner with the plan, 2026-12-23).
+- When an update changes how images are read, receipts read before are read again by themselves in the background; when only the rules change, only name, date and total are worked out again. The two have separate versions, and schema version 5 stores the one a page was read with, because otherwise old receipts would never get the improvements (owner decision, 2026-12-24).
 
 ## Roadmap and scope
 
