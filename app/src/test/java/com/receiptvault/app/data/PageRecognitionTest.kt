@@ -907,6 +907,84 @@ class PageRecognitionTest {
         assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
     }
 
+    // --- Long pages ([readWords]; a page of 41 × 123 is read in three pieces) ---
+
+    @Test
+    fun aLongPage_isReadInPieces_andItsRowsAreRebuiltInOrder() {
+        vault.scan(jpegBytes(width = 41, height = 123))
+        // Near the top of each piece and, seen again on the next one, near the bottom.
+        behaviour[41] = {
+            listOf(word("P${recognized.size}", left = 2f, top = 40f, confidence = 0.9f), word("2.50", left = 60f, top = 40f, confidence = 0.7f))
+        }
+
+        run()
+
+        assertEquals(listOf(82 to 124, 82 to 124, 82 to 124), sizes)
+        val page = page(41)
+        assertEquals("P1\t2.50\nP2\t2.50\nP3\t2.50", page.ocrText!!.replace(" 2.50", "\t2.50"))
+        assertEquals(3, page.ocrConfidences!!.split(' ').size)
+    }
+
+    @Test
+    fun oneFailingPiece_failsTheWholePage() {
+        val failures = listOf(
+            RecognitionTimeoutException() to 1,
+            RecognitionModelMissingException() to 0,
+            IllegalStateException("cannot be read") to 1,
+        )
+        for ((failure, attempts) in failures) {
+            vault.wipe()
+            recognized.clear()
+            vault.scan(jpegBytes(width = 41, height = 123))
+            behaviour[41] = {
+                // Enlarged or not, the first piece can be read and the second cannot.
+                if (recognized.size % 2 == 0) throw failure
+                listOf(word("P1"))
+            }
+            run()
+            assertPage(41, OcrStatus.PENDING, null, attempts)
+        }
+        // The last one was tried again as it is.
+        assertEquals(4, recognized.size)
+    }
+
+    @Test
+    fun aPieceTooLargeForTheMemory_startsThePageAgain_asItIs() {
+        vault.scan(jpegBytes(width = 41, height = 123))
+        behaviour[41] = {
+            if (sizes.size == 2) throw OutOfMemoryError("enlarged")
+            emptyList()
+        }
+
+        run()
+
+        assertEquals(listOf(82, 82, 41, 41, 41), sizes.map { it.first })
+        assertPage(41, OcrStatus.DONE, "", attempts = 0)
+    }
+
+    @Test
+    fun aPageThatNeedsAnotherRecognition_waitsForAnExportThatStartedMeanwhile() {
+        // A long page after its first piece, and one the recognizer fails on once enlarged.
+        for ((height, fails) in listOf(123 to false, 60 to true)) {
+            vault.wipe()
+            recognized.clear()
+            vault.scan(jpegBytes(width = 41, height = height))
+            behaviour[41] = {
+                archiveJob.set(true)
+                if (fails) throw IllegalStateException("enlarged")
+                listOf(word("W41"))
+            }
+            run()
+            assertEquals(listOf(41), recognized)
+            assertPage(41, OcrStatus.PENDING, null, attempts = 0)
+
+            archiveJob.set(false)
+            behaviour.clear()
+            run()
+            assertEquals(OcrStatus.DONE, page(41).ocrStatus)
+        }
+    }
+
     // --- Pages an older version of the reading read ---
 
     /** The page as the version before this one left it: read, with "Old <width>", or failed, without text. */
