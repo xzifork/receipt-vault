@@ -21,4 +21,4 @@ Each step is one PR. A new session picks up a step in progress from the open PRs
 
 ## Next
 
-- [ ] **⑦ FTS full-text search** — needs a plan
+- [ ] **⑦ Search and filters** (shop name, note, amount and text; by date and price) — needs a plan
