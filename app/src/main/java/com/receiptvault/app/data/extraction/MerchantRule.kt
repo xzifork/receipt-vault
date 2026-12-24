@@ -98,10 +98,10 @@ internal object MerchantRule {
             if (canBeName) Candidate(name, i) else null
         }
 
-    /** Whether [name] is "Receipt", "Invoice" or "Welcome" with at most one letter misread, not counting accents read into it. */
+    /** Whether [name] is one of the [HEADINGS] with at most one letter misread, two in a long one. */
     private fun isReceiptHeading(name: String): Boolean {
-        val word = letters(ACCENTS.replace(Normalizer.normalize(name, Normalizer.Form.NFD), ""))
-        return HEADINGS.any { Misreadings.differences(word, it) <= 1 }
+        val word = letters(name)
+        return HEADINGS.any { Misreadings.differences(word, it) <= if (it.length < 10) 1 else 2 }
     }
 
     private fun aboveAmounts(rows: List<String>): Int = rows.indexOfFirst { AMOUNT.containsMatchIn(it) }.let { if (it < 0) rows.size else it }
@@ -122,8 +122,9 @@ internal object MerchantRule {
         return if (letters(name) in NAMES) name else BRANCH.replace(name, "")
     }
 
-    /** Capital letters and digits only, so case, spaces and punctuation do not count. */
-    private fun letters(text: String): String = text.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+    /** Capital letters and digits only, so case, accents, spaces and punctuation do not count. */
+    private fun letters(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD).uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
 
     private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
@@ -237,8 +238,10 @@ internal object MerchantRule {
     private const val STRAY_SIGNS = "|\\/_~^<>=*•·- "
     private val PHONE = Regex("\\b[0-9]{3}[^0-9]{0,3}[0-9]{3}[^0-9][0-9]{4}")
 
-    private val HEADINGS = listOf("RECEIPT", "INVOICE", "WELCOME")
-    private val ACCENTS = Regex("\\p{M}")
+    private val HEADINGS = listOf(
+        "RECEIPT", "INVOICE", "WELCOME", "TRANSACTIONRECORD", "SALESDRAFT", "SALESORDER", "PRINTBILL", "TABLEACCOUNT", "SETTLEMENTREPORT",
+        "PASSENGER", "RECEIVED", "MONTHLY", "HOTELADDRESS", "CREDITCARDVOUCHER", "DUPLICATE",
+    )
 
     /** The whole line is a word every receipt can have, or a label with its number, name or nothing after it. */
     private val RECEIPT_WORD = pattern(

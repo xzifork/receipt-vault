@@ -38,6 +38,8 @@ class MerchantRuleTest {
             "Electronic statement", "Points", "Points 40", "Eat in", "Eat in order", "Eat in T24", "Room", "Room 244", "Room: 16 A", "Room no", "Room rate",
             // One letter off, also with accents or a space read into them.
             "RECEPT", "Rece ipt", "INV0ICE", "INVOLCE", "VELCOME", "RÉÇEIPT", "REÇElPT",
+            "TRANSACTION RECORD", "-TRANSACTICN REcoRD", "Sales draft", "SALES ORDER", "PRINT BILL", "Table account", "Settlement report", "PASSENGER",
+            "Received", "Monthly", "MONTHIY", "Hotel address", "Credit card voucher", "***DUPL ICATE ***",
         )
         for (row in rows) assertEquals(row, "City Hardware", name("$row\nCity Hardware\nPaint 5.00"))
     }
@@ -110,6 +112,8 @@ class MerchantRuleTest {
         for ((printed, chain) in overRows) {
             assertEquals(printed, chain, name("Win a trip today\n${printed.replaceFirst(' ', '\n')}\nTea 5.00"))
         }
+        // Nor do accents read into it.
+        assertEquals("Whole Foods Market", name("Win a trip today\nWHÒLE FÕODS\nMARKET\nTea 5.00"))
         assertEquals("Buca di Beppo", name("Win a trip today\nBUCA\nDI\nBEPPO\nTea 5.00"))
         // The digit belongs to the name.
         assertEquals("7-Eleven", name("7 ELEVEN\nTea 5.00"))
@@ -314,7 +318,7 @@ class MerchantRuleTest {
         for (row in listOf(
             "Restaurant Nora", "Restaurant Update", "Account Books", "Cookies Please", "Clean Laundry", "Sale & Pepe", "Paid Parking", "Numbers",
             "Anna Hill, MD", "Harbour Trading, CO.", "Tea, Pie", "Pier Cafe, North", "TEA, OR COFFEE", "Marina 12", "The Invoice", "Pageant 9",
-            "Page Lane Books", "Restaurant: Pier Cafe", "Rental Depot No 5", "Credit Carpets", "Voucher Corner",
+            "Page Lane Books", "Restaurant: Pier Cafe", "Rental Depot No 5", "Credit Carpets", "Voucher Corner", "Messenger", "Hotel", "Sales & Drafts Bar", "Account Tables",
         )) {
             assertEquals(row, if (row == "The Invoice") "Tea" else row, name("$row\nTea\n5.00"))
         }
