@@ -292,6 +292,7 @@ class DateRuleTest {
         // Arrival and departure behind one label: the second date.
         for (dates in listOf(
             "Arrival/Departure: 10/12/2026 - 10/14/2026", "Check-in/Check-out: 10/12/2026 - 10/14/2026", "Arrival Date / Departure Date 10/12/26 10/14/26",
+            "Arrival Time/Departure Time: 10/12/2026 - 10/14/2026",
             "Check In/Out: Oct 12, 2026 - Oct 14, 2026",
         )) {
             assertEquals(dates, "2026-10-14?", date("PIER HOTEL\n$dates\nPrinted 10/16/2026 10:15"))

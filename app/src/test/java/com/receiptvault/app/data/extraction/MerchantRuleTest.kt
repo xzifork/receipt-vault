@@ -440,9 +440,13 @@ class MerchantRuleTest {
         }
         assertEquals("Pier Cafe", name("Sales Report Page 1 of 2\nPier Cafe\nTea 5.00"))
         assertEquals("Harbour Books", name("Store: Harbour Books\nTea 5.00"))
+        // Words of a label that are a name.
+        for ((row, shop) in listOf("The Repair Shop 555-010-4477" to "The Repair Shop", "The Phone Shop Invoice 1234" to "The Phone Shop", "The Mobile Shop #12" to "The Mobile Shop")) {
+            assertEquals(shop, name("$row\nScreens and batteries\nTea 5.00"))
+        }
         for (row in listOf(
             "Springfield, OR Page 1 of 2", "Guest folio Page 2", "Service address: Harbour Lane Page 1", "Page 2 continued", "Page: l of 2", "Page No. 1",
-            "Store: 1234", "Store: Online", "Store: Online Store", "Store:",
+            "Store: 1234", "Store: Online", "Store: Online Store", "Store: Online Shop", "Store:",
         )) {
             assertNull(row, name("$row\nTea 5.00"))
         }

@@ -2,7 +2,6 @@ package com.receiptvault.app.data.extraction
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -335,8 +334,10 @@ class TotalRuleTest {
             assertEquals(row, "32.00?", total("HARBOUR INN\nRoom 30.00\nTax 2.00\nRate 45.00\n$row"))
         }
         assertEquals("-32.00?", total("HARBOUR INN\nRoom -30.00\nRate -45.00\nVISA -32.00"))
-        // Another payment, a tip that was added to it, and words that are no card.
-        assertEquals("45.00?", total("HARBOUR INN\nDinner 45.00\nCASH 20.00\nVISA 25.00"))
+        // What is missing to the larger amount is printed: another payment, or a tip that was added. And words that are no card.
+        for (other in listOf("CASH", "Apple Pay", "Pier Points")) {
+            assertEquals(other, "45.00?", total("HARBOUR INN\nDinner 45.00\n$other 20.00\nVISA 25.00"))
+        }
         assertEquals("45.00?", total("HARBOUR INN\nDinner 40.00\nVISA 40.00\nTip 5.00\n45.00"))
         assertEquals("8.00?", total("KIOSK\nMC DOUBLE 3.29\nFries 8.00"))
         assertEquals("20.00?", total("KIOSK\nLions VS Bears 12.00\nMug 20.00"))
@@ -357,7 +358,13 @@ class TotalRuleTest {
         assertEquals("40.00?", total("CITY CABS\nRide 40.00\nThe total is valid for the next 8 days"))
         assertEquals("40.00?", total("CITY CABS\nRide 45.00\nThank you for riding with us today Total 40.00"))
         assertEquals("40", total("CITY CABS\nTOTAL TO PAY 40"))
-        // One at the end of its row or beside a currency sign counts there too.
+        for (row in listOf(
+            "Please pay the total amount due by 15 Oct 2026", "For the total amount due please call us on 555 1234", "For the total amount due please call our desk 1234",
+        )) {
+            assertEquals(row, "40.00?", total("CITY WATER\nUsage 40.00\n$row"))
+        }
+        assertEquals("8.00?", total("PIER CAFE\nCake 8.00\nPay a total of 8 visits and get one free 10"))
+        // One beside a currency sign counts there too.
         assertEquals("1200", total("NOODLE BAR\nTOTAL AMOUNT TO PAY INCL. TAX ¥1200"))
         assertEquals("1200", total("NOODLE BAR\nTOTAL AMOUNT TO PAY ¥1200 incl. all taxes"))
         assertEquals("80.00?", total("KIOSK\nLamp 100.00\nTO PAY80.00"))
@@ -694,7 +701,7 @@ class TotalRuleTest {
         assertEquals("12.50?", total("$items\nTOTAL #2150"))
         assertEquals("24.50?", total("$items\nTOTAL 24.50\nGRAND TOTAL ITEMS 2150"))
         // The year of a date, and currencies without decimals.
-        for (row in listOf("AMOUNT DUE BY 15 OCT 2026", "AMOUNT DUE 10 15 2026")) assertNotEquals(row, "20.26?", total("$items\n$row"))
+        for (row in listOf("AMOUNT DUE BY 15 OCT 2026", "AMOUNT DUE 10 15 2026")) assertEquals(row, "21.50?", total("$items\n21.50\n$row"))
         for (row in listOf("TOTAL JPY 2150", "TOTAL ¥2150", "TOTAL ₩2150", "TOTAL Rp2150")) assertEquals(row, "2150?", total("$items\n$row"))
         // The printed currency stays.
         assertEquals("EUR", readPaper("$items\nTOTAL EUR 2150").sign)
@@ -728,6 +735,8 @@ class TotalRuleTest {
         assertEquals("19.44?", total("KIOSK\nMug 18.00\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL"))
         assertEquals("19.44?", total("KIOSK\nMug 12.00\nTea 6.00\nSUBTOTAL 18.00\nTAX 1.44"))
         assertEquals("21.24?", total("PIER CAFE\nSoup 12.00\nTea 6.00\nSUBTOTAL 18.00\n10% SERVICE 1.80\nTAX 1.44"))
+        // A tax row that names the subtotal.
+        assertEquals("19.44?", total("KIOSK\nSUBTOTAL 18.00\nTAX 8% ON 18.00 1.44"))
         // Paid as it is, taken off, or a larger amount that can be the total.
         for (paid in listOf("VISA 18.00", "Apple Pay 18.00")) assertEquals(paid, "18.00?", total("KIOSK\nSUBTOTAL 18.00\nTAX 1.44\n$paid"))
         assertEquals("18.00?", total("KIOSK\nMug 18.00\nSUBTOTAL 18.00\nTAX 1.44\nCOUPON 2.00"))

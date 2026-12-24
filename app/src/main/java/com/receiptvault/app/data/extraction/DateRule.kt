@@ -316,7 +316,7 @@ internal object DateRule {
     )
 
     private val ARRIVAL_AND_DEPARTURE = pattern(
-        "\\b(?:ARRIV(?:AL|E|ED)?|CHECK.?IN)(?: DATE)?\\W{1,3}(?:(?:AND|TO) )?(?:DEPART(?:URE|ED)?|(?:CHECK.?)?OUT)\\b",
+        "\\b(?:ARRIV(?:AL|E|ED)?|CHECK.?IN)(?: (?:DATE|TIME))?\\W{1,3}(?:(?:AND|TO) )?(?:DEPART(?:URE|ED)?|(?:CHECK.?)?OUT)\\b",
     )
 
     /** The minutes can be misread ("16:A2"). */

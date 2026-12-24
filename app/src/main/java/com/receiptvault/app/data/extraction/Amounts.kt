@@ -15,12 +15,12 @@ internal object Amounts {
     /** Also whole amounts and amounts with one decimal ("1200", "1,234", "12.5"); for rows that name a total. */
     fun any(row: String): List<Amount> = find(ANY, row)
 
-    /** The numbers on a row that could be an amount: at its end ("NOODLES 800") or beside a currency sign. */
-    fun atEnd(row: String): List<Amount> = ANY.findAll(row).filter { match ->
+    /** The whole numbers on a row that could be an amount: at its end ("NOODLES 800") or beside a currency sign. */
+    fun wholeAtEnd(row: String): List<Long> = ANY.findAll(row).filter { match ->
         val digits = match.groups[1]!!
         digits.value.isNotEmpty() && digits.value[0] != '0' &&
             (row.length - 1 - digits.range.last <= MAX_AFTER_AMOUNT || sign(row, match) != null)
-    }.mapNotNull { amountOf(row, it) }.toList()
+    }.mapNotNull { amountOf(row, it)?.cents }.toList()
 
     fun withoutAmounts(row: String): String = DECIMALS.replace(row, "")
 

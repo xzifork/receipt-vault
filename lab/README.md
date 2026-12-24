@@ -12,7 +12,7 @@ bash lab/run.sh . /tmp/lab/new.txt /tmp/lab/words
 python3 lab/score.py /tmp/lab/answers.json dev /tmp/lab/new.txt
 ```
 
-To compare, run `run.sh` with a checkout of the older code as well and add its output at the end of the `score.py` line, with `-l 20` to list what changed. After every change, list each value that became wrong (`-l`) and look at each one; for a new wide rule also check ordinary made-up receipts, as the photos hold few of them.
+To compare, run `run.sh` with a checkout of the older code as well and add its output at the end of the `score.py` line, with `-l 20` to list what changed. After every change, list each value that became wrong (`-l`) and look at each one.
 
 - `dev` (842 photos): the rules were tuned on these.
 - `mixed` (294): partly seen while tuning step ⑥.

@@ -36,7 +36,7 @@ internal object TotalRule {
     /** [row] with the point put back in "TOTAL 2150" or "TAX 1.20 BAL 2150", when that is about as much as the [largest] amount. */
     private fun withLostPoint(row: String, largest: Long): String {
         // "AMOUNT DUE BY 15 OCT 2026" ends with a year.
-        if (!isTotal(row) || MONTH.containsMatchIn(row) || Amounts.withDecimals(row).isNotEmpty() && !isBalance(row)) return row
+        if (!isTotal(row) || isSentence(row) || MONTH.containsMatchIn(row) || Amounts.withDecimals(row).isNotEmpty() && !isBalance(row)) return row
         return POINTLESS.replace(row) {
             val number = it.value
             if (number.toLong() in largest / 10..largest * 10) "${number.dropLast(2)}.${number.takeLast(2)}" else number
@@ -53,9 +53,15 @@ internal object TotalRule {
             repaired,
             rows.mapIndexed { i, row ->
                 val belowTotal = i > 0 && isTotal(rows[i - 1]) && !Amounts.hasWords(row) && Amounts.any(rows[i - 1]).isEmpty()
-                if (!isTotal(row) && !belowTotal) Amounts.withDecimals(row) else if (isSentence(row)) Amounts.atEnd(row) else Amounts.any(row)
+                val decimals = Amounts.withDecimals(row)
+                when {
+                    !isTotal(row) && !belowTotal -> decimals
+                    // "Please pay the total amount by 15 Oct 2026"
+                    isSentence(row) -> decimals.ifEmpty { Amounts.any(row).filter { Amounts.signBeside(row, it.text) != null } }
+                    else -> Amounts.any(row)
+                }
             },
-            otherNumbers = rows.flatMap(Amounts::atEnd).map { it.cents },
+            otherNumbers = rows.flatMap(Amounts::wholeAtEnd),
         )
         return if (whole.hasLabelledTotal) whole.result() else exact.result()
     }
@@ -190,7 +196,7 @@ internal object TotalRule {
             // its first digits lost ("9.80" for 39.80).
             // "BALANCE DUE 10.00" below the payment: that was only a part.
             val isPartlyPaid = rowsWith(::isTotal).flatMap(::near).any { it != 0L }
-            val charged = if (!isGuess || isConfirmed || isPartlyPaid) null else chargedCard()
+            val charged = if (!isGuess || isConfirmed || isPartlyPaid) null else chargedCard(total)
             if (charged != null && !"$total".endsWith("$charged")) {
                 // "VISA -45.00" is a payment; on a refund the other amounts have a minus as well.
                 val isRefund = candidate(total).value.startsWith('-')
@@ -206,11 +212,11 @@ internal object TotalRule {
             )
         }
 
-        /** The amount charged to a card, when it is the only payment, and no tip was added to it afterwards. */
-        private fun chargedCard(): Long? {
+        /** The amount charged to a card, when it is the only payment, and nothing printed (cash, a tip) is what is missing to [largest]. */
+        private fun chargedCard(largest: Long): Long? {
             fun paid(rows: Collection<Int>) = rows.flatMap(::near).filter { it != 0L }.distinct().singleOrNull()
             val cardRows = rowsWith { CARD.containsMatchIn(it) || ONLY_CARD.matches(Amounts.withoutAmounts(it)) }
-            return paid(cardRows)?.takeIf { charged -> charged == paid(cardRows union paymentRows) && tips.none { charged + it in scores } }
+            return paid(cardRows)?.takeIf { charged -> charged == paid(cardRows union paymentRows) && largest - charged !in scores }
         }
 
         private fun candidate(value: Long): Candidate {
@@ -232,7 +238,7 @@ internal object TotalRule {
             val below = row + 1 until rows.size
             val isReduced = below.any { DEDUCTION.containsMatchIn(rows[it]) || !isMinus(subtotal) && amounts[it].any(::isMinus) }
             val isSubtotal = isGuess && total == subtotal.cents
-            val isPaid = isSubtotal && below.any { total in cents[it] }
+            val isPaid = isSubtotal && below.any { total in cents[it] && it !in taxRows }
             if (total >= subtotal.cents && !isSubtotal || isReduced || isPaid || isNamedTwice(total)) return null
             fun extras(named: Collection<Int>) =
                 named.filter { it in below && !TOTAL.containsMatchIn(rows[it]) }.mapNotNull { near(it).lastOrNull() }

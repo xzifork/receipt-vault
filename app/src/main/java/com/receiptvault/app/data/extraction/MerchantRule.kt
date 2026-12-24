@@ -288,7 +288,8 @@ internal object MerchantRule {
     private val LETTER = Regex("[A-Za-z]")
     private val AMOUNT = Regex("[0-9]+[.,]\\s?[0-9]{2}(?![0-9])")
 
-    private val STORE = pattern("^\\W*store\\s*:\\s*")
+    /** "Store: Harbour Books"; behind it "Online Shop" is no name. */
+    private val STORE = pattern("^\\W*store\\s*:\\s*(?:online shop\\W*$)?")
 
     /** "Page 1 of 2", also beside a name. */
     private val PAGE = pattern("\\W*\\bpage\\W*(?:no\\b\\W*)?[0-9l]{1,3}\\b(?:\\s*(?:of|/)\\s*[0-9l]{1,3}\\b)?\\W*")
@@ -306,7 +307,7 @@ internal object MerchantRule {
     private val ONLY_LABEL = pattern(
         "(?:[^A-Z]*\\b(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|" +
             "date|time|on|at|by|or|and|to|for|of|the|this|your|our|us|new|open(?:ed)?|closed|printed|issued|sold|placed|created|paid|" +
-            "orders?|reservations?|bookings|enquiries|billing|sales?|shop|service|support|help|info|office|contact|questions|" +
+            "orders?|reservations?|bookings|enquiries|billing|sales?|service|support|help|info|office|contact|questions|" +
             "phone|telephone|tel|fax|call|text|mobile|cell|whatsapp|toll|free|tax|vat|gst|hst|pst|e|electronic|digital|online|" +
             "simplified|full|pro|forma|proforma|commercial|retail|customer|original|duplicate|final|cash|credit|abbreviated|" +
             "standard|continued|company|regular|rental|repair|store|pharmacy)\\b)+[^A-Z]*",
