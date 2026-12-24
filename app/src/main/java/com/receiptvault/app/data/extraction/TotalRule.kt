@@ -106,11 +106,16 @@ internal object TotalRule {
                 near(row).let { it.isNotEmpty() && it.max() * 4 < most }
             val totals = named.filterNot { isTax(it) || isSavings(it) }
             fun isRepeated(row: Int, other: Int) = amountRow[row] != amountRow[other] && near(row).any { it != 0L && it in near(other) }
-            // What an earlier bill left; its payment is not this one's.
-            val earlier = rowsWith(PREVIOUS::containsMatchIn).flatMap(::near)
+            // An earlier bill; its payment is not this one's.
+            val earlier = rowsWith(EARLIER::containsMatchIn).flatMap(::near)
+            // Nothing is charged below a payment: "Greeting card 6.00" above another item is one itself.
+            fun isCharge(row: Int, payment: Int) = Amounts.hasWords(rows[row]) && near(row).any { it !in near(payment) } &&
+                LABELS.none { it.containsMatchIn(rows[row]) }
             fun isLeft(row: Int): Boolean {
                 val left = near(row).maxOrNull() ?: return false
-                val isBelowPayment = paymentRows.any { other -> other < row && near(other).any { it > left && it !in earlier } }
+                val isBelowPayment = paymentRows.any { other ->
+                    other < row && near(other).any { it > left && it !in earlier } && (other + 1 until row).none { isCharge(it, other) }
+                }
                 return isBelowPayment || totals.any { other ->
                     val isTotalWord = !isBalance(rows[other])
                     val isBelow = other < row && (isTotalWord || (other..row).any { it in paymentRows || it !in totals && isRepeated(it, other) })
@@ -384,7 +389,8 @@ internal object TotalRule {
     private val BALANCE = words("(?:[A-Z]\\*)?[^A-Z]*(?:(?:TAX[^A-Z]*)?BAL(?:ANCE)?(?:\\.? ?DUE)?|PAYMENT (?:AMOUNT|DUE))[^A-Z]*(?:USD[^A-Z]*)?")
 
     private val PAYMENT_AMOUNT = words("PAYMENT AMOUNT")
-    private val PREVIOUS = words("PREVIOUS")
+    private const val EARLIER_BILL = "PREVIOUS|\\b(?:LAST|PRIOR) (?:BILL|PAYMENT|BALANCE|STATEMENT|INVOICE)"
+    private val EARLIER = words(EARLIER_BILL)
 
     /** Can also name something else, such as a part of the total or cash handed over. */
     private val WEAK = words(
@@ -392,7 +398,7 @@ internal object TotalRule {
             "[0-9] ITEMS? TOTAL|TOTAL FOR [0-9]+ ITEM|AUTH(?:ORIZED)? ?(?:AMOUNT|AMT)",
     )
     private val NOT_TOTAL = words(
-        "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|PREVIOUS|REMAINING|" +
+        "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|$EARLIER_BILL|REMAINING|" +
             "(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|" +
             "(?<!(?:INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:(?:TAX|VAT|[GHPQ]ST)[^A-Z0-9]{1,3}(?:AND )?)?)(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
             "TOTAL *(?:EFT|GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b|" +

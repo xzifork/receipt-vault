@@ -1142,10 +1142,10 @@ class PageRecognitionTest {
         ready.set(true)
         assertTrue(recognized.isEmpty())
 
-        // The recognizer fails on both.
+        // The recognizer fails on both: only their attempts count.
         listOf(41, 42).forEach { behaviour[it] = { throw IllegalStateException("recognizer broken") } }
         run()
-        assertUntouched()
+        listOf(41, 42).forEach { assertStillOld(it, attempts = 1) }
     }
 
     @Test
@@ -1217,6 +1217,57 @@ class PageRecognitionTest {
         recognized.clear()
         run()
         assertTrue(recognized.isEmpty())
+    }
+
+    @Test
+    fun pagesReadAgain_thatAlwaysFail_areGivenUp_andTheOnesBehindThemGetTheirTurn() {
+        for ((minutes, width) in listOf(41, 42, 43).withIndex()) {
+            later(minutes.toLong())
+            vault.scan(jpegBytes(width = width))
+        }
+        readByAnOlderVersion(41, 42, 43)
+        for (width in listOf(42, 43)) behaviour[width] = { throw IllegalStateException("cannot be read") }
+
+        repeat(2) { run() }
+        assertStillOld(43, attempts = 2)
+        assertStillOld(42, attempts = 2)
+        assertStillOld(41, attempts = 0)
+        repeat(2) { run() }
+        for (width in listOf(42, 43)) assertPage(width, OcrStatus.DONE, "Old $width", attempts = 0)
+        assertPage(41, OcrStatus.DONE, "W41", attempts = 0)
+    }
+
+    @Test
+    fun aNewPageThatAlwaysFails_isGivenUp_besidePagesThatAlwaysFailToo() {
+        vault.scan(jpegBytes(width = 41), jpegBytes(width = 42), jpegBytes(width = 43))
+        later(1)
+        vault.scan(jpegBytes(width = 44))
+        failedInAnOlderVersion(41, 42)
+        readByAnOlderVersion(43)
+        for (width in listOf(41, 42, 44)) behaviour[width] = { throw IllegalStateException("cannot be read") }
+
+        run()
+        // The pages an older version gave up neither stop the run nor give the new one its attempt back.
+        assertPage(43, OcrStatus.DONE, "W43", attempts = 0)
+        assertPage(44, OcrStatus.PENDING, null, attempts = 1)
+        repeat(2) { run() }
+
+        for (width in listOf(41, 42, 44)) assertPage(width, OcrStatus.FAILED, null, attempts = 0)
+    }
+
+    @Test
+    fun aNewPageThatAlwaysFails_besideAPageReadBefore_isGivenUpAfterIt() {
+        vault.scan(jpegBytes(width = 41))
+        later(1)
+        vault.scan(jpegBytes(width = 42))
+        readByAnOlderVersion(41)
+        for (width in listOf(41, 42)) behaviour[width] = { throw IllegalStateException("cannot be read") }
+
+        repeat(3) { run() }
+        assertPage(41, OcrStatus.DONE, "Old 41", attempts = 0)
+        assertPage(42, OcrStatus.PENDING, null, attempts = 0)
+        repeat(3) { run() }
+        assertPage(42, OcrStatus.FAILED, null, attempts = 0)
     }
 
     @Test

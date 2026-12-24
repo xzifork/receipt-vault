@@ -553,6 +553,32 @@ class TotalRuleTest {
     }
 
     @Test
+    fun theLastBill_andItsPayment_areNoPaymentOfThisOne() {
+        assertEquals("45.00", total("CITY WATER\nLAST PAYMENT RECEIVED 80.00\nCURRENT CHARGES 45.00\nBALANCE DUE 45.00"))
+        for (bill in listOf("LAST BILL", "PRIOR BILL", "LAST BILL AMOUNT", "Last statement")) {
+            assertEquals(bill, "45.00?", total("CITY WATER\n$bill 80.00\nPAYMENT 80.00\nBALANCE DUE 45.00"))
+        }
+    }
+
+    @Test
+    fun anItemNamedLikeAPayment_doesNotMakeTheBalanceWhatIsLeft() {
+        assertEquals("4.00", total("PIER GIFTS\nGreeting card 6.00\nCoupon -2.00\nBALANCE DUE 4.00\nVISA 4.00"))
+        assertEquals("4.00", total("PIER GIFTS\nGreeting card\n6.00\nCoupon\n-2.00\nBALANCE DUE\n4.00\nVISA\n4.00"))
+        assertEquals("5.00?", total("PIER GIFTS\nDiscover Magazine 6.00\nPens 2.00\nBALANCE DUE 5.00"))
+        // What follows a payment is the change, points or the payment once more.
+        assertEquals("30.00?", total("CITY GARAGE\nBrakes 30.00\nVISA 30.00\nApproved 30.00\nPoints 3.00\nBALANCE DUE 10.00"))
+    }
+
+    @Test
+    fun aSpaceForThePoint_behindDue_isPutRight() {
+        for (row in listOf("TOTAL DUE 12 50", "AMOUNT DUE 12 50", "BALANCE DUE 12 50", "Total due: 12 50")) {
+            assertEquals(row, "12.50?", total("KIOSK\nPens 8.00\n$row"))
+        }
+        // With a dash it can be a date.
+        assertTrue(readPaper("KIOSK\nPens 8.00\nAMOUNT DUE 12-27").totals.none { it.value == "12.27" })
+    }
+
+    @Test
     fun eft_isAPayment() {
         assertEquals("30.00?", total("CITY GARAGE\nBrakes 30.00\nTOTAL EFT 30.00\nBALANCE DUE 0.00"))
         assertEquals("30.00", total("CITY GARAGE\nBrakes 20.00\nOil 10.00\nEFTPOS 30.00\nBALANCE DUE 0.00"))

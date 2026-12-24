@@ -235,6 +235,17 @@ class LineReconstructionTest {
     }
 
     @Test
+    fun aStrayAmountInLineWithARow_doesNotTakeThePlaceOfTheAmounts() {
+        val rows = listOf("Harbour Rides" to "", "Fare" to "18.40", "Booking fee" to "2.10", "Tip" to "3.00", "Total" to "23.50")
+        val top = cy - 6 * pitch
+        val texts = layout(rows.map { it.first to "" })
+        val amounts = layout(rows.map { "" to it.second }, y0 = top + 0.1 * h, rowPitch = pitch, height = 1.4 * h)
+        // Beyond the amounts and exactly on a row's level.
+        val stray = layout(listOf("7.77" to ""), x0 = cx + 33 * charWidth, y0 = top + 2 * pitch)
+        assertEquals("Harbour Rides\nFare\t18.40\nBooking fee\t2.10\nTip\t3.00\nTotal\t23.50", rebuild(texts + amounts + stray))
+    }
+
+    @Test
     fun amountsOfAMuchLargerPrint_orAtAnotherAngle_areAnotherPapers() {
         val rows = listOf("Harbour Rides", "Fare", "Booking fee", "Tip", "Total")
         val texts = layout(rows.map { it to "" })

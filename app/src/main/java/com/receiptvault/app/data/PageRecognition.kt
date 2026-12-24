@@ -70,7 +70,9 @@ enum class ReadingState {
  *   when the next recognized page fails too, the recognizer is at fault: both get their attempt back and the run stops.
  *   When the recognizer reads the next page, or no page is left after it, the error counts as the page's own, so a
  *   recognizer that keeps failing still uses up the attempts of a page that is the only one left to read (for example
- *   the only pending page).
+ *   the only pending page). A page that is read again keeps its attempt also when the recognizer is at fault, so that two
+ *   of them that always fail cannot keep the pages after them from being read; one that an older version gave up is not
+ *   counted as the recognizer's failure at all.
  * - A page whose recognition times out keeps its attempt and the run stops, because the recognizer is still busy with it.
  *   Before every page the run waits until the recognizer is idle, and stops when that takes too long, so no page is
  *   charged for an earlier one.
@@ -246,14 +248,18 @@ class PageRecognition(
                     throw StopRun("the recognition of page ${page.id} timed out")
                 }
                 Outcome.RecognizerError -> {
+                    skipped += page.id
                     val earlier = unconfirmed
-                    if (earlier == null) {
-                        unconfirmed = page
-                        skipped += page.id
-                    } else {
-                        giveBackAttempt(page)
-                        giveBackAttempt(earlier)
-                        throw StopRun("the recognizer failed on two pages in a row")
+                    when {
+                        // An older version could not read it either, so it says nothing about the recognizer.
+                        page.ocrStatus == OcrStatus.FAILED -> failedOnItsOwn(page)
+                        earlier == null -> unconfirmed = page
+                        else -> {
+                            listOf(earlier, page).forEach {
+                                if (it.ocrStatus == OcrStatus.PENDING) giveBackAttempt(it) else failedOnItsOwn(it)
+                            }
+                            throw StopRun("the recognizer failed on two pages in a row")
+                        }
                     }
                 }
             }

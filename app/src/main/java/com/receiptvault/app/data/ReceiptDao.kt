@@ -35,11 +35,12 @@ data class TrashedRef(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long,
 )
 
-/** A page text recognition is about to read: its row id, where its image is, and how often reading it started. */
+/** A page text recognition is about to read: its row id, where its image is, its status and how often reading it started. */
 data class PageToRead(
     @ColumnInfo(name = "id") val id: Long,
     @ColumnInfo(name = "receipt_uuid") val receiptUuid: String,
     @ColumnInfo(name = "file_name") val fileName: String,
+    @ColumnInfo(name = "ocr_status") val ocrStatus: String,
     @ColumnInfo(name = "ocr_attempts") val ocrAttempts: Int,
 )
 
@@ -190,7 +191,7 @@ abstract class ReceiptDao {
      */
     @Query(
         """
-        SELECT p.id, r.uuid AS receipt_uuid, p.file_name, p.ocr_attempts
+        SELECT p.id, r.uuid AS receipt_uuid, p.file_name, p.ocr_status, p.ocr_attempts
         FROM receipt_pages p JOIN receipts r ON r.id = p.receipt_id
         WHERE $TO_READ AND p.id NOT IN (:skipped)
         ORDER BY p.ocr_status = 'pending' DESC, r.captured_at DESC, r.id DESC, p.page_index

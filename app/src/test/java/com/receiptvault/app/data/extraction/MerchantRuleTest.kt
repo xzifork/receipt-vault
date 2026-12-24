@@ -258,7 +258,7 @@ class MerchantRuleTest {
             "Trip details", "Return information", "Online order number 12", "Your number is 12", "Table number", "Page 1 of 2", "3 messages",
             "Meal voucher", "Boarding pass", "Please pay at the counter", "Items must be unused", "We are proud to serve you", "Ready to take order",
             "My purchase", "Thanks for visiting", "Win a free trip", "Save up to $5", "This card is yours", "This ticket admits one",
-            "Springfield, OR", "SPRINGFIELD, OR.", "St. Mary , TX 77",
+            "Springfield, OR", "Springfield, OR Store 12", "Springfield, TX Tel 555-010-4477", "Springfield, TX PHONE 555-010-4477", "SPRINGFIELD, OR.", "St. Mary , TX 77",
         )) {
             assertEquals(row, "Pier Cafe", name("$row\nPier Cafe\nTea 5.00"))
         }
@@ -284,10 +284,14 @@ class MerchantRuleTest {
             assertEquals(row, "Pier Cafe", name("$row\nTea 5.00"))
         }
         assertEquals("Anna's Repair", name("Anna's Repair Invoice 12\nTea 5.00"))
-        for (row in listOf("Tax invoice 12", "Repair invoice 12", "Customer Invoice", "Pier Tax Invoice")) {
+        for (row in listOf("Tax invoice 12", "Repair invoice 12", "Customer Invoice")) {
             assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
         }
         assertEquals("Pier Cafe", name("Pier Cafe Tax Invoice 12\nTea 5.00"))
+        // Also a name of one word.
+        for (row in listOf("Lantern 555-010-4477", "Lantern (555) 010-4477", "Lantern Invoice 1234", "Lantern Tax Invoice")) {
+            assertEquals(row, "Lantern", name("$row\nHarbour\nTea 5.00"))
+        }
     }
 
     @Test
@@ -301,5 +305,10 @@ class MerchantRuleTest {
         )) {
             assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
         }
+    }
+
+    @Test
+    fun creditCards_areNoName() {
+        for (row in listOf("CREDIT CARDS", "Credit card", "CREDIT CARO")) assertEquals(row, "Harbour", name("$row\nHarbour\nTea 5.00"))
     }
 }
