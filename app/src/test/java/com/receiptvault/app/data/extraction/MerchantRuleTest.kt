@@ -178,6 +178,50 @@ class MerchantRuleTest {
     }
 
     @Test
+    fun homeDepotsSlogans_countWithPiecesOfTheLogoBesideThem() {
+        for (read in listOf(
+            "THE\nDEPO How doers\nget more done.", "How doers\nDEPO\nget more done", "o How doers |\n® get more d", "How do\nDE get more done. o",
+            "DE More saving.\no More doing\"", "More saving. DE\nHOME\no More doing", "More saving.\nR More doing.",
+        )) {
+            assertEquals(read, "Home Depot", name("HOME\n$read\nTea 5.00"))
+        }
+    }
+
+    @Test
+    fun costcosMemberNumber_namesIt() {
+        for (row in listOf(
+            "2X Member 111800000000", "Member 111800000000", "6S Menber 111800000000", "6S Member 111800000 000", "J7 Member 111800000000 12.99 A",
+        )) {
+            assertEquals(row, "Costco", name("EWHOLKALE\nPier #12\n$row\nTea 5.00"))
+        }
+        for (row in listOf(
+            "2X Member 211800000000", "Member 11180000000", "Member 1118000000001", "Member ID 111800000000", "New Member 111800000000", "Card 111800000000",
+        )) {
+            assertEquals(row, "Corner Shop", name("Corner Shop\n$row\nTea 5.00"))
+        }
+        assertEquals("Corner Shop", name("Corner Shop\nHome gift card 25.00\nTOTAL 25.00\nMember 111800000000"))
+    }
+
+    @Test
+    fun aMemberLabelWithItsNumber_isNoName() {
+        for (row in listOf("2X Member 211800000000", "OK Member 211800000000", "Menbert 211800000", "Membert 211800000 01 1", "XX Member")) {
+            assertEquals(row, "Pier Cafe", name("$row\nPier Cafe\nTea 5.00"))
+        }
+        for (row in listOf("Remember Me", "Member's Corner", "The Members Club")) assertEquals(row, row.removePrefix("The "), name("$row\nTea 5.00")?.removePrefix("The "))
+    }
+
+    @Test
+    fun welcomeToShell_withItsLastLettersReadAsBars() {
+        for (row in listOf(
+            "Welcome to Shell", "Welcome to She||", "Welcome to She| |", "Welcome to Shel |", "Welcone to Shel", "Helcone to She1!", "WELCOME TO SHEII",
+        )) {
+            assertEquals(row, "Shell", name("$row\nPier 4\nTea 5.00"))
+        }
+        val others = mapOf("Welcome to She" to "She", "Welcome to Shelli" to "Shelli", "Welcome to Shelter Cafe" to "Shelter Cafe", "Shel |" to "Shel")
+        for ((row, name) in others) assertEquals(row, name, name("$row\nTea 5.00"))
+    }
+
+    @Test
     fun aMisreadGreeting_andStraySignsAtTheEnd_areDropped() {
         for (row in listOf(
             "Welcome to Pier Cafe", "Wel come to Pier Cafe", "We1come to Pier Cafe", "Wejcome to Pier Cafe", "elcome to Pier Cafe", "WELCOM E T0 Pier Cafe",
@@ -230,7 +274,8 @@ class MerchantRuleTest {
     @Test
     fun anotherSlogan_namesNoChain() {
         for (other in listOf(
-            "How makers get more done", "How movers get more done", "How doers get it done", "Doers get more done", "Get more done", "More saving. More living.",
+            "How does it get done", "How doors get more doors", "Get more", "Get more doner kebab", "Get more\nDonuts", "More saving. More living.",
+            "More savings\nGet more", "More doing", "More saving\nPier 1\nPier 2\nMore doing",
             "More saving. More going.", "More shaving. More doing.", "More doing. More saving.", "Expect less. Pay less.", "Expect more. Play less.",
             "Expect more. Get more.", "Pay less", "Save more. Live better.", "Save money. Give better.", "Save energy. Live better.", "Live better",
         )) {
@@ -241,7 +286,7 @@ class MerchantRuleTest {
     @Test
     fun aLongerDomain_aPartOfASlogan_orASoldGiftCard_namesNoChain() {
         for (row in listOf(
-            "www.myhomedepot.com", "homedepot.com.example.org", "me@homedepot.com", "walmart.com", "Doers get more done",
+            "www.myhomedepot.com", "homedepot.com.example.org", "me@homedepot.com", "walmart.com",
             "We expect more and pay less", "Save money", "More saving",
         )) {
             assertEquals(row, "Corner Shop", name("Corner Shop\nTea 5.00\n$row"))
