@@ -551,7 +551,7 @@ class TotalRuleTest {
 
     @Test
     fun aWeight_andPaymentTerms_areNoTotal() {
-        for (row in listOf("TOTAL 7 lb", "Total: 7.5 kg", "TOTAL 12 PCS", "TOTAL 9 oz.", "NET 30", "Terms: Net 45 days")) {
+        for (row in listOf("TOTAL 7 lb", "Total: 7.5 kg", "TOTAL 12 PCS", "TOTAL 9 oz.", "NET WT 2150 g", "Net weight: 2.15 kg", "NET 30", "Terms: Net 45 days")) {
             assertEquals(row, "42.85?", total("CITY HARDWARE\n$row\nNails 42.85\nPAID 42.85"))
         }
         assertEquals("42.85?", total("CITY HARDWARE\nNails 40.00\nVAT 2.85\nNET 40.00\nTOTAL 42.85\nPAID 42.85"))

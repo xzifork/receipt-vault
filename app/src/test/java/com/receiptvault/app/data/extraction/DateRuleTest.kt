@@ -280,12 +280,14 @@ class DateRuleTest {
     }
 
     @Test
-    fun theDateOfAStay_isTheDeparture_markedAlways() {
+    fun theDateOfAStay_isTheDeparture_markedBesideAnotherDate() {
         for (label in listOf("Check Out", "CHECK-OUT DATE:", "Checked out", "Departure:", "Depart: Fri,", "Departure Date/Time", "Exited:")) {
             for (date in listOf("10/14/2026", "Oct 14, 2026")) {
                 assertEquals(label, "2026-10-14?", date("PIER HOTEL\nDate 10/12/2026\nArrival 10/12/2026 $label $date\nPrinted 10/16/2026 10:15"))
             }
-            assertEquals(label, "2026-10-14?", date("PIER HOTEL\n$label 10/14/2026"))
+            // The only day on the paper, also when it is printed twice.
+            assertEquals(label, "2026-10-14", date("PIER HOTEL\n$label 10/14/2026"))
+            assertEquals(label, "2026-10-14", date("CITY PARKING\nEntry 10/14/2026 09:10\n$label 10/14/2026 11:30"))
         }
         // Arrival and departure behind one label: the second date.
         for (dates in listOf(

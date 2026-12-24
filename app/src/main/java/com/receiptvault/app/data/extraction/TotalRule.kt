@@ -480,8 +480,9 @@ internal object TotalRule {
             "$EARLIER_BILL|$LATE_AMOUNT|REMAINING|(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|" +
             "(?<!(?:INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:(?:TAX|VAT|[GHPQ]ST)[^A-Z0-9]{1,3}(?:AND )?)?)(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
             "TOTAL *(?:EFT|GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b|" +
-            // A weight or count ("TOTAL 7 lb") and payment terms ("NET 30").
-            "^[^0-9]*[0-9]+(?:[.,][0-9]+)? ?(?:LBS?|KG|OZ|PCS)\\W*$|\\bNET +(?:7|10|14|15|20|30|45|60|90)(?: *DAYS?)?\\W*$",
+            // A weight or count ("TOTAL 7 lb", "NET WT 2150 g") and payment terms ("NET 30").
+            "^[^0-9]*[0-9]+(?:[.,][0-9]+)? ?(?:LBS?|KG|OZ|PCS)\\W*$|\\bNET +(?:7|10|14|15|20|30|45|60|90)(?: *DAYS?)?\\W*$|" +
+            "\\bNETT? +W(?:EIGH)?T\\b",
     )
     private val STRONG = words("GRAND|ROUNDED|AFTER|INC?L")
     private val FINAL = words("DUE|PAYABLE|TO PAY")

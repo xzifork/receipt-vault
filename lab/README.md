@@ -60,7 +60,7 @@ On all 3,115 photos, of which 1,078 are not in this pack: 2,631 have a name, 2,6
 | Unmarked totals right | 99.0 % | 99.0 % |
 | Dates right | 70 % | 68 % |
 | The same, a printed departure counted as right | 75 % | 77 % |
-| Unmarked dates right | 93.4 % | 93.7 % |
+| Unmarked dates right | 93.4 % | 93.6 % |
 | Names right | 73 % | 77 % |
 
 The date score drops because hotel and rental papers now show the departure, while most of their answers are the arrival or the day of printing.
@@ -73,7 +73,7 @@ Gained, as photos that became right with each change:
 
 Tried and dropped:
 
-- Names: another confidence limit (each lost more than it gained); a web address or the rest of a page-number row before other rows (8 and 4 more right, but wrong on ordinary papers; both now count only when no other row is a name); an e-mail address as proof of a chain (3 right).
+- Names: another confidence limit (each lost more than it gained); the first part of a web address (8 right before other rows, but wrong on ordinary papers; none when no other row is a name); the rest of a page-number row before other rows (4 more right, but wrong on ordinary papers; it now counts only when no other row is a name); an e-mail address as proof of a chain (3 right).
 - Totals: "Amount charged" as a word for the total (0 right, 2 wrong); whole amounts on a paper without decimals (5 right, 4 wrong); the payment less a tax or fee (3 right, one with a wrong minus); columns of charges and payments (2 right, 2 wrong).
 - Dates: "Return" as a label for the departure (the latest date covers it); wider patterns for damaged marks (20 right, 21 wrong).
 

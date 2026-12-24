@@ -39,7 +39,7 @@ internal object DateRule {
             .sortedBy { (date) -> isYearsOlder(date, found.date) }
             .map { (date, row) -> Candidate(date.toString(), row) }
         val isOnlyRepaired = dates.none { it.date == found.date && !it.isRepaired }
-        val isOneOfAStay = found.isDeparture || isStay && dates.any { it.date != found.date }
+        val isOneOfAStay = isStay && dates.any { it.date != found.date }
         return Result(
             candidates.distinctBy { it.value },
             found.isUnsure || found.isOld || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||

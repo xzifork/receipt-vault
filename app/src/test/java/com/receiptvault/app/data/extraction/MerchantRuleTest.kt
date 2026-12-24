@@ -28,7 +28,7 @@ class MerchantRuleTest {
         val rows = listOf(
             "Tax invoice", "INVOICE", "Duplicate", "Sales receipt", "Customer copy", "Order 12", "Table 4", "Thank you", "Date 11/28/2026",
             "120 Station Road", "12 Harbour Street", "Springfield, XY 12345", "Unit 5 Mill Ave", "(555) 555-0188", "555-555-0188",
-            "www.example.org", "Visit example.com", "example.com/survey", "me@example.com", "Tell us how we did", "Take our survey", "Buy one get one", "Coupon inside",
+            "www.example.com", "example.com", "Visit example.com", "example.com/survey", "me@example.com", "Tell us how we did", "Take our survey", "Buy one get one", "Coupon inside",
             "Items sold 4", "PURCHASE", "14:26", "***", "12", "Station Road", "Mill Ave 5", "Total due", "Guest check", "Guests: 2",
             "Customer: 42", "Customer service", "Member 1234", "Terminal 12", "Tel. 555", "Time: 14:26", "Ticket no 5", "Take out",
             "Welcome", "Pick up order", "Delivery time 18", "Save 5 today", "Server Anna", "Host: Ben", "Covers 2", "Enjoy your meal",
@@ -213,7 +213,9 @@ class MerchantRuleTest {
             "Lyft fare (2.5mi, 4m 5s)" to "Lyft",
             "Lyft Ride Receipt <me@example.com>" to "Lyft",
             "Uber XL Receipt" to "Uber",
-            "UberX 2.50 miles" to "Uber",
+            "uberX 2.50 00:04:05" to "Uber",
+            "UberX $2.50" to "Uber",
+            "Uber XL" to "Uber",
             "Uber Total" to "Uber",
             "Thanks for choosing Uber, Ben" to "Uber",
         )
@@ -332,7 +334,7 @@ class MerchantRuleTest {
             "How makers get more done", "How movers get more done", "Doers get more done", "Get more done", "Pros\nget more done",
             "How does it get done", "How doors get more doors", "Get more", "Get more doner kebab", "Get more\nDonuts", "More saving. More living.",
             "More savings\nGet more", "More doing", "More saving\nPier 1\nPier 2\nMore doing",
-            "Saving you money every day", "Shopping at ASDA House", "Carl's junior menu", "Hertz", "Kroger", "Lyft driver", "Uber", "Uber Eats", "Thanks for choosing Uber Eats",
+            "Saving you money every day", "Shopping at ASDA House", "Carl's junior menu", "Hertz", "Kroger", "Lyft driver", "Uber", "Uber Eats", "Better than Uber X", "Uber XL seats 6", "UberX receipts", "Thanks for choosing Uber Eats",
             "Walgreens", "We sell for less", "Tesco", "Avis",
             "More saving. More going.", "More shaving. More doing.", "More doing. More saving.", "Expect less. Pay less.", "Expect more. Play less.",
             "Expect more. Get more.", "Pay less", "Save more. Live better.", "Save money. Give better.", "Save energy. Live better.", "Live better",
@@ -428,17 +430,6 @@ class MerchantRuleTest {
         assertEquals("Corner Shop", name("Corner Shop\nPizza\n5.00"))
         assertEquals("Harbour", name("Harbour\nGrill\n12.00"))
         assertEquals("Harbour", readRows("Harbour" to 90, "Grill" to 40, "Tea 5.00" to 90).merchant)
-    }
-
-    @Test
-    fun aWebAddressAlone_namesTheShop_whenNoOtherRowDoes() {
-        for (row in listOf("harbour-books.com", "www.harbour-books.com", "Www. harbour-books. com |")) {
-            assertEquals(row, "harbour-books", name("Tel 555-010-4477\n$row\n12 Harbour Street\nTea 5.00"))
-            for (rows in listOf("Pier Books\n$row", "$row\nPier Books")) assertEquals(rows, "Pier Books", name("$rows\nTea 5.00"))
-        }
-        assertEquals("HARBOUR", name("www.tellharbour.com\nHARBOUR\nTea 5.00"))
-        assertEquals("Harbour Cafe", name("gmail.com\nHarbour Cafe\nTea 5.00"))
-        assertNull(name("pier-survey.com\nTea 5.00"))
     }
 
     @Test

@@ -108,7 +108,7 @@ internal object MerchantRule {
 
     /**
      * The lines that can be a name, top to bottom: first those that are printed as one, then what is left of a row beside a page
-     * number or behind "Store:", then the first part of a web address.
+     * number or behind "Store:".
      */
     private fun lines(paper: List<PaperRow>): List<Candidate> {
         val rows = paper.map { it.text }
@@ -120,8 +120,7 @@ internal object MerchantRule {
             nameOn(rows[i])?.let { if (hasNext) withShopType(it, rows[i + 1]) else it }
         }
         val parts = names { i -> STORE.replace(PAGE.replace(rows[i], " "), "").takeIf { it != rows[i] && !ONLY_LABEL.matches(it) }?.let(::nameOn) }
-        val addresses = names { i -> WEB_ADDRESS.matchEntire(rows[i])?.let { nameOn(it.groupValues[1]) } }
-        return printed + parts + addresses
+        return printed + parts
     }
 
     /** Whether the recognizer is sure enough of [row]. */
@@ -265,7 +264,7 @@ internal object MerchantRule {
         "\\brenting from hertz\\b" to "Hertz",
         "\\bkroger plus customer\\b" to "Kroger",
         "\\blyft (?:fare|ride receipt)\\b" to "Lyft",
-        "\\buber ?xl?\\b|\\buber total\\b|\\bfor choosing uber\\b(?! eats)" to "Uber",
+        "^\\W*uber ?xl?\\b[\\W0-9]*(?:receipt\\b[\\W0-9]*)?$|\\buber total\\b|\\bfor choosing uber\\b(?! eats)" to "Uber",
         "ping at walgreens\\b" to "Walgreens",
     ).map { (text, chain) -> pattern(text) to chain }
 
@@ -316,9 +315,6 @@ internal object MerchantRule {
     /** What edges and stains are read as; not the signs that can belong to a name ("Yum!", "Bar +"). */
     private const val STRAY_SIGNS = "|\\/_~^<>=*•·- "
     private val PHONE = Regex("\\b[0-9]{3}[^0-9]{0,3}[0-9]{3}[^0-9][0-9]{4}")
-
-    /** Alone on its row; its first part names the shop. */
-    private val WEB_ADDRESS = pattern("\\W*(?:www\\. ?)?([a-z0-9-]{3,}) ?\\. ?com\\W*")
 
     /** Not "Food" or "Store", which stand on receipts as well. */
     private val SHOP_TYPE = pattern(
