@@ -402,8 +402,8 @@ internal object TotalRule {
 
     // OCR often reads O as 0.
     private val TOTAL = words(
-        "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|^[^A-Z0-9]*DUE AMOUNT|A[MN]T DUE|AMOUNT PAYABLE|" +
-            "\\bNETT?\\b|BALANCE DUE|PAYABLE|\\bTO ?PAY",
+        "BAL\\.? ?DUE|GROSS AMT|PAY (?:THIS )?AMOUNT|T[O0]TA?L|BILL ?AMOUNT|PLEASE ?PAY|AMOUNT DUE|^[^A-Z0-9]*DUE AMOUNT|" +
+            "A[MN]T(?: |\\. ?)DUE|AMOUNT PAYABLE|\\bNETT?\\b|BALANCE DUE|PAYABLE|\\bTO ?PAY",
     )
 
     // The first star of "**** BALANCE" can be read as a letter.
@@ -422,7 +422,7 @@ internal object TotalRule {
     /** "Amount due after 03/14/2026": asked for once that day has passed; not "TOTAL AFTER MARKDOWN". */
     private const val LATE_AMOUNT = "\\bTHEREAFTER\\b|\\bAFTER:? +(?:[0-9]{1,2}[/.-][0-9]|${DateRule.MONTH_NAME}\\b)"
     private val NOT_TOTAL = words(
-        "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|$EARLIER_BILL|$LATE_AMOUNT|REMAINING|" +
+        "COUPON|NUMBER OF|S.{0,2}[B8] ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|$EARLIER_BILL|$LATE_AMOUNT|REMAINING|" +
             "(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|" +
             "(?<!(?:INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:(?:TAX|VAT|[GHPQ]ST)[^A-Z0-9]{1,3}(?:AND )?)?)(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
             "TOTAL *(?:EFT|GST|TAX|VAT|DISC|SAV|QTY|ITEM|#|WINE)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b|" +

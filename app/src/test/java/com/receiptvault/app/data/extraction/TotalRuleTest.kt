@@ -260,7 +260,8 @@ class TotalRuleTest {
     @Test
     fun otherWordsForTheTotal() {
         for (label in listOf(
-            "BALANCE", "**** BALANCE", "BAL", "18:40 Balance", "TAX 0.90 BAL", "Payment Due", "Amt Due", "Ant Due", "Total with Tax", "PAYMENT AMOUNT",
+            "BALANCE", "**** BALANCE", "BAL", "18:40 Balance", "TAX 0.90 BAL", "Payment Due", "Amt Due", "Ant Due",
+            "Amt. Due", "Ant.Due", "Total with Tax", "PAYMENT AMOUNT",
         )) {
             assertEquals(label, "15.90", total("FRESH MARKET\nMilk 4.00\nLamp 11.00\nWas 18.00\n$label 15.90\nVISA 15.90"))
         }
@@ -733,6 +734,7 @@ class TotalRuleTest {
     fun aSubtotalWithAnEightForItsB_isNoTotal() {
         assertEquals("19.44", total("KIOSK\nSU8TOTAL 18.00\nTAX 1.44\nBALANCE 19.44"))
         assertEquals("18.00", total("KIOSK\nTea 6.00\nTOTAL18.00\nVISA 18.00"))
+        assertEquals("19.44", total("KIOSK\nTea 18.00\nTAX 1.44\nS.8TOTAL 18.00\nBALANCE 19.44\nVISA 19.44"))
     }
 
     @Test
