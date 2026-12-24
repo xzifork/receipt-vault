@@ -194,7 +194,8 @@ internal object TotalRule {
             val tax = if (taxes.size > 2 && taxes.any { it * 2 == taxes.sum() }) taxes.max() else taxes.sum()
             val extra = tax + extras(tipRows union rowsWith { SERVICE.containsMatchIn(it) } subtract taxRows).sum()
             val sum = subtotal.cents + extra
-            if (extra == 0L) return null
+            // What is taken off can also have a name the rules do not know.
+            if (extra == 0L || below.any { sum - total in cents[it] }) return null
             if (sum in scores) return candidate(sum)
             val text = StoredValues.amount(BigDecimal.valueOf(sum, 2).toPlainString()) ?: return null
             return Candidate(if (isMinus(subtotal)) "-$text" else text, row)
@@ -434,9 +435,12 @@ internal object TotalRule {
     private val SERVICE = words("SERV")
     private val FEE_OR_CHECK = words("\\b(?:FEES?|CHECK|CHEQUE)\\b")
     private val SUBTOTAL = words("SUB")
-    private val DEDUCTION = words("DISC(?!OVER|RETION)|COUPON|\\bOFF\\b|DEPOSIT")
-    private val SAVINGS = words("SAV(?:E|IN)")
-    private val OTHER_AMOUNT = words("SAV(?:E|IN)|\\bPOINTS?\\b|BALANCE|PAYMENT DUE")
+    private const val SAVED = "SAV(?:E|IN)"
+    private val SAVINGS = words(SAVED)
+    private val DEDUCTION = words(
+        "DISC(?!OVER|RETION)|COUPON|\\bOFF\\b|DEPOSIT|$SAVED|\\bREWARDS?\\b|\\bPROMO|VOUCHER|LOYALTY|STORE CREDIT",
+    )
+    private val OTHER_AMOUNT = words("$SAVED|\\bPOINTS?\\b|BALANCE|PAYMENT DUE")
     private val SUBTOTAL_OR_NET = words("SUB|EXC?L")
     private val ROUNDING = words("ROUND")
     private val TIP = words("\\bTIPS?\\b|GRATUITY")

@@ -682,6 +682,15 @@ class TotalRuleTest {
         assertEquals("14.06?", total("KIOSK\nSUBTOTAL 18.00\nCOUPON -3.00\nLOYALTY -2.00\nTAX 1.06\nTOTAL 14.06"))
         assertEquals("16.04?", total("KIOSK\nSUBTOTAL 18.00\nLOYALTY -2.00\nCLUB -1.00\nTAX 1.04\nTOTAL 16.04"))
         assertEquals("17.28?", total("KIOSK\nSUBTOTAL 20.00\n20% OFF\nTAX 1.28\nTOTAL 17.28"))
+        // Under any name, and two of them under a known one; the total is what is left.
+        for (name in listOf("SAVINGS", "REWARDS", "PROMO", "LESS", "VOUCHER", "LOYALTY", "STORE CREDIT", "MEMBER")) {
+            assertEquals(name, "14.26?", total("KIOSK\nSUBTOTAL 18.00\n$name 5.00\nTAX 1.26\nTOTAL 14.26"))
+        }
+        for (name in listOf("SAVINGS", "REWARD", "PROMOTION", "VOUCHER", "LOYALTY", "STORE CREDIT")) {
+            assertEquals(name, "14.26?", total("KIOSK\nSUBTOTAL 18.00\n$name 3.00\n$name 2.00\nTAX 1.26\nTOTAL 14.26"))
+        }
+        // A card's row takes nothing off.
+        assertEquals("19.26?", total("KIOSK\nSUBTOTAL 18.00\nTAX 1.26\nTOTAL 9.26\nCREDIT CARD\nCREDIT 1234"))
         // The subtotal is the misread one.
         assertEquals("19.46", total("KIOSK\nSUBTOTAL 78.00\nTAX 1.46\nTOTAL 19.46\nAMOUNT DUE 19.46"))
     }
