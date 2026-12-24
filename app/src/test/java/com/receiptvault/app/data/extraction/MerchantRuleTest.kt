@@ -122,7 +122,7 @@ class MerchantRuleTest {
         val onOneRow = mapOf(
             "7-Eleven" to "7-Eleven", "Albertsons" to "Albertsons", "AAlbertsons" to "Albertsons", "A/Albertsons" to "Albertsons",
             "Chipotle Mexican Grill" to "Chipotle Mexican Grill", "Costco" to "Costco", "OSTCO" to "Costco", "IHOP" to "IHOP",
-            "McDonald's" to "McDonald's", "Walmart" to "Walmart",
+            "McDonald's" to "McDonald's", "Walmart" to "Walmart", "Walmart >k" to "Walmart", "RHome Depot" to "Home Depot",
         )
         for ((printed, chain) in overRows + onOneRow) {
             assertEquals(printed, chain, name("Win a trip today\n$printed\nTea 5.00"))
@@ -162,7 +162,7 @@ class MerchantRuleTest {
 
     @Test
     fun aChainsName_amongOtherWords_orBelowTheAmounts_isNotTheShop() {
-        for (row in listOf("Costco Street Bakery", "Near Home Depot", "Walmart gift basket", "Five Guys Named Moe", "Ihopper", "B Albertsons", "Albertsons Way")) {
+        for (row in listOf("Costco Street Bakery", "Near Home Depot", "Walmart gift basket", "Five Guys Named Moe", "Ihopper", "B Albertsons", "Albertsons Way", "SCostco", "2Albertsons", "RSHome Depot")) {
             assertEquals(row, "Corner Shop", name("Corner Shop\n$row\nTea 5.00"))
         }
         assertEquals("Corner Shop", name("Corner Shop\nTea 5.00\nCOSTCO\nCard 5.00"))
@@ -188,6 +188,29 @@ class MerchantRuleTest {
             "yoshinoyaamerica.com" to "Yoshinoya",
             "Download the Yoshinoya App" to "Yoshinoya",
             "Call 555-555-0188 or Albertsons.com/offers" to "Albertsons",
+            "www.AVIS.COM" to "Avis",
+            "Ben <me@e.avis.com>" to "Avis",
+            "www.embassysuites.com or 1 555 0188" to "Embassy Suites",
+            "www.hm.com/XY" to "H&M",
+            "Email: 77@stores.mcd.com" to "McDonald's",
+            "Visit mcdonalds.ca/careers" to "McDonald's",
+            "Go to mcdonalds-survey.ca" to "McDonald's",
+            "VISIT MYWALGREENS.COM." to "Walgreens",
+            "at Tesco.com?" to "Tesco",
+            "at tescoviews.com" to "Tesco",
+            "WALGREENS.COM HAS MORE" to "Walgreens",
+            "THANK YOU FOR SHCPPING AT WALGREENS" to "Walgreens",
+            "ASD SAVING YOU MONEY EVERY DAY" to "ASDA",
+            "FOR SHUPPING ÁT ASDA" to "ASDA",
+            "Store: 77 - CARL S JR." to "Carl's Jr.",
+            "THANK YOU FOR RENTING FROM HERTZ" to "Hertz",
+            "KROGER PLUS CUSTOMER ****77" to "Kroger",
+            "Lyft fare (2.5mi, 4m 5s)" to "Lyft",
+            "Lyft Ride Receipt <me@example.com>" to "Lyft",
+            "Uber XL Receipt" to "Uber",
+            "UberX 2.50 miles" to "Uber",
+            "Uber Total" to "Uber",
+            "Thanks for choosing Uber, Ben" to "Uber",
         )
         for ((proof, chain) in proofs) assertEquals(proof, chain, name("Win a trip today\nTea 5.00\nTOTAL 5.00\n$proof"))
     }
@@ -280,7 +303,10 @@ class MerchantRuleTest {
 
     @Test
     fun everyOtherAddress_countsOnlyExactly() {
-        for (address in listOf("homedepot.com", "survey.walmart.com", "mcdvoice.com", "chipotle.com", "wincofoods.com", "albertsons.com")) {
+        for (address in listOf(
+            "homedepot.com", "survey.walmart.com", "mcdvoice.com", "chipotle.com", "wincofoods.com", "albertsons.com",
+            "avis.com", "embassysuites.com", "hm.com", "tesco.com", "tescoviews.com", "mywalgreens.com",
+        )) {
             val name = address.removeSuffix(".com")
             for (other in listOf(
                 "my$address", "e$address", "my-$address", "$address.example.org", "$address.mx", "me@$address", "$name.example", name, "$name com",
@@ -300,6 +326,8 @@ class MerchantRuleTest {
         for (other in listOf(
             "How does it get done", "How doors get more doors", "Get more", "Get more doner kebab", "Get more\nDonuts", "More saving. More living.",
             "More savings\nGet more", "More doing", "More saving\nPier 1\nPier 2\nMore doing",
+            "Saving you money every day", "Shopping at ASDA House", "Carl's junior menu", "Hertz", "Kroger", "Lyft driver", "Uber", "Uber Eats", "Thanks for choosing Uber Eats",
+            "Walgreens", "We sell for less", "Tesco", "Avis",
             "More saving. More going.", "More shaving. More doing.", "More doing. More saving.", "Expect less. Pay less.", "Expect more. Play less.",
             "Expect more. Get more.", "Pay less", "Save more. Live better.", "Save money. Give better.", "Save energy. Live better.", "Live better",
         )) {

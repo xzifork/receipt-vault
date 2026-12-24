@@ -39,6 +39,7 @@ internal object MerchantRule {
     /**
      * A chain's name alone on a row, or on two or three rows below each other, above the first row with an amount. Not right
      * above a price, where it is an item; and on a paper with a gift card, which another shop may have sold, only at the top.
+     * One letter can be glued to the front of a long name ("RHome Depot").
      */
     private fun byName(rows: List<String>): Candidate? {
         val end = aboveAmounts(rows)
@@ -47,17 +48,19 @@ internal object MerchantRule {
         for (length in 1..3) {
             val names = if (length == 1) NAMES else NAMES_OVER_ROWS
             top.windowed(length).take(lastStart + 1).forEachIndexed { i, part ->
-                names[letters(withoutBranch(part.joinToString(" ")))]?.let { return Candidate(it, i) }
+                val name = withoutBranch(part.joinToString(" "))
+                val chain = names[letters(name)] ?: names[letters(name.drop(1))].takeIf { length == 1 && name.length > 8 && name.take(2).all(Char::isLetter) }
+                if (chain != null) return Candidate(chain, i)
             }
         }
         return null
     }
 
-    /** What only that chain prints, anywhere on the paper: a slogan, a web address, Costco's member number or Shell's greeting. */
+    /** What only that chain prints, anywhere on the paper: its [OWN_TEXTS], a slogan, a web address, or Shell's greeting. */
     private fun byOwnText(rows: List<String>): Candidate? {
         val hasGiftCard = hasGiftCard(rows)
         rows.forEachIndexed { i, row ->
-            val chain = (if (hasGiftCard) null else chainOfAddress(row) ?: "Costco".takeIf { COSTCO_MEMBER.containsMatchIn(row) })
+            val chain = (if (hasGiftCard) null else chainOfAddress(row) ?: OWN_TEXTS.firstOrNull { (text, _) -> text.containsMatchIn(row) }?.second)
                 ?: chainOfSlogan(rows.subList(i, minOf(i + 3, rows.size)))
                 ?: "Shell".takeIf { withoutWelcome(row, misread = 2).let { it != row && SHELL.matches(it) } }
             if (chain != null) return Candidate(chain, i)
@@ -177,6 +180,8 @@ internal object MerchantRule {
         "IHOP" to "IHOP",
         "McDonald's" to "McDonald's",
         "Walmart" to "Walmart",
+        // The star behind it.
+        "Walmart k" to "Walmart",
     ).mapKeys { (name, _) -> letters(name) }
 
     private const val WALMART_SLOGAN = "SAVEMONEYLIVEBETTER"
@@ -207,6 +212,16 @@ internal object MerchantRule {
         "chipotle.com" to "Chipotle Mexican Grill",
         "wincofoods.com" to "WinCo Foods",
         "albertsons.com" to "Albertsons",
+        "avis.com" to "Avis",
+        "embassysuites.com" to "Embassy Suites",
+        "hm.com" to "H&M",
+        "mcd.com" to "McDonald's",
+        "mcdonalds.ca" to "McDonald's",
+        "mcdonalds-survey.ca" to "McDonald's",
+        "mywalgreens.com" to "Walgreens",
+        "tesco.com" to "Tesco",
+        "tescoviews.com" to "Tesco",
+        "walgreens.com" to "Walgreens",
     )
 
     /** No other word is near this name, so a few letters may be misread, and spaces read into it. */
@@ -217,8 +232,18 @@ internal object MerchantRule {
     /** No address is longer, spaces that were read into it included; keeps the search fast on a long row. */
     private const val LONGEST_ADDRESS = 40
 
-    /** "2X Member 111800000000": twelve digits, the first two always these; an amount of the next row can stand behind them. */
-    private val COSTCO_MEMBER = pattern("^\\W*(?:[A-Z0-9]{2}\\s+)?me[mn]ber\\s+11(?:\\s?[0-9]){10}(?![0-9])")
+    private val OWN_TEXTS = listOf(
+        // Of "SHOPPING AT ASDA", as its start is misread.
+        "ping [aá]t asda\\W*$|^\\W*asda? saving you money every day\\b" to "ASDA",
+        "\\bstore:? ?[0-9]+ ?- ?carl.?s ?jr\\b" to "Carl's Jr.",
+        // "2X Member 111800000000": twelve digits, the first two always these; an amount of the next row can stand behind them.
+        "^\\W*(?:[A-Z0-9]{2}\\s+)?me[mn]ber\\s+11(?:\\s?[0-9]){10}(?![0-9])" to "Costco",
+        "\\brenting from hertz\\b" to "Hertz",
+        "\\bkroger plus customer\\b" to "Kroger",
+        "\\blyft (?:fare|ride receipt)\\b" to "Lyft",
+        "\\buber ?xl?\\b|\\buber total\\b|\\bfor choosing uber\\b(?! eats)" to "Uber",
+        "ping at walgreens\\b" to "Walgreens",
+    ).map { (text, chain) -> pattern(text) to chain }
 
     /** Behind "Welcome to": the narrow ll is read as one letter or as bars. */
     private val SHELL = pattern("\\s*she(?:\\s*[l1i|!]){1,2}\\W*")
