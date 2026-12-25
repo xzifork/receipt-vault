@@ -114,3 +114,7 @@ Option 3 needs network access, which would require lifting the no-network rule (
 ## A small model of our own for the values (not decided)
 
 - Train a very small model that picks the shop name (perhaps later the total and date) from the rows the text recognition read, on the device and offline, instead of rules.
+
+## McDonald's in the shop names (to do with the next change to the extraction rules)
+
+- In `MerchantRule.kt`, the list `CHAINS`: McDonald's also gets the text "McDonald's"; now it is only a name. `ReceiptRules.VERSION` then rises by one.
