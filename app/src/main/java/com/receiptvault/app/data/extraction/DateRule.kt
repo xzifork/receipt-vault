@@ -7,7 +7,8 @@ import java.time.temporal.ChronoUnit
 /**
  * Finds the date of the purchase. A date beside a time or the word "Date" comes before others, and so does one with the
  * month's name at the top of the paper (a ride's, above the card's charge). A return, expiry or due date is taken only when
- * the paper shows no other. Of a stay or rental it is the departure, or else the latest date (the last night, the payment).
+ * the paper shows no other. Of a stay or rental it is the day of the last payment, or else the departure, or else the latest
+ * date (the last night).
  * A date after the day of the scan or photo is none.
  */
 internal object DateRule {
@@ -22,15 +23,15 @@ internal object DateRule {
      */
     fun find(rows: List<String>, capturedOn: LocalDate, dayFirst: Boolean, isForeign: Boolean): Result {
         val printed = rows.flatMapIndexed { i, row -> datesOf(row, i, capturedOn, dayFirst, isForeign) }
-        val misread = rows.takeIf { printed.all { it.isLater || it.isOld } }.orEmpty()
+        val misread = rows.takeIf { printed.all { it.isLater } }.orEmpty()
             .flatMapIndexed { i, row -> misreadDatesOf(row, i, capturedOn, dayFirst) }
-        val damaged = rows.takeIf { (printed + misread).all { it.isOld } }.orEmpty()
+        val damaged = rows.takeIf { (printed + misread).isEmpty() }.orEmpty()
             .flatMapIndexed { i, row -> damagedDatesOf(row, i, capturedOn, dayFirst) }
         val isStay = rows.any(STAY::containsMatchIn) || printed.any { it.isDeparture }
         val order: Comparator<PrintedDate> = if (isStay) {
-            compareBy<PrintedDate>({ it.isOld }, { !it.isDeparture }, { it.isLater }).thenByDescending { it.date }
+            compareBy<PrintedDate>({ !it.isPayment }, { !it.isDeparture }, { it.isLater }).thenByDescending { it.date }
         } else {
-            compareBy({ it.isOld }, { it.isLater }, { !it.comesFirst }, { it.isBeforeAmount })
+            compareBy({ it.isLater }, { !it.comesFirst }, { it.isBeforeAmount })
         }
         val dates = (printed + misread + damaged).sortedWith(order)
         val found = dates.firstOrNull() ?: return Result(emptyList(), false)
@@ -42,7 +43,7 @@ internal object DateRule {
         val isOneOfAStay = isStay && dates.any { it.date != found.date }
         return Result(
             candidates.distinctBy { it.value },
-            found.isUnsure || found.isOld || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||
+            found.isUnsure || found.hasLaterLabel || isOnlyRepaired || isOneOfAStay ||
                 dates.any { !it.isLater && isMisread(it.date, found.date) },
         )
     }
@@ -66,6 +67,8 @@ internal object DateRule {
         val hasLaterLabel: Boolean,
         /** Whether it stands right behind "Check out", "Departure" or "Exit", and is no later than the scan as it is printed. */
         val isDeparture: Boolean,
+        /** Whether it stands on the row of a payment, and is no later than the scan as it is printed. */
+        val isPayment: Boolean,
         /** Whether it is a year-first reading of digits that can also be a day after the scan ("01/09/27"). */
         val isAfterScan: Boolean,
         /** Whether it stands beside a time or the word "Date", or at the top with the month's name. */
@@ -74,9 +77,6 @@ internal object DateRule {
     ) {
         /** Whether it comes after the paper's other dates. */
         val isLater: Boolean get() = hasLaterLabel || isAfterScan
-
-        /** Whether its two digits are read as a year of the 1990s: rare, so any other date comes first. */
-        val isOld: Boolean get() = date.year < 2000
     }
 
     /** Whether [other] lies only days before the scan and [date] months. */
@@ -117,6 +117,7 @@ internal object DateRule {
                 isRepaired = match.value !in printed,
                 hasLaterLabel = hasLaterLabel(row, match) || isDeparture && isAhead,
                 isDeparture = isDeparture && !isAhead,
+                isPayment = isPayment(row, match) && !isAhead,
                 isAfterScan = isYearFirst && isAfterScan,
                 comesFirst = TIME_OR_LABEL.containsMatchIn(row) || index < TOP_ROWS && match.value.any { it.isLetter() },
                 isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
@@ -130,8 +131,8 @@ internal object DateRule {
         each(DAY_FIRST) { (_, day, month, year) -> listOf(dateOf(year, monthOf(month), day)) }
         each(YEAR_FIRST) { (_, year, _, month, day) -> listOf(dateOf(year, month.toInt(), day)) }
         each(NUMBERS) { (_, a, _, b, year) ->
-            // 26-12-05, the year first; but the 9 of "96/06/24" is a misread 0.
-            val yearFirst = if (a.length == 2 && year.length == 2 && a[0] != '9') dateOf(a, b.toInt(), year) else null
+            // 26-12-05, the year first.
+            val yearFirst = if (a.length == 2 && year.length == 2) dateOf(a, b.toInt(), year) else null
             bothOrders(a, b, year, dayFirst) + yearFirst
         }
         return dates
@@ -187,6 +188,7 @@ internal object DateRule {
         isRepaired = true,
         hasLaterLabel = hasLaterLabel(row, match),
         isDeparture = isDeparture(row, match),
+        isPayment = isPayment(row, match),
         isAfterScan = false,
         comesFirst = TIME_OR_LABEL.containsMatchIn(row),
         isBeforeAmount = AMOUNT_AT_END.containsMatchIn(row),
@@ -201,6 +203,8 @@ internal object DateRule {
 
     private fun hasLaterLabel(row: String, match: MatchResult): Boolean =
         row.substring(0, match.range.first).let { LATER.find(it, startIndex = maxOf(0, it.length - LABEL_LENGTH)) != null }
+
+    private fun isPayment(row: String, match: MatchResult): Boolean = TotalRule.isPayment(row) && !hasLaterLabel(row, match)
 
     private fun isDeparture(row: String, match: MatchResult): Boolean {
         val before = row.substring(0, match.range.first)
@@ -225,13 +229,10 @@ internal object DateRule {
     }
 
     private fun dateOf(year: String, month: Int, day: String): LocalDate? = try {
-        LocalDate.of(fullYear(year.toInt()), month, day.toInt())
+        LocalDate.of(year.toInt().let { if (it < 100) 2000 + it else it }, month, day.toInt())
     } catch (e: DateTimeException) {
         null
     }
-
-    /** "97" is 1997, older ones are too rare. */
-    private fun fullYear(year: Int): Int = if (year < 90) 2000 + year else if (year < 100) 1900 + year else year
 
     private fun monthOf(name: String): Int = MONTHS.indexOf(name.take(3).uppercase()) + 1
 

@@ -17,13 +17,16 @@ internal object Misreadings {
         return if (Amounts.withDecimals(text).isEmpty()) SPACED.replace(text, "$1.$2") else text
     }
 
-    /** How many letters are wrong, missing or extra in [read]. */
+    /** [text] in capitals, with the letters its digits and bars can be ("T0TA|"). */
+    fun withLetters(text: String): String = text.uppercase().map { LETTERS[it] ?: it }.joinToString("")
+
+    /** How many letters are wrong, missing or extra in [read]; "#" in [text] is any digit. */
     fun differences(read: String, text: String): Int {
         var above = IntArray(text.length + 1) { it }
         read.forEachIndexed { i, letter ->
             val row = IntArray(text.length + 1)
             row[0] = i + 1
-            for (j in text.indices) row[j + 1] = minOf(above[j + 1] + 1, row[j] + 1, above[j] + if (letter == text[j]) 0 else 1)
+            for (j in text.indices) row[j + 1] = minOf(above[j + 1] + 1, row[j] + 1, above[j] + if (letter == text[j] || text[j] == '#' && letter in DIGITS) 0 else 1)
             above = row
         }
         return above.last()
@@ -31,7 +34,7 @@ internal object Misreadings {
 
     /** The label word [word] was read from, with digits for letters or one letter wrong, missing or extra; else [word]. */
     private fun labelWord(word: String): String {
-        val letters = word.uppercase().map { LETTERS[it] ?: it }.joinToString("")
+        val letters = withLetters(word)
         if (letters in OTHER_WORDS) return word
         return LABEL_WORDS.firstOrNull { differences(letters, it) <= 1 } ?: word
     }
@@ -40,6 +43,9 @@ internal object Misreadings {
 
     /** What a letter is read as. */
     private val LETTERS = mapOf('0' to 'O', '1' to 'L', '!' to 'L', '|' to 'L', '5' to 'S', '8' to 'B')
+
+    /** The digits behind [withLetters]. */
+    private const val DIGITS = "OL234S67B9"
 
     private val LABEL_WORDS =
         listOf("TOTAL", "SUBTOTAL", "BALANCE", "AMOUNT", "PAYMENT", "CHANGE", "CREDIT", "DEBIT", "MASTERCARD", "TENDERED")

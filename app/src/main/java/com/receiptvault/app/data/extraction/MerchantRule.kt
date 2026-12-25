@@ -1,6 +1,7 @@
 package com.receiptvault.app.data.extraction
 
 import java.text.Normalizer
+import kotlin.math.abs
 
 /**
  * Finds the shop's name: a chain of a short list, else the first line that can be a name, as it is printed.
@@ -8,7 +9,8 @@ import java.text.Normalizer
  * The list holds only chains whose receipts are known to give a wrong or incomplete name by the first line (a survey,
  * coupon or slogan stands on top, the logo is misread, or the name runs over several rows). A shop is added only when a
  * real receipt shows the problem, and only by what no item, street, gift card or other shop prints: the name is never
- * marked as unsure, so a wrong one is worse than a missing one.
+ * marked as unsure, so a wrong one is worse than a missing one. What is known of a shop is an entry of [CHAINS], all of them
+ * compared alike: no rule is made for a single shop.
  */
 internal object MerchantRule {
 
@@ -19,7 +21,7 @@ internal object MerchantRule {
     fun find(paper: List<PaperRow>): List<Candidate> {
         val rows = paper.map { it.text }
         val lines = lines(paper)
-        val name = byName(rows) ?: byOwnText(rows) ?: lines.find { isCleanerCopy(it, lines[0], paper) }
+        val name = byName(rows) ?: byText(rows) ?: lines.find { isCleanerCopy(it, lines[0], paper) }
         return (listOfNotNull(name) + lines).distinctBy { letters(it.value) }
     }
 
@@ -40,61 +42,48 @@ internal object MerchantRule {
     /**
      * A chain's name alone on a row, or on two or three rows below each other, above the first row with an amount. Not right
      * above a price, where it is an item; and on a paper with a gift card, which another shop may have sold, only at the top.
-     * One letter can be glued to the front of a long name ("RHome Depot").
      */
     private fun byName(rows: List<String>): Candidate? {
         val end = aboveAmounts(rows)
         val top = rows.take(if (isPrice(rows, end)) maxOf(1, end - 1) else end)
         val lastStart = if (hasGiftCard(rows)) 0 else top.lastIndex
         for (length in 1..3) {
-            val names = if (length == 1) NAMES else NAMES_OVER_ROWS
             top.windowed(length).take(lastStart + 1).forEachIndexed { i, part ->
-                val name = withoutBranch(part.joinToString(" "))
-                val chain = names[letters(name)] ?: names[letters(name.drop(1))].takeIf { length == 1 && name.length > 8 && name.take(2).all(Char::isLetter) }
+                val name = ARTICLE.replace(withoutWelcome(part.joinToString(" ")), "")
+                val names = listOf(name, withoutSigns(name), BRANCH.replace(name, "")).map(::looks)
+                // A row without a word is no part of a name: table 7 above another shop's "Eleven".
+                val chain = if (part.all(LETTER::containsMatchIn)) chainOf(names) { it.names } else null
                 if (chain != null) return Candidate(chain, i)
             }
         }
         return null
     }
 
-    /** What only that chain prints, anywhere on the paper: its [OWN_TEXTS], a slogan, a web address, or Shell's greeting. */
-    private fun byOwnText(rows: List<String>): Candidate? {
-        val hasGiftCard = hasGiftCard(rows)
+    /**
+     * What only that chain prints, anywhere on the paper, also over up to three rows and beside other words; not as a part of a
+     * word, a longer domain or an e-mail address, nor on a paper with a gift card, which another shop may have sold.
+     */
+    private fun byText(rows: List<String>): Candidate? {
+        if (hasGiftCard(rows)) return null
         rows.forEachIndexed { i, row ->
-            val chain = (if (hasGiftCard) null else chainOfAddress(row) ?: OWN_TEXTS.firstOrNull { (text, _) -> text.containsMatchIn(row) }?.second)
-                ?: chainOfSlogan(rows.subList(i, minOf(i + 3, rows.size)))
-                ?: "Shell".takeIf { withoutWelcome(row, misread = 2).let { it != row && SHELL.matches(it) } }
-            if (chain != null) return Candidate(chain, i)
+            val text = rows.subList(i, minOf(i + 3, rows.size)).joinToString(" ")
+            val ends = TEXT_END.findAll(text).map { it.range.first + 1 }.toList()
+            for (start in TEXT_START.findAll(row).map { it.range.first }) {
+                val parts = ends.filter { it in start + 1..start + LONGEST_TEXT }.map { text.substring(start, it) }.filter { '@' !in it }.map(::looks)
+                chainOf(parts) { it.texts }?.let { return Candidate(it, i) }
+            }
         }
         return null
     }
 
-    /** The chain whose slogan starts on the first of [rows]. */
-    private fun chainOfSlogan(rows: List<String>): String? {
-        val text = letters(rows[0])
-        val withNext = text + letters(rows.getOrElse(1) { "" })
-        return SLOGANS[text] ?: SLOGANS[withNext]
-            ?: "Walmart".takeIf { text.endsWith(WALMART_SLOGAN) }
-            ?: "Home Depot".takeIf {
-                startsLike(withNext, HOME_DEPOT_SLOGAN) ||
-                    HOME_DEPOT_PARTS.find(rows.joinToString(" "))?.let { it.range.first < rows[0].length } == true
-            }
-            ?: "Yoshinoya".takeIf { startsLike(withNext, YOSHINOYA_SLOGAN) }
-    }
+    /** The chain that one of [reads] is an entry of. */
+    private fun chainOf(reads: List<String>, entriesOf: (Chain) -> List<String>): String? =
+        CHAINS.find { chain -> entriesOf(chain).any { entry -> reads.any { isLike(it, entry) } } }?.name
 
-    /** Whether [text] starts with [words], one letter wrong, missing or extra. */
-    private fun startsLike(text: String, words: String): Boolean =
-        (-1..1).any { Misreadings.differences(text.take(words.length + it), words) <= 1 }
-
-    /** The chain whose address stands on [row]; not as a part of a longer domain or of an e-mail address. */
-    private fun chainOfAddress(row: String): String? {
-        val starts = ADDRESS_START.findAll(row).map { it.range.first }
-        val ends = ADDRESS_END.findAll(row).map { it.range.last }.toList()
-        val parts = starts.flatMap { start -> ends.filter { it in start..start + LONGEST_ADDRESS }.map { row.substring(start, it + 1) } }
-            .filter { '@' !in it }.toList()
-        return parts.firstNotNullOfOrNull { ADDRESSES[it.lowercase()] } ?: "Yoshinoya".takeIf {
-            parts.map(::letters).any { (it == YOSHINOYA_ADDRESS || YOSHINOYA_ADDRESS !in it) && Misreadings.differences(it, YOSHINOYA_ADDRESS) <= 2 }
-        }
+    /** Whether [read] is [text], a letter wrong, missing or extra for every ten of it, but none beside a number. */
+    private fun isLike(read: String, text: String): Boolean {
+        val mistakes = if ('#' in text) 0 else text.length / 10
+        return abs(read.length - text.length) <= mistakes && Misreadings.differences(read, text) <= mistakes
     }
 
     /** Whether a gift card stands beside or above an amount. */
@@ -156,120 +145,64 @@ internal object MerchantRule {
     private fun withoutSigns(name: String): String =
         if (name.firstOrNull()?.isLetterOrDigit() == true) name.trimEnd { it in STRAY_SIGNS } else name
 
-    /** [row] without "Welcome to" at its start, also with up to [misread] letters misread or a space inside. */
-    private fun withoutWelcome(row: String, misread: Int = 1): String {
+    /** [row] without "Welcome to" at its start, also with a letter misread or a space inside. */
+    private fun withoutWelcome(row: String): String {
         val greeting = GREETING.find(row) ?: return row
-        return if (Misreadings.differences(letters(greeting.groupValues[1]), "WELCOME") <= misread) row.substring(greeting.range.last + 1) else row
+        return if (Misreadings.differences(letters(greeting.groupValues[1]), "WELCOME") <= 1) row.substring(greeting.range.last + 1) else row
     }
 
-    /** [row] without "Welcome to", "The" and a branch number such as "#1234". */
-    private fun withoutBranch(row: String): String {
-        val name = ARTICLE.replace(withoutWelcome(row), "")
-        return if (letters(name) in NAMES) name else BRANCH.replace(name, "")
-    }
+    /** Capital letters and digits only, or what is in [others], so case, accents, spaces and punctuation do not count. */
+    private fun letters(text: String, others: String = ""): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD).uppercase().filter { it in 'A'..'Z' || it in '0'..'9' || it in others }
 
-    /** Capital letters and digits only, so case, accents, spaces and punctuation do not count. */
-    private fun letters(text: String): String =
-        Normalizer.normalize(text, Normalizer.Form.NFD).uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
+    /** The [letters] of [text], those that look alike being the same ("She||"), and the points of an address. */
+    private fun looks(text: String): String = letters(Misreadings.withLetters(OTHER_POINT.replace(text, "")), ".#").replace('I', 'L')
 
     private fun pattern(text: String) = Regex(text, RegexOption.IGNORE_CASE)
 
-    /** Also printed over two or three rows. */
-    private val NAMES_OVER_ROWS: Map<String, String> = mapOf(
-        "Buca di Beppo" to "Buca di Beppo",
-        "Costco Wholesale" to "Costco",
-        "Five Guys" to "Five Guys",
-        "Home Depot" to "Home Depot",
-        "McDonald's Restaurant" to "McDonald's",
-        "Rite Aid" to "Rite Aid",
-        "Rite Aid Pharmacy" to "Rite Aid",
-        "Walmart Supercenter" to "Walmart",
-        "WM Supercenter" to "Walmart",
-        "Whole Foods Market" to "Whole Foods Market",
-    ).mapKeys { (name, _) -> letters(name) }
+    /** Not inside a web address; above the list, which needs it. */
+    private val OTHER_POINT = pattern("(?<![a-z0-9])\\.|\\.(?![a-z0-9])")
 
-    /** Only on one row: "Chipotle" is on many menus, and a table 7 can stand above another shop's "Eleven". */
-    private val NAMES: Map<String, String> = NAMES_OVER_ROWS + mapOf(
-        "7-Eleven" to "7-Eleven",
-        "Albertsons" to "Albertsons",
-        // The logo before the name is read as a letter.
-        "A Albertsons" to "Albertsons",
-        "Chipotle Mexican Grill" to "Chipotle Mexican Grill",
-        "Costco" to "Costco",
-        // The logo without its C.
-        "OSTCO" to "Costco",
-        "IHOP" to "IHOP",
-        "McDonald's" to "McDonald's",
-        "Walmart" to "Walmart",
-        // The star behind it.
-        "Walmart k" to "Walmart",
-    ).mapKeys { (name, _) -> letters(name) }
+    /** A shop with the [names] that stand alone on a row, and the [texts] that no other shop prints; "#" is any digit. */
+    private class Chain(val name: String, names: List<String> = emptyList(), texts: List<String> = emptyList()) {
+        val names = names.map(::looks)
+        val texts = texts.map(::looks)
+    }
 
-    private const val WALMART_SLOGAN = "SAVEMONEYLIVEBETTER"
-
-    /** Exact: with one other letter most are ordinary words ("Save money. Give better."). */
-    private val SLOGANS = mapOf(
-        "EXPECTMOREPAYLESS" to "Target",
-        WALMART_SLOGAN to "Walmart",
+    private val CHAINS = listOf(
+        Chain("7-Eleven", names = listOf("7-Eleven")),
+        Chain("Albertsons", names = listOf("Albertsons"), texts = listOf("albertsons.com")),
+        Chain("ASDA", texts = listOf("Shopping at ASDA", "ASDA saving you money every day")),
+        Chain("Avis", texts = listOf("avis.com")),
+        Chain("Buca di Beppo", names = listOf("Buca di Beppo")),
+        Chain("Carl's Jr.", texts = listOf("Carl's Jr.")),
+        Chain("Chipotle Mexican Grill", names = listOf("Chipotle Mexican Grill"), texts = listOf("chipotle.com")),
+        Chain("Costco", names = listOf("Costco", "Costco Wholesale"), texts = listOf("Member 11##########")),
+        Chain("Embassy Suites", texts = listOf("embassysuites.com")),
+        Chain("Five Guys", names = listOf("Five Guys")),
+        Chain("H&M", texts = listOf("hm.com")),
+        Chain("Hertz", texts = listOf("renting from Hertz")),
+        Chain("Home Depot", names = listOf("Home Depot"), texts = listOf("How doers", "How doers get more done", "More saving. More doing.", "homedepot.com")),
+        Chain("IHOP", names = listOf("IHOP")),
+        Chain("Kroger", texts = listOf("Kroger Plus Customer")),
+        Chain("Lyft", texts = listOf("Lyft fare", "Lyft Ride Receipt")),
+        Chain("McDonald's", names = listOf("McDonald's", "McDonald's Restaurant"), texts = listOf("mcdvoice.com", "mcdonalds.ca", "mcdonalds-survey.ca")),
+        Chain("Rite Aid", names = listOf("Rite Aid", "Rite Aid Pharmacy")),
+        Chain("Shell", names = listOf("Shell")),
+        Chain("Target", texts = listOf("Expect more. Pay less.")),
+        Chain("Tesco", texts = listOf("tesco.com", "tescoviews.com")),
+        Chain("Uber", texts = listOf("UberX", "Uber XL", "Uber Total", "for choosing Uber")),
+        Chain("Walgreens", texts = listOf("Shopping at Walgreens", "walgreens.com", "mywalgreens.com")),
+        Chain("Walmart", names = listOf("Walmart", "Walmart Supercenter", "WM Supercenter"), texts = listOf("Save money. Live better.", "survey.walmart.com")),
+        Chain("Whole Foods Market", names = listOf("Whole Foods Market")),
+        Chain("WinCo Foods", texts = listOf("wincofoods.com")),
+        Chain("Yoshinoya", texts = listOf("Download the Yoshinoya App", "yoshinoyaamerica.com")),
     )
 
-    /** One letter may be misread: it is long, and nothing else reads like it. More text may follow. */
-    private const val YOSHINOYA_SLOGAN = "DOWNLOADTHEYOSHINOYAAPP"
-
-    /** One letter may be misread. "How doers" alone is enough, another shop can print "get more done" ([HOME_DEPOT_PARTS]). */
-    private const val HOME_DEPOT_SLOGAN = "HOWDOERSGETMOREDONE"
-
-    /**
-     * "How doers", and "More saving. More doing." with at most a row between them; pieces of the logo can stand before,
-     * between and behind.
-     */
-    private val HOME_DEPOT_PARTS = listOf("HOWDOERS", "MORESAVING", "MOREDOING").map { it.toList().joinToString("\\W*") }
-        .let { (doers, saving, doing) -> pattern("$doers|$saving.*$doing") }
-
-    /** Exact, as with one other letter they can be another's; "www." before and a path after an address are fine. */
-    private val ADDRESSES = mapOf(
-        "homedepot.com" to "Home Depot",
-        "survey.walmart.com" to "Walmart",
-        "mcdvoice.com" to "McDonald's",
-        // Without its last letter, as it was read.
-        "mcdvoic.com" to "McDonald's",
-        "chipotle.com" to "Chipotle Mexican Grill",
-        "wincofoods.com" to "WinCo Foods",
-        "albertsons.com" to "Albertsons",
-        "avis.com" to "Avis",
-        "embassysuites.com" to "Embassy Suites",
-        "hm.com" to "H&M",
-        "mcdonalds.ca" to "McDonald's",
-        "mcdonalds-survey.ca" to "McDonald's",
-        "mywalgreens.com" to "Walgreens",
-        "tesco.com" to "Tesco",
-        "tescoviews.com" to "Tesco",
-        "walgreens.com" to "Walgreens",
-    )
-
-    /** No other word is near this name, so a few letters may be misread, and spaces read into it. */
-    private const val YOSHINOYA_ADDRESS = "YOSHINOYAAMERICACOM"
-    private val ADDRESS_START = pattern("(?<![a-z0-9@-])(?<!@[a-z0-9.-]{1,$LONGEST_ADDRESS})[a-z0-9]")
-    private val ADDRESS_END = pattern("[a-z0-9](?![a-z0-9-]|\\.[a-z])")
-
-    /** No address is longer, spaces that were read into it included; keeps the search fast on a long row. */
-    private const val LONGEST_ADDRESS = 40
-
-    private val OWN_TEXTS = listOf(
-        // Of "SHOPPING AT ASDA", as its start is misread.
-        "ping [aá]t asda\\W*$|^\\W*asda? saving you money every day\\b" to "ASDA",
-        "\\bstore:? ?[0-9]+ ?- ?carl.?s ?jr\\b" to "Carl's Jr.",
-        // "2X Member 111800000000": twelve digits, the first two always these; an amount of the next row can stand behind them.
-        "^\\W*(?:[A-Z0-9]{2}\\s+)?me[mn]ber\\s+11(?:\\s?[0-9]){10}(?![0-9])" to "Costco",
-        "\\brenting from hertz\\b" to "Hertz",
-        "\\bkroger plus customer\\b" to "Kroger",
-        "\\blyft (?:fare|ride receipt)\\b" to "Lyft",
-        "^\\W*uber ?xl?\\b[\\W0-9]*(?:receipt\\b[\\W0-9]*)?$|\\buber total\\b|\\bfor choosing uber\\b(?! eats)" to "Uber",
-        "ping at walgreens\\b" to "Walgreens",
-    ).map { (text, chain) -> pattern(text) to chain }
-
-    /** Behind "Welcome to": the narrow ll is read as one letter or as bars. */
-    private val SHELL = pattern("\\s*she(?:\\s*[l1i|!]){1,2}\\W*")
+    /** No text is longer, spaces that were read into it included; keeps the search fast. */
+    private const val LONGEST_TEXT = 40
+    private val TEXT_START = pattern("(?<![a-z0-9@-])(?<!@[a-z0-9.-]{1,$LONGEST_TEXT})[a-z0-9]")
+    private val TEXT_END = pattern("[a-z0-9](?![a-z0-9-]|\\.[a-z])")
 
     private val GIFT_CARD = pattern("gift ?card|gift ?crd|gftcrd|e-?gift")
 
@@ -320,7 +253,7 @@ internal object MerchantRule {
     /** Not "Food" or "Store", which stand on receipts as well. */
     private val SHOP_TYPE = pattern(
         "\\W*(?:(?:hotel|inn|suites|foods|stores|market|drug ?mart|pharmacy|bookshop|indian|restaurant|cafe|bar|grill|kitchen|pizza|deli|" +
-            "cleaners|printing|cabs?|taxi|army)\\b\\W*)+",
+            "cleaners|printing|cabs?|taxi)\\b\\W*)+",
     )
 
     private val HEADINGS = listOf(
@@ -337,8 +270,6 @@ internal object MerchantRule {
             "delivery|pick.?up|take.?(?:out|away)|dine.?in|eat.?in|room)\\b(?:\\W*$|\\s*t?[:#0-9]|" +
             "\\W*(?:no|nr|num|number|id|type|name|time|date|taker|count|order|address|since)\\b)|" +
             "^\\W*(?:room|date|guest)\\W*(?:description|reference|charges?|rate|rent|tax|payment|folio|issued|taken|promised|shipped)\\b|" +
-            // Costco prints two characters before it.
-            "^\\W*(?:[A-Z0-9]{2}\\s+)?me[mn]bert?[\\s0-9]*$|" +
             // "Terminal 5 Cafe" is a name.
             "^\\W*terminal\\b\\W*(?:[:#]|(?:id|no|num|number)\\b)",
     )
@@ -362,8 +293,8 @@ internal object MerchantRule {
             "\\btotal\\b\\W*(?:$|[0-9]|(?:due|amount|items?|tax|gst|vat|sav\\w*|disc\\w*|paid|qty|number|sales?|to pay|for)\\b)|" +
             "credit car[a-z]{0,2}\\b|\\bdebit\\b|^order\\b|transaction|\\bcashier\\b|\\bserver\\b|^\\W*host\\b|operated by|" +
             "\\bwelcome\\W*$|welcomes? you|welcome (?:back|to)\\b|thank you|^\\W*thanks?\\b|see back|" +
-            "^sav(?:e|ings?) (?:[0-9$%]|up|money|time|big|more|today|now|your|this|with|on your)|^savings?\\W*$|^more (?:sav|doing)|" +
-            "blogspot|www|\\.com|gift cert|give the gift|^visa\\b|^hms(?: ?host\\b|\\W*$)|store #|\\bchk\\b|^tb[l1]\\b|" +
+            "^sav(?:e|ings?) (?:[0-9$%]|up|money|time|big|more|today|now|your|this|with|on your)|^savings?\\W*$|" +
+            "blogspot|www|\\.com|gift cert|give the gift|^visa\\b|store #|\\bchk\\b|^tb[l1]\\b|" +
             "enjoy (?:your|our|the|a)\\b|\\bcoupons?\\b|buy one|^get (?:a|an|your|free|[0-9$]|the|more|up|rewards)\\b|tell us|survey|" +
             "feedback|celebrate (?:with|your|our)|^since\\b|since [0-9]{4}|\\bapproved\\b|(?:dear|valued) customer|" +
             "customer (?:service|satisfaction|care\\W*$)|expires|how are we|^take (?:our|a|the|[0-9])\\b",
