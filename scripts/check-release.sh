@@ -60,7 +60,7 @@ if [ ! -f "$NOTES" ] || ! grep -q '[^[:space:]]' "$NOTES"; then
   echo "::error::Release notes $NOTES are missing or empty" >&2
   FAIL=1
 elif is_draft "$NOTES"; then
-  echo "::error::Release notes $NOTES are still marked as a draft; remove the draft line once the owner has approved them" >&2
+  echo "::error::Release notes $NOTES are still marked as a draft; remove the draft line" >&2
   FAIL=1
 fi
 
