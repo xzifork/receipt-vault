@@ -61,8 +61,7 @@ Only what the owner decided, one line each, with the reason and its origin: "(ow
 
 All approved by the owner with step ⑥'s plan and drawings (2026-12-23), unless an entry says otherwise.
 
-- The list of chains holds only shops whose receipts are known to give a wrong or incomplete name; being well known is no reason, because the names of the others are read from the paper anyway, and a slogan or web address counts only when no other shop could use it (owner decision, 2026-12-23; a list of 93 well-known chains got no more names right on public receipt photos).
-- What is known of particular shops is data in one list that one matcher treats alike; no rule is written for a single shop (owner decision, 2026-12-25).
+- The list of chains holds only shops whose receipts are known to give a wrong or incomplete name; being well known is no reason, because the names of the others are read from the paper anyway, and a slogan or web address counts only when no other shop could use it (owner decision, 2026-12-23; a list of 93 well-known chains got no more names right on public receipt photos). What is known of a shop is data in that list, which one matcher treats alike; no rule is written for a single shop (owner decision, 2026-12-25).
 - A total that nothing else on the paper confirms and a date that something contradicts are marked "?", because a wrong value that looks right is not noticed; a shop name is never marked, because nothing on the paper can confirm it. The mark goes for good once the user changed or checked the value.
 - 03/04 is read in the order of the phone's region.
 - The date is the day of the transaction: on hotel, rental and parking papers the day of the printed payment, and only without one the departure or return, marked when the paper shows another day (owner decision, 2026-12-25).
