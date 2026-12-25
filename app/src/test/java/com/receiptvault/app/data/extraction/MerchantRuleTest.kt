@@ -129,7 +129,7 @@ class MerchantRuleTest {
         val onOneRow = mapOf(
             "7-Eleven" to "7-Eleven", "Albertsons" to "Albertsons", "AAlbertsons" to "Albertsons", "A/Albertsons" to "Albertsons",
             "Chipotle Mexican Grill" to "Chipotle Mexican Grill", "Costco" to "Costco", "IHOP" to "IHOP",
-            "McDonald's" to "McDonald's", "Shell" to "Shell", "Walmart" to "Walmart",
+            "Carl's Jr." to "Carl's Jr.", "McDonald's" to "McDonald's", "Shell" to "Shell", "Walmart" to "Walmart",
         )
         for ((printed, chain) in overRows + onOneRow) {
             assertEquals(printed, chain, name("Win a trip today\n$printed\nTea 5.00"))
@@ -188,8 +188,8 @@ class MerchantRuleTest {
             "www.homedepot.com/survey" to "Home Depot",
             "Visit survey.walmart.com" to "Walmart",
             "Go to www.mcdvoice.com within 7 days" to "McDonald's",
-            "THE\nDEPO How doers\nget more done." to "Home Depot",
-            "DE More saving.\no More doing\"" to "Home Depot",
+            "DEPO How doers\nget more done." to "Home Depot",
+            "DE More saving. More doing.\"" to "Home Depot",
             "2X Member 111800000000" to "Costco",
             "J7 Member 111800000 000 12.99 A" to "Costco",
             "chipotle.com" to "Chipotle Mexican Grill",
@@ -206,19 +206,16 @@ class MerchantRuleTest {
             "at Tesco.com?" to "Tesco",
             "at tescoviews.com" to "Tesco",
             "WALGREENS.COM HAS MORE" to "Walgreens",
-            "THANK YOU FOR SHCPPING AT WALGREENS" to "Walgreens",
-            "ASD SAVING YOU MONEY EVERY DAY" to "ASDA",
-            "FOR SHUPPING ÁT ASDA" to "ASDA",
-            "Store: 77 - CARL S JR." to "Carl's Jr.",
+            "THANK YOU FOR SHOPPING AT WALGREENS" to "Walgreens",
+            "ASDA SAVING YOU MONEY EVERY DAY" to "ASDA",
+            "FOR SHOPPING ÁT ASDA" to "ASDA",
             "THANK YOU FOR RENTING FROM HERTZ" to "Hertz",
             "KROGER PLUS CUSTOMER ****77" to "Kroger",
             "Lyft fare (2.5mi, 4m 5s)" to "Lyft",
-            "Download the\nYoshinoya App, get a free drink" to "Yoshinoya",
+            "Download the\nYoshinoya App" to "Yoshinoya",
+            "Download the Yoshinoya App, get a free drink" to "Yoshinoya",
+            "More saving.\nMore doing.™" to "Home Depot",
             "Lyft Ride Receipt <me@example.com>" to "Lyft",
-            "Uber XL Receipt" to "Uber",
-            "uberX 2.50 00:04:05" to "Uber",
-            "UberX $2.50" to "Uber",
-            "Uber XL" to "Uber",
             "Uber Total" to "Uber",
             "Thanks for choosing Uber, Ben" to "Uber",
         )
@@ -226,22 +223,32 @@ class MerchantRuleTest {
     }
 
     @Test
-    fun lettersThatLookAlike_areTheSame_andALongTextCanHaveAMistakeOrTwo() {
+    fun lettersThatLookAlike_areTheSame_andALongNameCanHaveAnotherMisread() {
         for ((read, chain) in mapOf(
             "Welcome to She||" to "Shell", "Welcome to She| |" to "Shell", "Welcome to Shel |" to "Shell", "We1come to She1!" to "Shell", "C0STCO" to "Costco",
             "Wa1mart" to "Walmart", "Alb ertsons" to "Albertsons", "SAlbertsons" to "Albertsons", "WHOLE F00DS\nMARKFT" to "Whole Foods Market",
+            // Or the bar is an edge, and the "!" one.
+            "Costco!" to "Costco", "Welcome to Costco!" to "Costco", "| Walmart" to "Walmart", "Costco! #1234" to "Costco", "|IHOP|" to "IHOP",
         )) {
             assertEquals(read, chain, name("Win a trip today\n$read\nTea 5.00"))
         }
         for ((read, chain) in mapOf(
-            "H0w d0ers" to "Home Depot", "Now doers get more dome" to "", "How doer get\nmore done" to "Home Depot", "EXPECT MCRE PAY LESS" to "Target",
-            "Go to mcdvoic.com" to "McDonald's", "homcdepot.com" to "Home Depot", "yoshi noyaamer1ca.com/jobs" to "Yoshinoya",
-            "Downl0ad the Yoshimoya Rpp" to "Yoshinoya", "tesc0.com" to "Tesco", "2X Member 1118OOOOOO0O" to "Costco",
-            // A short text, and one with a number, only exactly.
-            "How doors" to "", "Chipotle con Queso 5.99" to "", "tesco com" to "", "tosco.com" to "", "hn.com" to "", "Uber Tota" to "", "Menber 111800000000" to "", "Member 211800000000" to "",
-            "Member 11180000000" to "", "Member 1118000000001" to "", "Member ID 111800000000" to "", "Card 111800000000" to "",
+            "H0w d0ers" to "Home Depot", "tesc0.com" to "Tesco", "2X Member 1118OOOOOO0O" to "Costco", "Y0SHINOYAAMER1CA.COM" to "Yoshinoya",
         )) {
-            assertEquals(read, chain.ifEmpty { "Corner Shop" }, name("Corner Shop\nTea 5.00\n$read"))
+            assertEquals(read, chain, name("Corner Shop\nTea 5.00\n$read"))
+        }
+    }
+
+    @Test
+    fun aTextWithAnotherLetter_orOnPartsOfTwoRows_namesNoChain() {
+        for (other in listOf(
+            "Save money. Give better.", "Save energy. Live better.", "Expect more. Play less.", "Expect less. Pay less.", "More saving. More going.",
+            "More shaving. More doing.", "How doors", "Shopping at Asia", "Downl0ad the Yoshimoya App", "Download the Shinoya App", "lincofoods.com", "homesdepot.com",
+            "mdvoice.com", "mcdvoic.com", "albertson.com", "survey.walmark.com", "tosco.com", "tesco com", "chipotlecom", "Chipotle con Queso 5.99",
+            "Menber 111800000000", "Member 211800000000", "Member 11180000000", "Member 1118000000001", "Member ID 111800000000", "Card 111800000000",
+            "Airport ride Uber\nTotal 45.00", "Member 11\n5550104477", "Mug More saving.\nMore doing.", "How\ndoers get more", "More saving\nPier 1\nMore doing",
+        )) {
+            assertEquals(other, "Corner Shop", name("Corner Shop\nTea 5.00\n$other"))
         }
     }
 
@@ -266,7 +273,7 @@ class MerchantRuleTest {
         for (other in listOf(
             "How makers get more done", "How movers get more done", "Doers get more done", "Get more done", "How does it get done", "Get more doner kebab",
             "More saving. More living.", "More savings\nGet more", "More doing", "More saving\nPier 1\nPier 2\nMore doing", "Walgreens", "We sell for less",
-            "Saving you money every day", "Carl's junior menu", "Hertz", "Kroger", "Lyft driver", "Uber", "Uber Eats", "Thanks for choosing us", "Tesco", "Avis",
+            "Saving you money every day", "Carl's junior menu", "Hertz", "Kroger", "Lyft driver", "Uber", "Uber Eats", "UberX", "Better than Uber XL", "Next to Carl's Jr. on Pier Lane", "Thanks for choosing us", "Tesco", "Avis",
             "More shaving. More going.", "Expect less. Pay more.", "Expect more. Get more.", "Pay less", "Save more. Live better.", "Save money. Buy better.",
             "Live better", "Download the App",
         )) {

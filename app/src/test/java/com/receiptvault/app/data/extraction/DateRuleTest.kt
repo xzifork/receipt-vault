@@ -349,7 +349,7 @@ class DateRuleTest {
             // Paid at the departure, but the arrival is another day.
             "10/17/2026 VISA 90.00" to "2026-10-17?",
             // No payments: a charge, something put right, the card's expiry, a day after the scan.
-            "10/14/2026 VS Room No Show 90.00" to "2026-10-17?", "10/14/2026 VISA correction 90.00" to "2026-10-17?",
+            "10/14/2026 VS Room No Show 90.00" to "2026-10-17?", "10/14/2026 VISA correction 90.00" to "2026-10-17?", "10/14/2026 VISA Refund -90.00" to "2026-10-17?",
             "VISA Exp 10/14/2026" to "2026-10-17?", "VISA expires 10/14/2026" to "2026-10-17?", "12/14/2026 VISA 90.00" to "2026-10-17?",
         )) {
             assertEquals(rows, day, date("$stay\n$rows"))

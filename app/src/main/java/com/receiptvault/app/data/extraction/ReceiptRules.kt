@@ -105,7 +105,7 @@ object ReceiptRules {
      * The version of the rules. Raise it with every change that can change a result: every receipt is then read again
      * from its stored text, and the user's own values stay.
      */
-    const val VERSION = 7
+    const val VERSION = 8
 
     /**
      * The rows of one page, top to bottom: its stored text and confidences ([com.receiptvault.app.data.LineReconstruction]

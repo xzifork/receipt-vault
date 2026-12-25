@@ -66,7 +66,7 @@ class TotalRuleTest {
 
     @Test
     fun otherRowsWithTheWordTotal_areNoTotal() {
-        for (row in listOf("TOTAL SAVED 88.00", "TOTAL COUPONS 88.00", "Sub.Total 88.00", "SUBT0TAL 88.00", "TOTAL TAX 88.00", "TOTAL DISCOUNT 88.00")) {
+        for (row in listOf("TOTAL SAVED 88.00", "TOTAL COUPONS 88.00", "Sub.Total 88.00", "SUBT0TAL 88.00", "TOTAL TAX 88.00", "TOTAL DISCOUNT 88.00", "TOTAL FOOD 88.00", "TOTAL WINE 88.00")) {
             assertEquals(row, "12.00", total("FRESH MARKET\nMilk 12.00\n$row\nTOTAL 12.00")?.removeSuffix("?"))
         }
         // Part of a shop's name.
@@ -735,8 +735,8 @@ class TotalRuleTest {
         assertEquals("19.44?", total("KIOSK\nMug 18.00\nSUBTOTAL 18.00\nTAX 1.44\nTOTAL"))
         assertEquals("19.44?", total("KIOSK\nMug 12.00\nTea 6.00\nSUBTOTAL 18.00\nTAX 1.44"))
         assertEquals("21.24?", total("PIER CAFE\nSoup 12.00\nTea 6.00\nSUBTOTAL 18.00\n10% SERVICE 1.80\nTAX 1.44"))
-        // A tax row that names the subtotal.
-        assertEquals("19.44?", total("KIOSK\nSUBTOTAL 18.00\nTAX 8% ON 18.00 1.44"))
+        // Printed again below, also on a tax row: that can be what was paid.
+        for (tax in listOf("TAX 8% ON 18.00 1.44", "TAX 1.44 ON 18.00")) assertEquals(tax, "18.00?", total("KIOSK\nSUBTOTAL 18.00\n$tax"))
         // Paid as it is, taken off, or a larger amount that can be the total.
         for (paid in listOf("VISA 18.00", "Apple Pay 18.00")) assertEquals(paid, "18.00?", total("KIOSK\nSUBTOTAL 18.00\nTAX 1.44\n$paid"))
         assertEquals("18.00?", total("KIOSK\nMug 18.00\nSUBTOTAL 18.00\nTAX 1.44\nCOUPON 2.00"))

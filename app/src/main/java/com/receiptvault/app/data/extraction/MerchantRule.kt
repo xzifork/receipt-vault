@@ -50,39 +50,38 @@ internal object MerchantRule {
         for (length in 1..3) {
             top.windowed(length).take(lastStart + 1).forEachIndexed { i, part ->
                 val name = ARTICLE.replace(withoutWelcome(part.joinToString(" ")), "")
-                val names = listOf(name, withoutSigns(name), BRANCH.replace(name, "")).map(::looks)
+                // A bar can be a letter ("She||") or an edge.
+                val reads = listOf(name, BRANCH.replace(name, "")).flatMap { listOf(it, it.replace(BARS, "")) }.map(::looks)
+                val chain = CHAINS.find { chain -> chain.names.any { text -> reads.any { isLike(it, text) } } }
                 // A row without a word is no part of a name: table 7 above another shop's "Eleven".
-                val chain = if (part.all(LETTER::containsMatchIn)) chainOf(names) { it.names } else null
-                if (chain != null) return Candidate(chain, i)
+                if (chain != null && part.all(LETTER::containsMatchIn)) return Candidate(chain.name, i)
             }
         }
         return null
     }
 
     /**
-     * What only that chain prints, anywhere on the paper, also over up to three rows and beside other words; not as a part of a
+     * What only that chain prints, anywhere on the paper: beside other words on a row, or alone on two rows. Not as a part of a
      * word, a longer domain or an e-mail address, nor on a paper with a gift card, which another shop may have sold.
      */
     private fun byText(rows: List<String>): Candidate? {
         if (hasGiftCard(rows)) return null
         rows.forEachIndexed { i, row ->
-            val text = rows.subList(i, minOf(i + 3, rows.size)).joinToString(" ")
-            val ends = TEXT_END.findAll(text).map { it.range.first + 1 }.toList()
-            for (start in TEXT_START.findAll(row).map { it.range.first }) {
-                val parts = ends.filter { it in start + 1..start + LONGEST_TEXT }.map { text.substring(start, it) }.filter { '@' !in it }.map(::looks)
-                chainOf(parts) { it.texts }?.let { return Candidate(it, i) }
-            }
+            val ends = TEXT_END.findAll(row).map { it.range.first + 1 }.toList()
+            val parts = TEXT_START.findAll(row).map { it.range.first }
+                .flatMap { start -> ends.filter { it in start + 1..start + LONGEST_TEXT }.map { row.substring(start, it) } }.filter { '@' !in it }
+            // Two rows that each hold a word, as with a name.
+            val bothRows = rows.getOrNull(i + 1)?.takeIf(LETTER::containsMatchIn)?.let { "$row $it" }
+            val reads = (parts + listOfNotNull(bothRows)).map(::looks).toList()
+            val chain = CHAINS.find { chain -> chain.texts.any { reads.any(it::matches) } }
+            if (chain != null) return Candidate(chain.name, i)
         }
         return null
     }
 
-    /** The chain that one of [reads] is an entry of. */
-    private fun chainOf(reads: List<String>, entriesOf: (Chain) -> List<String>): String? =
-        CHAINS.find { chain -> entriesOf(chain).any { entry -> reads.any { isLike(it, entry) } } }?.name
-
-    /** Whether [read] is [text], a letter wrong, missing or extra for every ten of it, but none beside a number. */
+    /** Whether [read] is the name [text], a letter wrong, missing or extra for every ten of it. */
     private fun isLike(read: String, text: String): Boolean {
-        val mistakes = if ('#' in text) 0 else text.length / 10
+        val mistakes = text.length / 10
         return abs(read.length - text.length) <= mistakes && Misreadings.differences(read, text) <= mistakes
     }
 
@@ -163,10 +162,10 @@ internal object MerchantRule {
     /** Not inside a web address; above the list, which needs it. */
     private val OTHER_POINT = pattern("(?<![a-z0-9])\\.|\\.(?![a-z0-9])")
 
-    /** A shop with the [names] that stand alone on a row, and the [texts] that no other shop prints; "#" is any digit. */
+    /** A shop with the [names] that stand alone on a row, and the [texts] that no other shop prints; "#" is any digit, as [looks] gives it. */
     private class Chain(val name: String, names: List<String> = emptyList(), texts: List<String> = emptyList()) {
         val names = names.map(::looks)
-        val texts = texts.map(::looks)
+        val texts = texts.map { Regex(looks(it).replace(".", "\\.").replace("#", "[OL234S67B9]")) }
     }
 
     private val CHAINS = listOf(
@@ -175,7 +174,7 @@ internal object MerchantRule {
         Chain("ASDA", texts = listOf("Shopping at ASDA", "ASDA saving you money every day")),
         Chain("Avis", texts = listOf("avis.com")),
         Chain("Buca di Beppo", names = listOf("Buca di Beppo")),
-        Chain("Carl's Jr.", texts = listOf("Carl's Jr.")),
+        Chain("Carl's Jr.", names = listOf("Carl's Jr.")),
         Chain("Chipotle Mexican Grill", names = listOf("Chipotle Mexican Grill"), texts = listOf("chipotle.com")),
         Chain("Costco", names = listOf("Costco", "Costco Wholesale"), texts = listOf("Member 11##########")),
         Chain("Embassy Suites", texts = listOf("embassysuites.com")),
@@ -191,13 +190,15 @@ internal object MerchantRule {
         Chain("Shell", names = listOf("Shell")),
         Chain("Target", texts = listOf("Expect more. Pay less.")),
         Chain("Tesco", texts = listOf("tesco.com", "tescoviews.com")),
-        Chain("Uber", texts = listOf("UberX", "Uber XL", "Uber Total", "for choosing Uber")),
+        Chain("Uber", texts = listOf("Uber Total", "for choosing Uber")),
         Chain("Walgreens", texts = listOf("Shopping at Walgreens", "walgreens.com", "mywalgreens.com")),
         Chain("Walmart", names = listOf("Walmart", "Walmart Supercenter", "WM Supercenter"), texts = listOf("Save money. Live better.", "survey.walmart.com")),
         Chain("Whole Foods Market", names = listOf("Whole Foods Market")),
         Chain("WinCo Foods", texts = listOf("wincofoods.com")),
         Chain("Yoshinoya", texts = listOf("Download the Yoshinoya App", "yoshinoyaamerica.com")),
     )
+
+    private val BARS = Regex("[|!]")
 
     /** No text is longer, spaces that were read into it included; keeps the search fast. */
     private const val LONGEST_TEXT = 40

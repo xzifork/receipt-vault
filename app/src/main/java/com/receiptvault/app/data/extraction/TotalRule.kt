@@ -238,7 +238,7 @@ internal object TotalRule {
             val below = row + 1 until rows.size
             val isReduced = below.any { DEDUCTION.containsMatchIn(rows[it]) || !isMinus(subtotal) && amounts[it].any(::isMinus) }
             val isSubtotal = isGuess && total == subtotal.cents
-            val isPaid = isSubtotal && below.any { total in cents[it] && it !in taxRows }
+            val isPaid = isSubtotal && below.any { total in cents[it] }
             if (total >= subtotal.cents && !isSubtotal || isReduced || isPaid || isNamedTwice(total)) return null
             fun extras(named: Collection<Int>) =
                 named.filter { it in below && !TOTAL.containsMatchIn(rows[it]) }.mapNotNull { near(it).lastOrNull() }
@@ -442,7 +442,7 @@ internal object TotalRule {
     /** The points of an amount that is known to be something else. */
     private const val OTHER = -1.0
 
-    /** Whether [row] names a card or cash ("10/23/2026 VISA (0494) 152.30"), also with its amount lost; not a correction or the card's expiry. */
+    /** Whether [row] names a card or cash ("10/23/2026 VISA (0494) 152.30"), also with its amount lost; not a refund, correction or expiry. */
     fun isPayment(row: String): Boolean = listOf(CARD, CARD_OR_CASH).any { it.containsMatchIn(row) } && !NO_PAYMENT.containsMatchIn(row)
 
     private fun isTotal(row: String): Boolean = TOTAL.containsMatchIn(row) && !NOT_TOTAL.containsMatchIn(row) || isBalance(row)
@@ -486,7 +486,7 @@ internal object TotalRule {
     private const val LATE_AMOUNT = "\\bTHEREAFTER\\b|\\bAFTER:? +(?:[0-9]{1,2}(?:/|[.-][0-9]{1,2}[.-])[0-9]|${DateRule.MONTH_NAME}\\b)"
     private val NOT_TOTAL = words(
         "COUPON|NUMBER OF|S.{0,2}B ?T[O0]T|\\bS[^ ]{1,2}8 ?T[O0]T|SOUS|ZWISCHEN|FUEL|RECIPIENT|T[O0]TAL PAID|SUB|INCLUDES|" +
-            "$EARLIER_BILL|$LATE_AMOUNT|REMAINING|(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|(?:GST|TAX|VAT) *PAYABLE|" +
+            "$EARLIER_BILL|$LATE_AMOUNT|REMAINING|(?:GST|VAT|TAX) *INCLUDED|FOOD|BEV|\\bWINE\\b|(?:GST|TAX|VAT) *PAYABLE|" +
             "(?<!(?:INCL?[. ]{1,3}|INCLUDING |AFTER |WITH )(?:(?:TAX|VAT|[GHPQ]ST)[^A-Z0-9]{1,3}(?:AND )?)?)(?:TAX|\\b[HPQ]ST)\\b(?! *INCL)|" +
             "TOTAL *(?:EFT|GST|TAX|VAT|DISC|SAV|QTY|ITEM|#)|EXC?L|DISC|QTY|ITEM|SAV(?:E|ING)|CHANGE|TENDER|POINT|TIP\\b|" +
             // A weight or count ("TOTAL 7 lb", "NET WT 2150 g") and payment terms ("NET 30").
@@ -511,7 +511,7 @@ internal object TotalRule {
     private val CARD = words("\\b(?:VISA|MASTERCARD|AMEX)\\b(?! ?GIFT)|\\b$SHORT_CARDS\\b\\W*(?:[*X]|[0-9]{4}(?![0-9.,]))")
     private val ONLY_CARD = words("\\W*(?:[0-9]{1,2}[/-][0-9A-Z]{2,3}(?:[/-][0-9]{2,4})?\\W+)?(?:C?CARD\\W*)?$SHORT_CARDS\\W*")
     private val CARD_OR_CASH = words("VISA|MASTER ?CAR|AMEX|AMERICAN EXPRESS|\\b(?:DISCOVER|CASH)\\b")
-    private val NO_PAYMENT = words("CORRECT|\\bADJ|\\bEXP(?!RESS)")
+    private val NO_PAYMENT = words("CORRECT|REFUND|\\bADJ|\\bEXP(?!RESS)")
     private val CHANGE = words("(?<![A-Z])CHANGE(?:DUE)?(?![A-Z])")
     private val ONLY_CHANGE = words("\\W*CHANGE ?(?:DUE)?\\W*")
 
