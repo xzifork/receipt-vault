@@ -92,8 +92,9 @@ Option 3 needs network access, which would require lifting the no-network rule (
 ## Let AI assistants work with the receipts (not decided)
 
 - The owner's idea: ask an assistant app (such as the Claude app) in natural language to export receipts for analysis. Revisit after V1 (⑦).
-- Two ways: (a) Android AppFunctions: the app declares functions that an on-device assistant can call. As of 2026 it is an experimental preview, so not usable under the stable-releases-only rule; Gemini is the shown caller, and no source was found on whether the Claude Android app can call AppFunctions. (b) After ⑥ extracts merchant, date and total, export a CSV or JSON summary and share it through the share sheet to any AI app.
-- Either way the data goes to an outside AI app, which may send it to its cloud, so the owner decides the scope then.
+- Three ways: (a) Android AppFunctions: the app declares functions that an on-device assistant can call. As of 2026 it is an experimental preview, so not usable under the stable-releases-only rule; Gemini is the shown caller, and no source was found on whether the Claude Android app can call AppFunctions. (b) After ⑥ extracts merchant, date and total, export a CSV or JSON summary and share it through the share sheet to any AI app.
+- (c) The owner's idea: the app offers an API and shows a random token; an AI, a script or another program that is given the token can call the API from outside. Being called over the network would require lifting the no-network rule (`docs/CONSTRAINTS.md`) at that time.
+- With an AI app, whichever way, the data goes to an outside AI app, which may send it to its cloud, so the owner decides the scope then.
 
 ## Automatic updates (not decided)
 
