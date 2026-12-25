@@ -105,7 +105,7 @@ object ReceiptRules {
      * The version of the rules. Raise it with every change that can change a result: every receipt is then read again
      * from its stored text, and the user's own values stay.
      */
-    const val VERSION = 6
+    const val VERSION = 8
 
     /**
      * The rows of one page, top to bottom: its stored text and confidences ([com.receiptvault.app.data.LineReconstruction]
@@ -127,14 +127,13 @@ object ReceiptRules {
         val labelled = rows.map(Misreadings::withLabels)
         val repaired = labelled.map(Misreadings::withAmounts)
         val totals = TotalRule.find(repaired, rows.indices.filter { repaired[it] != labelled[it] }.toSet())
-        val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(repaired[it.row], it.value) }
+        val totalSign = totals.amounts.firstOrNull()?.let { Amounts.signBeside(totals.rows[it.row], it.value) }
         val signs = repaired.flatMap(Amounts::signs)
         val isForeign = (signs + listOfNotNull(totalSign)).any(region::isForeign) ||
             !region.isDayFirst && rows.any(DAY_FIRST_COUNTRY::containsMatchIn)
         val dates = DateRule.find(rows, capturedOn, region.isDayFirst, isForeign)
-        val guessed = paper.indices.filter { i -> paper[i].confidence?.let { it < MIN_CONFIDENCE } == true }.toSet()
         return Reading(
-            merchants = MerchantRule.find(rows, guessed).map { Candidate(StoredValues.merchant(it.value), it.row) },
+            merchants = MerchantRule.find(paper).map { Candidate(StoredValues.merchant(it.value), it.row) },
             dates = dates.dates,
             isDateUnsure = dates.unsure,
             totals = totals.amounts,
@@ -143,9 +142,6 @@ object ReceiptRules {
             sign = totalSign ?: signs.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
         )
     }
-
-    /** Below it a row's letters are mostly guessed. */
-    private const val MIN_CONFIDENCE = 45
 
     /** Longer than any printed row; keeps the rules fast on a page that is no receipt. */
     private const val MAX_ROW_LENGTH = 200

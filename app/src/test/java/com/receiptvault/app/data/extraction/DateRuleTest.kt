@@ -153,8 +153,6 @@ class DateRuleTest {
         for (printed in listOf("10-25-2026", "10.25.2026", "10–25–2026", "10/25/26", "10/25/202614:26", "2026-10-25", "2026/10/25", "10 / 25 / 2026")) {
             assertEquals(printed, "2026-10-25", date(printed))
         }
-        // Two kinds of separators are no date.
-        assertNull(date("10/25-2026"))
     }
 
     @Test
@@ -279,6 +277,87 @@ class DateRuleTest {
         assertEquals("2026-10-17", date("Lot 88/14/2026\n10/17/2026"))
         assertEquals("2026-08-14?", date("88/14/2026\nReturn by 10/17/2026"))
         assertNull(date("Lot 47/33/2026"))
+    }
+
+    @Test
+    fun theDateOfAStay_isTheDeparture_markedBesideAnotherDate() {
+        for (label in listOf("Check Out", "CHECK-OUT DATE:", "Checked out", "Departure:", "Depart: Fri,", "Departure Date/Time", "Exited:")) {
+            for (date in listOf("10/14/2026", "Oct 14, 2026")) {
+                assertEquals(label, "2026-10-14?", date("PIER HOTEL\nDate 10/12/2026\nArrival 10/12/2026 $label $date\nPrinted 10/16/2026 10:15"))
+            }
+            // The only day on the paper, also when it is printed twice.
+            assertEquals(label, "2026-10-14", date("PIER HOTEL\n$label 10/14/2026"))
+            assertEquals(label, "2026-10-14", date("CITY PARKING\nEntry 10/14/2026 09:10\n$label 10/14/2026 11:30"))
+        }
+        // Arrival and departure behind one label: the second date.
+        for (dates in listOf(
+            "Arrival/Departure: 10/12/2026 - 10/14/2026", "Check-in/Check-out: 10/12/2026 - 10/14/2026", "Arrival Date / Departure Date 10/12/26 10/14/26",
+            "Arrival Time/Departure Time: 10/12/2026 - 10/14/2026",
+            "Check In/Out: Oct 12, 2026 - Oct 14, 2026",
+        )) {
+            assertEquals(dates, "2026-10-14?", date("PIER HOTEL\n$dates\nPrinted 10/16/2026 10:15"))
+        }
+        // A departure that is still ahead is not the date, nor its digits in the other order.
+        assertEquals("2026-09-30?", date("Paid 09/30/2026 10:15\nDepart 12/05/2026"))
+        assertEquals("2026-02-10?", date("Paid 02/10/2026 10:15\nDepart 12/05/2026"))
+        assertEquals("2026-02-10?", date("Paid 10/02/2026 10:15\nDepart 05/12/2026", dayFirst))
+        // Without such a label, or with a date that cannot be read behind it, the latest one that is not known to be another.
+        val nights = "PIER HOTEL\n10/12/26 10:15 Room charge 90.00\n10/13/26 Room charge 90.00\n10/14/26 VISA 180.00"
+        assertEquals("2026-10-14?", date(nights))
+        assertEquals("2026-10-14?", date("$nights\nDeparture 1O/l4/26\nCard expires 10/15/26"))
+        assertEquals("2026-10-14?", date("HARBOUR CARS\nPickup date Oct 12, 2026 Return date Oct 14, 2026"))
+        // Not a word that only starts like one, and not on another paper.
+        assertEquals("2026-10-12", date("PIER BOOKS\nDate 10/12/2026\nDepartment 4 10/14/2026"))
+        assertEquals("2026-10-12", date("PIER BOOKS\nSELF CHECKOUT 10/12/2026"))
+        assertEquals("2026-10-12", date("PIER BOOKS\nDate 10/12/2026\nSelf checkout\n10/14/2026"))
+    }
+
+    @Test
+    fun aDateWithDamagedMarks_isPutRight_marked() {
+        for (row in listOf(
+            "10 18:2026 16:40", "10/ 18,2026", "Date: 1018/2026", "10/182026", "Date.10/18/2026", "Till 4,10/18/2026", "2026-10--18", "2026/ 10/ 18", "2026 10-18",
+            "Date 10/1826", "Date: 1018/26", "10/18-26 16:40", "4:40 PM 10/1826", "16:40 1018 2026", "DATE 10.18.\"26", "10/18-2026",
+        )) {
+            assertEquals(row, "2026-10-18?", date("KIOSK\n$row"))
+        }
+        // A 1 read as a bracket.
+        for (row in listOf("Date: 1)--08-2026", "Date: 1]-08-2026")) assertEquals(row, "2026-11-08?", date("KIOSK\n$row"))
+        assertEquals(listOf("2026-10-08", "2026-08-10"), readPaper("KIOSK\n10/082026").dates.map { it.value })
+        assertEquals("2026-08-10?", date("KIOSK\n10/082026", dayFirst))
+        // Only without another date.
+        assertEquals("2026-10-17", date("KIOSK\n10 08:2026 16:40\n10/17/2026"))
+        assertEquals(listOf("2026-10-17"), readPaper("KIOSK\n10 08:2026 16:40\n10/17/2026").dates.map { it.value })
+        // Nor before a return date that is printed as one.
+        assertEquals("2026-11-25?", date("KIOSK\nReturn by 11/25/2026\nDate: 1018/2026"))
+        // Other numbers: without a mark, a season, a month, an amount, a phone number, a time, no time or "Date" beside it.
+        for (row in listOf(
+            "Ref 10182026", "Season 2025-2026", "10/2026 16:40", "10:18 PM 1018.26", "Tel 10-1826 16:40", "16:40 10:18:26", "Ref 1018/26", "Ref 18-2026 10-7",
+            "11:20 Store 0412/21", "16:40 Table 12/1024", "Trans 1018 2026", "Table 4 12 2026", "Lane 2026 10:18 AM", "Ref 77-10/18-2026-4",
+        )) {
+            assertNull(row, date("KIOSK\n$row"))
+        }
+    }
+
+    @Test
+    fun ofAStay_theDayOfTheLastPayment_comesBeforeTheDeparture() {
+        val stay = "PIER HOTEL\nRoom 12\nArrival 10/12/2026\nDeparture 10/17/2026"
+        for ((rows, day) in mapOf(
+            "10/14/2026 VI VISA (4477) (90.00)" to "2026-10-14?", "2026-10-14 Visa -90.00" to "2026-10-14?", "14Oct26 Cash 90.00" to "2026-10-14?",
+            // The last one; also one whose amount could not be read.
+            "10/11/2026 VISA 20.00\n10/14/2026 MASTERCARD 70.00" to "2026-10-14?", "10/11/2026 VISA 20.00\n10/14/2026 AMERICAN EXPRESS" to "2026-10-14?",
+            "10/19/2026 AMEX 90.00" to "2026-10-19?",
+            // Paid at the departure, but the arrival is another day.
+            "10/17/2026 VISA 90.00" to "2026-10-17?",
+            // No payments: a charge, something put right, the card's expiry, a day after the scan.
+            "10/14/2026 VS Room No Show 90.00" to "2026-10-17?", "10/14/2026 VISA correction 90.00" to "2026-10-17?", "10/14/2026 VISA Refund -90.00" to "2026-10-17?",
+            "VISA Exp 10/14/2026" to "2026-10-17?", "VISA expires 10/14/2026" to "2026-10-17?", "12/14/2026 VISA 90.00" to "2026-10-17?",
+        )) {
+            assertEquals(rows, day, date("$stay\n$rows"))
+        }
+        assertEquals("2026-10-14?", date("HARBOUR CARS\nPick up date 10/12/2026\nReturn date 10/17/2026\n10/14/2026 VISA 90.00"))
+        assertEquals("2026-10-17", date("PIER GARAGE\nExit 10/17/2026\n10/17/2026 VISA 9.00"))
+        // Not on the paper of a shop.
+        assertEquals("2026-10-17", date("KIOSK\nDate 10/17/2026 16:40\nTea 5.00\n10/14/2026 VISA 5.00"))
     }
 
     @Test
